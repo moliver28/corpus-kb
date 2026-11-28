@@ -1,17 +1,7 @@
 """The operation catalogue: the chunk-coding family (issue #350).
 
-The six chunk-coding routes the plugin reached only through hard-coded
-HTTP posts (``/api/coding/*``), plus the two reads plugin 0.6.0 built by
-hand (``coding_status`` from four SQL queries, ``coding_export`` from
-hand-written SQL + JSON-to-CSV), each as ONE registry row with four
-surfaces. The existing routes and request bodies stay byte-compatible:
-the rows pin what already ships.
-
-The shared function is the tool layer in ``tools.coding_tools``; the
-pipeline itself is ``handlers.coding_handler.CodingHandler`` (status and
-export bodies live in ``handlers.coding_status_ops``). Registry-first
-rule: change the row first, then the surfaces, then the gates. All
-strings are plain English (ASD-STE100).
+One registry row with four surfaces per op; tool layer in tools.coding_tools;
+pipeline in handlers.coding_handler. Registry-first: row first, then surfaces, then gates.
 """
 
 from __future__ import annotations
@@ -219,5 +209,20 @@ CODING_OPERATIONS: tuple[Operation, ...] = (
             SurfaceSpec(SOCKET, "coding_export"),
         ),
         exit_codes=(0, 1, 2, 3),
+    ),
+    Operation(
+        name="prompt_render",
+        family="coding",
+        description="Render one registry prompt; answers the text and its digest.",
+        handler="corpus_kb.tools.coding_tools:prompt_render",
+        params=(ParamSpec("prompt_id", required=True), ParamSpec("variables"), _TENANT),
+        envelope_keys=("status", "prompt_id", "prompt_version", "prompt_digest", "rendered"),
+        surfaces=(
+            SurfaceSpec(MCP, "prompt_render"),
+            SurfaceSpec(CLI, "coding prompt-render"),
+            SurfaceSpec(HTTP, "/api/coding/prompt-render", "POST"),
+            SurfaceSpec(SOCKET, "prompt_render"),
+        ),
+        exit_codes=(0, 1, 3),
     ),
 )
