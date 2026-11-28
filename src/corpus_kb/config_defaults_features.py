@@ -105,8 +105,15 @@ _FEATURE_CONFIG: dict[str, object] = {
         "gliner": {
             "enabled": False,
             "model": "fastino/gliner2-large-v1",
-            "revision": "main",
-            "types": ["person", "organization", "location", "date", "money", "product"],
+            "revision": "d7aa8a2850d175a9227ff80358ea380723d03ad2",
+            "types": [
+                "person",
+                "organization",
+                "location",
+                "date",
+                "money",
+                "product",
+            ],
         },
         # GLiNER-Relex zero-shot relation member.
         "relex": {

@@ -1,8 +1,8 @@
 -- ============================================================================
--- Migration 052: grade + grade_reason on the decision tables (TAO T1, TD-07)
+-- Migration 053: grade + grade_reason on the decision tables (TAO T1, TD-07)
 -- — DuckDB mirror
 -- ============================================================================
--- Pair of migrations/051_coding_grade_columns.sql. Translation rules (duckdb
+-- Pair of migrations/052_coding_grade_columns.sql. Translation rules (duckdb
 -- 000 header): uuid -> VARCHAR; timestamptz stays. RLS policies and the DO
 -- policy block are dropped; the gateway enforces tenant scoping. The CHECK
 -- closed list on grade_reason does NOT translate: DuckDB cannot add a

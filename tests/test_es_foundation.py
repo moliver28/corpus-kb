@@ -436,7 +436,7 @@ async def test_migration_016_rollback_and_reapply(research_pool, research_dsn):
         # shape: the assignment projector writes grade on every Recorded
         # event, so a stale replay breaks every later research consumer.
         await conn.execute(
-            (migrations / "051_coding_grade_columns.sql").read_text(encoding="utf-8")
+            (migrations / "052_coding_grade_columns.sql").read_text(encoding="utf-8")
         )
     finally:
         await conn.close()

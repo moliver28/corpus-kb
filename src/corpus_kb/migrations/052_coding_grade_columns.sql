@@ -1,5 +1,5 @@
 -- ============================================================================
--- Migration 051: grade + grade_reason on the decision tables (TAO T1, TD-07)
+-- Migration 052: grade + grade_reason on the decision tables (TAO T1, TD-07)
 -- ============================================================================
 -- One grade column pair on BOTH decision paths (athena G-02):
 -- chunk_codes (coder batch path) and research_assignments (deductive run
