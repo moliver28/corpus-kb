@@ -157,7 +157,13 @@ from corpus_kb.api.routes_search import (
     search_similar,
     verify,
 )
-from corpus_kb.api.routes_statements import statements_list_route, statements_timeline_route
+from corpus_kb.api.routes_statements import (
+    statements_list_route,
+    statements_logic_route,
+    statements_merge_route,
+    statements_saturation_route,
+    statements_timeline_route,
+)
 from corpus_kb.api.routes_tags_metadata import (
     add_tag_route,
     get_document_tags_route,
@@ -230,6 +236,10 @@ def create_http_app() -> FastAPI:
         # Living Corpus W2: the statement-atom read ops.
         Route("/api/statements/list", statements_list_route, methods=["POST"]),
         Route("/api/statements/timeline", statements_timeline_route, methods=["POST"]),
+        # Claim ops (athena gate): saturation, merge (dry-run), logic.
+        Route("/api/statements/saturation", statements_saturation_route, methods=["POST"]),
+        Route("/api/statements/merge", statements_merge_route, methods=["POST"]),
+        Route("/api/statements/logic", statements_logic_route, methods=["POST"]),
         # Living Corpus W3: the conflict ops.
         Route("/api/conflicts/scan", conflicts_scan_route, methods=["POST"]),
         Route("/api/conflicts/list", conflicts_list_route, methods=["POST"]),
