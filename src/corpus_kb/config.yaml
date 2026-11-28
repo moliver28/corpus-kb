@@ -13,9 +13,9 @@ server:
   # so a second server never takes the first one over). Windows ignores
   # the path and uses socket_port below.
   socket_path: ""
-  # JSON-RPC TCP port (Windows only). 0 = derive: server port + 1000.
-  # Study ports count up from 8010, so port + 1000 never doubles as
-  # another study's HTTP port (issue #638).
+  # JSON-RPC TCP port (Windows only). 0 = derive: 8011 when the server
+  # port is 8010, else port + 1000. Study ports count up from 8010, so
+  # port + 1 would clash with the next study.
   socket_port: 0
 
 embedding:
@@ -209,9 +209,9 @@ reranking:
   # (llama-server; see docs/ADMIN.md), generative = the null alias,
   # fake = the test double.
   backend: null
-  # Committed upgrade-program default: qwen3-reranker 4B. Not yet pullable
-  # from the Ollama registry — until it exists locally the stage degrades
-  # to the un-reranked RRF order with a logged warning.
+  # Committed upgrade-program default: qwen3-reranker 4B. No official tag
+  # exists on the Ollama registry, so the stage degrades to the un-reranked
+  # RRF order; the warning names the fix (pulled chat model or llamacpp).
   model: qwen3-reranker:4b
   base_url: http://localhost:11434
   # /v1/rerank endpoint for backend: llamacpp (llama-server's default port).
@@ -535,8 +535,7 @@ extraction:
   gliner:
     enabled: false
     model: fastino/gliner2-large-v1
-    # HF commit sha of the model tip (2026-11-27); a branch name would float.
-    revision: d7aa8a2850d175a9227ff80358ea380723d03ad2
+    revision: main
     types: [person, organization, location, date, money, product]
   relex:
     model: knowledgator/gliner-relex-large-v1.0
@@ -614,49 +613,10 @@ llm:
   model: qwen3:4b
   base_url: http://localhost:11434
 
-models:
-  tiers:
-    small:
-      provider: ollama
-      model: qwen3:4b
-      digest: ""
-      context_window: 32768
-      snapshot_date: "2026-11-25"
-    medium:
-      provider: ollama
-      model: qwen3:8b
-      digest: ""
-      context_window: 32768
-      snapshot_date: "2026-11-25"
-    frontier:
-      provider: ollama
-      model: qwen3:14b
-      digest: ""
-      context_window: 32768
-      snapshot_date: "2026-11-25"
-
 # Qualitative coding pipeline behind the /api/coding/* routes.
 coding:
-  # Empty coder/model = unset (AM-10): the pair resolves through
-  # models.tiers via coding.tier; set values here to override the tier.
-  coder: ""
-  model: ""
-  tier: medium
-  judgment_seed: 0
-  cloud:
-    base_url: https://api.anthropic.com/v1/
-    api_key_env: ANTHROPIC_API_KEY
-    consent: false
-    models:
-      small: claude-haiku-4-5-20251001
-      medium: claude-sonnet-4-5-20250929
-      large: claude-opus-4-1-20250805
-  quality:
-    min_quality_cosine: 0.80
-    lid_weights_path: ""
-  # TAO T0 (TD-16): directory for the codebook CSV tables. Empty
-  # means coding_export writes no files.
-  export_dir: ""
+  coder: qwen3:8b
+  model: qwen3:8b
   # U43 validate/repair: retries before a response is marked
   # invalid_output; strict enforcement opt-in (default off).
   repair_retries: 1

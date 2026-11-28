@@ -11,6 +11,9 @@ The shipped default is ON (the committed upgrade-program posture: the qwen3
 rerank stage is enabled but degrades honestly to the un-reranked RRF order
 whenever the model or the endpoint is unavailable — reranking must never
 become a hard dependency of search, rag/reranker.py degrade contract).
+The shipped ``model`` default is NOT pullable from the Ollama registry
+(no official reranker tag exists). Point ``reranking.model`` at a pulled
+chat model, or run ``reranking.backend: llamacpp`` for true scores.
 ``enabled: false`` opts out entirely.
 """
 
