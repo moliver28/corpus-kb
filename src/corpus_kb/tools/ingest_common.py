@@ -38,6 +38,7 @@ from ..config import load_config
 from ..errors import ConfigError, SourceTypeUnknownError
 from ..ontology import Ontology, load_ontology
 from ..rag.embedder_selection import POOLED_MODE
+from ..resource_paths import DEFAULT_ONTOLOGY_PATH, cwd_default, packaged_resource
 from ..storage.gateway import DuckDbGateway, PostgresGateway, SqlGateway
 from ..utils.models import Chunk, Document
 from ..utils.tracing import (
@@ -254,12 +255,22 @@ def _contextual_enabled(config: dict[str, Any], source_type: str) -> bool:
 
 
 def ontology(config: dict[str, Any]) -> Ontology:
-    """Load the ontology from ``graph.ontology_path`` in config, falling back to default."""
+    """Load the ontology: explicit config path, cwd default, packaged copy.
+
+    ``graph.ontology_path`` set to anything but the shipped default
+    string loads that exact file; a missing file stays a loud error.
+    The shipped default resolves to ``config/ontology.yaml`` under the
+    working directory when present, else the packaged copy (issue #638).
+    """
     graph = _nested_dict(config, "graph")
     ontology_path = graph.get("ontology_path")
-    if not isinstance(ontology_path, str):
-        ontology_path = "config/ontology.yaml"
-    return load_ontology(ontology_path)
+    if isinstance(ontology_path, str) and ontology_path != DEFAULT_ONTOLOGY_PATH:
+        return load_ontology(ontology_path)
+    override = cwd_default(DEFAULT_ONTOLOGY_PATH)
+    if override is not None:
+        return load_ontology(override)
+    with packaged_resource("config", "ontology.yaml") as path:
+        return load_ontology(path)
 
 
 def build_document(path: str, source_type: str, text: str) -> Document:

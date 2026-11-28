@@ -131,6 +131,8 @@ async def ingest_directory(
     * ``total_documents``: files whose own ingest returned ``success``.
     * ``total_entities``: sum of ``entity_count`` over those successes.
     * ``results``: the per-file envelopes, in walk order.
+    * ``skipped``: files the walk saw but did not try. Each entry names
+      the file and the reason: ``<path> (unsupported extension)``.
 
     ``source_type`` optionally pins the ingestion strategy for every file
     (validated once up front against the registry). ``validate`` is the
@@ -152,10 +154,14 @@ async def ingest_directory(
     total_entities = 0
 
     pattern = "**/*" if recursive else "*"
-    files = [
-        file_path
-        for file_path in sorted(directory.glob(pattern))
-        if file_path.is_file() and file_path.suffix.lower() in WATCH_SUFFIXES
+    walked = sorted(file_path for file_path in directory.glob(pattern) if file_path.is_file())
+    files = [p for p in walked if p.suffix.lower() in WATCH_SUFFIXES]
+    # Honest skips (issue #638, finding 8): the walk saw these files, but
+    # no strategy supports their extension. The summary names them.
+    skipped = [
+        f"{file_path} (unsupported extension)"
+        for file_path in walked
+        if file_path.suffix.lower() not in WATCH_SUFFIXES
     ]
     concurrency = file_ingest_concurrency(config, pg_pool)
     results = await gather_bounded(
@@ -177,6 +183,7 @@ async def ingest_directory(
         "total_documents": total_documents,
         "total_entities": total_entities,
         "results": results,
+        "skipped": skipped,
     }
 
 

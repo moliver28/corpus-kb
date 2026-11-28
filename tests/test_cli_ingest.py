@@ -9,6 +9,7 @@ codes and the heal loop are exercised end-to-end without a database.
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -340,6 +341,35 @@ def test_cli_ingest_exit_2_total_failure(tmp_path: Path, monkeypatch: pytest.Mon
     _patch_ingest_file(monkeypatch, {str(bad): _result("error", str(bad), message="unsupported")})
     result = runner.invoke(app, ["ingest", str(bad)])
     assert result.exit_code == 2, result.output
+
+
+def test_cli_ingest_reports_skipped_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A file no strategy supports is named in the output, with its reason."""
+    good = tmp_path / "note.md"
+    data = tmp_path / "run.json"
+    good.write_text("ok", encoding="utf-8")
+    data.write_text("{}", encoding="utf-8")
+    _patch_pool(monkeypatch)
+    _patch_ingest_file(monkeypatch, {str(good): _result("success", str(good))})
+    result = runner.invoke(app, ["ingest", str(tmp_path)])
+    assert result.exit_code == 0, result.output
+    assert f"skipped: {data} (unsupported extension)" in result.output
+
+
+def test_cli_ingest_json_carries_skipped_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The --json output carries the skipped list with the same strings."""
+    good = tmp_path / "note.md"
+    data = tmp_path / "run.json"
+    good.write_text("ok", encoding="utf-8")
+    data.write_text("{}", encoding="utf-8")
+    _patch_pool(monkeypatch)
+    _patch_ingest_file(monkeypatch, {str(good): _result("success", str(good))})
+    result = runner.invoke(app, ["ingest", str(tmp_path), "--json"])
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.output)
+    assert payload["skipped"] == [f"{data} (unsupported extension)"]
 
 
 def test_cli_ingest_exit_3_unknown_source_type(tmp_path: Path) -> None:

@@ -133,6 +133,21 @@ def _resolve_files(path: Path) -> list[Path]:
     return []
 
 
+def _unsupported_files(path: Path) -> list[Path]:
+    """Files under a directory tree that no ingestion strategy supports.
+
+    The one-shot ingest names them in its output (issue #638, finding 8);
+    the walk filter stays the one ``WATCH_SUFFIXES`` modality table.
+    """
+    from corpus_kb.ingest_watch import WATCH_SUFFIXES
+
+    if not path.is_dir():
+        return []
+    return sorted(
+        p for p in path.rglob("*") if p.is_file() and p.suffix.lower() not in WATCH_SUFFIXES
+    )
+
+
 def _ingest_exit_code(results: list[dict[str, object]]) -> int:
     statuses = [str(r.get("status", "error")) for r in results]
     if statuses and all(s == "error" for s in statuses):
@@ -178,6 +193,7 @@ async def _ingest_files(
     cfg = _load_config()
     pool = await _open_pool(cfg)
     results: list[dict[str, object]] = []
+    skipped = _unsupported_files(path)
     try:
         files = _resolve_files(path)
         if not files and not path.exists():
@@ -193,10 +209,17 @@ async def _ingest_files(
             results.append(result)
             if not json_output:
                 print_ingest_result(result)
+        if not json_output:
+            for file in skipped:
+                print(f"skipped: {file} (unsupported extension)")
     finally:
         await pool.close()
     if json_output:
-        print(json.dumps({"results": results}, indent=2, default=str))
+        payload = {
+            "results": results,
+            "skipped": [f"{file} (unsupported extension)" for file in skipped],
+        }
+        print(json.dumps(payload, indent=2, default=str))
     return _ingest_exit_code(results)
 
 

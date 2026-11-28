@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any, cast
 
+from ...resource_paths import DEFAULT_TEMPLATES_DIR, cwd_default, packaged_resource
 from ...statements.atomize import MAX_STATEMENTS_PER_CHUNK
 from ...utils.models import Chunk, Entity
 from .sinks import IngestSink
@@ -51,9 +52,16 @@ async def _stage_atomize(
             template_histogram,
         )
 
-        catalogue = load_templates(
-            cast("str", cfg.get("templates_dir") or "config/claim_templates")
-        )
+        templates_dir = cfg.get("templates_dir")
+        if isinstance(templates_dir, str) and templates_dir != DEFAULT_TEMPLATES_DIR:
+            catalogue = load_templates(templates_dir)
+        else:
+            override = cwd_default(DEFAULT_TEMPLATES_DIR)
+            if override is not None:
+                catalogue = load_templates(override)
+            else:
+                with packaged_resource("config", "claim_templates") as directory:
+                    catalogue = load_templates(directory)
         max_per_chunk = _stage_max_per_chunk(cfg)
         atoms = [
             atom
