@@ -439,6 +439,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - name: Path gate notice
+        shell: bash # windows default is pwsh; this step uses bash syntax
         env:
           BENCH_ARMED: ${{ needs.changes.outputs.bench_code }}
         run: |
