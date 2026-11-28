@@ -432,7 +432,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     needs: [changes]
     continue-on-error: true # W0-a informational; W0-b removes this line
-    timeout-minutes: 40
+    timeout-minutes: 90 # windows DuckDB temp-FS runs the probes ~10x slower
     strategy:
       fail-fast: false
       matrix:
