@@ -99,7 +99,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # import is slow but proves the whole runtime stack ships complete.
 RUN python -c "import gliner, gliner2, bertopic, sklearn, \
 opentelemetry.sdk, opentelemetry.exporter.otlp.proto.http, \
-openinference.semantic_conventions; \
+openinference.semconv; \
 print('extras self-check ok: ml + topics + classify + otel')"
 
 # Non-root by default (Synology security hygiene). UID is fixed so a bind
