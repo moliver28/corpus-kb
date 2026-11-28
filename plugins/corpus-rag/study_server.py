@@ -176,8 +176,15 @@ def start(cli: str, slug: str, study: dict, wait: float | None = None) -> int:
         return pid
     tail = _log_tail(log_path)
     if not pid_alive(pid):
+        # Issue #638: name a port collision in plain words, so a crash
+        # caused by another study's server (or any process) reads as
+        # "port busy" instead of a mystery abort.
+        busy = ""
+        if not study_registry.port_free(port):
+            busy = f" The port {port} is busy. Another process holds it."
         raise ServerError(
-            f"The study server for '{slug}' exited during start. Log: {log_path}\n{tail}"
+            f"The study server for '{slug}' exited during start.{busy} "
+            f"Log: {log_path}\n{tail}"
         )
     terminate_pid(pid, grace=5.0)
     raise ServerError(

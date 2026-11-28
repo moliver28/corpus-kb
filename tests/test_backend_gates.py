@@ -232,6 +232,39 @@ def test_load_config_shipped_defaults_load_clean(
     assert load_config()["database"]["backend"] == "postgres"
 
 
+def test_packaged_default_graph_backend_follows_duckdb(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_env_overrides: None
+) -> None:
+    """Issue #638: with no operator file, the packaged default follows duckdb.
+
+    The plugin DuckDB study server runs with ``CORPUS_KB_DATABASE_BACKEND
+    =duckdb`` and no config.yaml beside it. The packaged config renders
+    ``graph.backend: age`` in-file, but a shipped default is not an
+    operator choice: the load must follow duckdb, not trip the AGE gate.
+    """
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CORPUS_KB_DATABASE_BACKEND", "duckdb")
+    assert not (tmp_path / "config.yaml").exists()
+    config = load_config()
+    assert config["database"]["backend"] == "duckdb"
+    assert config["graph"]["backend"] == "duckdb"
+
+
+def test_operator_file_graph_backend_age_still_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_env_overrides: None
+) -> None:
+    """Issue #638 keeps the operator-choice rule: an operator file that
+    names ``graph.backend: age`` still trips the AGE gate under duckdb."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CORPUS_KB_DATABASE_BACKEND", "duckdb")
+    (tmp_path / "config.yaml").write_text(
+        yaml.safe_dump({"graph": {"backend": "age"}}), encoding="utf-8"
+    )
+    with pytest.raises(ValueError) as excinfo:
+        load_config()
+    assert AGE_TEXT in str(excinfo.value)
+
+
 class TestCloudConsentAndRestrictionGates:
     """Spec gate 5 convention: the cloud refusals are typed and tested.
 

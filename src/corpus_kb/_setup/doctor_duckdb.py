@@ -1,22 +1,17 @@
 """DuckDB-side checks for ``corpus-kb doctor`` (storage portability §9).
 
-Pure diagnostics in the research-check contract (name/status/detail/fix/
-doc; never flip the doctor exit code). The section assembly lives in
-``doctor_storage.py``; the individual checks here are importable and
-testable on their own.
+Pure diagnostics in the research-check contract; the section assembly
+lives in ``doctor_storage.py``; each check here is importable alone.
 
-* :func:`duckdb_lock_check` — the single-writer file lock, with the
-  likely holder class named in plain words.
-* :func:`fts_watermark_check` — the lexical-index COUNT watermark the
-  search path enforces (``storage/duckdb_fts.py``); the doctor reports,
-  never rebuilds.
-* :func:`extension_load_check` — ``LOAD`` probes for fts/vss/postgres on
-  a scratch connection; failure prints the offline-vendoring fix
-  (auto-install stays off by program decision).
+* ``duckdb_lock_check`` — the single-writer file lock, holder named.
+* ``fts_watermark_check`` — the lexical-index COUNT watermark; the
+  doctor reports, never rebuilds.
+* ``extension_load_check`` — ``LOAD`` probes; failure prints the fix.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -90,13 +85,17 @@ def duckdb_lock_check(path: str, opener: Callable[[str], None] | None = None) ->
         (opener or _default_opener)(path)
     except Exception as exc:
         if is_duckdb_lock_error(exc):
+            # Issue #638: the driver names the holder as "(PID 12345)";
+            # surfacing it lets a status verb recognize its own server.
+            pid_match = re.search(r"PID (\d+)", str(exc))
+            note = f" The holder is PID {pid_match.group(1)}." if pid_match else ""
             return ResearchCheck(
                 name=name,
                 status=STATUS_FAIL,
                 detail=(
                     "The file is locked. One process at a time may open a "
                     "DuckDB file. A running Corpus-KB server, or another "
-                    "DuckDB program, holds this file."
+                    "DuckDB program, holds this file." + note
                 ),
                 fix="Stop the other program. Then run corpus-kb doctor again.",
                 doc=DOC_ADMIN,

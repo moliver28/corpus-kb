@@ -219,33 +219,28 @@ def load_config(path: str | None = None) -> dict[str, Any]:
     Returns:
         Configuration dictionary with defaults and env var overrides applied
 
-    Config discovery order:
-        1. Explicit path argument
-        2. CORPUS_KB_CONFIG environment variable
-        3. ./config.yaml in the current working directory
-        4. Packaged default config.yaml shipped with corpus_kb
+    Config discovery order: the explicit ``path`` argument, the
+    ``CORPUS_KB_CONFIG`` variable, ``./config.yaml``, then the packaged default.
 
-    Overlays (issue #348): every path in ``CORPUS_KB_CONFIG_OVERLAY``
-    (``os.pathsep``-split, merged in order) deep-merges AFTER the main
-    file and BEFORE the env overrides, so one study overlay can change a
-    few keys without a full config copy. A missing overlay file is an
-    error, never a silent skip.
+    Overlays (issue #348): every ``CORPUS_KB_CONFIG_OVERLAY`` path
+    (``os.pathsep``-split) deep-merges after the main file, before the env
+    layer. A missing overlay file is an error, never a silent skip.
     """
     config = get_default_config()
 
-    # Candidate list, in discovery order: the explicit path (or the
-    # CORPUS_KB_CONFIG path), then ./config.yaml in the working directory.
-    # The packaged default is the last resort, so the first EXISTING
-    # candidate wins.
+    # Discovery order: the explicit path (or CORPUS_KB_CONFIG), then
+    # ./config.yaml; the packaged default is the last resort.
     first_choice: Path | None = None
     if path:
         first_choice = Path(path)
     elif env_path := os.environ.get("CORPUS_KB_CONFIG"):
         first_choice = Path(env_path)
     file_config: dict[str, object] | None = None
+    operator_file = False
     for candidate in (p for p in (first_choice, Path.cwd() / "config.yaml") if p is not None):
         if candidate.exists():
             file_config = _load_yaml_mapping(candidate)
+            operator_file = True
             break
     if file_config is None:
         import importlib.resources as resources
@@ -253,15 +248,13 @@ def load_config(path: str | None = None) -> dict[str, Any]:
         ref = resources.files("corpus_kb") / "config.yaml"
         with resources.as_file(ref) as packaged_path:
             file_config = _load_yaml_mapping(Path(packaged_path))
-    # Legacy aliases (issue #500): each user-authored tree gets the alias
-    # layer BEFORE the defaults merge; legacy beats the defaulted twin.
+    # Legacy aliases (issue #500): per tree, BEFORE the defaults merge.
     apply_legacy_aliases(file_config)
     _deep_update(config, file_config)
 
     # Issue #348 overlays: deep-merge IN ORDER after the main file, before
     # the env layer; each overlay got the same alias pass. `file_config`
-    # stays the MAIN file's tree — _follow_graph_backend's "did the
-    # operator choose" question is about the main file's graph backend.
+    # stays the MAIN file's tree for the operator-choose question below.
     for overlay_path in config_overlay_paths():
         if not overlay_path.is_file():
             raise ConfigError(
@@ -281,12 +274,12 @@ def load_config(path: str | None = None) -> dict[str, Any]:
     apply_extraction_backend_alias(config)
 
     # Issue #330: an UNCHOSEN graph.backend follows the database backend.
-    _follow_graph_backend(config, file_config)
+    # Issue #638: the packaged default is never a choice.
+    _follow_graph_backend(config, file_config, operator_file)
 
-    # Backend-mismatch truth: Postgres-only engine selections are refused
-    # while database.backend is duckdb, DuckDB-only settings while it is
-    # postgres (the gate sees the aliases and the raw file tree for the
-    # explicit-set rules).
+    # Backend-mismatch truth: Postgres-only selections refuse under duckdb,
+    # DuckDB-only settings under postgres (the gate sees the aliases and
+    # the raw file tree for the explicit-set rules).
     mix_errors = backend_mix_errors(config, file_config)
     if mix_errors:
         raise ValueError(mix_errors[0])
@@ -392,18 +385,25 @@ def _section_dict(config: dict[str, object], section: str) -> dict[str, object]:
     return node if isinstance(node, dict) else {}
 
 
-def _follow_graph_backend(config: dict[str, object], file_config: dict[str, object]) -> None:
+def _follow_graph_backend(
+    config: dict[str, object], file_config: dict[str, object], operator_file: bool = True
+) -> None:
     """Point graph.backend at duckdb when the operator never chose one.
 
     The shipped default 'age' is a Postgres preference, so a duckdb
     database whose config file (or CORPUS_KB_GRAPH_BACKEND) does not name
     a graph store follows duckdb instead of tripping the AGE mix refusal.
-    An explicit choice keeps the mix gate (issue #330).
+    An explicit choice keeps the mix gate (issue #330). ``operator_file``
+    is False when ``file_config`` IS the packaged default (issue #638):
+    its in-file ``graph.backend: age`` is a shipped default, so it
+    follows the database backend like any other unchosen key.
     """
     if str(_section_dict(config, "database").get("backend") or "postgres") != "duckdb":
         return
     graph_cfg = _section_dict(config, "graph")
-    chosen = "graph" in file_config and "backend" in _section_dict(file_config, "graph")
+    chosen = operator_file and (
+        "graph" in file_config and "backend" in _section_dict(file_config, "graph")
+    )
     if (
         graph_cfg.get("backend") == "age"
         and not chosen
