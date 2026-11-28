@@ -37,9 +37,11 @@ def resolve_socket_target(config: dict[str, Any], platform: str | None = None) -
     - POSIX: ``/tmp/corpus-kb.sock`` on the default port 8010, else
       ``/tmp/corpus-kb-<port>.sock`` — one path per study server, so a
       second server never takes the first one over.
-    - Windows: TCP 8011 on the default port 8010, else ``port + 1000``
-      (study ports count up from 8010, so port + 1 would clash with the
-      next study).
+    - Windows: TCP ``port + 1000``. Study ports count up from 8010 in a
+      200-port span, so a +1000 socket port never doubles as another
+      study's HTTP port. (The old 8010-maps-to-8011 special case handed
+      the socket port of the first study to the second study — issue
+      #638.)
 
     ``platform`` is a test seam; None means ``sys.platform``.
     """
@@ -55,7 +57,7 @@ def resolve_socket_target(config: dict[str, Any], platform: str | None = None) -
             configured = 0
         if configured > 0:
             return configured
-        return 8011 if port == 8010 else port + 1000
+        return port + 1000
     path = server.get("socket_path")
     if isinstance(path, str) and path.strip():
         return path

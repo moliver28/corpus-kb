@@ -1,9 +1,8 @@
 """Study lifecycle commands and shared resolution helpers (issue #351).
 
 Every per-study command resolves the engine and the study (4-step
-selection), notes use, reaps idle servers, and turns the study server up
-when it needs HTTP. Errors raise ``CommandError``; ``main`` prints them
-as one honest line.
+selection), notes use, reaps idle servers, turns the server up. Errors
+raise ``CommandError``; ``main`` prints them as one honest line.
 
 Stdlib only.
 """
@@ -18,6 +17,7 @@ import sys
 
 import op_client
 import study_config
+import study_locks
 import study_registry
 import study_server
 from engine_paths import engine_cli, engine_root, plugin_data_dir
@@ -47,13 +47,11 @@ def require_engine() -> str:
     return cli
 
 
-def scoped_study(
-    slug_arg: str | None, ensure_server: bool = True
-) -> tuple[str, dict, str]:
+def scoped_study(slug_arg: str | None, ensure_server: bool = True) -> tuple[str, dict, str]:
     """Engine CLI plus the selected study, ready to use.
 
-    Notes use, reaps other studies' idle servers, and (by default) turns
-    the study's server up. Returns ``(cli, slug, study)``.
+    Notes use, reaps other studies' idle servers, and turns the study's
+    server up by default. Returns ``(cli, slug, study)``.
     """
     cli = require_engine()
     registry = study_registry.load_registry()
@@ -108,8 +106,7 @@ def cmd_use(args) -> int:
 def cmd_serve(args) -> int:
     _cli, slug, study = scoped_study(args.study_slug)
     print(
-        f"Study '{slug}' serves on http://127.0.0.1:{study.get('port')} "
-        f"(pid {study.get('pid')})."
+        f"Study '{slug}' serves on http://127.0.0.1:{study.get('port')} (pid {study.get('pid')})."
     )
     return 0
 
@@ -154,12 +151,8 @@ def cmd_connect(_args) -> int:
 
 def _run_doctor_json(cli: str, slug: str, study: dict) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [cli, "doctor", "--json"],
-        env=study_config.study_env(slug, study),
-        capture_output=True,
-        text=True,
-        timeout=180,
-        check=False,
+        [cli, "doctor", "--json"], env=study_config.study_env(slug, study),
+        capture_output=True, text=True, timeout=180, check=False,
     )
 
 
@@ -187,8 +180,10 @@ def _print_since_last_status() -> None:
 def cmd_status(args) -> int:
     """Per-study status with the false-ok fix (issue #351).
 
-    The study's doctor decides the verdict; exit 3 means the database is
-    unreachable, and the report says so. Counts come from /api/stats.
+    The study's doctor decides the verdict; exit 3 means unreachable, and
+    the report says so. One exception (issue #638): the DuckDB file lock
+    held by this study's own server is expected for a served study, so
+    the holder PID decides. Counts come from /api/stats.
     """
     cli = require_engine()
     registry = study_registry.load_registry()
@@ -203,10 +198,13 @@ def cmd_status(args) -> int:
     print(f"Database: {mask_dsn(str(study.get('database_url', '')))} ({study.get('backend')})")
     study_server.note_use_and_reap(registry, slug)
     doctor = _run_doctor_json(cli, slug, study)
-    if doctor.returncode == 3:
+    note = study_locks.lock_note(doctor.stdout, study)
+    if doctor.returncode == 3 and note is None:
         print("not ok: the study database is unreachable.")
         return 1
-    if doctor.returncode != 0:
+    if note is not None:
+        print(note)
+    if doctor.returncode != 0 and note is None:
         print("not ok: doctor reported a problem.")
         output = (doctor.stdout or doctor.stderr).strip()
         if output:
@@ -225,7 +223,7 @@ def cmd_status(args) -> int:
     _print_queue_count(study)
     _print_hook_errors()
     _print_since_last_status()
-    print("ok: doctor passed; the study answers.")
+    print("ok: the study answers.")
     return 0
 
 

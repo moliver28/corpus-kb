@@ -25,7 +25,7 @@ Corpus-KB exposes MCP over stdio, HTTP, and JSON-RPC over a Unix socket or Windo
 |----------|----------|---------|
 | HTTP | Scripts, the browser UI, integrations | `http://localhost:8010` |
 | OpenAI-compatible (v1) | OpenAI SDK clients and chat frontends | `http://localhost:8010/v1` |
-| JSON-RPC socket | Local inter-process calls | `/tmp/corpus-kb.sock` or `127.0.0.1:8011` on Windows |
+| JSON-RPC socket | Local inter-process calls | `/tmp/corpus-kb.sock` or `127.0.0.1:<port + 1000>` on Windows (9010 at the default port) |
 | MCP stdio | Editor agents | `corpus-kb --transport stdio` (every catalogue operation is a tool) |
 
 The `mcp-configs/` files (Claude Code, Cursor, Codex) and the root

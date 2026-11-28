@@ -13,9 +13,9 @@ server:
   # so a second server never takes the first one over). Windows ignores
   # the path and uses socket_port below.
   socket_path: ""
-  # JSON-RPC TCP port (Windows only). 0 = derive: 8011 when the server
-  # port is 8010, else port + 1000. Study ports count up from 8010, so
-  # port + 1 would clash with the next study.
+  # JSON-RPC TCP port (Windows only). 0 = derive: server port + 1000.
+  # Study ports count up from 8010, so port + 1000 never doubles as
+  # another study's HTTP port (issue #638).
   socket_port: 0
 
 embedding:

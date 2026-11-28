@@ -520,7 +520,8 @@ The server starts without Ollama, but search falls back to full-text only until 
 
 ### Port already in use
 
-Change `--port` or set `CORPUS_KB_PORT`. The JSON-RPC socket uses port `8011` on Windows.
+Change `--port` or set `CORPUS_KB_PORT`. The JSON-RPC socket uses `port + 1000` on
+Windows (9010 when the HTTP port stays at the default 8010).
 
 ---
 
