@@ -244,17 +244,6 @@ async def install_database(conn_str: str, apply: bool) -> int:
     return ext_rc
 
 
-def install_ollama_model(model: str, apply: bool) -> int:
-    """Pull recommended Ollama model if confirmed."""
-    print(f"\n[Step 3/5] Ollama model: {model}")
-    if not apply or not _confirm_fn()(f"Pull Ollama model '{model}'."):
-        print("  Skipped.")
-        return 0
-
-    result = subprocess.run(["ollama", "pull", model])
-    return result.returncode
-
-
 # HuggingFace weight ids pre-pulled by setup so the first `ml`-backend
 # ingest never blocks on a download mid-pipeline (plan: Living Corpus W1).
 # Weights ship through huggingface_hub snapshot_download.

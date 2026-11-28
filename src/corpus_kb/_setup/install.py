@@ -69,6 +69,7 @@ from corpus_kb._setup.setup_plan import _SetupPlan, setup_print_dry_run_steps
 from corpus_kb._setup.setup_pull_pair import _run_pull_pair, _verify_image_before_pulls
 from corpus_kb._setup.setup_pulls import (
     collect_model_consents,
+    install_ollama_model,
     setup_compose_pull,
     setup_pull_models,
 )
@@ -92,7 +93,6 @@ from corpus_kb._setup.setup_steps import (
     confirm,
     install_database,
     install_extension_packages,
-    install_ollama_model,
     install_python_deps,
     print_next_steps,
     setup_update_config,
