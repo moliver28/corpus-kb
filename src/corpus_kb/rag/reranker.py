@@ -188,10 +188,12 @@ class OllamaReranker:
 
     ``score`` returns None (``not_evaluable``) when the backend is
     unavailable — connection refused, timed out, or the configured rerank
-    model is not pulled (``qwen3-reranker`` was NOT present on the registry
-    at implementation time; the default degrades to un-reranked RRF order
-    with a logged warning). ``rerank_mode`` reports
-    ``generative-binary`` so callers can label the coarser grading.
+    model is not pulled (``qwen3-reranker`` is NOT on the Ollama registry;
+    no official tag exists). The degrade warning names the fix. Pull the
+    tag when the registry lists it. Point ``reranking.model`` at a pulled
+    chat model, or switch ``reranking.backend`` to ``llamacpp``.
+    ``rerank_mode`` reports ``generative-binary`` so callers can label the
+    coarser grading.
     """
 
     def __init__(self, config: dict[str, object] | None = None) -> None:
@@ -250,6 +252,15 @@ class OllamaReranker:
                 self.model,
                 exc,
             )
+            if _is_model_not_found(exc):
+                logger.warning(
+                    "Model %s is not pulled. Run `ollama pull %s` when the "
+                    "registry lists it; the shipped default tag does not. "
+                    "Fix: set reranking.model to a pulled chat model, or use "
+                    'reranking.backend "llamacpp" for true rerank scores.',
+                    self.model,
+                    self.model,
+                )
             return None
 
     def _score_pair(self, query: str, text: str) -> float | None:
@@ -311,6 +322,11 @@ def _parse_verdict(text: str) -> str | None:
     if len(words) == 1:
         return words.pop()
     return None
+
+
+def _is_model_not_found(exc: object) -> bool:
+    """True when the backend error says the configured model is not pulled."""
+    return "not found" in str(exc).lower()
 
 
 def _response_text(response: object) -> str:

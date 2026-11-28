@@ -79,7 +79,7 @@ All tunable values live in `config.yaml` at the project root. Environment variab
 |-----|---------|-------------|
 | `enabled` | `true` | Score-based rerank stage (degrades honestly to the fused order) |
 | `backend` | `null` | `null`/`generative` = qwen3 judgment scorer; `llamacpp` = true cross-encoder via llama-server; `fake` = test double |
-| `model` | `qwen3-reranker:4b` | Rerank model |
+| `model` | `qwen3-reranker:4b` | Rerank model. Not on the Ollama registry; use a pulled chat model or backend `llamacpp` |
 | `llamacpp_url` | `http://localhost:8080` | `/v1/rerank` endpoint for backend `llamacpp` (llama-server default port) |
 | `allow_remote_urls` | `false` | Opt-in for remote rerank endpoints; localhost and private hosts are always allowed |
 | `over_retrieve_n` | `60` | Rerank pre-fetch width for the fused candidates |
@@ -173,7 +173,7 @@ stage reads it; nothing else does.
 | `backend` | `ml` | PREFERRED extraction-backend key: `ml`, `regex`, `langextract`, `pgml`, or `gliner` |
 | `gliner.enabled` | `false` | Opt-in gate for the GLiNER2 backend |
 | `gliner.model` | `fastino/gliner2-large-v1` | GLiNER2 model |
-| `gliner.revision` | `d7aa8a2850d175a9227ff80358ea380723d03ad2` | Model revision (HF commit sha; issue #86 item 4) |
+| `gliner.revision` | `main` | Model revision |
 | `gliner.types` | `[person, organization, location, date, money, product]` | Mention-level types |
 
 ### `research`
@@ -584,8 +584,8 @@ A release needs one manual procedure. You run five steps. The chain after the ta
 1. Bump the version on develop. Branch `chore/release-<x>-<y>-<z>` off develop. Change two lines in one commit: `version` in `pyproject.toml`, and the root `version` line in `uv.lock`. Commit title: `chore: release X.Y.Z`. Open a PR to develop. Merge when CI is green.
 2. Merge develop into master. Open the PR with base `master`, head `develop`. Title it `chore: release X.Y.Z`. Full CI runs on this PR. Merge when green.
 3. Create the tag on master. `git tag vX.Y.Z <master-sha> && git push origin vX.Y.Z`. The version must equal the `pyproject.toml` version.
-4. Merge the changelog bot PR. `changelog.yml` opens it into master. It runs checks natively (the release token creates it). Merge when green.
-5. Verify. The version shows on PyPI (TestPyPI for an `rc`). The docker image `X.Y.Z-pg17` exists.
+4. Merge the two bot PRs. `changelog.yml` opens one into master. `production-sync.yml` opens one into production. Both run checks natively (the release token creates them). Merge each when green.
+5. Verify. The version shows on PyPI (TestPyPI for an `rc`). The docker image `X.Y.Z-pg17` exists. The production tip equals the master tip.
 
 The chain behind step 3:
 
@@ -594,13 +594,14 @@ tag push
    -> tag-release.yml: guards + GitHub Release
    -> release.yml: prerelease to TestPyPI, final to PyPI
    -> changelog.yml: bot PR -> master
+   -> production-sync.yml: bot PR -> production
 ```
 
 Rules that keep the chain alive:
 
 - Do the merge first. The tag push runs the workflow copy stored on the tagged commit. Until develop merges, master lacks `tag-release.yml`, and a tag push does nothing. No run appears, and no error appears.
 - A version with an `rc`, `a`, `b`, or `dev` part publishes to TestPyPI. A final version publishes to PyPI. Final publishes are permanent. A wrong one can only be yanked on pypi.org (owner UI).
-- `release.yml` and `changelog.yml` run the copies on the default branch (develop). An edit to them takes effect only after it lands on develop. `tag-release.yml` runs the copy at the tagged commit.
+- `release.yml`, `changelog.yml`, and `production-sync.yml` run the copies on the default branch (develop). An edit to them takes effect only after it lands on develop. `tag-release.yml` runs the copy at the tagged commit.
 - Nothing else carries the version. `openapi.py` reads it from the package. Do not edit version pins anywhere else.
 
 Manual drill: `tag-release.yml` also runs by hand. A manual run prints the release command. It creates nothing unless you set `dry_run` to false.
@@ -622,6 +623,7 @@ Failure signatures (symptom -> cause -> fix):
 | tag-release.yml opened an issue on the tag push | A guard failed (version mismatch, tag not on master, release exists) | Follow the issue. The release-exists guard exits clean on purpose. |
 | Bot PR has no checks | The PR predates the token fix, or came from the issue fallback | Close + reopen once, then merge. |
 | Bot PR step fails on the token grant | RELEASE_PAT lacks the pull-request permission | Owner updates the token grant, then re-runs failed jobs. |
+| Sync PR unmergeable: missing `Validate Commit Messages` check | master tip predates the push-trigger fix | After the release merge, the master push runs the check. If still missing, follow the recipe in the production-sync.yml header. |
 
 A final version publishes to PyPI.
 

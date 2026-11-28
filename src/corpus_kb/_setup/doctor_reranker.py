@@ -214,8 +214,8 @@ async def _ollama_model_check(base_url: str, model: str) -> ResearchCheck:
                 "stage degrades to the fused RRF order"
             ),
             fix=(
-                f"ollama pull {model} (judgment mode), or run llama-server for "
-                "true cross-encoder scores (recipe in docs/ADMIN.md)"
+                f"ollama pull {model} — the shipped default tag is not on the registry. Or set "
+                "reranking.model to a pulled chat model, or run llama-server for true scores"
             ),
             doc=DOC_ADMIN,
         )
