@@ -1,9 +1,6 @@
-"""Claim-logic operator bodies (athena spec op 3) — pure over inputs.
-
-Each function takes pre-fetched rows plus the seams (judge, embedder,
-reads) and returns the operator's result dict. The evidence clock is
-PINNED to the data (the latest observed_at of its own evidence rows),
-so repeated runs answer byte-identical envelopes.
+"""Claim-logic operator bodies (athena spec op 3): pre-fetched rows in,
+result dict out. The evidence clock is pinned to the data (its own
+latest observed_at), so repeated runs answer byte-identical envelopes.
 """
 
 from __future__ import annotations

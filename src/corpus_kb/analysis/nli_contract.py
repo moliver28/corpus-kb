@@ -31,7 +31,6 @@ __all__ = [
     "build_classification_prompt",
     "build_contradiction_prompt",
     "build_hypothesis",
-    "build_pairwise_prompt",
     "judge_batch_verdicts",
     "judge_raw",
     "judge_verdict",
@@ -112,12 +111,7 @@ def build_contradiction_prompt(a: str, b: str) -> str:
 
 
 def build_pairwise_prompt(premise: str, hypothesis: str) -> str:
-    """The locked pairwise entailment prompt (same wording, pinned).
-
-    The statements claim ops judge one ordered pair: premise first,
-    hypothesis second. The wording is the locked classification prompt;
-    only the hypothesis rides verbatim instead of the label template.
-    """
+    """The locked pairwise entailment prompt; hypothesis rides verbatim."""
     return _CLASSIFY_PROMPT.format(premise=premise, hypothesis=hypothesis)
 
 
