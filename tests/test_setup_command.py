@@ -14,9 +14,7 @@ import pytest
 
 def _load_install_module() -> ModuleType:
     """Load the installer module without adding it to sys.path."""
-    install_path = (
-        Path(__file__).parent.parent / "src" / "corpus_kb" / "_setup" / "install.py"
-    )
+    install_path = Path(__file__).parent.parent / "src" / "corpus_kb" / "_setup" / "install.py"
     spec = importlib.util.spec_from_file_location("install", install_path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -98,16 +96,11 @@ async def test_setup_dry_run_build_local_lists_local_dockerfile() -> None:
         patch.object(install, "_detect_gpu_vram_gb", return_value=(0.0, False)),
         patch.object(install, "_find_compose_command", return_value="docker compose"),
     ):
-        result = await install.setup_cmd(
-            config, dry_run=True, fresh=False, build_local=True
-        )
+        result = await install.setup_cmd(config, dry_run=True, fresh=False, build_local=True)
 
     assert result == 0
     output = stdout_capture.getvalue()
-    assert (
-        "docker compose -f compose.yaml -f compose.build-local.yaml up -d --build"
-        in output
-    )
+    assert "docker compose -f compose.yaml -f compose.build-local.yaml up -d --build" in output
     assert "docker/postgres/Dockerfile" in output
 
 
@@ -201,9 +194,7 @@ def test_setup_dry_run_defaults_the_checkpoint_state() -> None:
 
     stdout_capture = StringIO()
     with patch.object(sys, "stdout", stdout_capture):
-        setup_print_dry_run_steps(
-            "docker compose", "postgresql://u:p@localhost:5433/db", "mid"
-        )
+        setup_print_dry_run_steps("docker compose", "postgresql://u:p@localhost:5433/db", "mid")
     out = stdout_capture.getvalue()
     assert "concurrent" in out.lower()
 
@@ -264,9 +255,7 @@ def test_yes_flag_answers_the_duckdb_prompt_without_input(
     """
     from corpus_kb._setup import install, setup_steps
 
-    monkeypatch.setattr(
-        "corpus_kb._setup.setup_duckdb.preinstall_extensions", lambda: 0
-    )
+    monkeypatch.setattr("corpus_kb._setup.setup_duckdb.preinstall_extensions", lambda: 0)
     monkeypatch.chdir(tmp_path)
     db = tmp_path / "kb.duckdb"
 
@@ -277,9 +266,7 @@ def test_yes_flag_answers_the_duckdb_prompt_without_input(
     monkeypatch.setattr(setup_steps, "ASSUME_YES", False)
     stdout_capture = StringIO()
     with patch.object(sys, "stdout", stdout_capture):
-        result = install.main(
-            ["setup", "--backend", "duckdb", "--dsn", str(db), "--yes"]
-        )
+        result = install.main(["setup", "--backend", "duckdb", "--dsn", str(db), "--yes"])
     assert result == 0
     con = importlib.import_module("duckdb").connect(str(db), read_only=True)
     applied = con.execute("SELECT count(*) FROM schema_migrations").fetchone()[0]
