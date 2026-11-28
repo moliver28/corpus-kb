@@ -463,6 +463,20 @@ async def _shared_statements_timeline(ctx: dict[str, Any]) -> dict[str, Any]:
     return await statements_tools_module.statements_timeline(ctx["pool"], config=ctx["config"])
 
 
+async def _shared_statements_saturation(ctx: dict[str, Any]) -> dict[str, Any]:
+    return await statements_tools_module.statements_saturation(ctx["pool"], config=ctx["config"])
+
+
+async def _shared_statements_merge(ctx: dict[str, Any]) -> dict[str, Any]:
+    return await statements_tools_module.statements_merge(ctx["pool"], config=ctx["config"])
+
+
+async def _shared_statements_logic(ctx: dict[str, Any]) -> dict[str, Any]:
+    return await statements_tools_module.statements_logic(
+        ctx["pool"], config=ctx["config"], operator="contradiction"
+    )
+
+
 async def _shared_conflicts_scan(ctx: dict[str, Any]) -> dict[str, Any]:
     return await conflicts_tools_module.conflicts_scan(ctx["pool"], config=ctx["config"])
 
@@ -1264,6 +1278,27 @@ LEGS: dict[str, _Leg] = {
         _post("/api/statements/timeline", {}),
         _sock("statements_timeline", {}),
         _mcp({}),
+    ),
+    # Claim ops (athena gate): saturation, merge (dry-run), logic. The
+    # logic leg pins the contradiction operator: it needs no statement
+    # inputs, so the stubbed world answers the honest empty envelope.
+    "statements_saturation": _Leg(
+        _shared_statements_saturation,
+        _post("/api/statements/saturation", {}),
+        _sock("statements_saturation", {}),
+        _mcp({}),
+    ),
+    "statements_merge": _Leg(
+        _shared_statements_merge,
+        _post("/api/statements/merge", {}),
+        _sock("statements_merge", {}),
+        _mcp({}),
+    ),
+    "statements_logic": _Leg(
+        _shared_statements_logic,
+        _post("/api/statements/logic", {"operator": "contradiction"}),
+        _sock("statements_logic", {"operator": "contradiction"}),
+        _mcp({"operator": "contradiction"}),
     ),
     # -- Living Corpus W3: conflict ops (resolve seeds + dismisses a flag).
     "conflicts_scan": _Leg(

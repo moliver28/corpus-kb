@@ -142,6 +142,29 @@ _SPECS: dict[str, _Spec] = {
     "statements_timeline": _Spec(
         _STMT, "statements_timeline", opts=(_Opt("text_query", "str"), _Opt("limit", "int", 200))
     ),
+    "statements_saturation": _Spec(
+        _STMT,
+        "statements_saturation",
+        opts=(_Opt("project_id", "str"), _Opt("template_id", "str")),
+    ),
+    "statements_merge": _Spec(
+        _STMT,
+        "statements_merge",
+        opts=(
+            _Opt("project_id", "str"),
+            _Opt("template_id", "str"),
+            _Opt("write", "bool", False),
+        ),
+    ),
+    "statements_logic": _Spec(
+        _STMT,
+        "statements_logic",
+        opts=(
+            _Opt("operator", "str"),
+            _Opt("statement_a", "str"),
+            _Opt("statement_b", "str"),
+        ),
+    ),
     "conflicts_scan": _Spec(_CONF, "conflicts_scan"),
     "conflicts_list": _Spec(
         _CONF, "conflicts_list", opts=(_Opt("verdict", "str"), _Opt("limit", "int", 50))
