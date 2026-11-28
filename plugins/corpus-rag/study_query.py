@@ -155,7 +155,7 @@ def cmd_ask(args) -> int:
     cli, _slug, study = study_commands.scoped_study(args.study_slug)
     try:
         envelope = op_runner.run_op(
-            cli, "ask", [f"question={args.question}"], study_server.base_url(study)
+            cli, "ask", [f"query={args.question}"], study_server.base_url(study)
         )
     except op_runner.OpError as exc:
         print(f"not ok: {exc}")

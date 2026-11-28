@@ -14,7 +14,9 @@ import pytest
 
 def _load_install_module() -> ModuleType:
     """Load the installer module without adding it to sys.path."""
-    install_path = Path(__file__).parent.parent / "src" / "corpus_kb" / "_setup" / "install.py"
+    install_path = (
+        Path(__file__).parent.parent / "src" / "corpus_kb" / "_setup" / "install.py"
+    )
     spec = importlib.util.spec_from_file_location("install", install_path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -96,16 +98,23 @@ async def test_setup_dry_run_build_local_lists_local_dockerfile() -> None:
         patch.object(install, "_detect_gpu_vram_gb", return_value=(0.0, False)),
         patch.object(install, "_find_compose_command", return_value="docker compose"),
     ):
-        result = await install.setup_cmd(config, dry_run=True, fresh=False, build_local=True)
+        result = await install.setup_cmd(
+            config, dry_run=True, fresh=False, build_local=True
+        )
 
     assert result == 0
     output = stdout_capture.getvalue()
-    assert "docker compose -f compose.yaml -f compose.build-local.yaml up -d --build" in output
+    assert (
+        "docker compose -f compose.yaml -f compose.build-local.yaml up -d --build"
+        in output
+    )
     assert "docker/postgres/Dockerfile" in output
 
 
 @pytest.mark.asyncio
-async def test_setup_dry_run_uses_default_dsn_when_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_setup_dry_run_uses_default_dsn_when_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """When no connection string is provided, setup falls back to the default DSN."""
     # Establish the stated precondition: the env override must be ABSENT.
     # The postgres-service CI leg exports CORPUS_KB_DATABASE_URL, and the
@@ -192,6 +201,88 @@ def test_setup_dry_run_defaults_the_checkpoint_state() -> None:
 
     stdout_capture = StringIO()
     with patch.object(sys, "stdout", stdout_capture):
-        setup_print_dry_run_steps("docker compose", "postgresql://u:p@localhost:5433/db", "mid")
+        setup_print_dry_run_steps(
+            "docker compose", "postgresql://u:p@localhost:5433/db", "mid"
+        )
     out = stdout_capture.getvalue()
     assert "concurrent" in out.lower()
+
+
+def test_setup_yes_flag_skips_the_confirm_prompt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With the --yes flag state set, confirm approves without calling input()."""
+    from corpus_kb._setup import setup_steps
+
+    monkeypatch.setattr(setup_steps, "ASSUME_YES", True)
+
+    def _fail(_prompt: str) -> str:
+        raise AssertionError("input() ran; --yes must skip the prompt")
+
+    monkeypatch.setattr("builtins.input", _fail)
+    assert setup_steps.confirm("Create the database.") is True
+
+
+def test_setup_confirm_prompts_and_reads_answers_when_yes_is_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Without --yes the prompt stays: y approves, n declines."""
+    from corpus_kb._setup import setup_steps
+
+    monkeypatch.setattr(setup_steps, "ASSUME_YES", False)
+    monkeypatch.setattr("builtins.input", lambda _prompt: "y")
+    assert setup_steps.confirm("Create the database.") is True
+    monkeypatch.setattr("builtins.input", lambda _prompt: "n")
+    assert setup_steps.confirm("Create the database.") is False
+
+
+def test_setup_parses_the_yes_flag(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`setup --dry-run --yes` parses and the flag reaches the confirm seam."""
+    from corpus_kb._setup import setup_steps
+
+    monkeypatch.setattr(setup_steps, "ASSUME_YES", False)
+    stdout_capture = StringIO()
+    with (
+        patch.object(sys, "stdout", stdout_capture),
+        patch.object(install.psutil, "virtual_memory", return_value=_Mem(8 * 1024**3)),
+        patch.object(install.psutil, "cpu_count", return_value=4),
+        patch.object(install, "_detect_gpu_vram_gb", return_value=(0.0, False)),
+        patch.object(install, "_find_compose_command", return_value=None),
+    ):
+        result = install.main(["setup", "--dry-run", "--yes"])
+    assert result == 0
+    assert setup_steps.ASSUME_YES is True
+
+
+def test_yes_flag_answers_the_duckdb_prompt_without_input(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """`setup --backend duckdb --yes` completes the apply run with no prompt.
+
+    This is the exact non-interactive path the plugin's provision takes
+    when stdin is not a TTY (smoke finding 3).
+    """
+    from corpus_kb._setup import install, setup_steps
+
+    monkeypatch.setattr(
+        "corpus_kb._setup.setup_duckdb.preinstall_extensions", lambda: 0
+    )
+    monkeypatch.chdir(tmp_path)
+    db = tmp_path / "kb.duckdb"
+
+    def _no_input(_prompt: str) -> str:
+        raise AssertionError("input() ran; --yes must answer the prompt")
+
+    monkeypatch.setattr("builtins.input", _no_input)
+    monkeypatch.setattr(setup_steps, "ASSUME_YES", False)
+    stdout_capture = StringIO()
+    with patch.object(sys, "stdout", stdout_capture):
+        result = install.main(
+            ["setup", "--backend", "duckdb", "--dsn", str(db), "--yes"]
+        )
+    assert result == 0
+    con = importlib.import_module("duckdb").connect(str(db), read_only=True)
+    applied = con.execute("SELECT count(*) FROM schema_migrations").fetchone()[0]
+    con.close()
+    assert applied > 0
+    assert "Stopped" not in stdout_capture.getvalue()
