@@ -89,7 +89,7 @@ async def duplicates_screen(
     space = await _load_vectors(pg_pool, tenant_id, config)
     if not space.ids:
         return _empty("empty", "pairs", _EMPTY_REASON, _EMPTY_REMEDY, 0, space.excluded_zero_count)
-    with vectors.pin_numeric_threads():
+    with vectors.pin_numeric_threads(), vectors.bench_stage("solve_s"):
         units = vectors.unit_rows(space.matrix)
         found: list[tuple[float, str, str]] = []
         for start in range(0, len(space.ids), _BLOCK):
@@ -146,7 +146,7 @@ async def outliers_rank(
             space.excluded_zero_count,
         )
     effective_k = min(int(k), total - 1)
-    with vectors.pin_numeric_threads():
+    with vectors.pin_numeric_threads(), vectors.bench_stage("solve_s"):
         units = vectors.unit_rows(space.matrix)
         rows: list[tuple[float, str]] = []
         for start in range(0, total, _BLOCK):
