@@ -1033,7 +1033,9 @@ jobs:
         run: pip install poethepoet
 
       - name: Install project (server + e2e driver)
-        run: pip install -e .
+        # The e2e server serves against the Postgres service above: the
+        # [postgres] extra is part of this install.
+        run: pip install -e '.[postgres]'
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
