@@ -284,6 +284,12 @@ def test_codebook_promote_binds_the_app_to_the_env_pinned_dsn(
 
 
 def _stub_cli_pool(monkeypatch: pytest.MonkeyPatch) -> _FakePool:
+    # The PG-path stub needs the CLI on the postgres engine explicitly:
+    # the shipped default is duckdb (W1-c), which opens the gateway.
+    monkeypatch.setenv("CORPUS_KB_DATABASE_BACKEND", "postgres")
+    monkeypatch.setenv(
+        "CORPUS_KB_DATABASE_URL", "postgresql://corpus_user:corpus_pass@localhost:5432/corpus_kb"
+    )
     pool = _FakePool()
 
     async def fake_create_pool(_conn_str: str) -> _FakePool:

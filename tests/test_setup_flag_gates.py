@@ -40,7 +40,9 @@ def test_setup_duck_refuses_skip_image_verify() -> None:
 def test_setup_pg_accepts_both() -> None:
     """Postgres targets pass the gate; the dry run prints and exits clean."""
     refuse_pg_only_setup_flags("postgres", build_local=True, skip_image_verify=True)  # no raise
-    result = runner.invoke(app, ["setup", "--dry-run", "--build-local", "--skip-image-verify"])
+    result = runner.invoke(
+        app, ["setup", "--backend", "postgres", "--dry-run", "--build-local", "--skip-image-verify"]
+    )
     assert result.exit_code == 0, result.output
     assert "ERROR" not in result.output
 

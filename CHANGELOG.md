@@ -1,3 +1,15 @@
+## Unreleased — the shipped storage default flips to DuckDB (perf program W1-c)
+
+The `database.backend` default is now `duckdb` with
+`connection_string: duckdb:///corpus.duckdb`, bound to
+`graph.backend: duckdb` in the same change: the loader refuses
+AGE/pgml while DuckDB is set, so the two keys must move together.
+Existing installs that set `database.backend: postgres` explicitly
+keep working unchanged — explicit beats default. Upgrade note: a
+fresh `corpus-kb setup` now runs the no-Docker DuckDB path; pass
+`--backend postgres` for the compose stack. `corpus-kb migrate-data`
+moves a corpus between engines without re-ingesting.
+
 ## Unreleased — ingestion recipes, calibrate-then-lock sweep, and honest gates (PRs #211–#214)
 
 The author → measure → apply loop for retrieval quality, documented in

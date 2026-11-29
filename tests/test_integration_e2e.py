@@ -51,6 +51,9 @@ def _schema_width_env(monkeypatch: pytest.MonkeyPatch, research_dsn: str):
     AGREE at 2560.
     """
     monkeypatch.setenv("CORPUS_KB_DATABASE_URL", research_dsn)
+    # These e2e tests run the Postgres path (the shipped default is
+    # duckdb, W1-c) — pin the backend to match the throwaway database.
+    monkeypatch.setenv("CORPUS_KB_DATABASE_BACKEND", "postgres")
     monkeypatch.setenv("CORPUS_KB_EMBEDDING_DIMENSIONS", str(SCHEMA_WIDTH))
 
 

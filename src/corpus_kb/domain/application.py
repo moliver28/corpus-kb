@@ -187,6 +187,14 @@ def get_app_for_config(cfg: dict[str, Any] | None) -> CorpusApplication:
     db_cfg = (cfg or {}).get("database", {})
     dsn = dsn_from_config(cfg)
     if str(db_cfg.get("backend") or "postgres") == "duckdb":
+        if dsn.startswith("postgresql://") or dsn.startswith("postgres://"):
+            raise ConfigError(
+                "database.backend is duckdb but the resolved connection string is a Postgres URL.",
+                remediation=(
+                    "Set database.backend: postgres to match the DSN (or"
+                    " drop the CORPUS_KB_DATABASE_URL override), then re-run."
+                ),
+            )
         return get_app(dsn or "", backend="duckdb")
     return get_app()
 

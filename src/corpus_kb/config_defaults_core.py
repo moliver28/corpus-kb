@@ -23,7 +23,9 @@ _CORE_CONFIG: dict[str, object] = {
         "socket_port": 0,
     },
     "graph": {
-        "backend": "age",
+        # duckdb is the shipped default (bound to database.backend:
+        # the backend-mix gate refuses AGE while duckdb is set).
+        "backend": "duckdb",
         # DuckDB graph traversal engine (graph.backend: duckdb only):
         # "cte" (recursive-CTE walker, deterministic) or "duckpgq" (the
         # DuckPGQ extension). Postgres ignores the key.

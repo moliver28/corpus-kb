@@ -57,7 +57,7 @@ async def test_setup_dry_run_lists_all_steps() -> None:
         patch.object(install, "_detect_gpu_vram_gb", return_value=(0.0, False)),
         patch.object(install, "_find_compose_command", return_value="docker compose"),
     ):
-        result = await install.setup_cmd(config, dry_run=True, fresh=False)
+        result = await install.setup_cmd(config, dry_run=True, fresh=False, backend="postgres")
 
     assert result == 0
     output = stdout_capture.getvalue()
@@ -96,7 +96,9 @@ async def test_setup_dry_run_build_local_lists_local_dockerfile() -> None:
         patch.object(install, "_detect_gpu_vram_gb", return_value=(0.0, False)),
         patch.object(install, "_find_compose_command", return_value="docker compose"),
     ):
-        result = await install.setup_cmd(config, dry_run=True, fresh=False, build_local=True)
+        result = await install.setup_cmd(
+            config, dry_run=True, fresh=False, build_local=True, backend="postgres"
+        )
 
     assert result == 0
     output = stdout_capture.getvalue()
@@ -118,7 +120,15 @@ async def test_setup_dry_run_uses_default_dsn_when_missing(monkeypatch: pytest.M
         patch.object(install.psutil, "cpu_count", return_value=4),
         patch.object(install, "_detect_gpu_vram_gb", return_value=(0.0, False)),
     ):
-        result = await install.setup_cmd({"installer": {}}, dry_run=True, fresh=False)
+        result = await install.setup_cmd(
+            {
+                "installer": {},
+                "database": {"backend": "postgres"},
+            },
+            dry_run=True,
+            fresh=False,
+            backend="postgres",
+        )
 
     assert result == 0
     output = stdout_capture.getvalue()
@@ -136,7 +146,15 @@ async def test_setup_dry_run_reports_missing_docker() -> None:
         patch.object(install.psutil, "cpu_count", return_value=4),
         patch.object(install, "_detect_gpu_vram_gb", return_value=(0.0, False)),
     ):
-        result = await install.setup_cmd({"installer": {}}, dry_run=True, fresh=False)
+        result = await install.setup_cmd(
+            {
+                "installer": {},
+                "database": {"backend": "postgres"},
+            },
+            dry_run=True,
+            fresh=False,
+            backend="postgres",
+        )
 
     assert result == 0
     output = stdout_capture.getvalue()
@@ -159,7 +177,7 @@ async def test_setup_dry_run_lists_pull_step_and_concurrency() -> None:
         patch.object(install, "_detect_gpu_vram_gb", return_value=(0.0, False)),
         patch.object(install, "_find_compose_command", return_value="docker compose"),
     ):
-        result = await install.setup_cmd(config, dry_run=True, fresh=False)
+        result = await install.setup_cmd(config, dry_run=True, fresh=False, backend="postgres")
 
     assert result == 0
     output = stdout_capture.getvalue()

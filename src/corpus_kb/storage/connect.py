@@ -53,7 +53,12 @@ def config_conn_str(cfg: dict[str, Any] | None) -> str:
     db = cast("dict[str, Any]", (cfg or {}).get("database") or {})
     conn_str = str(db.get("connection_string") or "")
     backend = str(db.get("backend") or "postgres")
-    if backend == "duckdb" and conn_str and not is_duckdb_dsn(conn_str):
+    if (
+        backend == "duckdb"
+        and conn_str
+        and not is_duckdb_dsn(conn_str)
+        and "://" not in conn_str  # a foreign URL passes through: never re-scheme it
+    ):
         return DUCKDB_DSN_PREFIX + conn_str.replace("\\", "/")
     return conn_str
 

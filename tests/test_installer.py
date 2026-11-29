@@ -133,7 +133,9 @@ async def test_doctor_reports_extensions_installed() -> None:
     patches = _doctor_patches(stdout_capture, {"age": (True, "1.5.0"), "pgml": (True, "2.10.0")})
     config = {
         "installer": {},
-        "database": {"connection_string": "postgresql://fake/db"},
+        # The AGE/pgml report needs the postgres backend explicitly
+        # (the shipped default is duckdb, W1-c).
+        "database": {"backend": "postgres", "connection_string": "postgresql://fake/db"},
     }
     with (
         patches[0],
@@ -159,7 +161,9 @@ async def test_doctor_reports_extensions_missing_with_remediation() -> None:
     patches = _doctor_patches(stdout_capture, {"age": (False, ""), "pgml": (False, "")})
     config = {
         "installer": {},
-        "database": {"connection_string": "postgresql://fake/db"},
+        # The AGE/pgml report needs the postgres backend explicitly
+        # (the shipped default is duckdb, W1-c).
+        "database": {"backend": "postgres", "connection_string": "postgresql://fake/db"},
     }
     with (
         patches[0],
@@ -268,7 +272,9 @@ async def test_setup_dry_run_does_not_write_state(tmp_path: Path) -> None:
         patch.object(install_module, "detect_profile", return_value=_minimal_profile()),
         patch.object(install_module, "_find_compose_command", return_value="docker compose"),
     ):
-        result = await install_module.setup_cmd(config, dry_run=True, fresh=False)
+        result = await install_module.setup_cmd(
+            config, dry_run=True, fresh=False, backend="postgres"
+        )
         assert result == 0
 
     assert not install_module._install_state_path(config).exists()
@@ -289,7 +295,9 @@ async def test_setup_fresh_resets_state_and_runs_all_phases(tmp_path: Path) -> N
         _phase_mocks(calls),
         patch.object(install_module, "_find_compose_command", return_value="docker compose"),
     ):
-        result = await install_module.setup_cmd(config, dry_run=False, fresh=True)
+        result = await install_module.setup_cmd(
+            config, dry_run=False, fresh=True, backend="postgres"
+        )
 
     assert result == 0
     assert install_module._install_state_path(config).exists()
@@ -315,7 +323,9 @@ async def test_setup_resume_skips_completed_phases(tmp_path: Path) -> None:
         _phase_mocks(calls),
         patch.object(install_module, "_find_compose_command", return_value="docker compose"),
     ):
-        result = await install_module.setup_cmd(config, dry_run=False, fresh=False)
+        result = await install_module.setup_cmd(
+            config, dry_run=False, fresh=False, backend="postgres"
+        )
 
     assert result == 0
     assert calls == ["models", "weights", "config"]
@@ -339,7 +349,9 @@ async def test_setup_resume_models_done_pulls_images(tmp_path: Path) -> None:
         _phase_mocks(calls),
         patch.object(install_module, "_find_compose_command", return_value="docker compose"),
     ):
-        result = await install_module.setup_cmd(config, dry_run=False, fresh=False)
+        result = await install_module.setup_cmd(
+            config, dry_run=False, fresh=False, backend="postgres"
+        )
 
     assert result == 0
     assert "pull" in calls
@@ -362,7 +374,9 @@ async def test_setup_dry_run_shows_resume_status(tmp_path: Path) -> None:
         patch.object(install_module, "detect_profile", return_value=_minimal_profile()),
         patch.object(install_module, "_find_compose_command", return_value="docker compose"),
     ):
-        result = await install_module.setup_cmd(config, dry_run=True, fresh=False)
+        result = await install_module.setup_cmd(
+            config, dry_run=True, fresh=False, backend="postgres"
+        )
         assert result == 0
 
     output = stdout_capture.getvalue()
@@ -491,7 +505,9 @@ async def test_setup_runs_compose_pull_and_ollama_pulls(tmp_path: Path) -> None:
         patch.object(setup_stack_module, "_run_cmd", side_effect=fake_run),
         patch.object(setup_common_module, "ollama_present_models", return_value=set()),
     ):
-        result = await install_module.setup_cmd(config, dry_run=False, fresh=True)
+        result = await install_module.setup_cmd(
+            config, dry_run=False, fresh=True, backend="postgres"
+        )
 
     assert result == 0
     assert any(cmd[:2] == ["docker", "compose"] and cmd[-1] == "pull" for cmd in cmds)
@@ -531,7 +547,9 @@ async def test_setup_pull_section_reports_before_models(tmp_path: Path) -> None:
         patch.object(install_module, "setup_compose_pull", side_effect=slow_pull),
         patch.object(install_module, "setup_pull_models", side_effect=fast_models),
     ):
-        result = await install_module.setup_cmd(config, dry_run=False, fresh=True)
+        result = await install_module.setup_cmd(
+            config, dry_run=False, fresh=True, backend="postgres"
+        )
 
     assert result == 0
     output = stdout_capture.getvalue()
@@ -555,7 +573,9 @@ async def test_setup_without_docker_suggests_duckdb_backend(tmp_path: Path) -> N
         patch.object(install_module, "setup_update_config", return_value=0),
         patch.object(install_module, "setup_pull_models", return_value=0),
     ):
-        result = await install_module.setup_cmd(config, dry_run=False, fresh=True)
+        result = await install_module.setup_cmd(
+            config, dry_run=False, fresh=True, backend="postgres"
+        )
 
     assert result == 0
     output = stdout_capture.getvalue()
@@ -576,7 +596,9 @@ async def test_setup_build_local_skips_image_pull(tmp_path: Path) -> None:
         patch.object(sys, "stdout", stdout_capture),
         _phase_mocks(calls),
     ):
-        result = await install_module.setup_cmd(config, dry_run=False, fresh=True, build_local=True)
+        result = await install_module.setup_cmd(
+            config, dry_run=False, fresh=True, build_local=True, backend="postgres"
+        )
 
     assert result == 0
     assert "pull" not in calls
@@ -595,7 +617,9 @@ async def test_setup_pull_failure_is_not_fatal(tmp_path: Path) -> None:
         _phase_mocks(calls, pull_rc=1),
         patch.object(install_module, "_find_compose_command", return_value="docker compose"),
     ):
-        result = await install_module.setup_cmd(config, dry_run=False, fresh=True)
+        result = await install_module.setup_cmd(
+            config, dry_run=False, fresh=True, backend="postgres"
+        )
 
     assert result != 0
     assert "compose" in calls
@@ -629,7 +653,9 @@ async def test_setup_verifies_image_by_default(tmp_path: Path) -> None:
         patch.object(install_module.shutil, "which", return_value="/usr/bin/cosign"),
         patch.object(install_module.subprocess, "run", side_effect=_cosign_run_stub(cosign_calls)),
     ):
-        result = await install_module.setup_cmd(config, dry_run=False, fresh=True)
+        result = await install_module.setup_cmd(
+            config, dry_run=False, fresh=True, backend="postgres"
+        )
 
     assert result == 0
     assert any(
@@ -659,7 +685,9 @@ async def test_setup_skips_image_verify_via_config(tmp_path: Path) -> None:
         patch.object(install_module.shutil, "which", return_value="/usr/bin/cosign"),
         patch.object(install_module.subprocess, "run", side_effect=_cosign_run_stub(cosign_calls)),
     ):
-        result = await install_module.setup_cmd(config, dry_run=False, fresh=True)
+        result = await install_module.setup_cmd(
+            config, dry_run=False, fresh=True, backend="postgres"
+        )
 
     assert result == 0
     assert not cosign_calls
@@ -680,7 +708,7 @@ async def test_setup_skips_image_verify_via_cli_flag(tmp_path: Path) -> None:
         patch.object(install_module.subprocess, "run", side_effect=_cosign_run_stub(cosign_calls)),
     ):
         result = await install_module.setup_cmd(
-            config, dry_run=False, fresh=True, skip_image_verify=True
+            config, dry_run=False, fresh=True, skip_image_verify=True, backend="postgres"
         )
 
     assert result == 0

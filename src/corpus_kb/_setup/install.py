@@ -413,7 +413,7 @@ async def setup_cmd(
     fresh: bool,
     build_local: bool = False,
     skip_image_verify: bool = False,
-    backend: str = "postgres",
+    backend: str = "duckdb",
     dsn: str = "",
 ) -> int:
     """One-flow guided setup for the docker-compose stack.
@@ -527,7 +527,7 @@ def main(argv: list[str] | None = None) -> int:
     setup_parser.add_argument(
         "--backend",
         choices=("postgres", "duckdb"),
-        default="postgres",
+        default="duckdb",
         help=(
             "Storage backend. duckdb = one local file, no Docker: "
             "creates the database file, migrations, event sidecar, and "

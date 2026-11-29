@@ -82,19 +82,18 @@ _FEATURE_CONFIG: dict[str, object] = {
         },
     },
     "database": {
-        # Storage engine selector: postgres (default) or duckdb. The
-        # backend-mix gate (backend_mix_errors) refuses Postgres-only
-        # engine selections (AGE, pgml) while duckdb is set. Consumed
-        # by the storage gateway (storage-portability program §3).
-        "backend": "postgres",
-        "connection_string": "postgresql://corpus_user:corpus_pass@localhost:5433/corpus_kb",
+        # Storage engine selector: duckdb (the shipped default, W1-c)
+        # or postgres (opt-in). The backend-mix gate (backend_mix_errors)
+        # refuses Postgres-only engines (AGE, pgml) while duckdb is set.
+        "backend": "duckdb",
+        "connection_string": "duckdb:///corpus.duckdb",
     },
     # extraction.backend is the PREFERRED extraction-backend key;
     # graph.extractor (above) stays as the accepted legacy alias.
     # "ml" is the shipped default (the packaged yaml value wins at
     # runtime either way; aligning the code side keeps duckdb
     # code-fallback environments loadable — pgml is Postgres-only and
-    # the backend-mix gate refuses it on duckdb AT LOAD).
+    # gate (backend_mix_errors) refuses Postgres-only engine
     "extraction": {
         "backend": "ml",
         # zero_shot: GLiNER2 NER + GLiNER-Relex relations under one

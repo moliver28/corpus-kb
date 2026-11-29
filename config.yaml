@@ -573,7 +573,7 @@ statements:
   max_per_chunk: 12
 
 graph:
-  backend: age
+  backend: duckdb
   # DuckDB graph traversal engine (graph.backend: duckdb only): "cte" is
   # the recursive-CTE walker (deterministic, default); "duckpgq" opts into
   # the DuckPGQ property-graph extension. Postgres ignores this key.
@@ -605,8 +605,8 @@ database:
   # Storage engine selector: postgres (default) or duckdb. The loader
   # refuses Postgres-only engines (AGE, pgml) while duckdb is set.
   # Env override: CORPUS_KB_DATABASE_BACKEND (docs/ADMIN.md).
-  backend: postgres
-  connection_string: postgresql://corpus_user:corpus_pass@localhost:5433/corpus_kb
+  backend: duckdb
+  connection_string: duckdb:///corpus.duckdb
 
 # LLM for chat + text generation via local Ollama HTTP API
 # (replaces archived pgai; no cloud APIs — nothing leaves the machine).
