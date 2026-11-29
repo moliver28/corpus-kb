@@ -469,6 +469,12 @@ jobs:
         run: |
           pip install poethepoet
           pip install -e ".[dev,duckdb]"
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            # Same fix as the windows test leg: unstructured pulls the pure
+            # python-magic package whose files shadow python-magic-bin's
+            # libmagic loader, and the magic import then hangs or crashes.
+            pip install --force-reinstall --no-deps python-magic-bin
+          fi
       - name: Per-op probes (one JSON line)
         if: needs.changes.outputs.bench_code == 'true'
         shell: bash
