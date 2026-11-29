@@ -463,9 +463,11 @@ jobs:
         # python-magic-bin (the Windows DLL) is win32-only, so the macOS
         # leg needs the system package before unstructured can import.
         if: runner.os == 'macos' && needs.changes.outputs.bench_code == 'true'
+        shell: bash
         run: brew install libmagic
       - name: Install poethepoet and project deps
         if: needs.changes.outputs.bench_code == 'true'
+        shell: bash # windows default is pwsh; this step uses bash syntax
         run: |
           pip install poethepoet
           pip install -e ".[dev,duckdb]"
