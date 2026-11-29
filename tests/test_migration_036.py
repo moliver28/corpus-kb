@@ -84,7 +84,7 @@ async def _bootstrap() -> None:
     conn = await asyncpg.connect(DSN)
     try:
         await conn.execute(SCHEMA_SQL.read_text(encoding="utf-8"))
-        from corpus_kb._setup.migrate import ensure_migrations_table
+        from corpus_kb._setup.migrate_postgres import ensure_migrations_table
 
         await ensure_migrations_table(conn)
         for path in sorted(MIGRATIONS.iterdir()):

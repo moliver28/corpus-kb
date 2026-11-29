@@ -15,9 +15,8 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Coroutine, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
-from typing import Any, Protocol, TypeAlias, cast, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, cast, runtime_checkable
 
-import asyncpg
 from typing_extensions import TypeIs
 
 from corpus_kb.storage.duckdb_gateway import DuckDbGateway
@@ -28,6 +27,9 @@ from corpus_kb.storage.duckdb_support import (
     duckdb_path_to_conn_string,
     map_connect_error,
 )
+
+if TYPE_CHECKING:
+    import asyncpg
 
 __all__ = [
     "APPEND_ONLY_TABLES",
@@ -73,8 +75,10 @@ class SqlGateway(Protocol):
 
 #: One SQL-speaking connection: the asyncpg transaction scope (pool path)
 #: or a gateway. The tenant_connection yield type; every helper that runs
-#: raw fetch/execute against either engine takes this.
-SqlConn: TypeAlias = asyncpg.Connection | SqlGateway
+#: raw fetch/execute against either engine takes this. The asyncpg arm is
+#: a forward reference: the DuckDB path imports this module without
+#: asyncpg installed (the ``[postgres]`` extra target).
+SqlConn: TypeAlias = "asyncpg.Connection | SqlGateway"
 
 
 def is_gateway(

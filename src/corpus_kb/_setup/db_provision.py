@@ -15,38 +15,21 @@ installer once used; this module owns URL parsing from now on.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from urllib.parse import quote, unquote, urlparse
 
 import asyncpg
 
+from corpus_kb._setup.quickstart_types import DsnParts, PgProbe
 from corpus_kb.storage.sql_ident import sql_identifier
 
-
-@dataclass
-class DsnParts:
-    """The five fields quickstart needs from a connection string."""
-
-    user: str
-    password: str
-    host: str
-    port: int
-    database: str
-
-
-@dataclass
-class PgProbe:
-    """One DSN probe outcome; the flags drive quickstart's resolution.
-
-    ``database_missing`` means the SERVER answered but the named
-    database does not exist; ``auth_failed`` means the role is missing
-    or the password is wrong. Both are provisionable states.
-    """
-
-    ok: bool
-    detail: str
-    database_missing: bool = False
-    auth_failed: bool = False
+__all__ = [
+    "DsnParts",
+    "PgProbe",
+    "ensure_role_and_database",
+    "fallback_dsn",
+    "parse_dsn",
+    "probe_dsn",
+]
 
 
 def parse_dsn(dsn: str) -> DsnParts:

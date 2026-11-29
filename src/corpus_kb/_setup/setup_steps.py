@@ -18,7 +18,6 @@ from __future__ import annotations
 import importlib
 import platform
 import subprocess
-import sys
 from collections.abc import Awaitable, Callable
 from typing import Any, cast
 from urllib.parse import urlsplit
@@ -138,16 +137,6 @@ def confirm(step: str) -> bool:
     """Ask user for explicit confirmation before a mutating step."""
     answer = input(f"{step}\nProceed? [y/N] ").strip().lower()
     return answer in {"y", "yes"}
-
-
-def install_python_deps() -> int:
-    """Run pip install -e .[dev] and return exit code."""
-    print("\n[Step 1/5] Installing Python dependencies...")
-    result = subprocess.run(
-        [sys.executable, "-m", "pip", "install", "-e", ".[dev]"],
-        cwd=".",
-    )
-    return result.returncode
 
 
 def _package_install_cmd(manager: str, package: str) -> list[str]:

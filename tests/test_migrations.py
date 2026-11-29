@@ -9,7 +9,8 @@ from pathlib import Path
 import asyncpg
 import pytest
 
-from corpus_kb._setup.migrate import prepare_age_session, run_migrations
+from corpus_kb._setup.migrate import run_migrations
+from corpus_kb._setup.migrate_postgres import prepare_age_session
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "src" / "corpus_kb" / "migrations"
 AGE_MIGRATION = MIGRATIONS_DIR / "004_enable_age.sql"

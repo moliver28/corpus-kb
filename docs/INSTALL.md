@@ -18,9 +18,10 @@ sample library and proves search works.
 
 The default models are `qwen3-embedding:4b` for vectors and `qwen3:4b`
 for answers. Each one downloads about 2.5 GB through Ollama. No Docker?
-Run `corpus-kb setup --backend duckdb` first, then re-run quickstart.
-A later `corpus-kb setup` can also pull the extraction weights
-(GLiNER2 and Relex, about 4 GB together).
+Answer yes when quickstart offers the local DuckDB file — it is the
+default. Or run `corpus-kb setup --backend duckdb` first, then re-run
+quickstart. A later `corpus-kb setup` can also pull the extraction
+weights (GLiNER2 and Relex, about 4 GB together).
 
 The rest of this page is the manual path from a clone.
 

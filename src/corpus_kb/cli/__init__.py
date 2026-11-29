@@ -263,6 +263,9 @@ def setup(
     skip_image_verify: bool = typer.Option(
         False, "--skip-image-verify", help="Postgres only. Skip image cosign verification."
     ),
+    with_dev: bool = typer.Option(
+        False, "--with-dev", help="Contributors: opt into the editable dev install."
+    ),
 ) -> int:
     """One-line setup: docker stack + database + migrations + models.
 
@@ -290,6 +293,8 @@ def setup(
         argv.append("--build-local")
     if skip_image_verify:
         argv.append("--skip-image-verify")
+    if with_dev:
+        argv.append("--with-dev")
     return install_main(argv)
 
 

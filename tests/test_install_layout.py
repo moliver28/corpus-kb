@@ -107,3 +107,71 @@ def test_latechunk_install_hint_routes_through_install_layout(
     finally:
         shim.__dict__.clear()
         shim.__dict__.update(saved)
+
+
+def test_extra_install_args_clone_form(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A clone gets the editable argv pip can run from the checkout root."""
+    import sys
+
+    monkeypatch.setattr(setup_assets, "_packaged_asset", lambda name: None)
+    (tmp_path / "pyproject.toml").write_text("[project]\n", encoding="utf-8")
+    monkeypatch.setattr(setup_assets, "_repo_root", lambda: tmp_path)
+    assert install_layout.extra_install_args("duckdb") == [
+        sys.executable,
+        "-m",
+        "pip",
+        "install",
+        "-e",
+        ".[duckdb]",
+    ]
+
+
+def test_extra_install_args_package_form(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """An installed layout gets the package-name argv (pipx-safe)."""
+    import sys
+
+    monkeypatch.setattr(setup_assets, "_packaged_asset", lambda name: None)
+    empty = tmp_path / "site-packages"
+    empty.mkdir()
+    monkeypatch.setattr(setup_assets, "_repo_root", lambda: empty)
+    assert install_layout.extra_install_args("duckdb") == [
+        sys.executable,
+        "-m",
+        "pip",
+        "install",
+        "corpus-kb[duckdb]",
+    ]
+
+
+def test_extra_install_cwd_clone_is_checkout_root(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The clone cwd is the folder holding pyproject.toml."""
+    monkeypatch.setattr(setup_assets, "_packaged_asset", lambda name: None)
+    (tmp_path / "pyproject.toml").write_text("[project]\n", encoding="utf-8")
+    monkeypatch.setattr(setup_assets, "_repo_root", lambda: tmp_path)
+    assert install_layout.extra_install_cwd() == str(tmp_path)
+
+
+def test_extra_install_cwd_none_when_installed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The installed layout needs no working directory."""
+    monkeypatch.setattr(setup_assets, "_packaged_asset", lambda name: None)
+    empty = tmp_path / "site-packages"
+    empty.mkdir()
+    monkeypatch.setattr(setup_assets, "_repo_root", lambda: empty)
+    assert install_layout.extra_install_cwd() is None
+
+
+def test_extra_install_args_agree_with_display_command(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The argv and the display form never disagree about editability."""
+    monkeypatch.setattr(setup_assets, "_packaged_asset", lambda name: None)
+    empty = tmp_path / "site-packages"
+    empty.mkdir()
+    monkeypatch.setattr(setup_assets, "_repo_root", lambda: empty)
+    args = install_layout.extra_install_args("latechunk")
+    command = install_layout.extra_install_command("latechunk")
+    assert ("-e" in args) == ('-e "' in command)

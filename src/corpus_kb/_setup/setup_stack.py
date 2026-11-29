@@ -57,25 +57,32 @@ def _find_compose_command() -> str | None:
 def _verify_postgres_image(image: str, skip_verify: bool) -> None:
     """Verify the Postgres container image signature using cosign.
 
+    A missing cosign binary no longer blocks setup (perf program W1-a
+    item 2): one loud warning line prints and the run continues, because
+    the default expects verification but a hard failure would strand
+    every cosign-less novice. An explicit opt-out
+    (``--skip-image-verify`` or ``installer.verify_image_signature:
+    false``) skips silently as before.
+
     Args:
         image: Container image reference to verify.
         skip_verify: When True, verification is skipped and the function returns
             without invoking cosign.
 
     Raises:
-        RuntimeError: If cosign is not installed or if verification fails.
+        RuntimeError: If cosign is installed but verification fails.
     """
     if skip_verify:
         print("  Skipping Postgres image signature verification.")
         return
 
     if not shutil.which("cosign"):
-        raise RuntimeError(
-            "cosign is required for Postgres image signature verification. "
-            "Install cosign (https://docs.sigstore.dev/cosign/installation/) "
-            "or disable verification with --skip-image-verify or "
-            "installer.verify_image_signature: false in config.yaml."
+        print(
+            "  WARNING: cosign not found; signature verification skipped. "
+            "Install cosign or set installer.verify_image_signature: false "
+            "to silence this."
         )
+        return
 
     print(f"  Verifying signature for {image}...")
     try:
