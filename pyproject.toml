@@ -756,11 +756,12 @@ help = "Docker compose app-stack smoke: default-stack contract, build, boot, doc
 cmd = "python scripts/pypi_smoke.py"
 help = "PyPI wheel smoke: fresh venv, unpinned corpus-kb install, CLI boot proof (--help, doctor, demo-kb --help)"
 
-# Plain-language gate (zero-drift Wave 5A, program standard 6). The full
-# suite already includes it; this target runs the gate alone.
+# Plain-language gate (zero-drift Wave 5A, program standard 6; perf-program
+# W0-b narrowed the scope: docs + session-chat/UI strings). The full suite
+# already includes it; this target runs the gate alone.
 [tool.poe.tasks.ste]
-cmd = "python -m pytest tests/test_plain_language.py -m ste -q --tb=short"
-help = "ASD-STE100 plain-language gate: docs grade, error strings, tool docstrings"
+cmd = "python -m pytest tests/test_plain_language.py tests/test_ui_strings_ste.py tests/test_ui_progression_strings_ste.py -m ste -q --tb=short"
+help = "ASD-STE100 plain-language gate: docs grade + session-chat strings"
 
 # Latency ceiling gate (master-db W2, spec section 9, zero-drift rule 10).
 # The script measures the P1-P4 p50s on scratch DuckDB stores and compares
@@ -769,15 +770,15 @@ help = "ASD-STE100 plain-language gate: docs grade, error strings, tool docstrin
 cmd = "python scripts/bench_latency.py --check"
 help = "Latency ceilings P1-P4 (bench_latency.py). Reference runner only: Ollama down. A local machine with Ollama up runs red by design; an offline machine skips the P1 cold-start path with a typed SKIP line."
 
-# Per-op probe harness (perf-program W0-a, zero-drift rule 10: poe target +
-# ci.yml bench-ops job + enforcement-map row). REPORT-ONLY this PR: the seven
-# probes (route-register load, DuckDB chunk write, DuckDB entity/relation
-# write, graph batch add, embed-cache decode/encode, config load, late-chunk
-# pool) print one JSON line of p50s. The W0-b PR flips the cmd to --check
-# against the bench_ops_* ceilings in scripts/quality-baselines.json.
+# Per-op probe harness (perf-program W0, zero-drift rule 10: poe target +
+# ci.yml bench-ops job + enforcement-map row). ENFORCING since W0-b: the
+# seven probes (route-register load, DuckDB chunk write, DuckDB
+# entity/relation write, graph batch add, embed-cache decode/encode, config
+# load, late-chunk pool) print one JSON line of p50s and --check compares
+# them with the bench_ops_* ceilings in scripts/quality-baselines.json.
 [tool.poe.tasks.bench-ops]
-cmd = "python scripts/bench_ops.py --write"
-help = "Per-op probes (bench_ops.py), report-only in W0-a: route-register load, DuckDB chunk write, DuckDB entity/relation write, graph batch add, embed-cache decode/encode, config load, late-chunk pool. Reference runner only: Ollama down is the designed degraded path."
+cmd = "python scripts/bench_ops.py --check"
+help = "Per-op p50 ceilings (bench_ops.py): route-register load, DuckDB chunk write, DuckDB entity/relation write, graph batch add, embed-cache decode/encode, config load, late-chunk pool. Reference runner only (ubuntu-latest): Ollama down is the designed degraded path; other machines report advisory numbers and may run red."
 
 [tool.poe.tasks.verify]
 sequence = ["lint", "lint-imports", "format-check", "types", "dead-code", "deps", "complexity", "size-ratchet", "dup-check", "audit-deps", "test"]

@@ -4,7 +4,16 @@ Vale (``.vale.ini`` + ``styles/CorpusSTE``) lints the Markdown; it cannot
 reach Python strings. This module is the Python half of the gate. Run it
 with ``pytest -m ste`` (marker registered in ``pyproject.toml``).
 
-Three checks:
+Scope (perf-program W0-b, owner ruling 2026-11-27): the gate walks docs
+and session-chat/UI strings only. The session-chat/UI walks live in
+``tests/test_ui_strings_ste.py`` and
+``tests/test_ui_progression_strings_ste.py``; they import the shared
+helpers from this module. The error-taxonomy remediation walk and the
+MCP tool docstring walk RETIRED from the gate with that ruling; rule 6
+plain-English stays binding as authoring guidance for the strings those
+walks used to cover.
+
+The remaining check here:
 
 (a) Docs + README: Flesch-Kincaid grade <= 12 per document, and no
     sentence over 30 words inside a quickstart section. Code fences, inline
@@ -13,12 +22,6 @@ Three checks:
     Wave 5B REWRITE of the README/docs and is enforced per-file in Wave
     5B's package, not here. Files Wave 5B owns are skipped with a named
     reason until that rewrite lands.
-(b) Error taxonomy: every ``CorpusError`` subclass (the ``ERROR_MAP``
-    consumers in ``corpus_kb/errors.py``) must expose a ``remediation``
-    whose sentences are 20 words or fewer and carry no banned idiom.
-(c) Registered MCP tools: the docstring of every tool the ``mcp_tools``
-    registry resolves must exist, and its first sentence must be 25 words
-    or fewer.
 
 The gate must pass on the tree as committed. Fix flagged strings in your
 own scope; list out-of-scope findings in the wave report instead.
@@ -136,90 +139,4 @@ def test_quickstart_sentences_short() -> None:
                     offenders.append(f"{path.name} [{heading}]: {sentence.strip()[:120]}")
     assert not offenders, (
         f"Quickstart sentences over {MAX_QUICKSTART_SENTENCE_WORDS} words: {offenders}"
-    )
-
-
-# ---------------------------------------------------------------------------
-# (b) Error taxonomy remediations
-# ---------------------------------------------------------------------------
-
-
-def _corpus_error_subclasses() -> list[type]:
-    import corpus_kb.errors as errors_module
-    from corpus_kb.errors import CorpusError
-
-    return [
-        obj
-        for obj in vars(errors_module).values()
-        if isinstance(obj, type) and issubclass(obj, CorpusError)
-    ]
-
-
-@pytest.mark.parametrize("cls", _corpus_error_subclasses(), ids=lambda c: c.__name__)
-def test_error_remediation_plain_language(cls: type) -> None:
-    """Remediation text: sentences <= 20 words, no banned idioms, str() honest."""
-    from corpus_kb.errors import CorpusError
-
-    assert issubclass(cls, CorpusError)
-    instance = cls("probe message")
-    # str() round-trips the message the raise site passes (taxonomy contract).
-    assert str(instance) == "probe message"
-    remediation = instance.remediation
-    assert remediation.strip(), f"{cls.__name__} carries an empty remediation"
-    for sentence in _sentences(remediation):
-        assert _words(sentence) <= 20, (
-            f"{cls.__name__} remediation sentence over 20 words: {sentence!r}"
-        )
-    hit = IDIOM_RX.search(remediation)
-    assert hit is None, f"{cls.__name__} remediation uses banned idiom {hit.group(0)!r}"
-
-
-def test_base_class_default_remediation_plain_language() -> None:
-    """The CorpusError base remediation follows the same rules."""
-    from corpus_kb.errors import CorpusError
-
-    remediation = CorpusError.remediation
-    for sentence in _sentences(remediation):
-        assert _words(sentence) <= 20, f"base remediation sentence over 20 words: {sentence!r}"
-    hit = IDIOM_RX.search(remediation)
-    assert hit is None, f"base remediation uses banned idiom {hit.group(0)!r}"
-
-
-# ---------------------------------------------------------------------------
-# (c) Registered MCP tool docstrings
-# ---------------------------------------------------------------------------
-
-
-def _registered_tool_functions() -> list[tuple[str, object]]:
-    from corpus_kb.contracts import OPERATIONS
-    from corpus_kb.contracts.model import MCP, surfaces_of
-    from corpus_kb.mcp_tools import REGISTRY_TOOL_FUNCTIONS, TOOL_LAYER_OVERRIDES, resolve_function
-
-    specs: dict[str, str] = {}
-    for op in OPERATIONS:
-        mcp = surfaces_of(op, MCP)
-        if not mcp:
-            continue
-        specs[mcp[0].route] = TOOL_LAYER_OVERRIDES.get(op.name, op.handler)
-    for name, spec in REGISTRY_TOOL_FUNCTIONS.items():
-        specs.setdefault(name, spec)
-    return [(name, resolve_function(spec)) for name, spec in sorted(specs.items())]
-
-
-MAX_TOOL_FIRST_SENTENCE_WORDS = 25
-
-
-_tool_fns = _registered_tool_functions()
-
-
-@pytest.mark.parametrize(("name", "fn"), _tool_fns, ids=[name for name, _ in _tool_fns])
-def test_tool_docstring_first_sentence(name: str, fn: object) -> None:
-    """Every registered tool documents itself: first sentence <= 25 words."""
-    doc = getattr(fn, "__doc__", None)
-    assert doc and doc.strip(), f"tool {name} ({fn}) has no docstring"
-    flat = " ".join(doc.strip().split())
-    first = _sentences(flat)[0]
-    assert _words(first) <= MAX_TOOL_FIRST_SENTENCE_WORDS, (
-        f"tool {name}: first docstring sentence is {_words(first)} words "
-        f"(max {MAX_TOOL_FIRST_SENTENCE_WORDS}): {first[:120]}"
     )
