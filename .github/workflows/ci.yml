@@ -472,7 +472,16 @@ jobs:
       - name: Per-op probes (one JSON line)
         if: needs.changes.outputs.bench_code == 'true'
         shell: bash
-        run: poe bench-ops | tee bench-ops-report.json
+        # The windows runner's temp FS runs the DuckDB write-path probes
+        # pathologically slow (94+ minutes without one probe completing);
+        # the leg sets CORPUS_KB_BENCH_OPS_SKIP_DUCKDB=1, so bench_ops
+        # reports the in-process probes and nulls the store-backed keys
+        # with typed SKIP lines (honest skip, the offline-P1 pattern).
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            export CORPUS_KB_BENCH_OPS_SKIP_DUCKDB=1
+          fi
+          poe bench-ops | tee bench-ops-report.json
       - name: Upload the report artifact
         if: always() && needs.changes.outputs.bench_code == 'true'
         uses: actions/upload-artifact@v4

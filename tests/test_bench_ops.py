@@ -180,3 +180,35 @@ def test_embedding_mode_observed_is_honest(monkeypatch: Any) -> None:
     monkeypatch.setenv("CORPUS_KB_OLLAMA_HOST", "http://127.0.0.1:9")
     mode = asyncio.run(bench.embedding_mode_observed())
     assert mode == "pooled"
+
+
+def test_skip_duckdb_mode_nulls_the_store_probes(monkeypatch: Any, capsys: Any) -> None:
+    """The windows-CI leg skips the DuckDB probes honestly (runner FS pathology).
+
+    The in-process probes still run; every store-backed key goes null with a
+    typed SKIP line, and no store driver is invoked.
+    """
+    duck = _load("_bench_ops_duckdb")
+
+    def _refuse(*args: Any, **kwargs: Any) -> None:
+        raise AssertionError("no store driver may run in skip-duckdb mode")
+
+    monkeypatch.setenv("CORPUS_KB_BENCH_OPS_SKIP_DUCKDB", "1")
+    monkeypatch.setattr(duck, "chunk_write_samples", _refuse)
+    monkeypatch.setattr(duck, "entrel_write_samples", _refuse)
+    monkeypatch.setattr(duck, "graph_batch_samples", _refuse)
+    measured = asyncio.run(bench.measure(1))
+    for key in (
+        "bench_ops_duckdb_chunk_write_p50_ms",
+        "bench_ops_duckdb_entrel_write_p50_ms",
+        "bench_ops_graph_batch_p50_ms",
+        "bench_ops_graph_batch_pg_p50_ms",
+        "bench_ops_embedding_mode_observed",
+    ):
+        assert measured[key] is None
+    err = capsys.readouterr().err
+    assert "SKIP duckdb probes" in err
+    assert measured["bench_ops_route_register_load_p50_ms"] > 0.0
+    assert measured["bench_ops_embed_cache_decode_p50_ms"] > 0.0
+    assert measured["bench_ops_config_load_p50_ms"] > 0.0
+    assert measured["screen_stage_split_s"] is None

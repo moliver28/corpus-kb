@@ -71,6 +71,12 @@ BASELINE_KEYS = (
     "bench_ops_config_load_p50_ms",
 )
 DEFAULT_ITERATIONS = 5
+# The windows CI runner's temp FS makes the DuckDB write-path probes
+# pathologically slow (94+ minutes with no probe completing). The CI job
+# sets this env there; the leg then reports the in-process probes only
+# and nulls every store-backed key with a typed SKIP line (honest skip,
+# the same semantics as the offline P1 path in bench_latency).
+SKIP_DUCKDB_ENV = "CORPUS_KB_BENCH_OPS_SKIP_DUCKDB"
 
 
 async def screen_stage_split() -> dict[str, float]:
@@ -122,16 +128,27 @@ async def embedding_mode_observed() -> str:
 async def measure(iterations: int) -> dict[str, Any]:
     """Run every probe; return the p50s keyed by the baseline keys plus extras."""
     measured: dict[str, Any] = {}
+    skip_duckdb = os.environ.get(SKIP_DUCKDB_ENV) == "1"
     measured["bench_ops_route_register_load_p50_ms"] = percentile(route_register_samples(), 50)
-    measured["bench_ops_duckdb_chunk_write_p50_ms"] = percentile(
-        await chunk_write_samples(iterations), 50
-    )
-    measured["bench_ops_duckdb_entrel_write_p50_ms"] = percentile(
-        await entrel_write_samples(iterations), 50
-    )
-    measured["bench_ops_graph_batch_p50_ms"] = percentile(
-        await graph_batch_samples(iterations), 50
-    )
+    if skip_duckdb:
+        print(
+            "[bench-ops] SKIP duckdb probes: the runner temp FS runs the write-path "
+            "probes pathologically slow; the in-process probes still report.",
+            file=sys.stderr,
+        )
+        measured["bench_ops_duckdb_chunk_write_p50_ms"] = None
+        measured["bench_ops_duckdb_entrel_write_p50_ms"] = None
+        measured["bench_ops_graph_batch_p50_ms"] = None
+    else:
+        measured["bench_ops_duckdb_chunk_write_p50_ms"] = percentile(
+            await chunk_write_samples(iterations), 50
+        )
+        measured["bench_ops_duckdb_entrel_write_p50_ms"] = percentile(
+            await entrel_write_samples(iterations), 50
+        )
+        measured["bench_ops_graph_batch_p50_ms"] = percentile(
+            await graph_batch_samples(iterations), 50
+        )
     print(
         "[bench-ops] SKIP graph batch PG variant: no PG service on the bench runner.",
         file=sys.stderr,
@@ -148,8 +165,12 @@ async def measure(iterations: int) -> dict[str, Any]:
     measured["bench_ops_latechunk_pool_degraded_p50_ms"] = (
         None if pool is None else percentile(pool[1], 50)
     )
-    measured["bench_ops_embedding_mode_observed"] = await embedding_mode_observed()
-    measured["screen_stage_split_s"] = await screen_stage_split()
+    if skip_duckdb:
+        measured["bench_ops_embedding_mode_observed"] = None
+        measured["screen_stage_split_s"] = None
+    else:
+        measured["bench_ops_embedding_mode_observed"] = await embedding_mode_observed()
+        measured["screen_stage_split_s"] = await screen_stage_split()
     return measured
 
 
