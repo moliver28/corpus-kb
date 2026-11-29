@@ -1,9 +1,10 @@
 """Tests for the pull steps setup runs concurrently (install-ease W1).
 
 The compose pull and the model pulls are the two slow network steps of
-setup. These tests drive the error, dry-run, and consent paths of
+setup. These tests drive the error, dry-run, consent, and skip paths of
 ``setup_pulls`` directly, so a missing asset or a declined prompt
-prints its line and never starts a download.
+prints its line and never starts a download. The ``/api/tags`` probe is
+patched at its ``setup_common`` seam, so no test touches the network.
 """
 
 from __future__ import annotations
@@ -12,9 +13,11 @@ from pathlib import Path
 
 import pytest
 
-from corpus_kb._setup import setup_assets, setup_stack
+from corpus_kb._setup import setup_assets, setup_common, setup_stack
+from corpus_kb._setup import setup_pulls as setup_pulls_module
 from corpus_kb._setup.setup_pulls import (
     collect_model_consents,
+    install_ollama_model,
     pull_models_consents,
     setup_compose_pull,
     setup_pull_models,
@@ -39,6 +42,31 @@ def _record_runs(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
 
     monkeypatch.setattr(setup_stack, "_run_cmd", fake_run)
     return commands
+
+
+def _patch_tags_probe(monkeypatch: pytest.MonkeyPatch, present: set[str] | None) -> list[str]:
+    """Patch the tags probe seam to answer ``present``; record probed URLs."""
+    probed: list[str] = []
+
+    def fake_probe(base_url: str) -> set[str] | None:
+        probed.append(base_url)
+        return present
+
+    monkeypatch.setattr(setup_common, "ollama_present_models", fake_probe)
+    monkeypatch.setattr(setup_common, "embedding_base_url", lambda: "http://localhost:11434")
+    return probed
+
+
+class _FakeSubprocess:
+    """A subprocess stand-in that records ``run`` commands and answers ``rc``."""
+
+    def __init__(self, returncode: int) -> None:
+        self.returncode = returncode
+        self.calls: list[list[str]] = []
+
+    def run(self, cmd: list[str]) -> _FakeSubprocess:
+        self.calls.append(cmd)
+        return self
 
 
 def test_compose_pull_missing_file_prints_error(
@@ -111,20 +139,89 @@ def test_pull_models_consents_skips_declined_models(
 ) -> None:
     """A declined model prints its skip line and starts no download."""
     commands = _record_runs(monkeypatch)
+    probed = _patch_tags_probe(monkeypatch, set())
     consents = [(model, False) for model in SETUP_REQUIRED_MODELS]
 
     exit_code = pull_models_consents(consents)
 
     assert exit_code == 0
     assert commands == []
+    assert probed == []  # Nothing agreed: the tags probe never runs.
     out = capsys.readouterr().out
     for model in SETUP_REQUIRED_MODELS:
         assert f"  Skipped {model}." in out
 
 
+def test_pull_models_consents_skips_present_models(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A model Ollama already has prints its skip line and starts no download."""
+    commands = _record_runs(monkeypatch)
+    probed = _patch_tags_probe(monkeypatch, {SETUP_REQUIRED_MODELS[0]})
+
+    exit_code = pull_models_consents([(model, True) for model in SETUP_REQUIRED_MODELS])
+
+    assert exit_code == 0
+    assert commands == [["ollama", "pull", SETUP_REQUIRED_MODELS[1]]]
+    assert probed == ["http://localhost:11434"]
+    out = capsys.readouterr().out
+    assert f"  {SETUP_REQUIRED_MODELS[0]} already present — skipped." in out
+    assert f"  {SETUP_REQUIRED_MODELS[1]} already present" not in out
+
+
+def test_pull_models_consents_probes_the_tags_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """One /api/tags probe covers every agreed model (issue #634)."""
+    commands = _record_runs(monkeypatch)
+    probed = _patch_tags_probe(monkeypatch, set())
+
+    exit_code = pull_models_consents([(model, True) for model in SETUP_REQUIRED_MODELS])
+
+    assert exit_code == 0
+    assert len(probed) == 1
+    assert commands == [["ollama", "pull", model] for model in SETUP_REQUIRED_MODELS]
+
+
+def test_pull_models_consents_unreachable_ollama_pulls_everything(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An unanswered probe skips nothing: every agreed model still pulls."""
+    commands = _record_runs(monkeypatch)
+    probed = _patch_tags_probe(monkeypatch, None)
+
+    exit_code = pull_models_consents([(model, True) for model in SETUP_REQUIRED_MODELS])
+
+    assert exit_code == 0
+    assert probed == ["http://localhost:11434"]
+    assert commands == [["ollama", "pull", model] for model in SETUP_REQUIRED_MODELS]
+    assert "already present" not in capsys.readouterr().out
+
+
+def test_pull_models_consents_unreachable_ollama_fails_honestly(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """With the probe down, a failing pull still makes the exit nonzero."""
+    _patch_tags_probe(monkeypatch, None)
+    commands: list[list[str]] = []
+
+    def failing_run(cmd: list[str], **_kwargs: object) -> int:
+        commands.append(cmd)
+        return 1
+
+    monkeypatch.setattr(setup_stack, "_run_cmd", failing_run)
+
+    exit_code = pull_models_consents([(SETUP_REQUIRED_MODELS[0], True)])
+
+    assert exit_code == 1
+    assert commands == [["ollama", "pull", SETUP_REQUIRED_MODELS[0]]]
+    assert "already present" not in capsys.readouterr().out
+
+
 def test_pull_models_consents_pulls_agreed_models(monkeypatch: pytest.MonkeyPatch) -> None:
     """Each agreed model pulls in order; one failure makes the exit nonzero."""
     commands = _record_runs(monkeypatch)
+    _patch_tags_probe(monkeypatch, set())
     consents = [(SETUP_REQUIRED_MODELS[0], True), (SETUP_REQUIRED_MODELS[1], False)]
 
     assert pull_models_consents(consents) == 0
@@ -181,9 +278,68 @@ def test_setup_pull_models_asks_when_consents_missing(monkeypatch: pytest.Monkey
 
     monkeypatch.setattr(setup_stack, "_confirm_fn", lambda: fake_confirm)
     commands = _record_runs(monkeypatch)
+    _patch_tags_probe(monkeypatch, set())
 
     exit_code = setup_pull_models(apply=True, consents=None)
 
     assert exit_code == 0
     assert questions == [f"Pull Ollama model '{model}'." for model in SETUP_REQUIRED_MODELS]
     assert commands == [["ollama", "pull", model] for model in SETUP_REQUIRED_MODELS]
+
+
+@pytest.mark.parametrize(
+    ("present", "expected_calls"),
+    [
+        (set(), [["ollama", "pull", "model-x"]]),  # A missing model still pulls.
+        ({"model-x"}, []),  # A present model skips: no download starts.
+    ],
+)
+def test_install_ollama_model_tags_gate(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    present: set[str],
+    expected_calls: list[list[str]],
+) -> None:
+    """The legacy install pull honors the tags gate (issue #634)."""
+    questions: list[str] = []
+
+    def fake_confirm(question: str) -> bool:
+        questions.append(question)
+        return True
+
+    monkeypatch.setattr(setup_stack, "_confirm_fn", lambda: fake_confirm)
+    probed = _patch_tags_probe(monkeypatch, present)
+    fake_subprocess = _FakeSubprocess(returncode=0)
+    monkeypatch.setattr(setup_pulls_module, "subprocess", fake_subprocess)
+
+    exit_code = install_ollama_model("model-x", apply=True)
+
+    assert exit_code == 0
+    assert probed == ["http://localhost:11434"]
+    assert fake_subprocess.calls == expected_calls
+    assert questions == ["Pull Ollama model 'model-x'."]
+    out = capsys.readouterr().out
+    if present:
+        assert "  model-x already present — skipped." in out
+    else:
+        assert "already present" not in out
+
+
+def test_install_ollama_model_unreachable_ollama_still_pulls(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An unanswered probe skips nothing: the pull runs and its failure propagates."""
+
+    def fake_confirm(question: str) -> bool:
+        return True
+
+    monkeypatch.setattr(setup_stack, "_confirm_fn", lambda: fake_confirm)
+    _patch_tags_probe(monkeypatch, None)
+    fake_subprocess = _FakeSubprocess(returncode=3)
+    monkeypatch.setattr(setup_pulls_module, "subprocess", fake_subprocess)
+
+    exit_code = install_ollama_model("model-x", apply=True)
+
+    assert exit_code == 3
+    assert fake_subprocess.calls == [["ollama", "pull", "model-x"]]
+    assert "already present" not in capsys.readouterr().out

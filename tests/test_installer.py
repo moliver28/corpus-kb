@@ -21,6 +21,8 @@ if str(_REPO_SRC) not in sys.path:
 
 from corpus_kb._setup import install as install_module  # noqa: E402
 from corpus_kb._setup import setup_assets as setup_assets_module  # noqa: E402
+from corpus_kb._setup import setup_common as setup_common_module  # noqa: E402
+from corpus_kb._setup import setup_pulls as setup_pulls_module  # noqa: E402
 from corpus_kb._setup import setup_stack as setup_stack_module  # noqa: E402
 from corpus_kb.config import load_config as runtime_load_config  # noqa: E402
 
@@ -487,6 +489,7 @@ async def test_setup_runs_compose_pull_and_ollama_pulls(tmp_path: Path) -> None:
         patch.object(install_module, "setup_update_config", return_value=0),
         patch.object(setup_assets_module, "resolve_setup_asset", return_value=compose_fixture),
         patch.object(setup_stack_module, "_run_cmd", side_effect=fake_run),
+        patch.object(setup_common_module, "ollama_present_models", return_value=set()),
     ):
         result = await install_module.setup_cmd(config, dry_run=False, fresh=True)
 
@@ -884,13 +887,35 @@ def test_pull_models_consents_skips_declined_models(
 
 def test_pull_models_consents_pulls_agreed_models() -> None:
     """An agreed model runs one bounded ollama pull."""
-    from corpus_kb._setup import setup_stack
+    from corpus_kb._setup import setup_common, setup_stack
     from corpus_kb._setup.setup_pulls import pull_models_consents
 
-    with patch.object(setup_stack, "_run_cmd", return_value=0) as run:
+    with (
+        patch.object(setup_common, "ollama_present_models", return_value=set()),
+        patch.object(setup_stack, "_run_cmd", return_value=0) as run,
+    ):
         rc = pull_models_consents([("model-x", True)])
     assert rc == 0
     run.assert_called_once_with(["ollama", "pull", "model-x"], timeout=600)
+
+
+def test_install_ollama_model_skips_present_model(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The re-exported install pull honors the tags gate (issue #634)."""
+    from corpus_kb._setup import setup_common
+
+    with (
+        patch.object(install_module, "confirm", return_value=True),
+        patch.object(setup_common, "embedding_base_url", return_value="http://localhost:11434"),
+        patch.object(setup_common, "ollama_present_models", return_value={"model-x"}),
+        patch.object(setup_pulls_module, "subprocess") as fake_subprocess,
+    ):
+        rc = install_module.install_ollama_model("model-x", True)
+
+    assert rc == 0
+    fake_subprocess.run.assert_not_called()
+    assert "  model-x already present — skipped." in capsys.readouterr().out
 
 
 def test_setup_start_compose_missing_compose_file_errors(
