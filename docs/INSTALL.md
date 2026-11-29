@@ -190,12 +190,12 @@ git clone https://github.com/moliver28/corpus-kb.git
 cd corpus-kb
 python -m venv .venv
 source .venv/bin/activate  # on Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
+pip install -e ".[dev,postgres]"
 ```
 
 All remaining commands in this guide run from the repo root.
 
-`[dev]` installs pytest and related tooling. If you want the optional GraphQLite graph backend, add `graphqlite`:
+`[dev]` installs pytest and related tooling. `[postgres]` installs the Postgres stack (asyncpg, pgvector, psycopg); the DuckDB path does not need it. If you want the optional GraphQLite graph backend, add `graphqlite`:
 
 ```bash
 pip install -e ".[graphqlite,dev]"

@@ -35,9 +35,11 @@ Honesty and safety:
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from uuid import UUID
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..storage.gateway import SqlGateway
 from .ingest_cfg import vector_write_config
@@ -158,6 +160,8 @@ async def reingest_embeddings(
     ledger-backed runs, ``embedding_mode``/``embedding_note``/``warning``
     the degraded paths, and ``errors`` the first embedder failures.
     """
+    import asyncpg
+
     config = load_config_or_pass(config)
     gateway = as_gateway(pg_pool)
     pool = pg_pool if isinstance(pg_pool, asyncpg.Pool) else None

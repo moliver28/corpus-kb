@@ -11,9 +11,11 @@ lands identical projections exactly once.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from uuid import UUID
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.storage.gateway import SqlGateway
 

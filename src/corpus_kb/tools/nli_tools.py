@@ -18,8 +18,12 @@ unavailable remedy names the override keyword.
 
 from __future__ import annotations
 
-import asyncpg
+from typing import TYPE_CHECKING
+
 import numpy as np
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..analysis import nli_contract as contract
 from ..analysis import vectors

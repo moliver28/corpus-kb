@@ -21,7 +21,8 @@ corpus-kb demo-kb
 ```
 
 No repo clone is needed. `quickstart` checks your machine and names any
-missing piece. `demo-kb` loads a small sample library, so search works
+missing piece. It offers the local DuckDB file first (no Docker); the
+Postgres path needs the `[postgres]` extra (`pip install "corpus-kb[postgres]"`). `demo-kb` loads a small sample library, so search works
 right away.
 
 Three downloads come first:

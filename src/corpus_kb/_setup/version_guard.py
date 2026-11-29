@@ -29,8 +29,6 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-import asyncpg
-
 from corpus_kb._setup.migrate import DUCKDB_DSN_PREFIX
 from corpus_kb.errors import DatabaseUnavailableError, StoreNewerError
 
@@ -110,6 +108,8 @@ async def read_applied_pg(conn_str: str) -> list[str] | None:
     store); a missing ``corpus.schema_migrations`` table means the
     migrations never ran.
     """
+    import asyncpg
+
     conn = await asyncpg.connect(conn_str, timeout=3)
     try:
         rows = await conn.fetch("SELECT filename FROM corpus.schema_migrations ORDER BY filename")
@@ -167,6 +167,8 @@ async def _store_width(conn_str: str, backend: str) -> int:
     width — or the legacy 2560 default — is written back, so every later
     boot compares recorded numbers (issue #559).
     """
+    import asyncpg
+
     from corpus_kb._setup import store_width as sw
 
     is_duck = backend == "duckdb" or conn_str.startswith(DUCKDB_DSN_PREFIX)
@@ -213,6 +215,8 @@ async def assert_store_supported(conn_str: str, backend: str) -> StoreVersionRep
     failure class without repeating the wrap. Issue #559 adds the width
     refusal: one identical ``ConfigError`` message on both engines.
     """
+    import asyncpg
+
     from corpus_kb._setup.store_width import configured_embedding_dims
     from corpus_kb.config_gates import store_width_mismatch_error
     from corpus_kb.errors import ConfigError

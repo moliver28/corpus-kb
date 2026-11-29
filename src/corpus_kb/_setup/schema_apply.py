@@ -19,8 +19,10 @@ import importlib.resources as resources
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb._setup.migrate import applied_migrations, ensure_migrations_table
 
@@ -101,6 +103,8 @@ async def apply_schema(
     ``chunks_vectors`` with is recorded in the store meta table
     (issue #559).
     """
+    import asyncpg
+
     dims = embedding_dims if embedding_dims is not None else configured_embedding_dims()
     schema = schema_path or packaged_schema_path()
     result = SchemaApplyResult()

@@ -1,5 +1,4 @@
 """Setup step implementations (zero-drift split of _setup/install.py).
-
 Subprocess/package/database/model steps, the confirmation prompt, the
 service probes, and the user-config writers. ``install.py`` re-exports
 these so its orchestrators (and the ``install_module.*`` test patches)
@@ -23,7 +22,6 @@ from collections.abc import Awaitable, Callable
 from typing import Any, cast
 from urllib.parse import urlsplit
 
-import asyncpg
 import httpx
 import yaml
 
@@ -69,6 +67,8 @@ def _check_extensions_fn() -> Callable[[str], Awaitable[ExtensionMap | None]]:
 
 async def check_postgres(connection_string: str) -> tuple[bool, str]:
     """Try to connect to Postgres with a 3-second timeout."""
+    import asyncpg
+
     try:
         conn = await asyncpg.connect(connection_string, timeout=3)
         version = await conn.fetchval("SELECT version()")
@@ -119,6 +119,8 @@ async def check_extensions(connection_string: str) -> ExtensionMap | None:
     None distinguishes "could not check" from "checked and missing" so the
     doctor report never claims an extension is absent when it was never read.
     """
+    import asyncpg
+
     try:
         conn = await asyncpg.connect(connection_string, timeout=3)
     except Exception:
@@ -194,6 +196,8 @@ def install_extension_packages(apply: bool) -> int:
 
 async def install_database(conn_str: str, apply: bool) -> int:
     """Create database, install extensions, and run migrations if confirmed."""
+    import asyncpg
+
     print("\n[Step 2/5] PostgreSQL database setup...")
     if not apply or not _confirm_fn()("Create database (if needed) and run migrations."):
         print("  Skipped.")

@@ -27,8 +27,10 @@ the router modules stay pure.
 from __future__ import annotations
 
 from dataclasses import replace
+from typing import TYPE_CHECKING
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..analysis.method_register import MethodRecord, MethodRegister
 from ..analysis.method_register_loader import load_method_register

@@ -14,7 +14,6 @@ from __future__ import annotations
 from types import ModuleType
 from typing import cast
 
-import asyncpg
 import pytest
 
 from corpus_kb.errors import InternalError
@@ -100,6 +99,8 @@ def test_idempotency_checker_without_pool_raises_on_empty_slot() -> None:
 
 
 def test_idempotency_checker_lazy_create_set_and_reset() -> None:
+    import asyncpg
+
     idempotency.reset_idempotency_checker()
     dummy_pool = cast(asyncpg.Pool, object())
     try:
@@ -126,6 +127,8 @@ def test_research_handler_without_pool_raises_on_empty_slot() -> None:
 
 
 def test_research_handler_lazy_create_and_no_pool_returns_existing() -> None:
+    import asyncpg
+
     research_handler.reset_research_handler()
     dummy_pool = cast(asyncpg.Pool, object())
     try:

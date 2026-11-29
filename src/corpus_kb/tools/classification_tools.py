@@ -25,9 +25,12 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import asyncpg
 import numpy as np
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..analysis.settings import load_analysis_settings
 from ..classification import engine, predict, seeds, store, tier_a, tier_b

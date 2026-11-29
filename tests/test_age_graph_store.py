@@ -16,7 +16,6 @@ import json
 from typing import Any
 from uuid import uuid4
 
-import asyncpg
 import pytest
 
 from corpus_kb.errors import ValidationError
@@ -518,6 +517,8 @@ async def test_unknown_alias_id_keeps_the_caller_id(conn: FakeConnection) -> Non
 
 @pytest.mark.requires_postgres
 async def test_live_degraded_probe_raises_clear_error_without_age() -> None:
+    import asyncpg
+
     pool = await asyncpg.create_pool(LIVE_DSN, min_size=1, max_size=1, timeout=3)
     try:
         async with pool.acquire() as conn:
@@ -545,6 +546,8 @@ async def test_live_degraded_probe_raises_clear_error_without_age() -> None:
 
 @pytest.mark.requires_postgres
 async def test_live_age_roundtrip_when_available() -> None:
+    import asyncpg
+
     pool = await asyncpg.create_pool(LIVE_DSN, min_size=1, max_size=2, timeout=3)
     try:
         async with pool.acquire() as conn:

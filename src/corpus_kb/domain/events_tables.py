@@ -15,8 +15,6 @@ from collections.abc import Coroutine
 from pathlib import Path
 from typing import Any
 
-import asyncpg
-
 #: The probe SQL interpolates the derived table names, so they must stay
 #: plain lower-case identifiers (review-w1 RVW-03 hardening).
 _IDENTIFIER_PATTERN = re.compile(r"^[a-z_]+$")
@@ -44,6 +42,8 @@ async def events_tables_present(conn_str: str, backend: str) -> bool:
     Any probe error RAISES. The caller owns the fail-open decision. The
     probe costs one connection with a 3-second timeout per call.
     """
+    import asyncpg
+
     names = events_table_names()
     if backend == "duckdb" or conn_str.startswith("duckdb:///"):
         return _sidecar_tables_present(conn_str, names)

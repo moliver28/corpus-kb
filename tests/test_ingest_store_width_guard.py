@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from typing import cast
 
-import asyncpg
 import pytest
 
 from corpus_kb.errors import ConfigError
@@ -102,6 +101,8 @@ def _chunk(embedding: list[float] | None = None) -> Chunk:
 
 async def test_width_guard_raises_config_error_on_mismatch() -> None:
     """A 768-dim write against halfvec(2560) raises ConfigError before any insert."""
+    import asyncpg
+
     conn = _WidthProbeConn({"width": 2560, "typ": "halfvec(2560)"})
     store = PostgresIngestStore(cast(asyncpg.Pool, _WidthProbePool(conn)), TENANT)
     with pytest.raises(ConfigError) as excinfo:
@@ -117,6 +118,8 @@ async def test_width_guard_raises_config_error_on_mismatch() -> None:
 
 async def test_width_guard_allows_matching_dimensions() -> None:
     """A width-matched write proceeds through the normal insert path."""
+    import asyncpg
+
     conn = _WidthProbeConn({"width": 2560, "typ": "halfvec(2560)"})
     store = PostgresIngestStore(cast(asyncpg.Pool, _WidthProbePool(conn)), TENANT)
     count = await store.store_vectors([_chunk([0.1, 0.2])], "qwen3-embedding:4b", dimensions=2560)
@@ -125,6 +128,8 @@ async def test_width_guard_allows_matching_dimensions() -> None:
 
 async def test_width_guard_defers_when_table_missing() -> None:
     """No catalog row (pre-migration database): the guard stays silent."""
+    import asyncpg
+
     conn = _WidthProbeConn(None)
     store = PostgresIngestStore(cast(asyncpg.Pool, _WidthProbePool(conn)), TENANT)
     count = await store.store_vectors([_chunk([0.1])], "qwen3-embedding:4b", dimensions=2560)
@@ -133,6 +138,8 @@ async def test_width_guard_defers_when_table_missing() -> None:
 
 async def test_dataerror_translated_to_config_error() -> None:
     """A pgvector width DataError inside the loop becomes the typed ConfigError."""
+    import asyncpg
+
     conn = _WidthProbeConn(
         {"width": 2560, "typ": "halfvec(2560)"},
         insert_error=asyncpg.DataError("expected 2560 dimensions, not 1024"),

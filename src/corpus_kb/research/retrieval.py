@@ -29,8 +29,6 @@ import json
 import logging
 from typing import Any, cast
 
-import asyncpg
-
 from corpus_kb.config import load_config
 from corpus_kb.projections.research._embed import ResearchEmbedder
 from corpus_kb.research.child_citations import _child_citations
@@ -202,6 +200,8 @@ async def _rrf(
     rrf_k: int,
     duck: bool = False,
 ) -> list[dict[str, Any]]:
+    import asyncpg
+
     if not dense and not lexical:
         return []
     if duck:

@@ -16,8 +16,12 @@ predictions sort by target chunk_id ascending. Pure numpy over
 
 from __future__ import annotations
 
-import asyncpg
+from typing import TYPE_CHECKING
+
 import numpy as np
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..analysis import vectors
 from ..errors import ValidationError

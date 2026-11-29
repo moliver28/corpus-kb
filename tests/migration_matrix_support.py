@@ -24,7 +24,6 @@ import subprocess
 import uuid
 from pathlib import Path
 
-import asyncpg
 import pytest
 
 from corpus_kb._setup.migrate import applied_migrations, ensure_migrations_table
@@ -95,6 +94,8 @@ def packaged_names(subdir: str) -> set[str]:
 
 
 async def create_scratch_db(name: str) -> None:
+    import asyncpg
+
     admin = await asyncpg.connect(research_db.SUPER_DSN)
     try:
         await admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
@@ -110,6 +111,8 @@ async def create_scratch_db(name: str) -> None:
 
 
 async def drop_scratch_db(name: str) -> None:
+    import asyncpg
+
     admin = await asyncpg.connect(research_db.SUPER_DSN)
     try:
         await admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
@@ -124,6 +127,8 @@ def pg_dsn(name: str) -> str:
 async def build_pg_store_at(ref: str, dsn: str) -> None:
     """Rebuild the store at a release snapshot: base schema, then that
     release's migrations, recorded the way the runner records them."""
+    import asyncpg
+
     schema_sql = git_show_substituted(ref, BASE_SCHEMA)
     if schema_sql is None:
         pytest.skip(f"anchor snapshot {ref} has no {BASE_SCHEMA}")
@@ -159,6 +164,8 @@ async def build_pg_store_at(ref: str, dsn: str) -> None:
 
 
 async def pg_columns(dsn: str) -> set[tuple[str, ...]]:
+    import asyncpg
+
     conn = await asyncpg.connect(dsn)
     try:
         rows = await conn.fetch(
@@ -183,6 +190,8 @@ async def pg_control() -> str:
 
 async def pg_smoke(dsn: str, anchor: str) -> None:
     """One chunk insert plus one graph entity insert on the upgraded store."""
+    import asyncpg
+
     conn = await asyncpg.connect(dsn)
     try:
         await conn.execute(f"SET app.current_tenant_id = '{SEED_TENANT}'")
@@ -212,6 +221,8 @@ async def pg_smoke(dsn: str, anchor: str) -> None:
 
 
 async def pg_tracked(dsn: str) -> set[str]:
+    import asyncpg
+
     conn = await asyncpg.connect(dsn)
     try:
         return await applied_migrations(conn)

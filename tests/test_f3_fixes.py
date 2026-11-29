@@ -15,7 +15,6 @@ from typing import cast
 from unittest.mock import patch
 from uuid import UUID
 
-import asyncpg
 import eventsourcing.persistence
 import psycopg
 import pytest
@@ -283,6 +282,8 @@ def test_error_maps_asyncpg_permission_denied_with_grant_hint(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     # The real 42501 class carries sqlstate as a class attribute.
+    import asyncpg
+
     exc = asyncpg.InsufficientPrivilegeError("permission denied for schema public")
     assert exc.sqlstate == "42501"
     code = cli._cli_error_exit(exc)
@@ -295,6 +296,8 @@ def test_error_maps_asyncpg_permission_denied_with_grant_hint(
 def test_error_maps_message_only_permission_denied(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    import asyncpg
+
     class _Denied(asyncpg.PostgresError):
         pass
 

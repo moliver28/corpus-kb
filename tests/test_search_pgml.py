@@ -11,7 +11,6 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID, uuid4
 
-import asyncpg
 import pytest
 
 from corpus_kb.domain.models import SearchQuery
@@ -187,6 +186,8 @@ async def test_pgml_and_ollama_paths_produce_identical_results_on_same_rows() ->
 @pytest.mark.asyncio
 async def test_pgml_unavailable_degrades_to_fts_only() -> None:
     """When pgml.embed is missing the vector side is skipped with a warning."""
+    import asyncpg
+
     cid, did = uuid4(), uuid4()
     fts_row = {
         "chunk_id": cid,

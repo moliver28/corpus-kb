@@ -17,10 +17,11 @@ error propagates.
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.handlers._singleton import SingletonSlot
 from corpus_kb.storage.gateway import SqlGateway, is_gateway
@@ -48,6 +49,8 @@ _STATS_TABLES = [
 
 def _missing_table(exc: Exception) -> bool:
     """True when the driver says the table itself is missing."""
+    import asyncpg
+
     if isinstance(exc, asyncpg.UndefinedTableError):
         return True
     try:

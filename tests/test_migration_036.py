@@ -23,11 +23,14 @@ import contextlib
 import os
 import re
 from pathlib import Path
+from typing import TYPE_CHECKING
 from uuid import UUID
 
-import asyncpg
 import pytest
 import research_db
+
+if TYPE_CHECKING:
+    import asyncpg
 
 pytestmark = pytest.mark.requires_postgres
 
@@ -57,6 +60,8 @@ _PROJECT_INDEX = "idx_ingest_runs_tenant_project"
 
 async def _drop_db() -> None:
     """Best-effort drop through the admin DSN; never masks a skip."""
+    import asyncpg
+
     admin = await asyncpg.connect(research_db.super_dsn_for("postgres"))
     try:
         statements = {"drop": f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)'}
@@ -66,6 +71,8 @@ async def _drop_db() -> None:
 
 
 async def _bootstrap() -> None:
+    import asyncpg
+
     await _drop_db()
     admin = await asyncpg.connect(research_db.super_dsn_for("postgres"))
     try:
@@ -117,6 +124,8 @@ async def _project_state(conn: asyncpg.Connection) -> tuple[object, object]:
 
 
 async def test_project_column_is_nullable_indexed_and_never_backfilled() -> None:
+    import asyncpg
+
     try:
         await _bootstrap()
     except (OSError, asyncpg.PostgresError) as exc:

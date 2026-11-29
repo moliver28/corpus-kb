@@ -9,7 +9,10 @@ statements as of now (``rebuild: false`` reads the stored rows).
 
 from __future__ import annotations
 
-import asyncpg
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..errors import ValidationError
 from .ingest_common import DEFAULT_TENANT_ID

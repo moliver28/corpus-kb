@@ -27,8 +27,10 @@ message — a broken input never becomes a quiet empty run.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..analysis.settings import load_analysis_settings
 from ..coding.aggregation import MISSING, WeakSupervisionResult, aggregate_signals

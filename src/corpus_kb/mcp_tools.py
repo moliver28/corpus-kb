@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import importlib
 import inspect
-from typing import Any, get_type_hints
+from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
@@ -39,6 +39,7 @@ from corpus_kb.contracts import OPERATIONS
 from corpus_kb.contracts.model import MCP, Operation, surfaces_of
 from corpus_kb.telemetry import emit as _emit_event
 from corpus_kb.telemetry.attribution import METHOD_FOR_OP, method_id_for_op
+from corpus_kb.utils.type_hints import safe_type_hints
 
 # Ops that cannot run server-side as-is. EMPTY by design (program rule:
 # prefer zero exclusions). Every entry MUST carry an honest reason; the
@@ -169,7 +170,7 @@ def build_wrapper(
     """
     signature = inspect.signature(fn)
     # get_type_hints resolves the tools' string annotations against fn's globals.
-    hints = get_type_hints(fn)
+    hints = safe_type_hints(fn)
     defaults = catalogue_defaults or {}
     parameters = []
     for param_name in exposed:

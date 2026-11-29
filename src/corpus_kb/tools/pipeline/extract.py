@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 from uuid import uuid4
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from ...extraction import ExtractStats, extraction_backend_name
 from ...extraction.cache import ExtractionCache

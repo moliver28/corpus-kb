@@ -17,10 +17,11 @@ a guess), exactly like an uncalibrated threshold.
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.research.cycle_gates import (
     GATE_UNRELEASED_DRAFT,

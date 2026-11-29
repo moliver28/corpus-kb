@@ -1,5 +1,4 @@
 """Read-only research-subsystem checks for ``corpus-kb doctor`` (todo-19 (a)).
-
 Contract: every DB-backed check is guarded on the doctor's ``postgres_ok``
 flag (with Postgres unreachable the whole section reports SKIPPED), and NO
 check ever flips the doctor exit code. A failing check prints a runnable fix
@@ -16,9 +15,10 @@ this module re-exports them, so the historical
 from __future__ import annotations
 
 import importlib.util
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb._setup.doctor_checks import (
     DOC_GETTING_STARTED,
@@ -706,6 +706,8 @@ async def research_checks(
     zero-vector canary: it only embeds when the caller CONFIRMED Ollama is
     up; anything else reports ``not_evaluable`` rather than guessing.
     """
+    import asyncpg
+
     checks = extras_checks()
     pgml_installed = None if extensions is None else extensions.get("pgml", (False, ""))[0]
     checks.append(embedder_check(config, pgml_installed))

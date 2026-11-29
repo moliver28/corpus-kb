@@ -22,8 +22,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from typing import TYPE_CHECKING
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.handlers.query_acquire import ArmRun, arm_outcome
 from corpus_kb.handlers.query_integrity import REASON_MULTI_QUERY_UNAVAILABLE

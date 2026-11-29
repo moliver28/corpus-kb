@@ -9,10 +9,11 @@ the bounded aggregate/lookup reads around them.
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.projections.research._embed import _parse_pg_vector
 from corpus_kb.storage.gateway import SqlConn, SqlGateway

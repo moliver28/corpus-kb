@@ -19,11 +19,13 @@ Two layers:
 
 from __future__ import annotations
 
-from typing import cast
+from typing import TYPE_CHECKING, cast
 from uuid import uuid4
 
-import asyncpg
 import pytest
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.domain.models import DEFAULT_TENANT_ID, SearchQuery
 from corpus_kb.handlers.query_handler import QueryHandler
@@ -69,6 +71,8 @@ class _IsolationConn:
         fused_rows: list[dict[str, object]] | None = None,
         probe_fails: bool = False,
     ) -> None:
+        import asyncpg
+
         self.sql: list[str] = []
         self.rejected: list[str] = []
         self.tx_events: list[str] = []
@@ -87,6 +91,8 @@ class _IsolationConn:
 
     def _gate(self, sql: str) -> None:
         """Reject statements once the transaction is aborted (Postgres rule)."""
+        import asyncpg
+
         if self._aborted:
             self.rejected.append(sql)
             raise asyncpg.InFailedSQLTransactionError(_ABORTED_TEXT)
@@ -119,6 +125,8 @@ class _IsolationConn:
         return []
 
     async def fetchrow(self, sql: str, *args: object) -> dict[str, object] | None:
+        import asyncpg
+
         self._gate(sql)
         self.sql.append(sql)
         self._maybe_fail(sql)

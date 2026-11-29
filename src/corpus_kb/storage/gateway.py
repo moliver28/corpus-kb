@@ -15,10 +15,12 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Coroutine, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
-from typing import Any, Protocol, TypeAlias, cast, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, cast, runtime_checkable
 
-import asyncpg
 from typing_extensions import TypeIs
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.storage.duckdb_gateway import DuckDbGateway
 from corpus_kb.storage.duckdb_support import (
@@ -74,7 +76,7 @@ class SqlGateway(Protocol):
 #: One SQL-speaking connection: the asyncpg transaction scope (pool path)
 #: or a gateway. The tenant_connection yield type; every helper that runs
 #: raw fetch/execute against either engine takes this.
-SqlConn: TypeAlias = asyncpg.Connection | SqlGateway
+SqlConn: TypeAlias = "asyncpg.Connection | SqlGateway"
 
 
 def is_gateway(

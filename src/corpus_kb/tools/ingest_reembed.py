@@ -21,8 +21,6 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-import asyncpg
-
 from ..utils.models import Chunk
 from .ingest_cfg import matryoshka_slice, vector_write_config
 from .ingest_embed import _all_zero, build_embedding_input, embed_chunks
@@ -40,6 +38,8 @@ from .ingest_sql import (
 from .ingest_store import DEFAULT_TENANT_ID, as_gateway, gateway_backend
 
 if TYPE_CHECKING:
+    import asyncpg
+
     from ..storage.gateway import SqlGateway
 
 logger = logging.getLogger(__name__)
@@ -71,6 +71,8 @@ async def reembed_degraded(
     ``stale`` count (repaired rows that were stale rather than degraded)
     is added only when non-zero, per the conditional-envelope contract.
     """
+    import asyncpg
+
     gateway = as_gateway(pg_pool)
     pool = pg_pool if isinstance(pg_pool, asyncpg.Pool) else None
     is_duckdb = gateway_backend(gateway) == "duckdb"

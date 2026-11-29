@@ -24,6 +24,8 @@ from corpus_kb._setup.version_guard import (
 )
 from corpus_kb.errors import StoreNewerError
 
+asyncpg = pytest.importorskip("asyncpg")
+
 # ---------------------------------------------------------------------------
 # The pure comparison
 # ---------------------------------------------------------------------------
@@ -108,7 +110,7 @@ async def test_pg_reader_answers_applied_names(monkeypatch: pytest.MonkeyPatch) 
     async def fake_connect(_dsn: str, **_kw: Any) -> _FakePgConn:
         return _FakePgConn(["001_a.sql", "045_entity_id_aliases.sql"])
 
-    monkeypatch.setattr(guard.asyncpg, "connect", fake_connect)
+    monkeypatch.setattr(asyncpg, "connect", fake_connect)
     names = await guard.read_applied_pg("postgresql://stub")
     assert names == ["001_a.sql", "045_entity_id_aliases.sql"]
 
@@ -124,7 +126,7 @@ async def test_pg_reader_answers_none_on_a_fresh_store(
     async def fake_connect(_dsn: str, **_kw: Any) -> _FakePgConn:
         return _FakePgConn(asyncpg.UndefinedTableError("relation does not exist"))
 
-    monkeypatch.setattr(guard.asyncpg, "connect", fake_connect)
+    monkeypatch.setattr(asyncpg, "connect", fake_connect)
     assert await guard.read_applied_pg("postgresql://stub") is None
 
 
@@ -135,7 +137,7 @@ async def test_pg_reader_lets_other_errors_escape(monkeypatch: pytest.MonkeyPatc
     async def refuse(_dsn: str, **_kw: Any) -> _FakePgConn:
         raise ConnectionError("refused")
 
-    monkeypatch.setattr(guard.asyncpg, "connect", refuse)
+    monkeypatch.setattr(asyncpg, "connect", refuse)
     with pytest.raises(ConnectionError):
         await guard.read_applied_pg("postgresql://stub")
 

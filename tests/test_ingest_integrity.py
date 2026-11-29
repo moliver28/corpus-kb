@@ -21,7 +21,6 @@ import uuid
 from pathlib import Path
 from typing import Any, ClassVar
 
-import asyncpg
 import pytest
 
 from corpus_kb._setup.store_width import substitute_dims
@@ -1157,6 +1156,8 @@ async def _create_force_rls_db() -> str:
 
 @pytest.fixture(scope="module")
 def ir075_dsn() -> str:
+    import asyncpg
+
     try:
         return asyncio.run(_create_force_rls_db())
     except (OSError, asyncpg.PostgresError, ImportError) as exc:

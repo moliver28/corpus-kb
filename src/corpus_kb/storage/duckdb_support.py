@@ -18,8 +18,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeAlias
 from urllib.parse import unquote, urlparse
 
-import asyncpg
-
 from corpus_kb.errors import (
     ConfigError,
     ConflictError,
@@ -27,7 +25,8 @@ from corpus_kb.errors import (
     ValidationError,
 )
 
-if TYPE_CHECKING:  # function-local at runtime (program rule 9: deptry-visible)
+if TYPE_CHECKING:
+    import asyncpg
     import duckdb
 
 #: The module's cross-module surface. The names below are consumed by
@@ -48,7 +47,7 @@ __all__ = [
 #: The gateway row type: asyncpg's Record on Postgres, key-and-position
 #: dicts on DuckDB. Lives here so both drivers and the re-exports in
 #: ``gateway.py`` share one definition without an import cycle.
-Row: TypeAlias = asyncpg.Record | dict[str, Any]
+Row: TypeAlias = "asyncpg.Record | dict[str, Any]"
 
 MAX_TRANSACTION_ATTEMPTS = 5
 _BACKOFF_SECONDS = 0.025

@@ -19,7 +19,6 @@ import asyncio
 import json
 import os
 
-import asyncpg
 import typer
 
 from corpus_kb._setup.backend_flag_gates import refuse_pg_only_flags
@@ -98,6 +97,8 @@ def register(app: typer.Typer) -> None:
         Admin command (issue #348). Postgres and DuckDB both work. Prints
         the applied, pending, and skipped migration names.
         """
+        import asyncpg
+
         from corpus_kb._setup.migrate import run_migrations
         from corpus_kb._setup.migrate_admin import validate_session_settings
         from corpus_kb.config import load_config

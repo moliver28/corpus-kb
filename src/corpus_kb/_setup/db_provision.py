@@ -18,8 +18,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from urllib.parse import quote, unquote, urlparse
 
-import asyncpg
-
 from corpus_kb.storage.sql_ident import sql_identifier
 
 
@@ -73,6 +71,8 @@ def fallback_dsn(parts: DsnParts) -> str:
 
 async def probe_dsn(dsn: str, timeout: int = 3) -> PgProbe:
     """Connect to a DSN and classify the failure when it does not answer."""
+    import asyncpg
+
     try:
         conn = await asyncpg.connect(dsn, timeout=timeout)
     except asyncpg.exceptions.InvalidCatalogNameError as exc:
@@ -98,6 +98,8 @@ async def ensure_role_and_database(superuser_dsn: str, parts: DsnParts) -> str:
     drops or alters existing objects. The migrations run AS the role
     afterwards, so ownership is the only grant they need.
     """
+    import asyncpg
+
     role = _quote_ident(parts.user)
     conn = await asyncpg.connect(superuser_dsn, timeout=5)
     try:

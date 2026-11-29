@@ -19,9 +19,10 @@ import logging
 from collections.abc import Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.errors import InternalError, ValidationError
 
@@ -264,6 +265,8 @@ class AgeGraphStore(GraphStore):
 
     async def _setup_conn(self, conn: asyncpg.Connection) -> None:
         """Probe AGE availability once, then LOAD age + search_path + tenant."""
+        import asyncpg
+
         if not self._age_checked:
             await self._probe_age(conn)
             self._age_checked = True
@@ -289,6 +292,8 @@ class AgeGraphStore(GraphStore):
 
     async def _probe_age(self, conn: asyncpg.Connection) -> None:
         """Fail fast with a clear error when the extension or graph is absent."""
+        import asyncpg
+
         ext = await conn.fetchrow(
             "SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'age') AS ok"
         )
@@ -311,6 +316,8 @@ class AgeGraphStore(GraphStore):
         params: Mapping[str, object],
     ) -> list[asyncpg.Record]:
         """Execute a cypher() call; all values travel in one agtype param map."""
+        import asyncpg
+
         sql = (
             f"SELECT * FROM cypher('{GRAPH_NAME}', $${spec.query}$$, $1::agtype) "
             f"AS ({spec.columns})"

@@ -18,9 +18,10 @@ from __future__ import annotations
 
 import hashlib
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.errors import NotFoundError, ValidationError
 from corpus_kb.storage.gateway import SqlGateway, as_gateway, gateway_backend

@@ -14,9 +14,11 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import TYPE_CHECKING, TypeAlias
 from uuid import UUID
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.storage.gateway import SqlGateway, is_gateway
 from corpus_kb.storage.tenant_conn import tenant_connection
@@ -31,11 +33,11 @@ __all__ = [
 ]
 
 #: The one store type every coding store module accepts.
-CodingStore = asyncpg.Pool | SqlGateway
+CodingStore: TypeAlias = "asyncpg.Pool | SqlGateway"
 
 #: What :func:`tenant_scope` yields: a held Postgres connection or a
 #: transaction-scoped gateway view. Both speak fetch/fetchrow/fetchval/execute.
-ScopedConn = asyncpg.Connection | SqlGateway
+ScopedConn: TypeAlias = "asyncpg.Connection | SqlGateway"
 
 
 @asynccontextmanager
@@ -56,6 +58,8 @@ def missing_table_error(exc: BaseException) -> bool:
     The coding degrade paths catch only these classes; any other bug
     must surface instead of degrading (P2 fix, gate review round).
     """
+    import asyncpg
+
     if isinstance(exc, asyncpg.UndefinedTableError):
         return True
     try:

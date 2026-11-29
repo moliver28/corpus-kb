@@ -5,9 +5,12 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import asyncpg
 import pytest
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb._setup.migrate import prepare_age_session, run_migrations
 
@@ -56,6 +59,8 @@ def _dsn() -> str:
 
 async def _connect() -> asyncpg.Connection:
     """Open the live connection; the requires_postgres marker gates reachability."""
+    import asyncpg
+
     conn = await asyncpg.connect(_dsn())
     # The AGE session ritual (apache/age#2504): direct 004 execution calls
     # create_graph, which resolves graphid_ops through the search_path.
@@ -72,6 +77,8 @@ async def _apply_coding_migrations(conn: asyncpg.Connection) -> None:
     012-015 against a prepared database), the live assertions still run;
     otherwise the test skips with the runner's failure as the reason.
     """
+    import asyncpg
+
     try:
         await run_migrations(_dsn())
         return
@@ -118,6 +125,8 @@ async def _skip_unless_tables_owned(conn: asyncpg.Connection) -> None:
 @pytest.mark.requires_postgres
 async def test_migration_idempotency() -> None:
     """Running migrations twice on the same database is a no-op."""
+    import asyncpg
+
     conn_str = _dsn()
     try:
         await run_migrations(conn_str)
@@ -154,6 +163,8 @@ def test_age_pgml_migrations_are_idempotent_sql() -> None:
 @pytest.mark.requires_postgres
 async def test_age_pgml_migrations_apply_twice_on_live_db() -> None:
     """Executing each new migration's SQL twice directly succeeds (no tracking table)."""
+    import asyncpg
+
     conn = await _connect()
     try:
         for path in (AGE_MIGRATION, PGML_MIGRATION):
@@ -219,6 +230,8 @@ async def test_coding_migrations_apply_twice_on_live_db() -> None:
 @pytest.mark.requires_postgres
 async def test_coding_rls_forced_and_tenant_scoped_on_live_db() -> None:
     """All coding tables are FORCE RLS and opaque to a non-owner tenant role."""
+    import asyncpg
+
     conn = await _connect()
     try:
         await _apply_coding_migrations(conn)
@@ -277,6 +290,8 @@ async def test_coding_rls_forced_and_tenant_scoped_on_live_db() -> None:
 @pytest.mark.requires_postgres
 async def test_coding_migrations_rollback_and_reapply_on_live_db() -> None:
     """Rollback 015->012 drops the coding domain; re-running migrations restores it."""
+    import asyncpg
+
     conn = await _connect()
     try:
         await _skip_unless_tables_owned(conn)
@@ -348,6 +363,8 @@ async def test_prepare_age_session_tolerates_absent_and_denied_library() -> None
     LOAD arbitrary libraries) both take the False path: no search_path SET,
     no exception out of the runner.
     """
+    import asyncpg
+
     absent = _StubConn(asyncpg.UndefinedFileError("library age not found"))
     assert await prepare_age_session(absent) is False
     assert absent.executed == ["LOAD 'age'"]

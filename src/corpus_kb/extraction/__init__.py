@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from .ensemble import EnsembleExtractor
 from .gliner_backend import DEFAULT_GLINER_REVISION, GlinerExtractor

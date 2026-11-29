@@ -15,9 +15,10 @@ it sees, and these tools are handed a pool explicitly).
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.handlers.query_integrity import envelope_to_payload
 from corpus_kb.tools._uuid_input import uuid_arg

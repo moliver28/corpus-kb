@@ -1,3 +1,19 @@
+## Unreleased — the Postgres stack becomes the [postgres] extra (perf program W1-b)
+
+The base install no longer pulls the Postgres stack. `asyncpg`,
+`pgvector`, `psycopg[binary]`, and `eventsourcing[postgres]` moved to
+the new `[postgres]` extra; plain `eventsourcing` stays in the base
+dependencies (the DuckDB path's SQLite event sidecar needs it). Every
+asyncpg/psycopg import in `src/` is lazy now (function-level or under
+`TYPE_CHECKING`), so a base install boots clean with no Postgres
+packages installed. Upgrade note: if your `database.backend` stays
+`postgres` (explicit config, still honored), install the extra once —
+`pip install "corpus-kb[postgres]"` — and `corpus-kb doctor` names the
+exact command when it is missing. CI keeps testing the Postgres path
+(test legs, warning-ratchet, type-check, and the weekly deps canary
+all install the extra), so it does not rot while the shipped default
+moves to DuckDB (W1-c).
+
 ## Unreleased — ingestion recipes, calibrate-then-lock sweep, and honest gates (PRs #211–#214)
 
 The author → measure → apply loop for retrieval quality, documented in

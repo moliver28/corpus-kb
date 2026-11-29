@@ -19,9 +19,10 @@ the 1024-dim shadow-vector rule — are documented once in the
 from __future__ import annotations
 
 import logging
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.chunking.hierarchy_settings import HierarchySettings
 from corpus_kb.dimensions import RESEARCH_EMBEDDING_DIMENSIONS
@@ -112,6 +113,8 @@ async def write_shadow_hierarchy(
     and appended to any shadow note. Returns (chunk_count, vector_count,
     note).
     """
+    import asyncpg
+
     embed_pool = pool if isinstance(pool, asyncpg.Pool) else None
     if embed_chunks_fn is None:
         from .ingest_common import embed_chunks as embed_chunks_fn_default

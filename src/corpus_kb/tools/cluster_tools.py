@@ -20,14 +20,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, cast
 
-import asyncpg
 import numpy as np
 
 from ..analysis import vectors
 from ..errors import DependencyMissingError, ValidationError
 from .ingest_common import DEFAULT_TENANT_ID
 
-if TYPE_CHECKING:  # the umap instance surface (static only; no runtime edge)
+if TYPE_CHECKING:
+    import asyncpg
+
     from ..topics.engine import UmapInstance
 
 __all__ = ["clusters_inspect"]

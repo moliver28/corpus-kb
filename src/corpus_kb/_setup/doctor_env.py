@@ -1,5 +1,4 @@
 """Configuration-truth checks for ``corpus-kb doctor`` (zero-drift Wave 4C).
-
 Two checks, same contract as the research checks (read-only, never flip the
 doctor exit code):
 
@@ -19,9 +18,10 @@ doctor exit code):
 from __future__ import annotations
 
 import os
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb._setup.doctor_checks import (
     DOC_GETTING_STARTED,
