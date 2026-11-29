@@ -485,16 +485,21 @@ jobs:
       - name: Per-op probes (one JSON line)
         if: needs.changes.outputs.bench_code == 'true'
         shell: bash
-        # The windows runner's temp FS runs the DuckDB write-path probes
+        # ONLY the ubuntu reference leg enforces: `poe bench-ops` runs
+        # --check against the bench_ops_* ceilings. macos/windows legs
+        # report informational --write artifacts — judging their own
+        # numbers against ubuntu ceilings would fail by design (plan
+        # section 8 row 6: per-OS artifacts informational, ubuntu
+        # reference ceilings enforce). The windows leg skips the DuckDB
+        # probes entirely: its temp FS runs the write-path probes
         # pathologically slow (94+ minutes without one probe completing),
-        # and poe's uv-executor autodetection exits 127 there. The leg
-        # sets CORPUS_KB_BENCH_OPS_SKIP_DUCKDB=1 and invokes the script
-        # the poe target wraps directly; the enforcing ubuntu leg keeps
-        # `poe bench-ops`. Store-backed keys go null with typed SKIP
-        # lines (honest skip, the offline-P1 pattern).
+        # so its artifact carries nulls for the store keys with typed
+        # SKIP lines (honest skip, the offline-P1 pattern).
         run: |
           if [ "${{ runner.os }}" = "Windows" ]; then
             export CORPUS_KB_BENCH_OPS_SKIP_DUCKDB=1
+            python scripts/bench_ops.py --write | tee bench-ops-report.json
+          elif [ "${{ runner.os }}" = "macOS" ]; then
             python scripts/bench_ops.py --write | tee bench-ops-report.json
           else
             poe bench-ops | tee bench-ops-report.json
