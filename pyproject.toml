@@ -769,6 +769,16 @@ help = "ASD-STE100 plain-language gate: docs grade, error strings, tool docstrin
 cmd = "python scripts/bench_latency.py --check"
 help = "Latency ceilings P1-P4 (bench_latency.py). Reference runner only: Ollama down. A local machine with Ollama up runs red by design; an offline machine skips the P1 cold-start path with a typed SKIP line."
 
+# Per-op probe harness (perf-program W0-a, zero-drift rule 10: poe target +
+# ci.yml bench-ops job + enforcement-map row). REPORT-ONLY this PR: the seven
+# probes (route-register load, DuckDB chunk write, DuckDB entity/relation
+# write, graph batch add, embed-cache decode/encode, config load, late-chunk
+# pool) print one JSON line of p50s. The W0-b PR flips the cmd to --check
+# against the bench_ops_* ceilings in scripts/quality-baselines.json.
+[tool.poe.tasks.bench-ops]
+cmd = "python scripts/bench_ops.py --write"
+help = "Per-op probes (bench_ops.py), report-only in W0-a: route-register load, DuckDB chunk write, DuckDB entity/relation write, graph batch add, embed-cache decode/encode, config load, late-chunk pool. Reference runner only: Ollama down is the designed degraded path."
+
 [tool.poe.tasks.verify]
 sequence = ["lint", "lint-imports", "format-check", "types", "dead-code", "deps", "complexity", "size-ratchet", "dup-check", "audit-deps", "test"]
 help = "Quality gates: lint + lint-imports + format-check + types + dead-code + deps + complexity + size-ratchet + dup-check + audit-deps + test (coverage gates run in CI on the covered suite)"

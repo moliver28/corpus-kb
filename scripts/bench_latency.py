@@ -60,19 +60,20 @@ def percentile(values: list[float], pct: float) -> float:
     return ordered[lower] + fraction * (ordered[upper] - ordered[lower])
 
 
-def load_ceilings() -> dict[str, float]:
+def load_ceilings(keys: tuple[str, ...] = BASELINE_KEYS) -> dict[str, float]:
     """The ``bench_*`` ceiling keys from the checked-in baselines file.
 
     A missing ceiling key fails loudly (RVW2-03): a silently skipped
-    gate path would measure nothing and pass.
+    gate path would measure nothing and pass. ``keys`` defaults to the
+    P1-P4 set; bench_ops passes its own ``bench_ops_*`` set.
     """
     raw: dict[str, Any] = json.loads(BASELINES_PATH.read_text(encoding="utf-8"))
-    missing = [key for key in BASELINE_KEYS if key not in raw]
+    missing = [key for key in keys if key not in raw]
     if missing:
         raise KeyError(
             "Missing bench ceilings in scripts/quality-baselines.json: " + ", ".join(missing)
         )
-    return {key: float(raw[key]) for key in BASELINE_KEYS}
+    return {key: float(raw[key]) for key in keys}
 
 
 def check_against_ceilings(

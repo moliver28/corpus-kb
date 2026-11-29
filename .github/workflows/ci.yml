@@ -206,6 +206,13 @@ jobs:
               - 'scripts/bench_latency.py'
               - 'scripts/_bench_latency_paths.py'
               - 'scripts/quality-baselines.json'
+              # The per-op probe harness (perf-program W0-a) gates the
+              # same way: its drivers share the seeding module and the
+              # bench_code universe.
+              - 'scripts/bench_ops.py'
+              - 'scripts/_bench_ops_duckdb.py'
+              - 'scripts/_bench_ops_probes.py'
+              - 'scripts/_bench_matrix_seed.py'
 
   # ─────────────────────────────────────────────────────────────────────
   # Lint: ruff check + format check (fast, ~10s, no deps needed)
@@ -409,6 +416,90 @@ jobs:
       - name: Latency ceiling gate
         if: needs.changes.outputs.bench_code == 'true'
         run: poe bench-latency
+
+  # Per-op probe harness (perf-program W0-a, zero-drift rule 10). MATRIX
+  # over all three OS legs: the owner amendment makes Apple Silicon
+  # first-class, so the per-op numbers are measured (and archived as
+  # artifacts) everywhere. INFORMATIONAL in W0-a: job-level
+  # continue-on-error keeps the PR green while the numbers land; the W0-b
+  # PR removes it, flips poe bench-ops to --check, and lets the
+  # ubuntu-reference ceilings enforce. The probes need no Ollama (dead
+  # host is the designed degraded path), so no install/pull steps run
+  # here. macOS quirk for any future Ollama-comparison probe: brew
+  # install ollama works; the official install script fails on runners.
+  bench-ops:
+    name: "bench-ops (${{ matrix.os }}, per-op probes)"
+    runs-on: ${{ matrix.os }}
+    needs: [changes]
+    continue-on-error: true # W0-a informational; W0-b removes this line
+    timeout-minutes: 90 # windows DuckDB temp-FS runs the probes ~10x slower
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - name: Path gate notice
+        shell: bash # windows default is pwsh; this step uses bash syntax
+        env:
+          BENCH_ARMED: ${{ needs.changes.outputs.bench_code }}
+        run: |
+          if [ "$BENCH_ARMED" = "true" ]; then
+            echo "Bench path gate OPEN: the per-op probes proceed."
+          else
+            echo "Bench path gate CLOSED: this job short-circuits green; no probes ran."
+          fi
+
+      - uses: actions/checkout@v4
+        if: needs.changes.outputs.bench_code == 'true'
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        if: needs.changes.outputs.bench_code == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install libmagic (macOS)
+        # Binary-safe ingest detects unknown file formats through libmagic;
+        # python-magic-bin (the Windows DLL) is win32-only, so the macOS
+        # leg needs the system package before unstructured can import.
+        if: runner.os == 'macos' && needs.changes.outputs.bench_code == 'true'
+        shell: bash
+        run: brew install libmagic
+      - name: Install poethepoet and project deps
+        if: needs.changes.outputs.bench_code == 'true'
+        shell: bash # windows default is pwsh; this step uses bash syntax
+        run: |
+          pip install poethepoet
+          pip install -e ".[dev,duckdb]"
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            # Same fix as the windows test leg: unstructured pulls the pure
+            # python-magic package whose files shadow python-magic-bin's
+            # libmagic loader, and the magic import then hangs or crashes.
+            pip install --force-reinstall --no-deps python-magic-bin
+          fi
+      - name: Per-op probes (one JSON line)
+        if: needs.changes.outputs.bench_code == 'true'
+        shell: bash
+        # The windows runner's temp FS runs the DuckDB write-path probes
+        # pathologically slow (94+ minutes without one probe completing),
+        # and poe's uv-executor autodetection exits 127 there. The leg
+        # sets CORPUS_KB_BENCH_OPS_SKIP_DUCKDB=1 and invokes the script
+        # the poe target wraps directly; the enforcing ubuntu leg keeps
+        # `poe bench-ops`. Store-backed keys go null with typed SKIP
+        # lines (honest skip, the offline-P1 pattern).
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            export CORPUS_KB_BENCH_OPS_SKIP_DUCKDB=1
+            python scripts/bench_ops.py --write | tee bench-ops-report.json
+          else
+            poe bench-ops | tee bench-ops-report.json
+          fi
+      - name: Upload the report artifact
+        if: always() && needs.changes.outputs.bench_code == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-ops-report-${{ matrix.os }}
+          path: bench-ops-report.json
 
   # ─────────────────────────────────────────────────────────────────────
   # Validate-configs: checks MCP config JSON files for format correctness
