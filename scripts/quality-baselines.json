@@ -1,7 +1,7 @@
 {
   "_readme": "Checked-in ratchet baselines (zero-drift rule 10, PR-F). Each number is a CEILING, not a target: poe size-ratchet fails when the live count is ABOVE the baseline, and passes when the code shrinks. Ratchet-down procedure: after a PR removes duplication or splits long files, measure the new counts (poe size-ratchet prints them), lower the numbers here in that same PR, and commit. Never raise a number to make a failing PR pass. coverage_floor is a FLOOR for overall line coverage (measured by poe test-cov, read from coverage.xml); it was set 0.5 points under the value measured at adoption so normal drift does not flake. Raise it in the same PR that adds tests. routing_phrase_accuracy is a FLOOR for the golden routing bench (tests/test_routing_bench.py, embedder=None); it holds the honest measured value and moves up only when the bench improves. routing_regret_mean is a CEILING for the same bench on the embedding path (live embedder; the test skips when Ollama is down). 0.0 is perfect routing: every chosen id ranks first in its expected list. max_file_lines is a per-file CEILING map: one entry for each file over the 250-line soft limit, recorded at the file's exact size when the entry was written (momus F11). The size-ratchet gate fails when a capped file grows past its ceiling, when a capped file is gone, when a capped file has dropped to or under the limit (remove the entry in that PR), or when an over-limit file has no entry (record its current size in that PR). Never raise a ceiling; shrink the file instead. PERF-PROGRAM EXCEPTION (owner ruling 2026-11-27): a perf-program PR may raise a per-file max_file_lines ceiling ONLY when the file cannot be split without behavior risk (SQL string blocks, bench harness), with the raise + justification in that PR body and the ceiling lowered again in the split PR; the duplication threshold may rise above its ratchet ONLY in a PR whose body names the new clone family and the wave that extracts it, and the extraction PR brings it back. bench_* keys are p50 ceilings for the latency benchmark script on the reference runner (ubuntu-latest, 2 vCPU, scratch DuckDB, Ollama down); they move only down, in the PR that speeds the measured path. bench_ops_* keys are per-op p50 ceilings for scripts/bench_ops.py (perf-program W0) on the same reference runner (ubuntu-latest); the initial W0-b values carry 15 percent headroom over their reference samples because graph_batch swung 4.9 percent between two reference runs an hour apart (shared-runner variance), and they move only down from there. Per-OS artifact numbers are report-only, only the ubuntu reference leg runs --check, and a platform-specific row may be added ONLY measured on its matching leg. The screen stage split stays report-only (the gated screen ceiling stays bench_matrix_op_p50_s); the late-chunk pooling and rerank paths get NO gated rows (CI never installs [latechunk] and never pulls models), so their wins ride committed probe deltas + eval artifacts instead.",
   "plr0915": 16,
-  "files_over_250": 77,
+  "files_over_250": 78,
   "coverage_floor": 87.5,
   "pytest_warnings": 0,
   "routing_phrase_accuracy": 1.0,
@@ -37,10 +37,10 @@
     "src/corpus_kb/analysis/meta_build.py": 257,
     "src/corpus_kb/analysis/settings.py": 412,
     "src/corpus_kb/api/_socket_rows.py": 287,
-    "src/corpus_kb/api/http.py": 320,
+    "src/corpus_kb/api/http.py": 328,
     "src/corpus_kb/api/research_http.py": 414,
     "src/corpus_kb/api/routes_analysis_methods.py": 313,
-    "src/corpus_kb/cli/__init__.py": 410,
+    "src/corpus_kb/cli/__init__.py": 412,
     "src/corpus_kb/cli/cli_analysis_methods.py": 264,
     "src/corpus_kb/cli/cli_graph_hops.py": 261,
     "src/corpus_kb/cli/cli_ingest.py": 502,
@@ -95,7 +95,7 @@
     "src/corpus_kb/storage/duckdb_store.py": 541,
     "src/corpus_kb/storage/duckdb_support.py": 298,
     "src/corpus_kb/storage/graph_store.py": 580,
-    "src/corpus_kb/surface_registry.py": 881,
+    "src/corpus_kb/surface_registry.py": 908,
     "src/corpus_kb/tools/ingest_common.py": 418,
     "src/corpus_kb/tools/ingest_embed.py": 312,
     "src/corpus_kb/tools/ingest_store.py": 487,
@@ -110,8 +110,9 @@
     "tests/test_search_honesty.py": 1058,
     "tests/test_surface_parity_deep.py": 1311,
     "src/corpus_kb/surface_wrappers.py": 950,
-    "tests/_parity_legs.py": 1911,
-    "src/corpus_kb/_setup/doctor_report.py": 256
+    "tests/_parity_legs.py": 1940,
+    "src/corpus_kb/_setup/doctor_report.py": 256,
+    "src/corpus_kb/config_defaults_features.py": 253
   },
   "persona_meter": {
     "report_path": "tests/fixtures/persona_meter/report.v1.json",

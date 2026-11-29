@@ -1,8 +1,6 @@
 """Extraction stage for the ingest pipeline (zero-drift Wave 3B split).
-
 Moved byte-identical from ``ingest_common``: the extractor fallback chain
-(``extract_with_fallback`` with its honest failure notes) and the config
-reads (``_extractor_name``, ``_extract_entities_flag``).
+(``extract_with_fallback`` and its honest notes) plus the config reads.
 ``ingest_common`` re-exports the public names.
 """
 
@@ -174,9 +172,8 @@ async def extract_with_fallback(
     preferred, ``graph.extractor`` the accepted alias):
 
     - ``pgml``: PostgresML NER -> LangExtract -> RegexExtractor
-    - ``langextract``: LangExtract -> RegexExtractor
-    - ``gliner``: GLiNER2 NER -> RegexExtractor
-    - ``ml``: GLiNER2 + GLiNER-Relex (mode-gated) -> LangExtract -> RegexExtractor
+    - ``langextract`` / ``gliner``: NER -> RegexExtractor
+    - ``ml``: GLiNER2 + GLiNER-Relex (mode-gated) -> LangExtract -> Regex
     - ``regex``: RegexExtractor only
 
     The returned ``extractor_id`` always names the extractor that actually
@@ -215,6 +212,11 @@ async def extract_with_fallback(
             if step.reraise_value_error and isinstance(exc, ValueError):
                 raise
             failures.append(f"{step.key}: {type(exc).__name__}: {exc}")
+            if isinstance(exc, ImportError) and ("gliner" in str(exc) or "huggingface" in str(exc)):
+                failures.append(
+                    "the ml extraction models self-provision on first use:"
+                    " run corpus-kb models pull gliner (or relex)"
+                )
             logger.warning(step.failure_warning, exc)
 
     from ..extraction import RegexExtractor

@@ -102,7 +102,7 @@ def test_doctor_tail_on_a_wheel_install_drops_the_editable_pip_line(
     out = capsys.readouterr().out
     assert "pip install -e .[dev]" not in out
     assert "  1. corpus-kb setup" in out
-    assert "  2. ollama pull m" in out
+    assert "  2. corpus-kb models pull embedding" in out
 
 
 def test_doctor_tail_in_a_clone_keeps_the_editable_pip_line(
@@ -115,4 +115,4 @@ def test_doctor_tail_in_a_clone_keeps_the_editable_pip_line(
     out = capsys.readouterr().out
     assert "  1. pip install -e .[dev]" in out
     assert "  2. corpus-kb setup" in out
-    assert "  3. ollama pull m" in out
+    assert "  3. corpus-kb models pull embedding" in out

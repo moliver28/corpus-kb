@@ -105,7 +105,7 @@ def _recommended_setup_commands(info: dict[str, Any]) -> list[str]:
         if _clone_layout():
             commands.append("pip install -e .[dev]")
         commands.append("corpus-kb setup")
-    commands.append(f"ollama pull {info['recommended_model']}")
+    commands.append("corpus-kb models pull embedding")
     return commands
 
 

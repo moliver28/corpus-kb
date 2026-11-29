@@ -588,6 +588,36 @@
     "required": []
   },
   {
+    "description": "Known models with installed state, native width, RAM, disk.",
+    "id": "models-list",
+    "longRunning": false,
+    "method": "GET",
+    "optional": [],
+    "paramsKnown": false,
+    "path": "/api/models",
+    "required": []
+  },
+  {
+    "description": "Provision one model or extra; downloads resume; offline is a note.",
+    "id": "models-pull",
+    "longRunning": false,
+    "method": "POST",
+    "optional": [],
+    "paramsKnown": false,
+    "path": "/api/models/pull",
+    "required": []
+  },
+  {
+    "description": "Flip the configured model; refuses width mismatches.",
+    "id": "models-use",
+    "longRunning": false,
+    "method": "POST",
+    "optional": [],
+    "paramsKnown": false,
+    "path": "/api/models/use",
+    "required": []
+  },
+  {
     "description": "Grounded Q&A: cited sentences; retrieval-only mode = zero LLM calls.",
     "id": "notebook-ask",
     "longRunning": false,

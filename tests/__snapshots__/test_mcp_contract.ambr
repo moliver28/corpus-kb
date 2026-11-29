@@ -530,6 +530,23 @@
         'tenant_id': 'POSITIONAL_OR_KEYWORD',
       }),
     }),
+    'corpus_kb.tools.models_tools': dict({
+      'models_list': dict({
+        'config': 'POSITIONAL_OR_KEYWORD',
+        'limit': 'POSITIONAL_OR_KEYWORD',
+        'pool': 'POSITIONAL_OR_KEYWORD',
+      }),
+      'models_pull': dict({
+        'config': 'POSITIONAL_OR_KEYWORD',
+        'pool': 'POSITIONAL_OR_KEYWORD',
+        'target': 'POSITIONAL_OR_KEYWORD',
+      }),
+      'models_use': dict({
+        'config': 'POSITIONAL_OR_KEYWORD',
+        'pool': 'POSITIONAL_OR_KEYWORD',
+        'target': 'POSITIONAL_OR_KEYWORD',
+      }),
+    }),
     'corpus_kb.tools.neighbor_tools': dict({
       'neighbors_classify': dict({
         'chunk_ids': 'POSITIONAL_OR_KEYWORD',

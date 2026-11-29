@@ -135,6 +135,11 @@ from corpus_kb.api.routes_meta import (
     sql_tables,
 )
 from corpus_kb.api.routes_meta_embed import analysis_embed_meta_route
+from corpus_kb.api.routes_models import (
+    models_list_route,
+    models_pull_route,
+    models_use_route,
+)
 from corpus_kb.api.routes_project import (
     project_claim_list_route,
     project_claim_route,
@@ -201,6 +206,9 @@ def create_http_app() -> FastAPI:
         # U3 (#202): the bulk re-embed front door for model switches.
         Route("/api/ingest/reingest", ingest_reingest_route, methods=["POST"]),
         # Wave 4 topics layer.
+        Route("/api/models/pull", models_pull_route, methods=["POST"]),
+        Route("/api/models", models_list_route, methods=["GET"]),
+        Route("/api/models/use", models_use_route, methods=["POST"]),
         Route("/api/topics/build", topics_build_route, methods=["POST"]),
         Route("/api/topics", topics_list_route, methods=["GET"]),
         # Analysis program: temporal topic trends (WP-4).
