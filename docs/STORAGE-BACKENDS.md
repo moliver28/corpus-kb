@@ -42,9 +42,10 @@ Re-running `setup` is safe. Preview the steps first with `--dry-run`.
 ### Postgres: opt-in via the [postgres] extra
 
 Postgres suits shared corpora, larger scale, and high availability. The
-Postgres stack (asyncpg, pgvector, psycopg) ships in the separate
-`[postgres]` extra; a base install boots without it. Doctor names the
-exact install command when the backend needs it.
+Postgres stack ships in the separate `[postgres]` extra. The extra holds
+asyncpg, pgvector, psycopg, and the `eventsourcing[postgres]` event
+store. A base install boots without it. Doctor names the exact install
+command when the backend needs it.
 
 ```bash
 pip install -e ".[postgres]"
