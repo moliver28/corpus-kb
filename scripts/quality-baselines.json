@@ -112,7 +112,7 @@
     "src/corpus_kb/surface_wrappers.py": 950,
     "tests/_parity_legs.py": 1940,
     "src/corpus_kb/_setup/doctor_report.py": 256,
-    "src/corpus_kb/config_defaults_features.py": 253
+    "src/corpus_kb/config_defaults_features.py": 252
   },
   "persona_meter": {
     "report_path": "tests/fixtures/persona_meter/report.v1.json",
