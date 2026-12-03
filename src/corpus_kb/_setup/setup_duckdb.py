@@ -24,7 +24,9 @@ from pathlib import Path
 from typing import Any
 
 from corpus_kb._setup.config_writeback import config_write_target, write_database_pair
+from corpus_kb._setup.deps_install import package_install_args, package_install_command
 from corpus_kb._setup.setup_common import install_surface
+from corpus_kb._setup.setup_duckdb_extensions import preinstall_extensions
 from corpus_kb.install_layout import (
     extra_install_args,
     extra_install_command,
@@ -34,15 +36,6 @@ from corpus_kb.storage.duckdb_support import duckdb_path_to_conn_string, events_
 
 #: The default analytics file, relative to the working directory.
 DEFAULT_DUCKDB_FILE = "corpus.duckdb"
-
-#: (extension, required) — installed best-effort before first use.
-INSTALL_EXTENSIONS: tuple[tuple[str, bool], ...] = (("fts", True), ("vss", False))
-
-#: Prebuilt per-extension statements (the names are repo constants).
-EXTENSION_SQL: dict[str, tuple[str, str]] = {
-    "fts": ("INSTALL fts", "LOAD fts"),
-    "vss": ("INSTALL vss", "LOAD vss"),
-}
 
 
 def resolve_duckdb_dsn(config: dict[str, Any], dsn_arg: str) -> str:
@@ -69,8 +62,15 @@ def duckdb_extra_needed() -> bool:
     return importlib.util.find_spec("duckdb") is None
 
 
-def ensure_duckdb_extra() -> int:
-    """Install the ``[duckdb]`` extra when missing, layout-aware (W1-a item 1)."""
+def ensure_duckdb_extra(with_dev: bool = False) -> int:
+    """Ensure the Python side: the dev install with ``--with-dev``, then
+    the ``[duckdb]`` extra when missing (layout-aware, W1-a item 1)."""
+    if with_dev:
+        print(f"[Step 1/5] Installing Python dependencies: {package_install_command(True)}")
+        result = subprocess.run(package_install_args(True), cwd=extra_install_cwd(), check=False)
+        if result.returncode:
+            print("  ERROR: the dev install failed. Read the pip output above.")
+            return result.returncode
     if not duckdb_extra_needed():
         print("[Step 1/5] duckdb python package: already installed")
         return 0
@@ -138,32 +138,6 @@ def provision_sidecar(dsn: str) -> int:
     return 0
 
 
-def preinstall_extensions() -> int:
-    """INSTALL + LOAD fts (vss best-effort); failures print the vendoring fix."""
-    print("[Step 4/5] Pre-installing the fts extension (downloads once)...")
-    import duckdb
-
-    exit_code = 0
-    with closing(duckdb.connect(":memory:")) as con:
-        for name, required in INSTALL_EXTENSIONS:
-            try:
-                install_sql, load_sql = EXTENSION_SQL[name]
-                con.execute(install_sql)
-                con.execute(load_sql)
-            except Exception:
-                print(f"  could not download {name}. Offline vendoring:")
-                print(f"    On an online machine, run INSTALL {name} with duckdb.")
-                print("    Copy the extension file into the folder set as extension_directory.")
-                if required:
-                    print(f"  Search needs {name}. Fix it, then re-run setup --backend duckdb.")
-                    exit_code = 1
-                else:
-                    print(f"  {name} is optional. The system runs without it.")
-            else:
-                print(f"  {name}: installed")
-    return exit_code
-
-
 def write_config_pair(config_path: Path, dsn: str) -> int:
     """Write database.backend: duckdb + the DSN into the local config.yaml."""
     print(f"[Step 5/5] Writing {config_path} (database.backend: duckdb)...")
@@ -175,22 +149,35 @@ def write_config_pair(config_path: Path, dsn: str) -> int:
     return 0
 
 
-def print_duckdb_plan(dsn: str, sidecar: str, config_path: Path, extra_needed: bool) -> None:
-    """The exact steps an apply run would execute. Prints only."""
-    print("\nThis plan would:")
+def print_duckdb_plan(
+    dsn: str, sidecar: str, config_path: Path, extra_needed: bool, with_dev: bool = False
+) -> None:
+    """The exact steps an apply run would execute. Prints only.
+
+    Step 1 names this layout's package install command (the W1-a
+    authority in ``deps_install``). The apply run finds the package
+    installed (the CLI itself runs from it) and pip-runs the missing
+    ``[duckdb]`` extra; ``--with-dev`` applies the dev install first.
+    """
+    steps: list[str] = [f"install the Python package: run: {package_install_command(with_dev)}"]
     if extra_needed:
-        print(f"  1. run: {extra_install_command('duckdb')}")
+        steps.append(f"install the duckdb python package: run: {extra_install_command('duckdb')}")
     else:
-        print("  1. keep the installed duckdb python package")
-    print(f"  2. create the analytics file and apply migrations: {dsn}")
-    print(f"  3. create the SQLite event store: {sidecar}")
-    print("  4. pre-install the fts extension (downloads once; vss optional)")
-    print(f"  5. write {config_path}: database.backend: duckdb + connection_string")
+        steps.append("keep the installed duckdb python package")
+    steps.append(f"create the analytics file and apply migrations: {dsn}")
+    steps.append(f"create the SQLite event store: {sidecar}")
+    steps.append("pre-install the fts extension (downloads once; vss optional)")
+    steps.append(f"write {config_path}: database.backend: duckdb + connection_string")
+    print("\nThis plan would:")
+    for number, step in enumerate(steps, 1):
+        print(f"  {number}. {step}")
     print("\nThis was a dry run. Re-run without --dry-run to make changes.")
     print("========================\n")
 
 
-async def setup_duckdb_cmd(config: dict[str, Any], dry_run: bool, dsn_arg: str = "") -> int:
+async def setup_duckdb_cmd(
+    config: dict[str, Any], dry_run: bool, dsn_arg: str = "", with_dev: bool = False
+) -> int:
     """The ``setup --backend duckdb`` flow (§9: setup without Docker)."""
     install = install_surface()  # the confirm seam (tests patch install.confirm)
 
@@ -207,14 +194,14 @@ async def setup_duckdb_cmd(config: dict[str, Any], dry_run: bool, dsn_arg: str =
     print(f"Event store:    {sidecar}")
     print(f"Config file:    {config_path}")
     if dry_run:
-        print_duckdb_plan(dsn, sidecar, config_path, duckdb_extra_needed())
+        print_duckdb_plan(dsn, sidecar, config_path, duckdb_extra_needed(), with_dev)
         return 0
 
     if not install.confirm("Setup will create the two files above and edit the config file."):
         print("Stopped. Nothing was changed.")
         return 0
 
-    exit_code = ensure_duckdb_extra()
+    exit_code = ensure_duckdb_extra(True) if with_dev else ensure_duckdb_extra()
     if not exit_code:
         # No duckdb package: skip the dependent steps (never a half store).
         exit_code |= await provision_analytics(dsn)
@@ -237,7 +224,6 @@ async def setup_duckdb_cmd(config: dict[str, Any], dry_run: bool, dsn_arg: str =
 
 __all__ = [
     "DEFAULT_DUCKDB_FILE",
-    "INSTALL_EXTENSIONS",
     "duckdb_extra_needed",
     "ensure_duckdb_extra",
     "preinstall_extensions",
