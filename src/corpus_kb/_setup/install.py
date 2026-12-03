@@ -213,7 +213,7 @@ async def install_cmd(config: dict[str, Any], apply: bool, force: bool) -> int:
     print("database, and Ollama models. Each step requires confirmation.\n")
 
     exit_code = 0
-    exit_code |= install_python_deps()
+    exit_code |= install_python_deps(step_label="Step 1/5")
     if conn_str:
         exit_code |= await install_database(conn_str, apply)
     else:
@@ -419,18 +419,12 @@ async def setup_cmd(
     dsn: str = "",
     with_dev: bool = False,
 ) -> int:
-    """One-flow guided setup for the docker-compose stack.
+    """One-flow guided setup for Postgres compose or DuckDB local storage.
 
-    Steps: cosign image verify (missing cosign warns, W1-a), the
-    concurrent pull pair, compose up, the package install (``--with-dev``
-    opts into the editable dev install), database + migrations,
-    extension verify, extraction weights, and the user config write.
-    Completed phases are persisted so interrupted runs can resume with
-    ``corpus-kb setup``. Use ``--fresh`` to reset the checkpoint.
-
-    ``backend="duckdb"`` routes the whole run to the no-Docker DuckDB
-    path (setup_duckdb.setup_duckdb_cmd): one file, the SQLite event
-    sidecar, the fts extension, and the config pair. No checkpoint.
+    Postgres runs image verify, pulls, compose up, package install
+    (``--with-dev`` for editable dev), migrations, extensions, weights,
+    and config write with checkpoint resume (``--fresh`` resets).
+    ``backend="duckdb"`` routes to ``setup_duckdb.setup_duckdb_cmd``.
     """
     if backend == "duckdb":
         from corpus_kb._setup.setup_duckdb import setup_duckdb_cmd
@@ -445,7 +439,12 @@ async def setup_cmd(
 
     if dry_run:
         setup_print_dry_run_steps(
-            plan.compose_cmd, plan.conn_str, plan.profile, build_local=build_local, state=plan.state
+            plan.compose_cmd,
+            plan.conn_str,
+            plan.profile,
+            build_local=build_local,
+            state=plan.state,
+            with_dev=with_dev,
         )
         return 0
 

@@ -1034,7 +1034,7 @@ def _run_deps_capture(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
 
 def test_install_python_deps_default_is_plain_package_in_clone(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Clone + no --with-dev: non-editable `pip install .` at the checkout root."""
     from corpus_kb._setup.deps_install import install_python_deps
@@ -1045,10 +1045,13 @@ def test_install_python_deps_default_is_plain_package_in_clone(
     assert install_python_deps() == 0
     assert captured["args"] == [sys.executable, "-m", "pip", "install", "."]
     assert captured["cwd"] == str(tmp_path)
+    out = capsys.readouterr().out
+    assert "[Step 2/6] Installing Python dependencies: pip install ." in out
+    assert "install ...." not in out
 
 
 def test_install_python_deps_with_dev_restores_editable(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Clone + --with-dev: the historical editable dev install."""
     from corpus_kb._setup.deps_install import install_python_deps
@@ -1059,10 +1062,11 @@ def test_install_python_deps_with_dev_restores_editable(
     assert install_python_deps(with_dev=True) == 0
     assert captured["args"] == [sys.executable, "-m", "pip", "install", "-e", ".[dev]"]
     assert captured["cwd"] == str(tmp_path)
+    assert 'pip install -e ".[dev]"' in capsys.readouterr().out
 
 
 def test_install_python_deps_default_package_form_when_installed(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Installed layout: `pip install corpus-kb`, no working directory."""
     from corpus_kb._setup.deps_install import install_python_deps
@@ -1073,6 +1077,8 @@ def test_install_python_deps_default_package_form_when_installed(
     assert install_python_deps() == 0
     assert captured["args"] == [sys.executable, "-m", "pip", "install", "corpus-kb"]
     assert captured["cwd"] is None
+    out = capsys.readouterr().out
+    assert "[Step 2/6] Installing Python dependencies: pip install corpus-kb" in out
 
 
 def test_setup_parser_accepts_with_dev(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
