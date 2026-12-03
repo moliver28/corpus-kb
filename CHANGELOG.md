@@ -25,7 +25,6 @@ exact command when it is missing. CI keeps testing the Postgres path
 (test legs, warning-ratchet, type-check, and the weekly deps canary
 all install the extra), so it does not rot while the shipped default
 moves to DuckDB (W1-c).
->>>>>>> origin/develop
 
 ## Unreleased — ingestion recipes, calibrate-then-lock sweep, and honest gates (PRs #211–#214)
 
