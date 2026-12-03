@@ -1,11 +1,7 @@
 """Shared types and config readers for the quickstart step machine.
 
-The dataclasses every collaborator speaks, the honest step states, the
-config-block readers, and the reranker copy. The runner lives in
-``quickstart.py``; the storage routes beside it; the CLI wiring in
-``cli_quickstart.py``. This module imports NO asyncpg-adjacent module
-at run time, so the DuckDB route (a no-``[postgres]`` target) loads it
-freely.
+Imports NO asyncpg-adjacent module at run time, so the DuckDB route
+loads it freely.
 """
 
 from __future__ import annotations
@@ -81,11 +77,7 @@ class PgProbe:
 
 @dataclass
 class QuickstartOptions:
-    """The CLI flags of one quickstart run.
-
-    ``backend`` is resolved before the runner starts (explicit config
-    wins, else one prompt with duckdb as the default).
-    """
+    """The CLI flags of one quickstart run (backend resolved upstream)."""
 
     dsn: str | None = None
     superuser_dsn: str | None = None
@@ -186,40 +178,44 @@ def runtime_dsn(config: dict[str, object]) -> str:
     return dsn
 
 
-def choose_backend(config: dict[str, object], prompt: Callable[[], str]) -> str:
-    """Quickstart's storage backend: what the user wrote wins, else one prompt.
+def _backend_from_dsn(dsn: str) -> str | None:
+    """Infer backend from an explicit DSN or bare ``.duckdb`` file path."""
+    lower = dsn.strip().lower()
+    if lower.startswith("duckdb:") or lower.endswith(".duckdb"):
+        return "duckdb"
+    return "postgres" if lower.startswith(("postgres://", "postgresql://")) else None
 
-    The ``CORPUS_KB_DATABASE_BACKEND`` environment override and an
-    explicit ``database.backend`` in the user's config.yaml decide
-    first. A config that names only a connection string routes by its
-    shape (a ``duckdb:`` DSN means DuckDB, anything else Postgres).
-    When the user wrote NOTHING for storage, quickstart asks once —
-    and duckdb, the no-Docker local file, is the suggested answer
-    (perf program W1-a item 5).
-    """
+
+def choose_backend(
+    config: dict[str, object], prompt: Callable[[], str], *, dsn: str | None = None
+) -> str:
+    """Resolve storage backend: --dsn, env vars, user config, else prompt."""
     import os
 
-    env_backend = os.environ.get("CORPUS_KB_DATABASE_BACKEND", "")
+    if dsn:
+        by_flag = _backend_from_dsn(dsn)
+        if by_flag is not None:
+            return by_flag
+    env_backend = os.environ.get("CORPUS_KB_DATABASE_BACKEND", "").strip()
     if env_backend:
         return env_backend
+    env_dsn = os.environ.get("CORPUS_KB_DATABASE_URL", "").strip()
+    if env_dsn:
+        by_env = _backend_from_dsn(env_dsn)
+        if by_env is not None:
+            return by_env
     block = cfg_dict(config, "database")
     written = _user_database_keys()
     if "backend" in written:
         return cfg_str(block, "backend", "postgres")
     if "connection_string" in written:
-        dsn = cfg_str(block, "connection_string")
-        return "duckdb" if dsn.startswith("duckdb:") else "postgres"
+        return _backend_from_dsn(cfg_str(block, "connection_string")) or "postgres"
     answer = (prompt() or "").strip().lower()
     return "postgres" if answer.startswith("p") else "duckdb"
 
 
 def _user_database_keys() -> set[str]:
-    """The database keys the USER's config file actually names.
-
-    ``load_config`` merges defaults, so the merged block cannot tell an
-    explicit choice from the shipped default; this reads the discovered
-    user file (``config_file_path``; never the packaged copy).
-    """
+    """The database keys the user's config file actually names."""
     import yaml
 
     from corpus_kb.config import config_file_path

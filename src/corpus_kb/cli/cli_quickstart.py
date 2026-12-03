@@ -1,33 +1,24 @@
 """The ``corpus-kb quickstart`` front door (novice first-run path).
 
-One command from a fresh install to a first successful search: probe
-Ollama, resolve the storage route (``database.backend`` explicit; else
-one prompt with DuckDB as the default), then either the local-file
-DuckDB pipeline (``quickstart_duckdb``) or the Postgres resolution
-(configured, then ``--dsn``, then the localhost:5432 twin, then
-provisioning via ``--superuser-dsn``), apply the schema, write the
-adopted DSN back to the local config.yaml, check the Ollama models, and
-close with the doctor report.
+Routes on the storage backend (explicit DSN/env/config, else one
+confirm prompt defaulting to DuckDB), provisions the store, checks
+Ollama models, and runs doctor. Lifecycle command (not in
+``surface_registry``). Postgres modules load lazily inside
+``build_deps`` so the DuckDB route stays free of asyncpg.
 
-A lifecycle command in the setup/doctor family — NOT a catalogue
-operation, so ``surface_registry`` and the parity gates are untouched.
-
-The Postgres-only modules (``db_provision``, ``schema_apply``) are
-imported inside ``build_deps``' postgres branch so a no-``[postgres]``
-install can run the DuckDB route without asyncpg.
-
-HONEST EXIT CODES: ``0`` ready, ``1`` a step failed, ``3`` config error.
-Every step is PRINTED as ``[STATE] name: detail`` or emitted as
-``--json`` — no silent steps.
+Exit codes: ``0`` ready, ``1`` step failed, ``3`` config error.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import io
 import json
 import os
 import shutil
 import subprocess
+import sys
 from typing import TYPE_CHECKING
 
 import httpx
@@ -144,15 +135,19 @@ def build_deps(config: dict[str, object], backend: str = "postgres") -> Quicksta
     )
 
 
-def _prompt_backend() -> str:
-    """The ask-once backend prompt; Enter keeps DuckDB (the default)."""
-    try:
-        use_duckdb = typer.confirm(
-            "No storage backend is configured. Use the local DuckDB file (no Docker)?",
-            default=True,
-        )
-    except typer.Abort:
-        return "duckdb"  # a non-interactive shell takes the default
+def _stdin_is_tty() -> bool:
+    """True when stdin is an interactive TTY."""
+    return bool(sys.stdin.isatty())
+
+
+def _prompt_backend(json_output: bool = False) -> str:
+    """Ask once for storage backend; skip in --json or non-TTY shells."""
+    if json_output or not _stdin_is_tty():
+        return "duckdb"
+    use_duckdb = typer.confirm(
+        "No storage backend is configured. Use the local DuckDB file (no Docker)?",
+        default=True,
+    )
     return "duckdb" if use_duckdb else "postgres"
 
 
@@ -226,7 +221,7 @@ def quickstart(
     runner: QuickstartRunner | None = None
     try:
         config = load_config()
-        backend = choose_backend(config, _prompt_backend)
+        backend = choose_backend(config, lambda: _prompt_backend(json_output), dsn=dsn)
         opts = QuickstartOptions(
             dsn=dsn,
             superuser_dsn=superuser_dsn,
@@ -236,7 +231,11 @@ def quickstart(
             backend=backend,
         )
         runner = QuickstartRunner(opts, build_deps(config, backend))
-        code = asyncio.run(runner.run())
+        sink = (
+            contextlib.redirect_stdout(io.StringIO()) if json_output else contextlib.nullcontext()
+        )
+        with sink:
+            code = asyncio.run(runner.run())
     except ValueError as exc:
         outcome = runner.outcome if runner is not None else QuickstartOutcome()
         _print_report(outcome, json_output, config_error=str(exc))
