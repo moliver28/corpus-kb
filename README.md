@@ -26,6 +26,11 @@ Postgres path needs the `[postgres]` extra instead
 (`pip install "corpus-kb[postgres]"`). `demo-kb` loads a small sample
 library, so search works right away.
 
+Models self-provision. `corpus-kb models list` shows every
+model with its RAM and disk cost; `corpus-kb models pull embedding`
+fetches one (downloads resume); `corpus-kb models use embedding`
+switches the config after a width check.
+
 Three downloads come first:
 
 - [Ollama](https://ollama.com/download) serves the local models. The

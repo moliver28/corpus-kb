@@ -19,6 +19,7 @@ import shutil
 import subprocess
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from typing import Any
 
 from corpus_kb._setup import setup_assets
 from corpus_kb._setup.setup_common import install_surface
@@ -180,12 +181,23 @@ async def setup_verify_extensions(conn_str: str, apply: bool) -> int:
     return 0
 
 
-def setup_pull_weights(apply: bool) -> int:
-    """Pre-pull extraction model weights for the default ``ml`` backend.
+def setup_pull_weights(apply: bool, config: dict[str, Any] | None = None) -> int:
+    """Pre-pull extraction weights ONLY when installer.ml_pull is true.
 
-    A declined prompt or a failed download only prints a note — the
-    extraction fallback chain covers a missing model at ingest time.
+    The shipped default (perf program W1-d) downloads nothing: the ml
+    backend needs the [ml] packages plus the weights, and first use
+    names the commands (``corpus-kb models pull ml``, then ``gliner``)
+    without running them. Opt in with ``installer.ml_pull: true`` to
+    restore the setup-time pull.
     """
+    cfg = config or {}
+    if not bool((cfg.get("installer") or {}).get("ml_pull", False)):
+        print("[Step 5b/6] Extraction weights: skipped (installer.ml_pull: false).")
+        print("  Nothing downloads on first use. The ml backend falls back to")
+        print("  regex until you run: corpus-kb models pull ml")
+        print("  then: corpus-kb models pull gliner (relex too for relations)")
+        print("  Set installer.ml_pull: true to provision on first use instead.")
+        return 0
     from .setup_steps import install_extraction_weights
 
     return install_extraction_weights(apply)

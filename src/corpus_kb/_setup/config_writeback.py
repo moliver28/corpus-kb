@@ -51,6 +51,51 @@ def write_database_pair(path: Path, backend: str, dsn: str) -> str:
     return _write_database_keys(path, {"backend": backend, "connection_string": dsn})
 
 
+def write_model_key(path: Path, block: str, key: str, value: str) -> str:
+    """Set one model key (``embedding.model``, ``judge.model``, ...) in place.
+
+    The ``corpus-kb models use`` write-back (perf program W1-d): the
+    same surgical line replacement as the database writers, in the
+    named block. This is the ONE config writer for model flips — no
+    second writer anywhere.
+    """
+    return (
+        _write_database_keys(path, {key: value})
+        if block == "database"
+        else _write_block_key(path, block, key, value)
+    )
+
+
+def _write_block_key(path: Path, block: str, key: str, value: str) -> str:
+    """Replace one key inside one named top-level block (same machinery)."""
+    if not path.exists():
+        text = ""
+        lines: list[str] = []
+    else:
+        text = path.read_text(encoding="utf-8")
+        lines = text.splitlines(keepends=True)
+    pattern = re.compile(rf"^(\s*){re.escape(key)}\s*:")
+    in_block = False
+    hits = 0
+    out: list[str] = []
+    for line in lines:
+        if _TOP_LEVEL_RX.match(line):
+            in_block = line.startswith(f"{block}:")
+        match = pattern.match(line) if in_block else None
+        if match:
+            hits += 1
+            newline = "\n" if line.endswith("\n") else ""
+            out.append(f"{match.group(1)}{key}: {value}{newline}")
+        else:
+            out.append(line)
+    if hits == 1:
+        path.write_text("".join(out), encoding="utf-8")
+        return f"Wrote {path} ({block}.{key})"
+    if hits == 0:
+        raise ValueError(f"{path} has no {block}.{key} line to replace; set the key once by hand")
+    raise ValueError(f"{path} has {hits} {block}.{key} lines; edit it by hand")
+
+
 def _write_database_keys(path: Path, keys: dict[str, str]) -> str:
     """Replace or add each key inside the ``database:`` block of one file."""
     label = ", ".join(f"database.{key}" for key in keys)

@@ -99,6 +99,7 @@ _RAW: list[str] = [
     "installer.data_dir|honored|_setup/install_state.py|State directory||",
     "installer.postgres_image|honored|_setup/setup_common.py||postgres_image|",
     "installer.verify_image_signature|honored|_setup/setup_stack.py|Cosign verify gate||",
+    "installer.ml_pull|honored|_setup/setup_stack.py|Setup pre-pull gate||",
     "installer.profiles.minimal.llm installer.profiles.minimal.model "
     "installer.profiles.minimal.ram_gb_max installer.profiles.minimal.vram_gb_max "
     "installer.profiles.balanced.llm installer.profiles.balanced.model "

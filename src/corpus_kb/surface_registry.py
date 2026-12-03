@@ -249,6 +249,28 @@ SURFACES: tuple[Surface, ...] = (
         description="Read-only diagnostics: profile, Postgres, Ollama, env vars, checks.",
         http_route="/api/doctor",
     ),
+    # -- models family (perf program W1-d): pull / list / use ---------------
+    Surface(
+        name="models-pull",
+        cli_path="models pull",
+        mcp_tool="models_pull",
+        description="Provision one model or extra; downloads resume; offline is a note.",
+        http_route="/api/models/pull",
+    ),
+    Surface(
+        name="models-list",
+        cli_path="models list",
+        mcp_tool="models_list",
+        description="Known models with installed state, native width, RAM, disk.",
+        http_route="/api/models",
+    ),
+    Surface(
+        name="models-use",
+        cli_path="models use",
+        mcp_tool="models_use",
+        description="Flip the configured model; refuses width mismatches.",
+        http_route="/api/models/use",
+    ),
     # -- lifecycle read lists (UI SPA Task 5b, spec B2): the GET rows -------
     Surface(
         name="projects-list",
@@ -771,6 +793,10 @@ AUTO_APPROVE_WRITE_TOOLS: frozenset[str] = frozenset(
         "release_request",
         "release_review",
         "release_execute",
+        # models family (perf program W1-d): a pull downloads and a
+        # use flips the config — side effects, never auto-approved.
+        "models_pull",
+        "models_use",
     }
 )
 
@@ -812,6 +838,7 @@ SERVER_AUTO_APPROVE: tuple[str, ...] = (
     "labeling_triage",
     "lexical_classify",
     "list_documents",
+    "models_list",
     "neighbors_classify",
     "nli_classify",
     "notebook_ask",

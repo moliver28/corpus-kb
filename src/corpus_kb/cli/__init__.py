@@ -54,9 +54,11 @@ register_operations(app)
 
 # Wave 4 topics front door: cli_topics imports corpus_kb.cli nowhere (it
 # reuses the cli_ingest plumbing), so this import stays acyclic.
+from corpus_kb.cli.cli_models import register as register_models_commands  # noqa: E402
 from corpus_kb.cli.cli_topics import register as register_topics_commands  # noqa: E402
 
 register_topics_commands(app)
+register_models_commands(app)
 
 # Corpus analysis program front doors (Wave 0 skeleton): cli_labeling /
 # cli_classification / cli_analysis mirror cli_topics (they reuse the

@@ -39,6 +39,7 @@ import corpus_kb.tools.labeling_triage_tools as labeling_triage_tools_module
 import corpus_kb.tools.lexical_tools as lexical_tools_module
 import corpus_kb.tools.meta_embed_tools as meta_embed_tools_module
 import corpus_kb.tools.method_select_tools as method_select_tools_module
+import corpus_kb.tools.models_tools as models_tools_module
 import corpus_kb.tools.neighbor_tools as neighbor_tools_module
 import corpus_kb.tools.nli_tools as nli_tools_module
 import corpus_kb.tools.notebook_tools as notebook_tools_module
@@ -359,6 +360,18 @@ async def _shared_demo_load(ctx: dict[str, Any]) -> dict[str, Any]:
 
     # No config block: the ambient config is the contract (same call).
     return await load_demo_kb(None, ctx["pool"])
+
+
+async def _shared_models_pull(ctx: dict[str, Any]) -> dict[str, Any]:
+    return await models_tools_module.models_pull(ctx["pool"], ctx["config"], target="")
+
+
+async def _shared_models_list(ctx: dict[str, Any]) -> dict[str, Any]:
+    return await models_tools_module.models_list(ctx["pool"], ctx["config"], limit=100)
+
+
+async def _shared_models_use(ctx: dict[str, Any]) -> dict[str, Any]:
+    return await models_tools_module.models_use(ctx["pool"], ctx["config"], target="")
 
 
 async def _shared_topics_build(ctx: dict[str, Any]) -> dict[str, Any]:
@@ -1819,6 +1832,22 @@ LEGS: dict[str, _Leg] = {
         _shared_demo_load,
         _post("/api/demo/load", {}),
         mcp=_mcp({}),
+    ),
+    # -- models family (perf program W1-d): cli+mcp+http; no socket ------
+    "models_pull": _Leg(
+        _shared_models_pull,
+        _post("/api/models/pull", {"target": ""}),
+        mcp=_mcp({"target": ""}),
+    ),
+    "models_list": _Leg(
+        _shared_models_list,
+        _get("/api/models", {"limit": 100}),
+        mcp=_mcp({}),
+    ),
+    "models_use": _Leg(
+        _shared_models_use,
+        _post("/api/models/use", {"target": ""}),
+        mcp=_mcp({"target": ""}),
     ),
     # -- Issue #350: the chunk-coding ops + the event-store health read ----
     "coding_embed_codebook": _Leg(

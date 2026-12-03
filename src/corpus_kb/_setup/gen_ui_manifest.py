@@ -69,6 +69,8 @@ GET_SURFACE_NAMES = frozenset(
         "codebook-proposals",
         "coding-assignments",
         "topics-list",
+        # perf program W1-d: the models registry read answers GET.
+        "models-list",
         "labeling-list",
         "labeling-lfs",
         "classification-list",

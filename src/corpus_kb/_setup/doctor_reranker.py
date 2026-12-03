@@ -214,7 +214,7 @@ async def _ollama_model_check(base_url: str, model: str) -> ResearchCheck:
                 "stage degrades to the fused RRF order"
             ),
             fix=(
-                f"ollama pull {model} (judgment mode), or run llama-server for "
+                "corpus-kb models pull reranker, then run llama-server for "
                 "true cross-encoder scores (recipe in docs/ADMIN.md)"
             ),
             doc=DOC_ADMIN,

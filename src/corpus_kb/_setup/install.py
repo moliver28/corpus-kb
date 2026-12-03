@@ -373,7 +373,7 @@ def _setup_phase_steps(
         (
             "weights",
             "\n[Step 5b/6] Extraction weights already present; skipping.",
-            lambda: setup_pull_weights(apply=True),
+            lambda: setup_pull_weights(apply=True, config=config),
         ),
         (
             "config",

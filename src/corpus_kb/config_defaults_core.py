@@ -167,7 +167,10 @@ _CORE_CONFIG: dict[str, object] = {
         "matryoshka_dim": RESEARCH_EMBEDDING_DIMENSIONS,
     },
     "reranking": {
-        "enabled": True,
+        # Honest disabled default (owner amendment 5, perf program W1-d):
+        # enabled=True with backend=None silently degraded to un-reranked
+        # RRF. corpus-kb models pull reranker is the enable path.
+        "enabled": False,
         # backend selects the scorer: null = qwen3 judgment scorer via
         # Ollama, "llamacpp" = true cross-encoder client (POST /v1/rerank
         # on llamacpp_url), "generative" = the null alias, "fake" = the
