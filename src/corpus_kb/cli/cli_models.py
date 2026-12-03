@@ -67,6 +67,13 @@ def _exit_for(result: dict[str, Any]) -> int:
     return EXIT_FAILED
 
 
+def _finish(code: int) -> int:
+    """Honest exit: typer ignores plain int returns, so non-zero must raise."""
+    if code:
+        raise typer.Exit(code=code)
+    return EXIT_OK
+
+
 def _load_config() -> dict[str, Any]:
     from corpus_kb.config import load_config
 
@@ -95,7 +102,7 @@ def pull(
 
     result = asyncio.run(_run(models_pull, target))
     _emit(result, json_output)
-    return _exit_for(result)
+    return _finish(_exit_for(result))
 
 
 def list_models(
@@ -123,7 +130,7 @@ def use(
 
     result = asyncio.run(_run(models_use, target))
     _emit(result, json_output)
-    return _exit_for(result)
+    return _finish(_exit_for(result))
 
 
 __all__ = ["app", "register"]
