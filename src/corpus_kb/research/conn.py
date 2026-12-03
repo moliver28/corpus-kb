@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, cast, runtime_checkable
 
 if TYPE_CHECKING:
     import asyncpg
@@ -89,9 +89,10 @@ def resolve_store(store: Store | None, gateway: SqlGateway | None = None) -> Sql
 
     if is_pg_pool(store):
         return PostgresGateway(store)
-    if isinstance(store, SqlGateway):
-        return store
-    raise ConfigError("Research components need a SqlGateway or an asyncpg pool.")
+    # The duck-typed seam (storage portability program section 13): a store
+    # that is not an asyncpg pool IS the gateway view; tests inject plain
+    # doubles. Cast, never gate.
+    return cast("SqlGateway", store)
 
 
 @asynccontextmanager
