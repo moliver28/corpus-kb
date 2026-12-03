@@ -73,6 +73,11 @@ def write_llm_override() -> Path:
     config = yaml.safe_load((REPO / "config.yaml").read_text(encoding="utf-8")) or {}
     llm = config.setdefault("llm", {})
     llm["base_url"] = "http://127.0.0.1:9"
+    # This recipe boots a Postgres service, so the override pins the
+    # backend explicitly: since the W1-c flip the shipped default is
+    # duckdb, and a duckdb backend with a Postgres DSN fails at boot.
+    database = config.setdefault("database", {})
+    database["backend"] = "postgres"
     # The ask path re-loads config per request. Playwright cleans its
     # test-results dir at run start, so the override must live outside it.
     path = Path(tempfile.gettempdir()) / f"corpus-kb-e2e-config-{os.getpid()}.yaml"

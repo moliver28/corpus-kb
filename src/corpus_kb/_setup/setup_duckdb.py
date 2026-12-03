@@ -6,10 +6,9 @@ SHARED migrate runner (``_setup.migrate.run_migrations``), provision the
 SQLite event-store sidecar through the ONE path helper
 (``storage.duckdb_support.events_sidecar_path``), pre-install the ``fts``
 extension, and write the config pair (``database.backend`` + DSN) into
-the local ``config.yaml``. The config write runs LAST and only when every
-prior step succeeded — a failed run never flips a working config. The
-Postgres path in ``install.setup_cmd`` is
-untouched; ``--dry-run`` previews every step without touching disk.
+the local ``config.yaml``. The config write runs LAST and only when every prior step
+succeeded — a failed run never flips a working config. The Postgres path in
+``install.setup_cmd`` is untouched; ``--dry-run`` previews every step without touching disk.
 
 One confirmation covers the run (the steps are local files plus one
 surgical config edit), unlike the per-phase Postgres confirmations.
@@ -216,12 +215,14 @@ async def setup_duckdb_cmd(config: dict[str, Any], dry_run: bool, dsn_arg: str =
         return 0
 
     exit_code = ensure_duckdb_extra()
-    exit_code |= await provision_analytics(dsn)
-    exit_code |= provision_sidecar(dsn)
-    exit_code |= preinstall_extensions()
+    if not exit_code:
+        # No duckdb package: skip the dependent steps (never a half store).
+        exit_code |= await provision_analytics(dsn)
+        exit_code |= provision_sidecar(dsn)
+        exit_code |= preinstall_extensions()
     if exit_code:
-        # The config write is the ONE destructive step: it flips a working
-        # database block to this file. A failed step must never do that.
+        # The config write is the ONE destructive step: a failed run must
+        # never flip a working database block to this file.
         print("Setup failed. The config was not changed.")
         return exit_code
     exit_code |= write_config_pair(config_path, dsn)

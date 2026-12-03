@@ -63,6 +63,23 @@ def config_conn_str(cfg: dict[str, Any] | None) -> str:
     return conn_str
 
 
+def reject_postgres_dsn_for_duckdb(dsn: str | None) -> None:
+    """Refuse a Postgres URL under ``database.backend: duckdb``.
+
+    The backend opens the DuckDB file; a Postgres URL opens a server.
+    The mix means the two keys disagree, often a stale env override.
+    Fail before any connect, and name both keys in the remediation.
+    """
+    if dsn is not None and dsn.startswith(("postgresql://", "postgres://")):
+        raise ConfigError(
+            "database.backend is duckdb but the resolved connection string is a Postgres URL.",
+            remediation=(
+                "Set database.backend: postgres to match the DSN (or"
+                " drop the CORPUS_KB_DATABASE_URL override), then re-run."
+            ),
+        )
+
+
 async def open_store(conn_str: str) -> asyncpg.Pool | DuckDbGateway:
     """Open the store one connection string names; caller closes it.
 
