@@ -12,9 +12,12 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-import asyncpg
 import numpy as np
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.coding.aggregation import MISSING
 from corpus_kb.storage.tenant_conn import tenant_connection

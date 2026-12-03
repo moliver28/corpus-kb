@@ -13,8 +13,10 @@ import hashlib
 import json
 from collections.abc import Mapping
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..errors import ConflictError, NotFoundError, ValidationError
 from ..utils.config_sections import mapping_section

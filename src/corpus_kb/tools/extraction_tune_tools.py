@@ -12,8 +12,10 @@ path with no writes. Lazy imports keep module load light (P0 rule).
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..errors import ValidationError
 from .ingest_common import DEFAULT_TENANT_ID

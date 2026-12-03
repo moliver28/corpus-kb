@@ -63,13 +63,63 @@ async def test_setup_dry_run_lists_all_steps() -> None:
     output = stdout_capture.getvalue()
     assert "=== Corpus-KB One-Line Setup ===" in output
     assert "docker compose -f compose.yaml up -d" in output
-    assert "pip install -e .[dev]" in output
+    assert "run: pip install ." in output
+    assert "pip install -e" not in output
     assert "migrations" in output.lower()
     assert "AGE + pgml" in output
     assert "ollama pull qwen3-embedding:4b" in output
     assert "qwen3:4b" in output
     assert "write" in output.lower() and "config.yaml" in output
     assert "This was a dry run" in output
+
+
+@pytest.mark.asyncio
+async def test_setup_dry_run_with_dev_shows_editable_dev_install() -> None:
+    """`setup --dry-run --with-dev` prints the editable dev install in a clone."""
+    stdout_capture = StringIO()
+    config = {
+        "installer": {},
+        "database": {"connection_string": "postgresql://u:p@localhost:5433/db"},
+    }
+    with (
+        patch.object(sys, "stdout", stdout_capture),
+        patch.object(install.psutil, "virtual_memory", return_value=_Mem(8 * 1024**3)),
+        patch.object(install.psutil, "cpu_count", return_value=4),
+        patch.object(install, "_detect_gpu_vram_gb", return_value=(0.0, False)),
+        patch.object(install, "_find_compose_command", return_value="docker compose"),
+        patch("corpus_kb.install_layout.is_clone_layout", return_value=True),
+    ):
+        result = await install.setup_cmd(config, dry_run=True, fresh=False, with_dev=True)
+
+    assert result == 0
+    assert 'run: pip install -e ".[dev]"' in stdout_capture.getvalue()
+
+
+@pytest.mark.asyncio
+async def test_setup_dry_run_installed_layout_uses_package_name() -> None:
+    """Installed layouts print package-name pip commands for both plain and --with-dev."""
+    config = {
+        "installer": {},
+        "database": {"connection_string": "postgresql://u:p@localhost:5433/db"},
+    }
+    for with_dev, expected in (
+        (False, "run: pip install corpus-kb"),
+        (True, 'run: pip install "corpus-kb[dev]"'),
+    ):
+        stdout_capture = StringIO()
+        with (
+            patch.object(sys, "stdout", stdout_capture),
+            patch.object(install.psutil, "virtual_memory", return_value=_Mem(8 * 1024**3)),
+            patch.object(install.psutil, "cpu_count", return_value=4),
+            patch.object(install, "_detect_gpu_vram_gb", return_value=(0.0, False)),
+            patch.object(install, "_find_compose_command", return_value="docker compose"),
+            patch("corpus_kb.install_layout.is_clone_layout", return_value=False),
+        ):
+            result = await install.setup_cmd(config, dry_run=True, fresh=False, with_dev=with_dev)
+        assert result == 0
+        output = stdout_capture.getvalue()
+        assert expected in output
+        assert "pip install -e" not in output
 
 
 @pytest.mark.asyncio

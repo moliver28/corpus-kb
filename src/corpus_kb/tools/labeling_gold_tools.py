@@ -27,9 +27,12 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import asyncpg
 import numpy as np
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..errors import ValidationError
 from .ingest_common import DEFAULT_TENANT_ID

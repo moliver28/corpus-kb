@@ -12,7 +12,6 @@ import logging
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
-import asyncpg
 import pytest
 
 from corpus_kb.domain.models import SearchQuery, SearchResult
@@ -166,6 +165,8 @@ async def test_pgml_reranker_unavailable_warns_and_returns_unreranked(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """When pgml.rank is missing, log a warning and keep the fused order."""
+    asyncpg = pytest.importorskip("asyncpg")
+
     results = [_result("a", 0.9), _result("b", 0.8)]
     pool = _make_pool(
         fetch_side_effect=asyncpg.UndefinedFunctionError(

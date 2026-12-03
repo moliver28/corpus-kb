@@ -22,9 +22,10 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.dimensions import RESEARCH_EMBEDDING_DIMENSIONS
 

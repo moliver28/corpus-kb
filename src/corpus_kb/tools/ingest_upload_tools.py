@@ -26,9 +26,10 @@ import importlib.util
 import os
 import tempfile
 from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.config import SPA_MAX_UPLOAD_MB_DEFAULT
 from corpus_kb.errors import (

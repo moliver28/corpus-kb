@@ -29,8 +29,6 @@ import json
 import logging
 from typing import Any, cast
 
-import asyncpg
-
 from corpus_kb.config import load_config
 from corpus_kb.projections.research._embed import ResearchEmbedder
 from corpus_kb.research.child_citations import _child_citations
@@ -208,6 +206,8 @@ async def _rrf(
         from corpus_kb.research.retrieval_duckdb import rrf_pure
 
         return rrf_pure(dense, lexical, depth, rrf_k)
+    from corpus_kb.utils.pg_driver import pg_undefined_function_types
+
     try:
         rows = await conn.fetch(
             "SELECT chunk_id, text, source, doc_id, score "
@@ -217,7 +217,7 @@ async def _rrf(
             depth,
             rrf_k,
         )
-    except asyncpg.UndefinedFunctionError as exc:
+    except pg_undefined_function_types() as exc:
         raise missing_rrf_fusion_error(exc) from exc
     by_uuid = {str(row["chunk_id"]): row for row in dense + lexical}
     fused: list[dict[str, Any]] = []

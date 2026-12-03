@@ -78,7 +78,9 @@ async def open_store(conn_str: str) -> asyncpg.Pool | DuckDbGateway:
                 "The DuckDB DSN names no file. Use the form duckdb:///C:/data/x.duckdb."
             )
         return await DuckDbGateway.connect(conn_str)
-    import asyncpg
+    from corpus_kb.utils.pg_driver import require_asyncpg
+
+    asyncpg = require_asyncpg()
 
     if not conn_str:
         raise ConfigError(

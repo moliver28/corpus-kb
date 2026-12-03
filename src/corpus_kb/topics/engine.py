@@ -1,28 +1,26 @@
 """The offline BERTopic engine over STORED chunk embeddings (Wave 4).
-
 Design contract:
 
-- CONSUMES, never produces, vectors: the fit reads
-  ``chunks_vectors.embedding`` (halfvec(2560)) joined to ``chunks`` for
+- CONSUMES, never produces, vectors:
+ the fit reads ``chunks_vectors.embedding`` (halfvec(2560)) joined to ``chunks`` for
   the document texts. Nothing here calls an embedder.
 - LAZY DEPENDENCY: bertopic is imported inside :func:`load_bertopic` so
   the extras-less runtime (and CI) never touches it. A missing extra is
   a typed ``DependencyMissingError`` with the one-line remedy. The
-  Protocols below pin the small model surface the engine uses, so tests
-  can drive a fake through the same seam (monkeypatched loaders).
+  Protocols below pin the model surface, so tests drive a fake through
+  the same seam (monkeypatched loaders).
 - DETERMINISM: the UMAP random state is the pinned constant
-  ``UMAP_RANDOM_STATE`` (42, the repo-wide research pin) and every model
+  ``UMAP_RANDOM_STATE`` (42, the repo-wide research pin); every model
   parameter is recorded in the result's ``params`` mapping.
-- CORPUS SCALE (WP-0): the read pages through ALL embedded chunks for
-  the tenant in bounded batches; the fit runs on a seeded sample
-  (``FIT_SAMPLE_SEED``) and the remainder is assigned through
-  ``transform`` (UMAP transform + hdbscan approximate_predict), which
-  is deterministic given the fitted state. One fit per build, never two.
-- "auto": ``min_topic_size: "auto"`` passes BERTopic's own default
-  (``AUTO_MIN_TOPIC_SIZE``) and the resolved value is reported.
+- CORPUS SCALE (WP-0): the read pages through ALL embedded chunks in
+  bounded batches; the fit runs on a seeded sample (``FIT_SAMPLE_SEED``)
+  and the remainder is assigned through ``transform`` (UMAP transform +
+  hdbscan approximate_predict), deterministic given the fitted state. One
+  fit per build, never two.
+  - "auto": "min_topic_size: auto" takes BERTopic's default; report it.
 
-The heavy ``fit`` is synchronous CPU work by nature; the async op layer
-calls it directly (an offline operator command, not a request path).
+The heavy ``fit`` is synchronous CPU work; the async op layer calls it
+directly (an offline operator command, not a request path).
 """
 
 from __future__ import annotations
@@ -34,10 +32,12 @@ import logging
 from dataclasses import dataclass, field
 from datetime import datetime
 from types import ModuleType
-from typing import Any, Protocol, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
-import asyncpg
 import numpy as np
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.errors import DependencyMissingError
 from corpus_kb.storage.gateway import Row

@@ -22,12 +22,14 @@ database, no Ollama.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
-import asyncpg
 import httpx
 import pytest
 from test_ingest_integrity import _FakePool, _LockConn
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.tools.ingest_tools import ingest_file, ingest_url
 from corpus_kb.utils.models import Chunk

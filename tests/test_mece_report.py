@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import cast
 from uuid import UUID, uuid4
 
-import asyncpg
 import duckdb
 import pytest
 from _coding_vectors import _embed, _one_hot
@@ -215,6 +214,8 @@ def _gateway_stub(exc: Exception) -> CodingStore:
 
 async def test_scaffold_report_degrades_on_missing_tables() -> None:
     """A missing coding table degrades; any other bug must surface."""
+    asyncpg = pytest.importorskip("asyncpg")
+
     missing: list[Exception] = [
         asyncpg.UndefinedTableError("relation does not exist"),
         duckdb.CatalogException("Table with name chunks does not exist"),

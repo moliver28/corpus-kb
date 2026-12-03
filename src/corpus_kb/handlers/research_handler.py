@@ -24,7 +24,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
 
-import asyncpg
 from eventsourcing.application import AggregateNotFoundError
 from eventsourcing.persistence import IntegrityError
 
@@ -54,6 +53,8 @@ from corpus_kb.tools.pipeline.sinks import UnitSink
 from corpus_kb.tools.pipeline.validate import resolve_mode, validate_document
 
 if TYPE_CHECKING:
+    import asyncpg
+
     from corpus_kb.rag.embedder import OllamaEmbedder
 
 logger = logging.getLogger(__name__)

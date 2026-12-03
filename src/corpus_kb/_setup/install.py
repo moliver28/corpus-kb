@@ -43,6 +43,7 @@ from typing import Any
 
 import psutil
 
+from corpus_kb._setup.deps_install import install_python_deps
 from corpus_kb._setup.doctor_engine import resolved_backend
 from corpus_kb._setup.doctor_report import doctor_json_report, print_doctor_report
 
@@ -93,7 +94,6 @@ from corpus_kb._setup.setup_steps import (
     confirm,
     install_database,
     install_extension_packages,
-    install_python_deps,
     print_next_steps,
     setup_update_config,
     write_config,
@@ -128,10 +128,10 @@ async def doctor_cmd(config: dict[str, Any], json_output: bool = False) -> int:
     info["overlay_paths"] = [str(overlay) for overlay in config_overlay_paths()]
 
     # Offline config-truth checks (no Postgres needed).
-    from corpus_kb._setup.doctor_config_keys import config_key_check
+    from corpus_kb._setup.doctor_config_keys import config_key_check, postgres_extra_check
     from corpus_kb._setup.doctor_env import env_var_check
 
-    env_check = [env_var_check(), config_key_check()]
+    env_check = [env_var_check(), config_key_check(), postgres_extra_check(config)]
 
     db_cfg = config.get("database", {})
     # Runtime precedence (review F-1): env wins over config so doctor probes
@@ -213,7 +213,7 @@ async def install_cmd(config: dict[str, Any], apply: bool, force: bool) -> int:
     print("database, and Ollama models. Each step requires confirmation.\n")
 
     exit_code = 0
-    exit_code |= install_python_deps()
+    exit_code |= install_python_deps(step_label="Step 1/5")
     if conn_str:
         exit_code |= await install_database(conn_str, apply)
     else:
@@ -347,7 +347,7 @@ def _print_setup_warning() -> None:
 
 
 def _setup_phase_steps(
-    config: dict[str, Any], conn_str: str, profile: str
+    config: dict[str, Any], conn_str: str, profile: str, with_dev: bool = False
 ) -> list[tuple[str, str, Callable[[], Awaitable[int] | int]]]:
     """The checkpointed step table: (name, skip banner, runner) in run order.
 
@@ -358,7 +358,7 @@ def _setup_phase_steps(
         (
             "python",
             "\n[Step 2/6] Python dependencies already installed; skipping.",
-            install_python_deps,
+            lambda: install_python_deps(with_dev),
         ),
         (
             "database",
@@ -384,7 +384,7 @@ def _setup_phase_steps(
 
 
 async def _run_setup_phases(
-    plan: _SetupPlan, config: dict[str, Any], *, build_local: bool
+    plan: _SetupPlan, config: dict[str, Any], *, build_local: bool, with_dev: bool = False
 ) -> tuple[int, bool]:
     """Run the pull pair, the compose phase, then every step-table phase.
 
@@ -402,7 +402,9 @@ async def _run_setup_phases(
         compose_cmd=plan.compose_cmd,
         build_local=build_local,
     )
-    for name, skip_banner, step in _setup_phase_steps(config, plan.conn_str, plan.profile):
+    for name, skip_banner, step in _setup_phase_steps(
+        config, plan.conn_str, plan.profile, with_dev
+    ):
         exit_code |= await _run_phase(plan.state, config, plan.completed, name, skip_banner, step)
     return exit_code, False
 
@@ -415,24 +417,14 @@ async def setup_cmd(
     skip_image_verify: bool = False,
     backend: str = "duckdb",
     dsn: str = "",
+    with_dev: bool = False,
 ) -> int:
-    """One-flow guided setup for the docker-compose stack.
+    """One-flow guided setup for Postgres compose or DuckDB local storage.
 
-    Steps:
-      1. verify the Postgres image signature (cosign)
-      2. pull Docker images and Ollama models concurrently
-      3. docker compose up -d
-      4. pip install -e .[dev]
-      5. create database/user and run migrations
-      6. verify AGE + pgml extensions
-      7. pull extraction weights, then write the user config
-
-    Completed phases are persisted so interrupted runs can resume with
-    ``corpus-kb setup``. Use ``--fresh`` to reset the checkpoint.
-
-    ``backend="duckdb"`` routes the whole run to the no-Docker DuckDB
-    path (setup_duckdb.setup_duckdb_cmd): one file, the SQLite event
-    sidecar, the fts extension, and the config pair. No checkpoint.
+    Postgres runs image verify, pulls, compose up, package install
+    (``--with-dev`` for editable dev), migrations, extensions, weights,
+    and config write with checkpoint resume (``--fresh`` resets).
+    ``backend="duckdb"`` routes to ``setup_duckdb.setup_duckdb_cmd``.
     """
     if backend == "duckdb":
         from corpus_kb._setup.setup_duckdb import setup_duckdb_cmd
@@ -447,13 +439,20 @@ async def setup_cmd(
 
     if dry_run:
         setup_print_dry_run_steps(
-            plan.compose_cmd, plan.conn_str, plan.profile, build_local=build_local, state=plan.state
+            plan.compose_cmd,
+            plan.conn_str,
+            plan.profile,
+            build_local=build_local,
+            state=plan.state,
+            with_dev=with_dev,
         )
         return 0
 
     _print_setup_warning()
 
-    exit_code, fatal = await _run_setup_phases(plan, config, build_local=build_local)
+    exit_code, fatal = await _run_setup_phases(
+        plan, config, build_local=build_local, with_dev=with_dev
+    )
     if not fatal:
         print_next_steps()
     return exit_code
@@ -562,6 +561,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Skip cosign verification of the Postgres container image",
     )
+    setup_parser.add_argument(
+        "--with-dev",
+        action="store_true",
+        help=("Contributors only: install the editable dev extra instead of the plain package"),
+    )
 
     args = parser.parse_args(argv)
     config = load_config()
@@ -580,6 +584,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.skip_image_verify,
                 args.backend,
                 args.dsn,
+                args.with_dev,
             )
         )
     return 1

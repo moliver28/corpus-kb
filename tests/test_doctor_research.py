@@ -13,7 +13,6 @@ from __future__ import annotations
 from io import StringIO
 from unittest.mock import patch
 
-import asyncpg
 import pytest
 
 from corpus_kb._setup import doctor_research as dr
@@ -131,6 +130,8 @@ def test_print_research_checks_renders_fix_and_doc() -> None:
 
 
 async def test_db_checks_green_on_applied_database(research_dsn: str) -> None:
+    import asyncpg
+
     conn = await asyncpg.connect(research_dsn)
     try:
         checks = await dr.db_checks(conn, {})
@@ -154,6 +155,8 @@ async def test_db_checks_green_on_applied_database(research_dsn: str) -> None:
 
 async def test_db_checks_name_missing_migration_when_half_applied(research_dsn: str) -> None:
     """QA failure scenario: half-applied migrations report the SPECIFIC file."""
+    import asyncpg
+
     conn = await asyncpg.connect(research_dsn)
     try:
         await conn.execute("ALTER TABLE research_units RENAME TO research_units_bak")

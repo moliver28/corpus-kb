@@ -37,9 +37,12 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-import asyncpg
 import numpy as np
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.classification.engine import StoredVector, read_stored_vectors
 from corpus_kb.errors import ValidationError

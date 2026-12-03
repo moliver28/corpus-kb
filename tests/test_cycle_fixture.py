@@ -37,7 +37,6 @@ from unittest.mock import patch
 from urllib.parse import urlparse
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-import asyncpg
 import pytest
 import research_db
 
@@ -125,6 +124,8 @@ def _drop_dir(tmp_path: Path, names: tuple[str, ...]) -> str:
 
 
 async def _run_cycle(dsn: str, tenant: UUID, **kwargs: object) -> tuple[int, str]:
+    import asyncpg
+
     kwargs.setdefault("cfg", _cycle_config(dsn))
     pool = await asyncpg.create_pool(dsn)
     captured = StringIO()
@@ -137,10 +138,14 @@ async def _run_cycle(dsn: str, tenant: UUID, **kwargs: object) -> tuple[int, str
 
 
 async def _pool(dsn: str):
+    import asyncpg
+
     return await asyncpg.create_pool(dsn)
 
 
 async def _proposed_ids(dsn: str, tenant: UUID, run_id: str | None = None) -> list[int]:
+    import asyncpg
+
     conn = await asyncpg.connect(dsn)
     try:
         async with conn.transaction():
@@ -166,6 +171,8 @@ async def _last_checkpoint(dsn: str, tenant: UUID) -> dict[str, object]:
 
 
 async def _any_inductive_run(dsn: str, tenant: UUID) -> str | None:
+    import asyncpg
+
     conn = await asyncpg.connect(dsn)
     try:
         async with conn.transaction():
@@ -181,6 +188,8 @@ async def _any_inductive_run(dsn: str, tenant: UUID) -> str | None:
 
 
 async def _codable_units(dsn: str, tenant: UUID) -> int:
+    import asyncpg
+
     conn = await asyncpg.connect(dsn)
     try:
         async with conn.transaction():

@@ -21,9 +21,12 @@ from __future__ import annotations
 import asyncio
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import asyncpg
 import pytest
+
+if TYPE_CHECKING:
+    import asyncpg
 
 pytestmark = pytest.mark.requires_postgres
 
@@ -66,6 +69,8 @@ def _vector_literal(values: list[float], dims: int) -> str:
 
 async def _bootstrap_old_shape() -> asyncpg.Connection:
     """Scratch DB at the OLD (pre-025) shape, with fixture vectors in it."""
+    import asyncpg
+
     admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
     try:
         statements = {
@@ -102,7 +107,7 @@ async def _bootstrap_old_shape() -> asyncpg.Connection:
         "ALTER TABLE chunks_vectors ADD CONSTRAINT vector_not_null CHECK (vector IS NOT NULL)"
     )
 
-    from corpus_kb._setup.migrate import ensure_migrations_table
+    from corpus_kb._setup.migrate_postgres import ensure_migrations_table
 
     await ensure_migrations_table(conn)
     for path in sorted(MIGRATIONS.iterdir()):
@@ -175,6 +180,8 @@ def dsn() -> str:
 
 
 async def _drop_scratch_db() -> None:
+    import asyncpg
+
     admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
     try:
         statements = {"drop": f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)'}
@@ -185,6 +192,8 @@ async def _drop_scratch_db() -> None:
 
 @pytest.fixture
 async def seeded_db(dsn: str) -> asyncpg.Connection:
+    import asyncpg
+
     conn = await asyncpg.connect(dsn)
     try:
         yield conn

@@ -33,11 +33,13 @@ import logging
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-import asyncpg
 from eventsourcing.persistence import StoredEvent
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.errors import InternalError
 from corpus_kb.storage.gateway import SqlGateway

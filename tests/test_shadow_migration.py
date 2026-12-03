@@ -13,9 +13,12 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import asyncpg
 import pytest
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.domain.models import DEFAULT_TENANT_ID
 from corpus_kb.tools.ingest_common import ingest_text
@@ -57,6 +60,8 @@ pytestmark = pytest.mark.requires_postgres
 
 
 async def _create_db() -> str:
+    import asyncpg
+
     admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
     try:
         statements = {
@@ -83,7 +88,7 @@ async def _create_db() -> str:
         # Full numeric chain (minus extension-gated 004/005) so the v1 tables
         # carry the columns the ingest pipeline writes (chunk_hash from 007,
         # the 010 vector layout, ...) — the research_db.py harness pattern.
-        from corpus_kb._setup.migrate import ensure_migrations_table
+        from corpus_kb._setup.migrate_postgres import ensure_migrations_table
 
         await ensure_migrations_table(conn)
         for path in sorted(MIGRATIONS.iterdir()):
@@ -108,6 +113,8 @@ async def _create_db() -> str:
 
 
 async def _drop_db() -> None:
+    import asyncpg
+
     admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
     try:
         statements = {"drop": f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)'}
@@ -118,6 +125,8 @@ async def _drop_db() -> None:
 
 @pytest.fixture(scope="module")
 def m021_dsn() -> str:
+    import asyncpg
+
     try:
         return asyncio.run(_create_db())
     except (OSError, asyncpg.PostgresError) as exc:
@@ -125,6 +134,8 @@ def m021_dsn() -> str:
 
 
 async def _tenant_conn(tenant_id: str) -> asyncpg.Connection:
+    import asyncpg
+
     conn = await asyncpg.connect(DSN)
     await conn.execute("SELECT set_config('app.current_tenant_id', $1, false)", tenant_id)
     return conn
@@ -200,6 +211,8 @@ async def _insert_three_levels(
 
 
 async def test_shadow_tables_have_rls_enabled_and_forced(m021_dsn: str) -> None:
+    import asyncpg
+
     conn = await asyncpg.connect(DSN)
     try:
         for table in ("shadow_chunks", "shadow_vectors"):
@@ -227,6 +240,8 @@ async def test_shadow_tables_have_rls_enabled_and_forced(m021_dsn: str) -> None:
 
 
 async def test_parent_chain_inserts_and_unique_grain_enforced(m021_dsn: str) -> None:
+    import asyncpg
+
     conn = await _tenant_conn(TENANT_A)
     try:
         doc_id = await _seed_doc(conn, TENANT_A, "11111111-1111-1111-1111-111111111111")
@@ -291,6 +306,8 @@ async def test_document_delete_cascades_shadow_rows(m021_dsn: str) -> None:
 
 
 async def test_cross_tenant_select_sees_zero_rows(m021_dsn: str) -> None:
+    import asyncpg
+
     conn = await _tenant_conn(TENANT_A)
     try:
         doc_id = await _seed_doc(conn, TENANT_A, "33333333-3333-3333-3333-333333333333")
@@ -332,6 +349,8 @@ async def test_cross_tenant_select_sees_zero_rows(m021_dsn: str) -> None:
 
 
 async def test_halfvec_hnsw_index_present_and_cast_probe_works(m021_dsn: str) -> None:
+    import asyncpg
+
     conn = await _tenant_conn(TENANT_A)
     try:
         indexdef = await conn.fetchval(
@@ -388,6 +407,8 @@ async def test_halfvec_hnsw_index_present_and_cast_probe_works(m021_dsn: str) ->
 
 
 async def test_rollback_021_drops_cleanly_and_migration_reapplies(m021_dsn: str) -> None:
+    import asyncpg
+
     conn = await asyncpg.connect(DSN)
     try:
         await conn.execute(ROLLBACK_021.read_text(encoding="utf-8"))
@@ -456,6 +477,8 @@ async def _tenant_read(pool: asyncpg.Pool, sql: str, *args: object) -> list[asyn
 
 
 async def test_shadow_ingest_leaves_v1_untouched_and_writes_shadow(m021_dsn: str) -> None:
+    import asyncpg
+
     pool = await asyncpg.create_pool(DSN, min_size=1, max_size=2)
     try:
         conn = await pool.acquire()

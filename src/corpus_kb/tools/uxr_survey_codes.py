@@ -21,9 +21,10 @@ enter this envelope; counts are integers.
 
 from __future__ import annotations
 
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.errors import DependencyMissingError, ValidationError
 from corpus_kb.labeling import engine

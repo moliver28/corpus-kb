@@ -27,9 +27,10 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.handlers.query_integrity import REASON_VECTOR_ARM_ERROR
 from corpus_kb.rag.self_query import Predicate

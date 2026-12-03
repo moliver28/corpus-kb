@@ -18,9 +18,10 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, runtime_checkable
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.domain.models import SearchQuery
 from corpus_kb.rag.self_query import Predicate
@@ -28,7 +29,7 @@ from corpus_kb.rag.self_query import Predicate
 # The arm rows the fusion and the provenance re-attach consume. Postgres
 # arms return asyncpg.Record rows; other engines return plain dicts. Both
 # support ``row["column"]`` access (the program's Row convention, §3.1).
-SearchRow = asyncpg.Record | dict[str, Any]
+SearchRow: TypeAlias = "asyncpg.Record | dict[str, Any]"
 
 
 @dataclass(frozen=True)

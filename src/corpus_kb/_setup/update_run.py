@@ -23,8 +23,6 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
-import asyncpg
-
 from corpus_kb._setup.migrate import run_migrations
 from corpus_kb._setup.migrate_report import MigrateReport
 from corpus_kb._setup.update_flavor import InstallFlavor
@@ -80,6 +78,8 @@ async def run_update(
     implementations; tests inject doubles to prove the execution
     honesty (``tests/test_update_run.py``).
     """
+    from corpus_kb.utils.pg_driver import pg_error_types
+
     checker = store_checker or assert_store_supported
     runner = migration_runner or run_migrations
     probe = published_probe or probe_pypi_published
@@ -109,7 +109,7 @@ async def run_update(
             schema_current=schema_current,
             dry_run=False,
         )
-    except (ConnectionError, OSError, asyncpg.PostgresError) as exc:
+    except (ConnectionError, OSError, *pg_error_types()) as exc:
         detail = str(exc) or type(exc).__name__
         raise DatabaseUnavailableError(
             f"Cannot reach the database to run the update: {detail}"

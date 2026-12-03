@@ -12,7 +12,10 @@ audit counts them in this module's source
 
 from __future__ import annotations
 
-import asyncpg
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.handlers.query_vector_rows import (
     _CANDIDATE_SPINE,

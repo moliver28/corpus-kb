@@ -11,10 +11,11 @@ must be retried (W0 storage-ops spike 3).
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from typing import Protocol, TypeVar, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, TypeVar, runtime_checkable
 from uuid import UUID
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.errors import ConfigError
 from corpus_kb.storage.gateway import PostgresGateway, SqlGateway, is_gateway

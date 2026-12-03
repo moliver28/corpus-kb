@@ -1,5 +1,4 @@
 """Stage 1: plan the document (strategy resolution and the ChunkPlan).
-
 ``run_pipeline`` resolves ONE strategy per document (explicit
 ``strategy_name`` override > profile > ``ingestion.strategies`` config
 mapping > content detection > ``ingestion.default``), validates the plan,
@@ -10,9 +9,10 @@ locked stages in ``pipeline.stages``.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from ...analysis.dates import plan_document_date
 from ...ingestion.base import (

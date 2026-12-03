@@ -16,10 +16,13 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
-import asyncpg
 import pytest
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.research.release.manifest import canonical_json_bytes
 
@@ -45,6 +48,8 @@ pytestmark = pytest.mark.requires_postgres
 
 
 async def _superuser_available() -> bool:
+    import asyncpg
+
     try:
         conn = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres", timeout=3)
     except (OSError, asyncpg.PostgresError):
@@ -54,6 +59,8 @@ async def _superuser_available() -> bool:
 
 
 async def _setup_db() -> None:
+    import asyncpg
+
     admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
     try:
         statements = {
@@ -72,6 +79,8 @@ async def _setup_db() -> None:
 
 
 async def _teardown_db() -> None:
+    import asyncpg
+
     admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
     try:
         statements = {"drop": f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)'}
@@ -82,6 +91,8 @@ async def _teardown_db() -> None:
 
 async def _tenant_tx(sql: str, *args: object, tenant: str = TENANT) -> list[asyncpg.Record]:
     """Run one statement under a tenant GUC (RLS FORCE applies to the owner)."""
+    import asyncpg
+
     conn = await asyncpg.connect(DSN)
     try:
         async with conn.transaction():
@@ -92,6 +103,8 @@ async def _tenant_tx(sql: str, *args: object, tenant: str = TENANT) -> list[asyn
 
 
 async def _tenant_exec(sql: str, *args: object, tenant: str = TENANT) -> str:
+    import asyncpg
+
     conn = await asyncpg.connect(DSN)
     try:
         async with conn.transaction():
@@ -142,6 +155,8 @@ async def test_migration_019_tables_rls_and_immutability():
 
 
 async def _assert_rls_configuration() -> None:
+    import asyncpg
+
     conn = await asyncpg.connect(DSN)
     try:
         rows = await conn.fetch(
@@ -165,6 +180,8 @@ async def _assert_rls_configuration() -> None:
 
 
 async def _assert_released_row_immutability() -> None:
+    import asyncpg
+
     release_id = uuid4()
     await _insert_draft(release_id)
     # A draft edits freely (gate attach is the draft's whole point).
@@ -199,6 +216,8 @@ async def _assert_released_row_immutability() -> None:
 
 
 async def _assert_child_freeze_and_tenant_fk() -> None:
+    import asyncpg
+
     release_id = uuid4()
     await _insert_draft(release_id)
     gate_sql = """
@@ -240,6 +259,8 @@ async def _assert_child_freeze_and_tenant_fk() -> None:
 
 
 async def _assert_one_released_row_per_version() -> None:
+    import asyncpg
+
     codebook_id, version_id = uuid4(), uuid4()
     first, second, other_version = uuid4(), uuid4(), uuid4()
     insert = _insert_release_sql()
@@ -288,6 +309,8 @@ async def _assert_one_released_row_per_version() -> None:
 
 
 async def _assert_audit_partition_disjointness() -> None:
+    import asyncpg
+
     unit = 4242
     await _tenant_exec(
         """
@@ -320,6 +343,8 @@ async def _assert_audit_partition_disjointness() -> None:
 
 
 async def _assert_rollback_clean_and_idempotent() -> None:
+    import asyncpg
+
     conn = await asyncpg.connect(DSN)
     try:
         await conn.execute(ROLLBACK.read_text(encoding="utf-8"))

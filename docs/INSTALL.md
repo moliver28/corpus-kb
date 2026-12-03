@@ -7,7 +7,7 @@ This guide takes you from a clean machine to a running Corpus-KB server. The cur
 Skip the clone. You need [pipx](https://pipx.pypa.io/), [Ollama](https://ollama.com/download), and Docker. Then run three commands:
 
 ```bash
-pipx install corpus-kb
+pipx install "corpus-kb[duckdb]"
 corpus-kb quickstart
 corpus-kb demo-kb
 ```
@@ -18,9 +18,10 @@ sample library and proves search works.
 
 The default models are `qwen3-embedding:4b` for vectors and `qwen3:4b`
 for answers. Each one downloads about 2.5 GB through Ollama. No Docker?
-Run `corpus-kb setup --backend duckdb` first, then re-run quickstart.
-A later `corpus-kb setup` can also pull the extraction weights
-(GLiNER2 and Relex, about 4 GB together).
+Answer yes when quickstart offers the local DuckDB file — it is the
+default. Or run `corpus-kb setup --backend duckdb` first, then re-run
+quickstart. A later `corpus-kb setup` can also pull the extraction
+weights (GLiNER2 and Relex, about 4 GB together).
 
 The rest of this page is the manual path from a clone.
 
@@ -190,24 +191,30 @@ git clone https://github.com/moliver28/corpus-kb.git
 cd corpus-kb
 python -m venv .venv
 source .venv/bin/activate  # on Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
+pip install .
 ```
 
 All remaining commands in this guide run from the repo root.
 
-`[dev]` installs pytest and related tooling. If you want the optional GraphQLite graph backend, add `graphqlite`:
+This installs the plain package without dev tools. Contributors who want editable mode and pytest can install `[dev]`. `[postgres]` installs the Postgres stack for this engine: asyncpg, pgvector, psycopg, and the `eventsourcing[postgres]` event store. The DuckDB path does not need it.
 
 ```bash
-pip install -e ".[graphqlite,dev]"
+pip install -e ".[dev]"
+```
+
+If you want the optional GraphQLite graph backend, add `graphqlite`:
+
+```bash
+pip install ".[graphqlite]"
 ```
 
 The browser pages and the notebooks console are separate extras:
 
 ```bash
-pip install -e ".[ui,notebook,dev]"
+pip install ".[ui,notebook]"
 ```
 
-Without them the server runs headless and logs one line per missing extra.
+Without them, the server runs headless and logs one line per missing extra.
 
 ---
 
@@ -240,11 +247,12 @@ This creates the projection tables plus tenants, event-sourcing checkpoint, DLQ,
 You can also let the installer handle database creation and migrations:
 
 ```bash
-corpus-kb doctor      # read-only diagnostics
-corpus-kb setup       # guided setup with per-step confirmation
+corpus-kb doctor            # read-only diagnostics
+corpus-kb setup             # guided setup with plain package install
+corpus-kb setup --with-dev  # contributors: editable dev install (Postgres only)
 ```
 
-The installer detects your hardware profile and creates the database if needed. It runs migrations, pulls the recommended Ollama model, and writes its config file under `~/.corpus-kb`.
+The installer detects your hardware profile and installs the plain package by default. Add `--with-dev` for an editable dev install on the Postgres path. It creates the database if needed and runs migrations. It then pulls the recommended Ollama model and writes `~/.corpus-kb/config.yaml`.
 
 The root `scripts/install.py` file still exists as a deprecation shim: it warns and delegates to `corpus_kb._setup.install`.
 

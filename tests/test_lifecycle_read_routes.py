@@ -18,7 +18,7 @@ from __future__ import annotations
 import inspect
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, cast, get_type_hints
+from typing import Any, cast
 from uuid import uuid4
 
 import pytest
@@ -27,6 +27,7 @@ from starlette.testclient import TestClient
 from corpus_kb.api.http import create_http_app
 from corpus_kb.storage.gateway import DuckDbGateway
 from corpus_kb.tools import lifecycle_read_tools
+from corpus_kb.utils.type_hints import safe_type_hints
 
 TENANT = "00000000-0000-0000-0000-000000000001"
 OTHER_TENANT = "00000000-0000-0000-0000-000000000002"
@@ -56,7 +57,7 @@ def _install_stub(
         return canned
 
     real = getattr(lifecycle_read_tools, fn_name)
-    stub.__annotations__ = get_type_hints(real)
+    stub.__annotations__ = safe_type_hints(real)
     stub.__signature__ = inspect.signature(real)
     stub.__name__ = fn_name  # the socket arms key on the function name
     monkeypatch.setattr(lifecycle_read_tools, fn_name, stub)

@@ -1,19 +1,21 @@
 """Research MCP-tool functions (todo-11 (d), todo-14 coding run).
-
-House pattern (tools/ingest_tools.py): async functions over an asyncpg pool
-that MCP wrappers call. The CLI (corpus-kb research ... / coding run)
-shares these — and through them the ONE projection catch-up
-(projections.catchup.advance_all_projections), so every surface lands
-identical read models after every event-writing command.
+House pattern (tools/ingest_tools.py): async functions over an asyncpg
+pool that MCP wrappers call. The CLI shares these — through the ONE
+projection catch-up (projections.catchup), so every surface
+lands identical read models after every event-writing command.
 """
 
 from __future__ import annotations
 
-import asyncpg
+from typing import TYPE_CHECKING
 
 # config.load_config() reads the module attribute at call time: the tests
 # patch corpus_kb.config.load_config, so a from-import would bind past them.
 from corpus_kb import config
+
+if TYPE_CHECKING:
+    import asyncpg
+
 from corpus_kb.contracts.model import DEFAULT_TENANT_ID as DEFAULT_TENANT
 from corpus_kb.handlers.research_handler import get_research_handler
 from corpus_kb.projections.catchup import advance_all_projections

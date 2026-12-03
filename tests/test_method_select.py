@@ -9,10 +9,12 @@ golden query and serializing with json.dumps(result, sort_keys=True).
 from __future__ import annotations
 
 import json
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
-import asyncpg
 import pytest
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.analysis.method_register_loader import load_method_register
 from corpus_kb.analysis.method_register_rubric import rank_methods

@@ -12,10 +12,12 @@ present, and an empty list never pretends a next step exists.
 from __future__ import annotations
 
 import json
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
-import asyncpg
 import pytest
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.analysis.method_register_loader import load_method_register
 from corpus_kb.tools.analysis_route_next import (

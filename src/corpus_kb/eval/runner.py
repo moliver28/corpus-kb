@@ -20,8 +20,6 @@ import time
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-import asyncpg
-
 from corpus_kb.contracts.model import DEFAULT_TENANT_ID
 from corpus_kb.eval.answers import run_answer_section
 from corpus_kb.eval.golden import GoldenRecord, golden_summary
@@ -34,6 +32,8 @@ from corpus_kb.eval.report import (
 )
 
 if TYPE_CHECKING:
+    import asyncpg
+
     from corpus_kb.projections.research._embed import ResearchEmbedder
 
 __all__ = ["run_eval"]
