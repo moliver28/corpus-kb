@@ -19,8 +19,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime
+from typing import TYPE_CHECKING
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.errors import ValidationError
 from corpus_kb.storage.gateway import Row, SqlGateway

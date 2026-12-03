@@ -14,16 +14,18 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
-import asyncpg
 import pytest
 
 from corpus_kb.domain.models import SearchQuery
 from corpus_kb.handlers.query_handler import QueryHandler
 from tests.mock_pg import transaction_cm
+
+if TYPE_CHECKING:
+    import asyncpg
 
 DSN = "postgresql://corpus_user:corpus_pass@localhost:5432/corpus_kb"
 CONNECT_TIMEOUT = 3
@@ -136,6 +138,8 @@ async def live_conn():
     Reachability is the requires_postgres marker's job (conftest TCP probe);
     the connect itself stays bare.
     """
+    import asyncpg
+
     conn = await asyncio.wait_for(asyncpg.connect(DSN), timeout=CONNECT_TIMEOUT)
     await conn.execute(MIGRATION.read_text(encoding="utf-8"))
     yield conn
@@ -146,6 +150,8 @@ async def live_conn():
 @pytest.mark.requires_postgres
 async def test_migration_006_double_apply_is_noop() -> None:
     """CREATE OR REPLACE makes re-applying 006 clean on a live server."""
+    import asyncpg
+
     conn = await asyncio.wait_for(asyncpg.connect(DSN), timeout=CONNECT_TIMEOUT)
     try:
         sql = MIGRATION.read_text(encoding="utf-8")

@@ -13,9 +13,10 @@ to evidence-only with a note, never an error).
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.handlers.query_integrity import attach_trace_id
 from corpus_kb.tools._uuid_input import uuid_arg

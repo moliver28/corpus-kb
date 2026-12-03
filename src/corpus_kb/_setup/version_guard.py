@@ -6,8 +6,7 @@ CODE. The refusal is the typed :class:`~corpus_kb.errors.StoreNewerError`
 with the exact files the code lacks, so no partial wiring happens.
 
 An OLDER store proceeds unchanged — migrations stay a ``setup``/``update``
-step, exactly as before this guard existed. A FRESH store (no tracking
-table) proceeds too.
+step. A FRESH store (no tracking table) proceeds too.
 
 The comparison is number-based: a store migration row whose numeric
 prefix exceeds the highest packaged forward migration is "ahead".
@@ -15,8 +14,8 @@ Rollback files never count. The pure core (:func:`check_store_not_newer`)
 carries the contract; the readers carry one probe per engine; the serve
 paths call :func:`assert_store_supported` before they wire anything.
 
-Issue #559 adds the second refusal: a store reopened with an
-``embedding.dimensions`` other than its recorded width raises the typed
+Issue #559 adds the second refusal: a store reopened with another
+``embedding.dimensions`` width raises the typed
 :class:`~corpus_kb.errors.ConfigError`, one message on both engines.
 """
 
@@ -29,10 +28,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-import asyncpg
-
 from corpus_kb._setup.migrate import DUCKDB_DSN_PREFIX
 from corpus_kb.errors import DatabaseUnavailableError, StoreNewerError
+from corpus_kb.utils.pg_driver import pg_error_types, require_asyncpg
 
 logger = logging.getLogger(__name__)
 
@@ -41,8 +39,7 @@ logger = logging.getLogger(__name__)
 class StoreVersionReport:
     """What one guard comparison saw.
 
-    ``pending_count`` counts packaged forward migrations the store has
-    not recorded yet; ``fresh`` marks a store with no applied rows.
+    ``pending_count`` counts packaged migrations not yet recorded; ``fresh`` marks an empty store.
     """
 
     store_head: str | None
@@ -110,6 +107,7 @@ async def read_applied_pg(conn_str: str) -> list[str] | None:
     store); a missing ``corpus.schema_migrations`` table means the
     migrations never ran.
     """
+    asyncpg = require_asyncpg()
     conn = await asyncpg.connect(conn_str, timeout=3)
     try:
         rows = await conn.fetch("SELECT filename FROM corpus.schema_migrations ORDER BY filename")
@@ -163,9 +161,9 @@ async def read_applied_duckdb(conn_str: str) -> list[str] | None:
 async def _store_width(conn_str: str, backend: str) -> int:
     """The width the store was migrated with, recorded lazily when absent.
 
-    An absent meta row is a pre-parameterization store: the live column
-    width — or the legacy 2560 default — is written back, so every later
-    boot compares recorded numbers (issue #559).
+    An absent meta row is a pre-parameterization store: the live width —
+    or the legacy 2560 default — is written back, so every boot compares
+    recorded numbers (issue #559).
     """
     from corpus_kb._setup import store_width as sw
 
@@ -176,6 +174,8 @@ async def _store_width(conn_str: str, backend: str) -> int:
         path = duckdb_conn_string_to_path(conn_str)
         stored, live = await asyncio.to_thread(sw.probe_store_width_duck_sync, path)
     else:
+        import asyncpg
+
         conn = await asyncpg.connect(conn_str, timeout=3)
         try:
             stored = await sw.read_meta_width_pg(conn)
@@ -188,6 +188,8 @@ async def _store_width(conn_str: str, backend: str) -> int:
     if is_duck:
         recorded = await asyncio.to_thread(sw.backfill_store_width_duck_sync, path, effective)
     else:
+        import asyncpg
+
         conn = await asyncpg.connect(conn_str, timeout=3)
         try:
             await sw.write_meta_width_pg(conn, effective)
@@ -206,24 +208,22 @@ async def _store_width(conn_str: str, backend: str) -> int:
 async def assert_store_supported(conn_str: str, backend: str) -> StoreVersionReport | None:
     """Refuse a store newer than the code; answer None on a fresh store.
 
-    The one entry the serve paths call. Dispatches on the backend (or
-    the DSN scheme), reads the applied set once, and compares it with
-    the packaged code set. An unreachable database becomes the typed
+    The one entry the serve paths call: dispatch on the backend (or DSN
+    scheme), read the applied set once, compare with the packaged code
+    set. An unreachable database becomes the typed
     ``DatabaseUnavailableError`` here, so every serve path answers one
-    failure class without repeating the wrap. Issue #559 adds the width
-    refusal: one identical ``ConfigError`` message on both engines.
+    failure class. Issue #559 adds the width refusal: one identical
+    ``ConfigError`` message on both engines.
     """
     from corpus_kb._setup.store_width import configured_embedding_dims
     from corpus_kb.config_gates import store_width_mismatch_error
     from corpus_kb.errors import ConfigError
 
+    is_duck = backend == "duckdb" or conn_str.startswith(DUCKDB_DSN_PREFIX)
+    reader = read_applied_duckdb if is_duck else read_applied_pg
     try:
-        if backend == "duckdb" or conn_str.startswith(DUCKDB_DSN_PREFIX):
-            applied = await read_applied_duckdb(conn_str)
-        else:
-            applied = await read_applied_pg(conn_str)
+        applied = await reader(conn_str)
         if applied is not None:
-            is_duck = backend == "duckdb" or conn_str.startswith(DUCKDB_DSN_PREFIX)
             code_backend = "duckdb" if is_duck else "postgres"
             report = check_store_not_newer(applied, code_migration_names(code_backend))
             effective = await _store_width(conn_str, backend)
@@ -232,7 +232,7 @@ async def assert_store_supported(conn_str: str, backend: str) -> StoreVersionRep
                 raise ConfigError(message)
             return report
         return None
-    except (ConnectionError, OSError, asyncpg.PostgresError) as exc:
+    except (ConnectionError, OSError, *pg_error_types()) as exc:
         detail = str(exc) or type(exc).__name__
         raise DatabaseUnavailableError(
             f"Cannot reach the database to check the schema version: {detail}"

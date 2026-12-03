@@ -12,7 +12,6 @@ extensions installed as superuser, migrations applied as corpus_user.
 
 from __future__ import annotations
 
-import asyncpg
 import pytest
 
 from corpus_kb._setup.schema_apply import EXTENSION_GATED_MIGRATIONS, apply_schema
@@ -32,6 +31,8 @@ async def _create_scratch() -> None:
     # Credentials come from the env-derived research_db DSNs (program rule
     # 20): locally the superuser is postgres, in the CI service image it is
     # the bootstrap role corpus_user. No hardcoded role override here.
+    import asyncpg
+
     admin = await asyncpg.connect(SUPER_DSN)
     statements = {
         "drop": f'DROP DATABASE IF EXISTS "{SCRATCH_DB}" WITH (FORCE)',
@@ -49,6 +50,8 @@ async def _create_scratch() -> None:
 
 
 async def _drop_scratch() -> None:
+    import asyncpg
+
     admin = await asyncpg.connect(SUPER_DSN)
     statements = {"drop": f'DROP DATABASE IF EXISTS "{SCRATCH_DB}" WITH (FORCE)'}
     await admin.execute(statements["drop"])
@@ -58,6 +61,8 @@ async def _drop_scratch() -> None:
 @pytest.mark.requires_postgres
 async def test_apply_schema_tracks_migrations_and_is_idempotent() -> None:
     """One run applies everything ungated; a second run applies nothing."""
+    import asyncpg
+
     await _create_scratch()
     try:
         result = await apply_schema(SCRATCH_DSN)
@@ -90,6 +95,8 @@ async def test_research_db_harness_uses_the_shared_bootstrap(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The refactored research_db still provisions a full scratch stack."""
+    import asyncpg
+
     # Do NOT touch the session scratch DB: research_db's unpatched DB_NAME is
     # the one the session research_dsn fixture created, so this create/drop
     # would wipe it for every later research consumer (full-suite ordering

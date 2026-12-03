@@ -91,12 +91,15 @@ def _cli_error_exit(exc: BaseException) -> int | None:
     walks the __cause__/__context__ chain and classifies the first
     recognized database error (F-3 residual).
     """
-    import asyncpg
-    import psycopg
     from eventsourcing.persistence import PersistenceError
 
     from corpus_kb.errors import CorpusError
     from corpus_kb.research import guide_copy
+    from corpus_kb.utils.pg_driver import (
+        pg_error_types,
+        psycopg_error_types,
+        psycopg_not_supported_types,
+    )
 
     if isinstance(exc, CorpusError):
         # The typed taxonomy (duckdb connect failures land here through
@@ -119,15 +122,15 @@ def _cli_error_exit(exc: BaseException) -> int | None:
     current: BaseException | None = exc
     while current is not None and id(current) not in seen:
         seen.add(id(current))
-        if isinstance(current, asyncpg.PostgresError):
+        if isinstance(current, pg_error_types()):
             if denied(current):
                 print(f"ERROR: Postgres permission denied: {current}")
                 print(guide_copy.DB_PERMISSION_DENIED_HINT)
             else:
                 print(f"ERROR: Postgres error: {current}")
             return 1
-        if isinstance(current, psycopg.Error):
-            if isinstance(current, psycopg.NotSupportedError):
+        if isinstance(current, psycopg_error_types()):
+            if isinstance(current, psycopg_not_supported_types()):
                 print(f"ERROR: {current}")
                 print(guide_copy.LIBPQ_TOO_OLD_HINT)
             elif denied(current):

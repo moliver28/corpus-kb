@@ -8,8 +8,10 @@ error, model not found, etc.).
 from __future__ import annotations
 
 import logging
+from typing import TYPE_CHECKING
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..ontology import Ontology
 from ..utils.models import Chunk, Entity, Relation

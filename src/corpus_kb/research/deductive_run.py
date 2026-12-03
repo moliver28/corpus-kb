@@ -11,11 +11,13 @@ default — the engine stays deterministic and LLM-free.
 from __future__ import annotations
 
 from collections import Counter
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-import asyncpg
 import numpy as np
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.coding.grade import grade_conformal
 from corpus_kb.handlers.research_handler import ResearchHandler

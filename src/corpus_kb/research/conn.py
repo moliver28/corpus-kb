@@ -16,9 +16,10 @@ from __future__ import annotations
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any, Protocol, TypeAlias, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, cast, runtime_checkable
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.errors import ConfigError
 from corpus_kb.storage.dialect import DUCKDB, POSTGRES, Dialect
@@ -39,7 +40,7 @@ __all__ = [
 #: The store argument every research entry point accepts: today's asyncpg
 #: pool (Postgres path, unchanged callers) or an injected SqlGateway
 #: (DuckDB path). Dispatch happens once, inside :func:`tenant_scope`.
-Store: TypeAlias = asyncpg.Pool | SqlGateway
+Store: TypeAlias = "asyncpg.Pool | SqlGateway"
 
 
 @runtime_checkable
@@ -84,9 +85,14 @@ def resolve_store(store: Store | None, gateway: SqlGateway | None = None) -> Sql
         return gateway
     if store is None:
         raise ConfigError("Research components need a SqlGateway or an asyncpg pool.")
-    if isinstance(store, asyncpg.Pool):
+    from corpus_kb.utils.pg_driver import is_pg_pool
+
+    if is_pg_pool(store):
         return PostgresGateway(store)
-    return store
+    # The duck-typed seam (storage portability program section 13): a store
+    # that is not an asyncpg pool IS the gateway view; tests inject plain
+    # doubles. Cast, never gate.
+    return cast("SqlGateway", store)
 
 
 @asynccontextmanager

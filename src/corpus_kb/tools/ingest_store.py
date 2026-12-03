@@ -24,9 +24,10 @@ from __future__ import annotations
 import json
 import logging
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.contracts.model import DEFAULT_TENANT_ID
 from corpus_kb.dimensions import EMBEDDING_DIMENSIONS

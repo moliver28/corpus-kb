@@ -25,7 +25,7 @@ from __future__ import annotations
 import inspect
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any, get_type_hints
+from typing import Any
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -33,6 +33,7 @@ from starlette.routing import Route
 
 from corpus_kb.api._body import DEFAULT_TENANT_ID, error_response, parse_body
 from corpus_kb.errors import error_status
+from corpus_kb.utils.type_hints import safe_type_hints
 
 # ---------------------------------------------------------------------------
 # Pool access (lazy singleton; server wiring / tests inject via set_research_pool)
@@ -382,7 +383,7 @@ def _get_handler(route: ToolRoute) -> Callable[[Request], Awaitable[JSONResponse
         missing = [key for key in route.required if key not in params]
         if missing:
             return error_response("validation_error", f"missing required fields: {missing}")
-        annotations = get_type_hints(route.fn)
+        annotations = safe_type_hints(route.fn)
         kwargs: dict[str, Any] = {}
         for key in (*route.required, *route.optional):
             if key not in params:

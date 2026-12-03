@@ -1,5 +1,4 @@
 """MCP ingest tools for Corpus-KB.
-
 All ingest functions are async and take the storage seam: an asyncpg.Pool
 (Postgres) or any ``SqlGateway`` (e.g. ``DuckDbGateway``) — one pipeline,
 both backends. ``source_type`` overrides on ingest_file/ingest_directory/
@@ -15,10 +14,11 @@ registration helper there is private plumbing) and is re-exported here so the
 from __future__ import annotations
 
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 from uuid import UUID
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..ingest_watch import WATCH_SUFFIXES
 from ..ingestion.registry import strategy_names

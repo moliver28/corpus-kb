@@ -36,8 +36,11 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from time import monotonic
+from typing import TYPE_CHECKING
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
+
 
 # The pipeline writes stage errors as "EmbeddingError: <embed_err>" and
 # embed_chunks prefixes every provider outage with "Connection failed"

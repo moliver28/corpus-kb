@@ -11,8 +11,12 @@ precedent). ``tools.ingest_tools`` re-exports ``ingest_url`` so the
 
 from __future__ import annotations
 
-import asyncpg
+from typing import TYPE_CHECKING
+
 import httpx
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.contracts.model import DEFAULT_TENANT_ID
 

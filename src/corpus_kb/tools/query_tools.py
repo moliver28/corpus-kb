@@ -21,13 +21,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-import asyncpg
-
 from corpus_kb.handlers.query_integrity import attach_trace_id
 from corpus_kb.tools.ingest_common import DEFAULT_TENANT_ID, load_config_or_pass
 from corpus_kb.utils.tracing import SPAN_ROUTE, SPAN_VERIFY_ANSWER, span
 
 if TYPE_CHECKING:
+    import asyncpg
+
     from corpus_kb.handlers.router_handler import RouterHandler
 
 __all__ = ["query", "verify_answer"]

@@ -5,24 +5,24 @@ One handler per operation, shared by every surface — the
 
   * :func:`topics_build` — the offline BERTopic run over STORED chunk
     embeddings (never re-embeds), optional LLM reduction, wholesale
-    write. Honest no-op when the feature is disabled; ``unavailable``
-    when migration 026 has not run; typed ``TopicDependencyError`` when
-    the ``[topics]`` extra is missing (surfaces map it: HTTP 503,
-    socket -32005, CLI exit 3).
+    write. Honest no-op when disabled; ``unavailable`` when migration
+    026 has not run; typed ``TopicDependencyError`` when the
+    ``[topics]`` extra is missing (HTTP 503, socket -32005, exit 3).
   * :func:`topics_list` — the tenant's built topics, largest first.
   * :func:`topics_trends` — per-topic frequency series over binned
     document dates (WP-4): one fit through the engine path above, then
     one BERTopic ``topics_over_time`` call; undated chunks follow the
-    configured drop/report policy.
-
-Envelope: ``{status, topic_count, topics}`` on every outcome, so the
-parity gate holds on the disabled path too (the parity harness runs the
-default offline config, where the feature is dormant).
+    drop/report policy. Envelope: ``{status, topic_count, topics}`` on
+    every outcome, so the parity gate holds on the disabled path (the
+    harness runs the default offline config, where the feature sleeps).
 """
 
 from __future__ import annotations
 
-import asyncpg
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..analysis.settings import load_analysis_settings
 from ..topics import engine, writer

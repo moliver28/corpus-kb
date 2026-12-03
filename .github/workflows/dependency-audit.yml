@@ -69,7 +69,7 @@ jobs:
         # set mirrors the PR test legs (dev+duckdb).
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev,duckdb]"
+          pip install -e ".[dev,duckdb,postgres]"
 
       - name: Record the floating resolution
         run: pip freeze > canary-float.txt

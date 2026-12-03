@@ -11,9 +11,11 @@ every backend.
 from __future__ import annotations
 
 import re
+from typing import TYPE_CHECKING
 from urllib.parse import unquote, urlsplit
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb._setup.migrate_admin_sql import owner_statement, schema_grant_statements
 from corpus_kb.errors import ConfigError
@@ -64,6 +66,8 @@ async def refuse_025_with_embeddings(
     pre-025 ``chunks_vectors.vector`` column still holds embeddings and
     ``reset_embeddings`` is false, refuse with one clear line.
     """
+    import asyncpg
+
     if reset_embeddings or not any(name.startswith("025_") for name in pending):
         return
     try:

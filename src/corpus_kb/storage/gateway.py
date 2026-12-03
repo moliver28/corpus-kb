@@ -19,6 +19,9 @@ from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, cast, runtime_checka
 
 from typing_extensions import TypeIs
 
+if TYPE_CHECKING:
+    import asyncpg
+
 from corpus_kb.storage.duckdb_gateway import DuckDbGateway
 from corpus_kb.storage.duckdb_support import (
     APPEND_ONLY_TABLES,

@@ -47,11 +47,13 @@ import hashlib
 import logging
 import re
 from collections import OrderedDict
-from typing import Protocol, cast, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, cast, runtime_checkable
 
-import asyncpg
 import httpx
 from ollama import Client, ResponseError
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.errors import ConfigError
 

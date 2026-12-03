@@ -12,9 +12,11 @@ functions.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from uuid import NAMESPACE_URL, uuid5
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..errors import NotFoundError, ProjectNotFoundError, ValidationError
 from ..storage.gateway import SqlGateway, as_gateway

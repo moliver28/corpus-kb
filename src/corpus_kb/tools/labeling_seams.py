@@ -8,7 +8,11 @@ each handler binds them to its module-level seam names (``_load_labels`` /
 
 from __future__ import annotations
 
-import asyncpg
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import asyncpg
+
 
 # The labeled-corpus read bound (the engine's read-batch scale; the gold
 # check needs the FULL built population for an honest prevalence).

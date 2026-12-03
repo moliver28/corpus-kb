@@ -34,9 +34,10 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..storage.dialect import DUCKDB_BACKEND
 from ..storage.gateway import SqlGateway, gateway_backend, is_gateway

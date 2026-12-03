@@ -1,21 +1,21 @@
 """The analysis_route handler: typed gates, envelope grammar, determinism.
-
 The golden check freezes ONE full envelope as JSON (sort_keys) and
-byte-compares it. Same question, same bytes, always — the determinism
-contract. The embedder rides module seams (the pgml provider answers
-``None``, the fakes answer fixed vectors), so no test here needs Ollama.
-The register rides the one loader seam for the tiny-register cases (the
-loader owns the 01-30 ledger; these rows skip it).
+byte-compares it: same question, same bytes. The embedder rides module
+seams (the pgml provider answers ``None``, the fakes answer fixed
+vectors), so no test needs Ollama. The register rides the one loader
+seam for the tiny-register rows.
 """
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
-import asyncpg
 import pytest
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.analysis.method_register import MethodRegister
 from corpus_kb.analysis.method_register_loader import load_method_register

@@ -18,7 +18,6 @@ from contextlib import asynccontextmanager
 from typing import Any
 from uuid import uuid4
 
-import asyncpg
 import duckdb
 import pytest
 
@@ -29,6 +28,8 @@ import corpus_kb.statements.store as statements_store_module
 import corpus_kb.topics.writer as topics_writer_module
 from corpus_kb.handlers.tag_handler import TagHandler
 from corpus_kb.handlers.versioning_handler import VersioningHandler
+
+asyncpg = pytest.importorskip("asyncpg")
 
 _TENANT = uuid4()
 

@@ -50,8 +50,12 @@ dependencies = [
     # (REFI-QDA project imports, pptx part XML). The Python-docs
     # recommendation; declared directly because both importers use it.
     "defusedxml>=0.7.1",
-    "asyncpg>=0.29.0",
-    "pgvector>=0.3.0",
+    # asyncpg/pgvector/psycopg/eventsourcing[postgres] moved to the
+    # [postgres] extra (perf program W1-b): the shipped default path is the
+    # DuckDB file, and a base install no longer pulls the Postgres stack.
+    # eventsourcing itself STAYS in base: the DuckDB path's SQLite event
+    # sidecar (domain/application.py) needs the library.
+    "eventsourcing>=9.0",
     "numpy>=1.26",
     # The spaCy C-stack caps below pin the trio to the last CI-proven
     # versions (2026-10-24 morning run): three same-day patch releases
@@ -66,16 +70,6 @@ dependencies = [
     "cymem<2.0.14",
     "murmurhash<1.0.16",
     "preshed<3.0.14",
-    "eventsourcing[postgres]>=9.0",
-    # Deliberate "no new REQUIRED deps" deviation (review F-4): fresh installs
-    # bind the system libpq via wheel-less psycopg and crash at the first
-    # event-store write (Connection.pipeline() needs libpq >= 14). Declaring
-    # psycopg[binary] pulls BOTH the psycopg package (imported directly by the
-    # CLI error handler, previously only a transitive of eventsourcing[postgres])
-    # and the wheel distribution that bundles libpq 17. License: LGPL-3.0 WITH
-    # the psycopg exception (distribution permitted); licenses.lock.json
-    # regenerated.
-    "psycopg[binary]>=3.1",
     # floor: 0.40.0 caps multipart part size (CVE-2024-47874,
     # GHSA-f96h-pmfr-66vw). 0.37.1 only softened a Config env-file warning;
     # the multipart hardening this upload route wants landed by 0.40.0.
@@ -135,6 +129,27 @@ pynvml = ["pynvml"]
 # pytz: DuckDB TIMESTAMPTZ fetches and binds need it at runtime (three
 # independent WPs hit the missing wheel on the phase C/D ports).
 duckdb = ["duckdb>=1.5,<2.0", "pytz"]
+# The Postgres stack (perf program W1-b, owner decision 2026-11-27: the
+# shipped default becomes the DuckDB file in W1-c and Postgres turns
+# opt-in). One extra installs everything the postgres path needs:
+# asyncpg (the SQL gateway + graph stores + migrations), pgvector (the
+# halfvec/vector column machinery registers through it), psycopg[binary]
+# (the migrate-data legs; the wheel bundles libpq, see the base-deps
+# history comment), and eventsourcing's postgres persistence plugin.
+# Every asyncpg/psycopg import in src/ is lazy (function-level or under
+# TYPE_CHECKING), so a base install boots clean without this extra and
+# `corpus-kb doctor` names the exact install command when the backend
+# needs it. License-reviewed permissive set: asyncpg Apache-2.0,
+# pgvector PostgreSQL-style (public use), psycopg LGPL-3.0 WITH the
+# psycopg exception, eventsourcing MIT. CI installs this extra on the
+# test legs, the warning-ratchet leg, and the deps canary so the PG
+# path never rots.
+postgres = [
+    "asyncpg>=0.29.0",
+    "pgvector>=0.3.0",
+    "psycopg[binary]>=3.1",
+    "eventsourcing[postgres]>=9.0",
+]
 # Late chunking (todo 13, v5 5.3): token-level hidden states need the local
 # transformers stack, never Ollama's pooled endpoint. License-reviewed
 # permissive set: sentence-transformers Apache-2.0, transformers Apache-2.0,
@@ -596,7 +611,17 @@ DEP003 = ["httpx"]
 # `import duckdb` must not trip DEP004 (missing), because the distribution
 # is declared in the extra, never in base dependencies. Never `importlib`
 # strings — the import must stay deptry-visible.
-DEP004 = ["duckdb"]
+DEP004 = [
+    "duckdb",
+    # The [postgres] extra (perf program W1-b): asyncpg moves out of the base
+    # dependencies. Every remaining import is lazy (function-level or under
+    # TYPE_CHECKING), so a base install boots without it; the imports stay
+    # deptry-visible so the extra's use is auditable.
+    "asyncpg",
+    # Same extra: the CLI error handler and the migrate-data handlers import
+    # psycopg lazily; the wheel (libpq bundled) ships in [postgres].
+    "psycopg",
+]
 
 [tool.pytest.ini_options]
 # The plugin tree (plugins/corpus-rag, issue 331) owns its test layout and

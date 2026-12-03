@@ -14,9 +14,10 @@ from __future__ import annotations
 
 import inspect
 import logging
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.config import load_config
 from corpus_kb.domain.models import SearchQuery

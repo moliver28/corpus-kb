@@ -14,9 +14,12 @@ import asyncio
 import json
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import asyncpg
 import pytest
+
+if TYPE_CHECKING:
+    import asyncpg
 
 REPO = Path(__file__).resolve().parent.parent
 MIGRATIONS = REPO / "src" / "corpus_kb" / "migrations"
@@ -44,6 +47,8 @@ VALUES ($1, $2, $3::jsonb, $4::jsonb, $5, $6)
 
 
 async def _create_db() -> str:
+    import asyncpg
+
     admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
     try:
         admin_statements = {
@@ -67,6 +72,8 @@ async def _create_db() -> str:
 
 
 async def _drop_db() -> None:
+    import asyncpg
+
     admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
     try:
         statements = {"drop": f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)'}
@@ -77,6 +84,8 @@ async def _drop_db() -> None:
 
 @pytest.fixture(scope="module")
 def m020_dsn() -> str:
+    import asyncpg
+
     try:
         return asyncio.run(_create_db())
     except (OSError, asyncpg.PostgresError) as exc:
@@ -84,6 +93,8 @@ def m020_dsn() -> str:
 
 
 async def _tenant_conn(tenant_id: str) -> asyncpg.Connection:
+    import asyncpg
+
     conn = await asyncpg.connect(DSN)
     await conn.execute("SELECT set_config('app.current_tenant_id', $1, false)", tenant_id)
     return conn
@@ -119,6 +130,8 @@ async def test_insert_within_tenant_context_succeeds(m020_dsn: str) -> None:
 async def test_update_and_delete_raise_immutability_trigger(m020_dsn: str) -> None:
     """Cache rows are write-once: UPDATE and DELETE raise through
     corpus.forbid_exact_cache_mutation — invalidation is by key change."""
+    import asyncpg
+
     key = "b" * 64  # own row: tests share the module-scoped scratch DB
     conn = await _tenant_conn(TENANT_A)
     try:
@@ -160,6 +173,8 @@ async def test_cross_tenant_select_sees_zero_rows(m020_dsn: str) -> None:
 async def test_rollback_020_drops_cleanly_and_migration_reapplies(m020_dsn: str) -> None:
     """rollback_020 drops table + trigger function without error, and the
     migration can be re-applied afterwards (pure derived artifact)."""
+    import asyncpg
+
     conn = await asyncpg.connect(DSN)
     try:
         await conn.execute(ROLLBACK_020.read_text(encoding="utf-8"))

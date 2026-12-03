@@ -17,11 +17,13 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
-import asyncpg
 import pytest
 from typer.testing import CliRunner
+
+if TYPE_CHECKING:
+    pass
 
 from corpus_kb.cli import app
 from corpus_kb.cli.cli_ingest import _resolve_files
@@ -192,6 +194,8 @@ def test_watch_cancelled_error_still_propagates(tmp_path: Path) -> None:
 
 def test_watch_heal_reingest_crash_is_isolated(tmp_path: Path) -> None:
     """A raise during the heal re-ingest must not kill the watcher either."""
+    asyncpg = pytest.importorskip("asyncpg")
+
     target = tmp_path / "call.txt"
     target.write_text("transcript", encoding="utf-8")
     outage = _result(
@@ -220,6 +224,8 @@ def test_watch_heal_reingest_crash_is_isolated(tmp_path: Path) -> None:
 
 
 def test_watch_postgres_error_mid_loop_isolated_and_never_healed(tmp_path: Path) -> None:
+    asyncpg = pytest.importorskip("asyncpg")
+
     good = tmp_path / "good.md"
     bad = tmp_path / "bad.md"
     good.write_text("ok", encoding="utf-8")
@@ -251,6 +257,8 @@ def test_watch_postgres_error_at_startup_exits_3(
     note.write_text("hello", encoding="utf-8")
 
     async def _open(_cfg: dict[str, object]) -> object:
+        asyncpg = pytest.importorskip("asyncpg")
+
         raise asyncpg.PostgresError("password authentication failed for user")
 
     monkeypatch.setattr("corpus_kb.cli.cli_ingest._open_pool", _open)

@@ -16,8 +16,12 @@ tenant never materializes a full n-times-n matrix.
 
 from __future__ import annotations
 
-import asyncpg
+from typing import TYPE_CHECKING
+
 import numpy as np
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..analysis import vectors
 from ..errors import ValidationError

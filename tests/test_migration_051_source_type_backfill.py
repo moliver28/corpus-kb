@@ -32,11 +32,14 @@ from __future__ import annotations
 import contextlib
 import shutil
 from pathlib import Path
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
-import asyncpg
 import pytest
 import research_db
+
+if TYPE_CHECKING:
+    import asyncpg
 
 pytestmark = pytest.mark.requires_postgres
 
@@ -58,6 +61,8 @@ OTHER_TENANT = "00000000-0000-0000-0000-000000000002"
 
 async def _drop_db() -> None:
     """Best-effort drop through the admin DSN; never masks a skip."""
+    import asyncpg
+
     admin = await asyncpg.connect(research_db.super_dsn_for("postgres"))
     try:
         await admin.execute("DROP DATABASE IF EXISTS corpus_kb_mig051_test WITH (FORCE)")
@@ -72,6 +77,8 @@ async def _bootstrap_pre_051(tmp_path: Path) -> None:
     051, so the shared bootstrap applies the pre-051 world and the test
     drives the real 051 file afterward.
     """
+    import asyncpg
+
     await _drop_db()
     admin = await asyncpg.connect(research_db.super_dsn_for("postgres"))
     try:
@@ -145,6 +152,8 @@ async def _documents_force(conn: asyncpg.Connection) -> bool:
 
 
 async def test_source_type_backfill_moves_counts_one_for_one(tmp_path: Path) -> None:
+    import asyncpg
+
     try:
         await _bootstrap_pre_051(tmp_path)
     except (OSError, asyncpg.PostgresError) as exc:

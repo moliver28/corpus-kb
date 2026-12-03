@@ -25,9 +25,12 @@ import json
 import os
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import asyncpg
 import pytest
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.analysis.dates import document_dates_present
 from corpus_kb.tools.analysis_tools import analysis_backfill_dates
@@ -97,6 +100,8 @@ _SKIP_AT_BOOTSTRAP = _EXTENSION_GATED | {"027_document_dates.sql"}
 
 async def _bootstrap() -> None:
     """Scratch DB at the current schema + migrations 001-029 (minus 027, AGE/pgml)."""
+    import asyncpg
+
     admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
     try:
         statements = {
@@ -221,6 +226,8 @@ def dsn() -> str:
 
 
 async def _drop_scratch_db() -> None:
+    import asyncpg
+
     admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
     try:
         statements = {"drop": f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)'}
@@ -231,6 +238,8 @@ async def _drop_scratch_db() -> None:
 
 @pytest.fixture
 async def conn(dsn: str) -> asyncpg.Connection:
+    import asyncpg
+
     connection = await asyncpg.connect(dsn)
     try:
         yield connection

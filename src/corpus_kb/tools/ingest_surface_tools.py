@@ -23,9 +23,11 @@ in the MCP contract snapshot.
 from __future__ import annotations
 
 import json
+from typing import TYPE_CHECKING
 from uuid import UUID
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..storage.gateway import Row, SqlGateway
 from .ingest_common import DEFAULT_TENANT_ID, load_config_or_pass, reembed_degraded

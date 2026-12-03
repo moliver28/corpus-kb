@@ -307,7 +307,7 @@ jobs:
         # sees an unresolvable import.
         run: |
           pip install pyright
-          pip install -e ".[dev,duckdb]"
+          pip install -e ".[dev,duckdb,postgres]"
 
       - name: Pyright type check
         # pyrightconfig.json in the repo root downgrades pre-existing type
@@ -434,7 +434,7 @@ jobs:
         if: needs.changes.outputs.bench_code == 'true'
         run: |
           pip install poethepoet
-          pip install -e ".[dev,duckdb]"
+          pip install -e ".[dev,duckdb,postgres]"
       - name: Latency ceiling gate
         if: needs.changes.outputs.bench_code == 'true'
         run: poe bench-latency
@@ -459,7 +459,7 @@ jobs:
     name: "bench-ops (${{ matrix.os }}, per-op probes)"
     runs-on: ${{ matrix.os }}
     needs: [changes]
-    timeout-minutes: 90 # windows DuckDB temp-FS runs the probes ~10x slower
+    timeout-minutes: 90 # headroom for the windows leg, which skips the DuckDB probes (python-magic-bin shadowing) and runs only the in-process ones
     strategy:
       fail-fast: false
       matrix:
@@ -497,7 +497,7 @@ jobs:
         shell: bash # windows default is pwsh; this step uses bash syntax
         run: |
           pip install poethepoet
-          pip install -e ".[dev,duckdb]"
+          pip install -e ".[dev,duckdb,postgres]"
           if [ "${{ runner.os }}" = "Windows" ]; then
             # Same fix as the windows test leg: unstructured pulls the pure
             # python-magic package whose files shadow python-magic-bin's
@@ -1055,7 +1055,9 @@ jobs:
         run: pip install poethepoet
 
       - name: Install project (server + e2e driver)
-        run: pip install -e .
+        # The e2e server serves against the Postgres service above: the
+        # [postgres] extra is part of this install.
+        run: pip install -e '.[postgres]'
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
@@ -1213,13 +1215,13 @@ jobs:
       - name: Install the locked environment
         # uv sync installs the project itself in editable mode (the lock
         # carries corpus-kb as `editable = "."`), so this replaces
-        # `pip install -e ".[dev,duckdb]"` one-for-one with pinned
+        # `pip install -e ".[dev,duckdb,postgres]"` one-for-one with pinned
         # versions. --locked fails on a stale lock instead of
         # re-resolving: PR reds come from the lock, never the float.
         # The venv goes on GITHUB_PATH so later steps keep the plain
         # python/poe commands; both bin layouts are harmless to append.
         run: |
-          uv sync --locked --extra dev --extra duckdb
+          uv sync --locked --extra dev --extra duckdb --extra postgres
           echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/.venv/Scripts" >> "$GITHUB_PATH"
 
@@ -1392,7 +1394,7 @@ jobs:
         # Without it, Python crashes with "Windows fatal exception:
         # access violation" in magic.compat.py.
         run: |
-          uv sync --locked --extra dev --extra duckdb
+          uv sync --locked --extra dev --extra duckdb --extra postgres
           echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/.venv/Scripts" >> "$GITHUB_PATH"
           if [ "$RUNNER_OS" = "Windows" ]; then uv pip install --force-reinstall --no-deps python-magic-bin==0.4.14; fi
@@ -1662,7 +1664,7 @@ jobs:
         # measured environment is reproducible instead of floating.
         if: needs.changes.outputs.ollama_live == 'true'
         run: |
-          uv sync --locked --extra dev --extra duckdb --extra inductive
+          uv sync --locked --extra dev --extra duckdb --extra postgres --extra inductive
           echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/.venv/Scripts" >> "$GITHUB_PATH"
 

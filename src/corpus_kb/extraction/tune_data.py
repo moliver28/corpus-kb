@@ -11,9 +11,10 @@ signal), then high-confidence stored relations.
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.storage.tenant_conn import tenant_connection
 

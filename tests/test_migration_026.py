@@ -18,9 +18,12 @@ from __future__ import annotations
 import asyncio
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import asyncpg
 import pytest
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.topics.writer import TopicRow, read_topics, topics_tables_present, write_build
 
@@ -47,6 +50,8 @@ _EXTENSION_GATED = {"004_enable_age.sql", "005_enable_pgml.sql"}
 
 async def _bootstrap() -> None:
     """Scratch DB at the current schema + migrations 001-026 (minus AGE/pgml)."""
+    import asyncpg
+
     admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
     try:
         statements = {
@@ -147,6 +152,8 @@ def dsn() -> str:
 
 
 async def _drop_scratch_db() -> None:
+    import asyncpg
+
     admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
     try:
         statements = {"drop": f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)'}
@@ -157,6 +164,8 @@ async def _drop_scratch_db() -> None:
 
 @pytest.fixture
 async def conn(dsn: str) -> asyncpg.Connection:
+    import asyncpg
+
     connection = await asyncpg.connect(dsn)
     try:
         yield connection

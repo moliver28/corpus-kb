@@ -13,9 +13,10 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Callable
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.domain.models import SearchQuery
 from corpus_kb.handlers.query_acquire import ArmRun, arm_outcome, final_envelope, post_fusion

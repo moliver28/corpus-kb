@@ -7,7 +7,7 @@ This guide takes you from a clean machine to a running Corpus-KB server. The cur
 Skip the clone. You need [pipx](https://pipx.pypa.io/), [Ollama](https://ollama.com/download), and Docker. Then run three commands:
 
 ```bash
-pipx install corpus-kb
+pipx install "corpus-kb[duckdb]"
 corpus-kb quickstart
 corpus-kb demo-kb
 ```
@@ -196,7 +196,7 @@ pip install .
 
 All remaining commands in this guide run from the repo root.
 
-This installs the plain package without dev tools. Contributors who want editable mode and pytest can install `[dev]`:
+This installs the plain package without dev tools. Contributors who want editable mode and pytest can install `[dev]`. `[postgres]` installs the Postgres stack for this engine: asyncpg, pgvector, psycopg, and the `eventsourcing[postgres]` event store. The DuckDB path does not need it.
 
 ```bash
 pip install -e ".[dev]"

@@ -25,10 +25,12 @@ the same stored rows give the same ranked batch on every call.
 from __future__ import annotations
 
 import math
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
-import asyncpg
 import numpy as np
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..classification import store
 from ..errors import ValidationError

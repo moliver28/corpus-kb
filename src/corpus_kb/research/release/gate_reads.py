@@ -15,10 +15,11 @@ from __future__ import annotations
 
 import json
 import math
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.coding.uncertainty.cross_run_agreement import cross_run_agreement_batch
 from corpus_kb.research.release.gate_types import GateInputs
