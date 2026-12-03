@@ -186,7 +186,7 @@ async def test_pgml_and_ollama_paths_produce_identical_results_on_same_rows() ->
 @pytest.mark.asyncio
 async def test_pgml_unavailable_degrades_to_fts_only() -> None:
     """When pgml.embed is missing the vector side is skipped with a warning."""
-    import asyncpg
+    asyncpg = pytest.importorskip("asyncpg")
 
     cid, did = uuid4(), uuid4()
     fts_row = {

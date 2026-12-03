@@ -35,7 +35,7 @@ async def test_add_entity_valid_succeeds(pg_pool) -> None:
 @pytest.mark.asyncio
 async def test_add_relation_nonexistent_entity_raises(pg_pool) -> None:
     """add_relation with nonexistent entity IDs — Postgres FK constraint should reject."""
-    import asyncpg
+    asyncpg = pytest.importorskip("asyncpg")
 
     store = PostgresGraphStore(pg_pool)
     relation = Relation(

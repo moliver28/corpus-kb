@@ -113,9 +113,11 @@ async def write_shadow_hierarchy(
     and appended to any shadow note. Returns (chunk_count, vector_count,
     note).
     """
-    import asyncpg
+    from corpus_kb.utils.pg_driver import is_pg_pool
 
-    embed_pool = pool if isinstance(pool, asyncpg.Pool) else None
+    embed_pool: asyncpg.Pool | None = None
+    if is_pg_pool(pool):
+        embed_pool = pool
     if embed_chunks_fn is None:
         from .ingest_common import embed_chunks as embed_chunks_fn_default
 

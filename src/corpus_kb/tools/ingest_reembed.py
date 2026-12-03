@@ -71,10 +71,12 @@ async def reembed_degraded(
     ``stale`` count (repaired rows that were stale rather than degraded)
     is added only when non-zero, per the conditional-envelope contract.
     """
-    import asyncpg
+    from corpus_kb.utils.pg_driver import is_pg_pool
 
     gateway = as_gateway(pg_pool)
-    pool = pg_pool if isinstance(pg_pool, asyncpg.Pool) else None
+    pool: asyncpg.Pool | None = None
+    if is_pg_pool(pg_pool):
+        pool = pg_pool
     is_duckdb = gateway_backend(gateway) == "duckdb"
     async with gateway.transaction(tenant_id) as tx:
         # The DuckDB probe hardcodes the table names (duckdb_columns()); the

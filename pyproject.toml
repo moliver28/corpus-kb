@@ -1043,6 +1043,15 @@ name = "storage must not import the installer"
 type = "forbidden"
 source_modules = ["corpus_kb.storage"]
 forbidden_modules = ["corpus_kb._setup"]
+# Sanctioned carve-out (perf program W1-b fix round): utils.pg_driver
+# needs the layout-aware install command for its honest ImportError, and
+# install_layout resolves assets through _setup.setup_assets. That chain
+# is four lines of command formatting, not the installer, so the edge is
+# ignored here instead of duplicating the command logic. Storage still
+# never imports _setup directly or through any other route.
+ignore_imports = [
+    "corpus_kb.utils.pg_driver -> corpus_kb.install_layout",
+]
 
 [[tool.importlinter.contracts]]
 name = "contracts must not import surfaces or pipeline packages"

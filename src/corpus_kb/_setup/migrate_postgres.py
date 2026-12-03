@@ -122,8 +122,9 @@ async def run_postgres_migrations(
     and the width this run leaves ``chunks_vectors`` with is recorded in
     the store meta table (issue #559).
     """
-    import asyncpg
+    from corpus_kb.utils.pg_driver import require_asyncpg
 
+    asyncpg = require_asyncpg()
     dims = embedding_dims if embedding_dims is not None else configured_embedding_dims()
     import importlib.resources as resources
 

@@ -110,9 +110,8 @@ async def create_graph_store(
     ``graph.backend`` selection applies (age with fallback, or postgres);
     on DuckDB the recursive-CTE store is the only graph engine.
     """
-    import asyncpg
-
     from corpus_kb.storage import AgeGraphStore, AgeUnavailableError, PostgresGraphStore
+    from corpus_kb.utils.pg_driver import pg_error_types
 
     database = cfg.get("database", {}) or {}
     selected = str(backend or database.get("backend") or "postgres")
@@ -145,10 +144,7 @@ async def create_graph_store(
                 store: GraphStore = AgeGraphStore(pool)
                 await store.search_entities("")  # probe AGE availability
                 return store
-            except (
-                AgeUnavailableError,
-                asyncpg.PostgresError,
-            ) as exc:
+            except (AgeUnavailableError, *pg_error_types()) as exc:
                 # Any probe Postgres error (permission denial, missing
                 # extension) falls back; the fallback store is the contract.
                 logger.warning(

@@ -132,7 +132,7 @@ async def test_membership_tables_carry_tenant_rls(pg_pool) -> None:
     )
     # Re-arm 048: the runner records applied filenames, and this database
     # applied the pre-RLS version of the file (047-test convention).
-    import asyncpg
+    asyncpg = pytest.importorskip("asyncpg")
 
     arm = await asyncpg.connect(dsn)
     try:

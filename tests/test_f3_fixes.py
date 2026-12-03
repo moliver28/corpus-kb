@@ -16,7 +16,6 @@ from unittest.mock import patch
 from uuid import UUID
 
 import eventsourcing.persistence
-import psycopg
 import pytest
 
 from corpus_kb import cli
@@ -24,6 +23,11 @@ from corpus_kb._setup import install as install_mod
 from corpus_kb._setup import migrate as migrate_mod
 from corpus_kb.research import cycle_gates as gates
 from corpus_kb.research import cycle_render, guide_copy, inductive_run
+
+# The PG drivers moved to the [postgres] extra: skip the module (not a
+# collection error) when they are absent, at the same honesty the src
+# guards enforce.
+psycopg = pytest.importorskip("psycopg")
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -282,7 +286,7 @@ def test_error_maps_asyncpg_permission_denied_with_grant_hint(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     # The real 42501 class carries sqlstate as a class attribute.
-    import asyncpg
+    asyncpg = pytest.importorskip("asyncpg")
 
     exc = asyncpg.InsufficientPrivilegeError("permission denied for schema public")
     assert exc.sqlstate == "42501"
@@ -296,7 +300,7 @@ def test_error_maps_asyncpg_permission_denied_with_grant_hint(
 def test_error_maps_message_only_permission_denied(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    import asyncpg
+    asyncpg = pytest.importorskip("asyncpg")
 
     class _Denied(asyncpg.PostgresError):
         pass

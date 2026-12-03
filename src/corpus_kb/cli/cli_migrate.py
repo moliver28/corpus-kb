@@ -97,11 +97,10 @@ def register(app: typer.Typer) -> None:
         Admin command (issue #348). Postgres and DuckDB both work. Prints
         the applied, pending, and skipped migration names.
         """
-        import asyncpg
-
         from corpus_kb._setup.migrate import run_migrations
         from corpus_kb._setup.migrate_admin import validate_session_settings
         from corpus_kb.config import load_config
+        from corpus_kb.utils.pg_driver import pg_error_types
 
         session_settings: dict[str, str] = {}
         if work_mem:
@@ -146,7 +145,7 @@ def register(app: typer.Typer) -> None:
         except CorpusError as exc:
             typer.echo(f"ERROR: {exc}")
             return _finish(exc.cli_exit)
-        except (OSError, asyncpg.PostgresError) as exc:
+        except (OSError, *pg_error_types()) as exc:
             typer.echo(f"ERROR: Cannot reach the database. {exc}")
             return _finish(3)
         if json_output:

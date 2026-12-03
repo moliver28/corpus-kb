@@ -85,11 +85,13 @@ def resolve_store(store: Store | None, gateway: SqlGateway | None = None) -> Sql
         return gateway
     if store is None:
         raise ConfigError("Research components need a SqlGateway or an asyncpg pool.")
-    import asyncpg
+    from corpus_kb.utils.pg_driver import is_pg_pool
 
-    if isinstance(store, asyncpg.Pool):
+    if is_pg_pool(store):
         return PostgresGateway(store)
-    return store
+    if isinstance(store, SqlGateway):
+        return store
+    raise ConfigError("Research components need a SqlGateway or an asyncpg pool.")
 
 
 @asynccontextmanager

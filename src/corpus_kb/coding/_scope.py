@@ -58,9 +58,9 @@ def missing_table_error(exc: BaseException) -> bool:
     The coding degrade paths catch only these classes; any other bug
     must surface instead of degrading (P2 fix, gate review round).
     """
-    import asyncpg
+    from corpus_kb.utils.pg_driver import pg_undefined_table_types
 
-    if isinstance(exc, asyncpg.UndefinedTableError):
+    if isinstance(exc, pg_undefined_table_types()):
         return True
     try:
         import duckdb

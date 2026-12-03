@@ -7,7 +7,7 @@ import pytest
 
 @pytest.mark.asyncio
 async def test_age_probe_postgres_error_falls_back(monkeypatch, caplog):
-    import asyncpg
+    asyncpg = pytest.importorskip("asyncpg")
 
     from corpus_kb.storage import graph_factory as gf
 

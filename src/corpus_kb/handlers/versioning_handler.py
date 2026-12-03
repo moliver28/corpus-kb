@@ -49,9 +49,9 @@ _STATS_TABLES = [
 
 def _missing_table(exc: Exception) -> bool:
     """True when the driver says the table itself is missing."""
-    import asyncpg
+    from corpus_kb.utils.pg_driver import pg_undefined_table_types
 
-    if isinstance(exc, asyncpg.UndefinedTableError):
+    if isinstance(exc, pg_undefined_table_types()):
         return True
     try:
         import duckdb

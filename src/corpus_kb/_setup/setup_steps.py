@@ -28,6 +28,7 @@ import yaml
 from corpus_kb._setup.install_state import DEFAULT_CONFIG_DIR, DEFAULT_CONFIG_PATH
 from corpus_kb._setup.profiles import load_installer_profiles
 from corpus_kb._setup.setup_common import install_surface
+from corpus_kb.install_layout import extra_install_command
 from corpus_kb.storage.sql_ident import sql_identifier
 
 # PostgreSQL server extensions required by migrations 004/005.
@@ -47,9 +48,8 @@ _EXTENSION_PACKAGES: dict[str, tuple[str, list[str]]] = {
     "Darwin": ("brew", ["apache-age", "postgresml"]),
 }
 
-# The shipped embedder (qwen3-embedding:4b fills the halfvec(2560)
-# schema column; nomic-embed-text is 768d and every insert fails) plus
-# the default chat model.
+# The shipped embedder (qwen3-embedding:4b fills the halfvec(2560) schema
+# column; nomic-embed-text is 768d and every insert fails) plus the default chat model.
 SETUP_REQUIRED_MODELS = ("qwen3-embedding:4b", "qwen3:4b")
 
 ExtensionMap = dict[str, tuple[bool, str]]
@@ -67,8 +67,10 @@ def _check_extensions_fn() -> Callable[[str], Awaitable[ExtensionMap | None]]:
 
 async def check_postgres(connection_string: str) -> tuple[bool, str]:
     """Try to connect to Postgres with a 3-second timeout."""
-    import asyncpg
-
+    try:
+        import asyncpg
+    except ImportError:
+        return False, (f"Postgres driver missing. Run: {extra_install_command('postgres')}")
     try:
         conn = await asyncpg.connect(connection_string, timeout=3)
         version = await conn.fetchval("SELECT version()")
@@ -222,9 +224,8 @@ async def install_database(conn_str: str, apply: bool) -> int:
             print(f"  Database {dbname} already exists")
         await conn.close()
     except Exception as exc:
-        # Deliberate small behavior change (Wave 3): the old message said
-        # "continuing" and let migrations fail later with a confusing error.
-        # Now the failure is recorded and the next step is stated plainly.
+        # Wave 3 behavior change: the old message said "continuing" and let
+        # migrations fail later. Now the failure is recorded, and stated plainly.
         print(f"  ERROR: could not create the database: {exc}")
         print("  The migration step runs next and will fail if the database is missing.")
         print("  Fix the error above, then re-run corpus-kb setup.")
@@ -232,7 +233,6 @@ async def install_database(conn_str: str, apply: bool) -> int:
     # Install AGE + pgml server packages before migrations 004/005 need them.
     ext_rc = install_extension_packages(apply)
 
-    # Run migrations.
     from corpus_kb._setup.migrate import run_migrations
 
     try:
@@ -248,9 +248,9 @@ async def install_database(conn_str: str, apply: bool) -> int:
     return ext_rc
 
 
-# HuggingFace weight ids pre-pulled by setup so the first `ml`-backend
-# ingest never blocks on a download mid-pipeline (plan: Living Corpus W1).
-# Weights ship through huggingface_hub snapshot_download.
+# HuggingFace weight ids pre-pulled by setup: the first `ml`-backend ingest
+# never blocks on a download mid-pipeline (Living Corpus W1). Weights ship
+# through huggingface_hub snapshot_download.
 _EXTRACTION_WEIGHTS: tuple[str, ...] = (
     "fastino/gliner2-large-v1",
     "knowledgator/gliner-relex-large-v1.0",
@@ -299,9 +299,8 @@ def write_config(profile: str, config: dict[str, Any], force: bool) -> int:
 
     profiles = load_installer_profiles(config)
     profile_data = profiles.get(profile, {})
-    # Full passthrough (todo-19 (c)): a fixed whitelist silently dropped any
-    # top-level block it did not name (coding:/research: included) from user
-    # configs. Only the profile's embedding model is overridden.
+    # Full passthrough (todo-19 (c)): a fixed whitelist silently dropped unnamed
+    # top-level blocks from user configs. Only the embedding model is overridden.
     output = {
         **config,
         "embedding": {

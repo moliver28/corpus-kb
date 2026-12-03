@@ -214,7 +214,7 @@ def _gateway_stub(exc: Exception) -> CodingStore:
 
 async def test_scaffold_report_degrades_on_missing_tables() -> None:
     """A missing coding table degrades; any other bug must surface."""
-    import asyncpg
+    asyncpg = pytest.importorskip("asyncpg")
 
     missing: list[Exception] = [
         asyncpg.UndefinedTableError("relation does not exist"),

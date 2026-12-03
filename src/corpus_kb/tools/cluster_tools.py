@@ -42,8 +42,7 @@ EXEMPLAR_COUNT = 3
 # The research pin carried into the params record (UMAP + sampler).
 RANDOM_STATE = 42
 
-# Below this count umap's spectral init needs more eigenvectors than
-# points exist; see _reduce.
+# Below this count umap's spectral init needs more eigenvectors than points exist.
 _SPECTRAL_MIN_SAMPLES = 7
 
 _EMPTY_REASON = "the tenant has no embedded chunks to cluster."

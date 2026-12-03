@@ -71,8 +71,9 @@ def fallback_dsn(parts: DsnParts) -> str:
 
 async def probe_dsn(dsn: str, timeout: int = 3) -> PgProbe:
     """Connect to a DSN and classify the failure when it does not answer."""
-    import asyncpg
+    from corpus_kb.utils.pg_driver import require_asyncpg
 
+    asyncpg = require_asyncpg()
     try:
         conn = await asyncpg.connect(dsn, timeout=timeout)
     except asyncpg.exceptions.InvalidCatalogNameError as exc:
@@ -98,8 +99,9 @@ async def ensure_role_and_database(superuser_dsn: str, parts: DsnParts) -> str:
     drops or alters existing objects. The migrations run AS the role
     afterwards, so ownership is the only grant they need.
     """
-    import asyncpg
+    from corpus_kb.utils.pg_driver import require_asyncpg
 
+    asyncpg = require_asyncpg()
     role = _quote_ident(parts.user)
     conn = await asyncpg.connect(superuser_dsn, timeout=5)
     try:

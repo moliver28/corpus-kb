@@ -160,11 +160,11 @@ async def reingest_embeddings(
     ledger-backed runs, ``embedding_mode``/``embedding_note``/``warning``
     the degraded paths, and ``errors`` the first embedder failures.
     """
-    import asyncpg
+    from corpus_kb.utils.pg_driver import is_pg_pool
 
     config = load_config_or_pass(config)
     gateway = as_gateway(pg_pool)
-    pool = pg_pool if isinstance(pg_pool, asyncpg.Pool) else None
+    pool = pg_pool if is_pg_pool(pg_pool) else None
     is_duckdb = gateway_backend(gateway) == "duckdb"
     sql = reingest_sql_for("duckdb" if is_duckdb else "postgres")
     ingest_sql = ingest_sql_for("duckdb" if is_duckdb else "postgres")

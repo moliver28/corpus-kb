@@ -194,7 +194,7 @@ def test_watch_cancelled_error_still_propagates(tmp_path: Path) -> None:
 
 def test_watch_heal_reingest_crash_is_isolated(tmp_path: Path) -> None:
     """A raise during the heal re-ingest must not kill the watcher either."""
-    import asyncpg
+    asyncpg = pytest.importorskip("asyncpg")
 
     target = tmp_path / "call.txt"
     target.write_text("transcript", encoding="utf-8")
@@ -224,7 +224,7 @@ def test_watch_heal_reingest_crash_is_isolated(tmp_path: Path) -> None:
 
 
 def test_watch_postgres_error_mid_loop_isolated_and_never_healed(tmp_path: Path) -> None:
-    import asyncpg
+    asyncpg = pytest.importorskip("asyncpg")
 
     good = tmp_path / "good.md"
     bad = tmp_path / "bad.md"
@@ -257,7 +257,7 @@ def test_watch_postgres_error_at_startup_exits_3(
     note.write_text("hello", encoding="utf-8")
 
     async def _open(_cfg: dict[str, object]) -> object:
-        import asyncpg
+        asyncpg = pytest.importorskip("asyncpg")
 
         raise asyncpg.PostgresError("password authentication failed for user")
 

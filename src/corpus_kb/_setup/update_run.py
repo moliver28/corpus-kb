@@ -78,7 +78,7 @@ async def run_update(
     implementations; tests inject doubles to prove the execution
     honesty (``tests/test_update_run.py``).
     """
-    import asyncpg
+    from corpus_kb.utils.pg_driver import pg_error_types
 
     checker = store_checker or assert_store_supported
     runner = migration_runner or run_migrations
@@ -109,7 +109,7 @@ async def run_update(
             schema_current=schema_current,
             dry_run=False,
         )
-    except (ConnectionError, OSError, asyncpg.PostgresError) as exc:
+    except (ConnectionError, OSError, *pg_error_types()) as exc:
         detail = str(exc) or type(exc).__name__
         raise DatabaseUnavailableError(
             f"Cannot reach the database to run the update: {detail}"
