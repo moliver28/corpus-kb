@@ -25,7 +25,7 @@ from corpus_kb.errors import (
     ValidationError,
 )
 
-if TYPE_CHECKING:
+if TYPE_CHECKING:  # function-local at runtime (program rule 9: deptry-visible)
     import asyncpg
     import duckdb
 
@@ -44,9 +44,9 @@ __all__ = [
     "vector_literal",
 ]
 
-#: The gateway row type: asyncpg's Record on Postgres, key-and-position
-#: dicts on DuckDB. Lives here so both drivers and the re-exports in
-#: ``gateway.py`` share one definition without an import cycle.
+#: The gateway row type: asyncpg's Record on Postgres (a forward
+#: reference: the DuckDB path imports this module without asyncpg),
+#: key-and-position dicts on DuckDB. One definition, no import cycle.
 Row: TypeAlias = "asyncpg.Record | dict[str, Any]"
 
 MAX_TRANSACTION_ATTEMPTS = 5

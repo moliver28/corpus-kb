@@ -150,7 +150,8 @@ def test_happy_path_configured_dsn_reachable() -> None:
     assert stack.pulled == []
     assert stack.env_dsns == [DSN_5433]
     assert stack.doctor_calls and stack.doctor_calls[-1]["database"] == {
-        "connection_string": DSN_5433
+        "backend": "postgres",
+        "connection_string": DSN_5433,
     }
 
 
@@ -409,7 +410,7 @@ def _use(monkeypatch: pytest.MonkeyPatch, stack: FakeStack) -> None:
     import corpus_kb.cli.cli_quickstart as cli_qs
     from corpus_kb._setup.config_writeback import config_write_target, write_connection_string
 
-    def factory(config: dict[str, object]) -> QuickstartDeps:
+    def factory(config: dict[str, object], backend: str = "postgres") -> QuickstartDeps:
         deps = stack.deps(config)
 
         def write(dsn: str) -> str:
@@ -522,3 +523,481 @@ def test_real_build_deps_wires_shared_modules() -> None:
     assert deps.provision is ensure_role_and_database
     assert callable(deps.apply_schema)
     assert callable(deps.pg_probe)
+
+
+# ---------------------------------------------------------------------------
+# Backend choice (perf program W1-a item 5)
+# ---------------------------------------------------------------------------
+
+
+def _refuse_prompt() -> str:
+    raise AssertionError("the prompt must not fire for an explicit backend")
+
+
+def _pin_user_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str) -> None:
+    """Point config_file_path at a tmp file with the given raw YAML."""
+    from corpus_kb import config as config_module
+
+    target = tmp_path / "config.yaml"
+    target.write_text(text, encoding="utf-8")
+    monkeypatch.setattr(config_module, "config_file_path", lambda: target)
+
+
+def _clear_backend_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Clear backend/config env vars and ensure teardown cleans them even if set during a test."""
+    for key in (
+        "CORPUS_KB_CONFIG",
+        "CORPUS_KB_CONFIG_OVERLAY",
+        "CORPUS_KB_DATABASE_URL",
+        "CORPUS_KB_DATABASE_BACKEND",
+    ):
+        monkeypatch.setenv(key, "")
+        monkeypatch.delenv(key, raising=False)
+
+
+def test_choose_backend_explicit_duckdb_skips_prompt(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from corpus_kb._setup.quickstart_types import choose_backend
+
+    _clear_backend_env(monkeypatch)
+    _pin_user_config(monkeypatch, tmp_path, "database:\n  backend: duckdb\n")
+    config = {"database": {"backend": "duckdb"}}
+    assert choose_backend(config, _refuse_prompt) == "duckdb"
+
+
+def test_choose_backend_explicit_postgres_with_dsn_skips_prompt(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from corpus_kb._setup.quickstart_types import choose_backend
+
+    _clear_backend_env(monkeypatch)
+    _pin_user_config(monkeypatch, tmp_path, "database:\n  connection_string: " + DSN_5432 + "\n")
+    config = {"database": {"connection_string": DSN_5432}}
+    assert choose_backend(config, _refuse_prompt) == "postgres"
+
+
+def test_choose_backend_nothing_written_prompts_duckdb_default(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """No user file (only the packaged defaults) means: ask once."""
+    from corpus_kb import config as config_module
+    from corpus_kb._setup.quickstart_types import choose_backend
+
+    _clear_backend_env(monkeypatch)
+    monkeypatch.setattr(config_module, "config_file_path", lambda: None)
+    from corpus_kb.config import get_default_config
+
+    config = dict(get_default_config())
+    assert choose_backend(config, lambda: "") == "duckdb"
+
+
+def test_choose_backend_prompt_decline_routes_postgres(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from corpus_kb._setup.quickstart_types import choose_backend
+
+    _clear_backend_env(monkeypatch)
+    _pin_user_config(monkeypatch, tmp_path, "server:\n  port: 8010\n")
+    config: dict[str, object] = {}
+    assert choose_backend(config, lambda: "postgres") == "postgres"  # a declined confirm
+
+
+def test_choose_backend_env_override_wins(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from corpus_kb._setup.quickstart_types import choose_backend
+
+    _clear_backend_env(monkeypatch)
+    monkeypatch.setenv("CORPUS_KB_DATABASE_BACKEND", "duckdb")
+    _pin_user_config(monkeypatch, tmp_path, "database:\n  connection_string: " + DSN_5432 + "\n")
+    config = {"database": {"backend": "postgres", "connection_string": DSN_5432}}
+    assert choose_backend(config, _refuse_prompt) == "duckdb"
+
+
+@pytest.mark.parametrize(
+    ("dsn_value", "expected"),
+    [
+        ("duckdb:///local.duckdb", "duckdb"),
+        ("local.duckdb", "duckdb"),
+        ("/tmp/study.duckdb", "duckdb"),
+        ("postgres://u:p@localhost:5432/kb", "postgres"),
+        (DSN_5432, "postgres"),
+    ],
+)
+def test_choose_backend_dsn_flag_routes_before_config_and_prompt(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, dsn_value: str, expected: str
+) -> None:
+    """An explicit --dsn routes by scheme before config-file or prompt fallback."""
+    from corpus_kb._setup.quickstart_types import choose_backend
+
+    _clear_backend_env(monkeypatch)
+    opposite = "postgres" if expected == "duckdb" else "duckdb"
+    _pin_user_config(monkeypatch, tmp_path, f"database:\n  backend: {opposite}\n")
+    config = {"database": {"backend": opposite}}
+    assert choose_backend(config, _refuse_prompt, dsn=dsn_value) == expected
+
+
+@pytest.mark.parametrize(
+    ("env_url", "expected"),
+    [
+        ("duckdb:///env.duckdb", "duckdb"),
+        ("env.duckdb", "duckdb"),
+        ("postgres://u:p@localhost:5432/kb", "postgres"),
+        (DSN_5432, "postgres"),
+    ],
+)
+def test_choose_backend_database_url_env_routes_before_config_and_prompt(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, env_url: str, expected: str
+) -> None:
+    """CORPUS_KB_DATABASE_URL routes by scheme before config-file or prompt fallback."""
+    from corpus_kb._setup.quickstart_types import choose_backend
+
+    _clear_backend_env(monkeypatch)
+    monkeypatch.setenv("CORPUS_KB_DATABASE_URL", env_url)
+    opposite = "postgres" if expected == "duckdb" else "duckdb"
+    _pin_user_config(monkeypatch, tmp_path, f"database:\n  backend: {opposite}\n")
+    config = {"database": {"backend": opposite}}
+    assert choose_backend(config, _refuse_prompt) == expected
+
+
+def test_cli_dsn_and_env_url_route_without_prompt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CLI --dsn and CORPUS_KB_DATABASE_URL route to Postgres in a scratch cwd without prompting."""
+    import corpus_kb.cli.cli_quickstart as cli_qs
+
+    _clear_backend_env(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli_qs, "_stdin_is_tty", lambda: True)
+    monkeypatch.setattr(cli_qs.typer, "confirm", lambda *_a, **_kw: _refuse_prompt())
+
+    stack = FakeStack(probes={DSN_5432: PgProbe(True, "up")})
+    _use(monkeypatch, stack)
+    result = runner.invoke(app, ["quickstart", "--dsn", DSN_5432, "--no-write", "--json"])
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.output)
+    assert payload["adopted_dsn"] == DSN_5432
+
+    monkeypatch.setenv("CORPUS_KB_DATABASE_URL", DSN_5432)
+    result_env = runner.invoke(app, ["quickstart", "--no-write", "--json"])
+    assert result_env.exit_code == 0, result_env.output
+    payload_env = json.loads(result_env.output)
+    assert payload_env["adopted_dsn"] == DSN_5432
+
+
+# ---------------------------------------------------------------------------
+# The DuckDB route (perf program W1-a item 5)
+# ---------------------------------------------------------------------------
+
+
+def _stub_duckdb_setup(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    extra_rc: int = 0,
+    analytics_rc: int = 0,
+    sidecar_rc: int = 0,
+    extensions_rc: int = 0,
+    write_rc: int = 0,
+    dsn: str = "duckdb:///kb.duckdb",
+) -> None:
+    """Record-free stubs for the shared setup_duckdb helpers."""
+    import corpus_kb._setup.setup_duckdb as sd
+
+    monkeypatch.setattr(sd, "resolve_duckdb_dsn", lambda config, dsn_arg: dsn)
+    monkeypatch.setattr(sd, "ensure_duckdb_extra", lambda: extra_rc)
+
+    async def _analytics(actual: str) -> int:
+        return analytics_rc
+
+    monkeypatch.setattr(sd, "provision_analytics", _analytics)
+    monkeypatch.setattr(sd, "provision_sidecar", lambda actual: sidecar_rc)
+    monkeypatch.setattr(sd, "preinstall_extensions", lambda: extensions_rc)
+    monkeypatch.setattr(sd, "write_config_pair", lambda path, actual: write_rc)
+
+
+def test_duckdb_branch_happy_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The route runs the shared helpers and adopts the DuckDB pair."""
+    _stub_duckdb_setup(monkeypatch)
+    stack = FakeStack()
+    machine = QuickstartRunner(QuickstartOptions(backend="duckdb"), stack.deps(dict(CONFIG)))
+    code = asyncio.run(machine.run())
+    assert code == 0
+    names = [step.name for step in machine.outcome.steps]
+    assert names[:6] == [
+        "preflight-ollama",
+        "duckdb-package",
+        "duckdb-file",
+        "sidecar",
+        "extensions",
+        "write-back",
+    ]
+    assert machine.outcome.adopted_dsn == "duckdb:///kb.duckdb"
+    assert _step(machine.outcome.steps, "write-back").state == "FIX"
+    assert stack.doctor_calls[-1]["database"] == {
+        "backend": "duckdb",
+        "connection_string": "duckdb:///kb.duckdb",
+    }
+    assert stack.env_dsns == ["duckdb:///kb.duckdb"]
+
+
+def test_duckdb_branch_failed_step_skips_writeback(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A failed provisioning step keeps the config untouched (the setup guard)."""
+    _stub_duckdb_setup(monkeypatch, analytics_rc=1)
+    stack = FakeStack()
+    machine = QuickstartRunner(QuickstartOptions(backend="duckdb"), stack.deps(dict(CONFIG)))
+    code = asyncio.run(machine.run())
+    assert code == 1
+    assert machine.outcome.adopted_dsn is None
+    assert _step(machine.outcome.steps, "duckdb-file").state == "FAIL"
+    assert _step(machine.outcome.steps, "write-back").state == "SKIP"
+
+
+def test_duckdb_branch_no_write_flag(monkeypatch: pytest.MonkeyPatch) -> None:
+    _stub_duckdb_setup(monkeypatch)
+    stack = FakeStack()
+    machine = QuickstartRunner(
+        QuickstartOptions(backend="duckdb", no_write=True), stack.deps(dict(CONFIG))
+    )
+    code = asyncio.run(machine.run())
+    assert code == 0
+    assert _step(machine.outcome.steps, "write-back").state == "SKIP"
+
+
+def test_duckdb_branch_failed_extra_short_circuits_without_crashing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Failed ensure_duckdb_extra() short-circuits with SKIP and leaves no orphan sidecar."""
+    import sys
+
+    import corpus_kb._setup.setup_duckdb as sd
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setitem(sys.modules, "duckdb", None)
+    monkeypatch.setattr(sd, "ensure_duckdb_extra", lambda: 1)
+
+    stack = FakeStack()
+    machine = QuickstartRunner(QuickstartOptions(backend="duckdb"), stack.deps(dict(CONFIG)))
+    code = asyncio.run(machine.run())
+    assert code == 1
+    assert machine.outcome.adopted_dsn is None
+    assert _step(machine.outcome.steps, "duckdb-package").state == "FAIL"
+    for name in ("duckdb-file", "sidecar", "extensions", "write-back"):
+        assert _step(machine.outcome.steps, name).state == "SKIP"
+    assert not (tmp_path / "corpus.duckdb").exists()
+    assert not (tmp_path / "corpus.duckdb.events.db").exists()
+    assert not (tmp_path / "config.yaml").exists()
+
+
+def test_cli_ctrl_c_aborts_without_provisioning_duckdb(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ctrl-C at the backend confirm prompt aborts non-zero and creates no files."""
+    import typer
+
+    import corpus_kb.cli.cli_quickstart as cli_qs
+
+    _clear_backend_env(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli_qs, "_stdin_is_tty", lambda: True)
+
+    def _abort(*_args: object, **_kwargs: object) -> bool:
+        raise typer.Abort()
+
+    monkeypatch.setattr(cli_qs.typer, "confirm", _abort)
+    result = runner.invoke(app, ["quickstart", "--no-pull-models"])
+    assert result.exit_code != 0
+    assert not (tmp_path / "corpus.duckdb").exists()
+    assert not (tmp_path / "corpus.duckdb.events.db").exists()
+    assert not (tmp_path / "config.yaml").exists()
+
+
+def test_cli_non_tty_and_json_skip_prompt_and_keep_json_clean(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--json and non-TTY skip the prompt and suppress setup_duckdb stdout chatter."""
+    import corpus_kb._setup.setup_duckdb as sd
+    import corpus_kb.cli.cli_quickstart as cli_qs
+
+    _clear_backend_env(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli_qs, "_stdin_is_tty", lambda: True)
+    monkeypatch.setattr(cli_qs.typer, "confirm", lambda *_a, **_kw: _refuse_prompt())
+
+    # Let setup_duckdb print real chatter; --json must keep stdout strictly JSON.
+    monkeypatch.setattr(sd, "preinstall_extensions", lambda: (print("noisy ext line"), 0)[1])
+
+    async def _fake_ollama(_url: str, path: str) -> tuple[int, dict[str, object]]:
+        if path == "/api/version":
+            return 200, {"version": "0.6.9"}
+        return 200, {"models": []}
+
+    async def _fake_doctor(_config: dict[str, object]) -> int:
+        print("noisy doctor line")
+        return 0
+
+    monkeypatch.setattr(cli_qs, "_ollama_get", _fake_ollama)
+    monkeypatch.setattr(cli_qs, "_run_doctor", _fake_doctor)
+
+    result = runner.invoke(app, ["quickstart", "--no-pull-models", "--json"])
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.output)
+    assert payload["status"] == "ok"
+    assert payload["exit_code"] == 0
+    assert payload["adopted_dsn"] and payload["adopted_dsn"].startswith("duckdb:///")
+    assert "noisy ext line" not in result.output
+    assert "noisy doctor line" not in result.output
+
+    # Non-TTY without --json also skips the confirm prompt and defaults to duckdb.
+    monkeypatch.setattr(cli_qs, "_stdin_is_tty", lambda: False)
+    assert cli_qs._prompt_backend(json_output=False) == "duckdb"
+
+
+def test_build_deps_duckdb_guards_postgres_stubs() -> None:
+    """build_deps(config, 'duckdb') wires DuckDB-safe collaborators and guard stubs."""
+    from corpus_kb.cli.cli_quickstart import build_deps
+
+    deps = build_deps(dict(CONFIG), "duckdb")
+    assert deps.docker_available() is False
+    assert callable(deps.ollama_get)
+    assert callable(deps.pull_model)
+    assert callable(deps.run_doctor)
+    assert callable(deps.set_env_dsn)
+    with pytest.raises(RuntimeError, match="duckdb"):
+        asyncio.run(deps.pg_probe(DSN_5432))
+    with pytest.raises(RuntimeError, match="duckdb"):
+        asyncio.run(deps.provision(SUPER_DSN, DsnParts("u", "p", "localhost", 5432, "kb")))
+    with pytest.raises(RuntimeError, match="duckdb"):
+        asyncio.run(deps.apply_schema(DSN_5432))
+    with pytest.raises(RuntimeError, match="duckdb"):
+        deps.write_dsn(DSN_5432)
+
+
+def test_cli_quickstart_scratch_cwd_provisions_duckdb_e2e(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Scratch-cwd CLI e2e: prompt -> real DuckDB migrations + sidecar + config.yaml."""
+    import sqlite3
+
+    import duckdb
+    import yaml
+
+    import corpus_kb._setup.setup_duckdb as sd
+    import corpus_kb.cli.cli_quickstart as cli_qs
+
+    _clear_backend_env(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli_qs, "_stdin_is_tty", lambda: True)
+    confirmed: list[str] = []
+
+    def _accept(prompt: str, *, default: bool = False) -> bool:
+        confirmed.append(prompt)
+        return default
+
+    async def _fake_ollama(_url: str, path: str) -> tuple[int, dict[str, object]]:
+        if path == "/api/version":
+            return 200, {"version": "0.6.9"}
+        return 200, {"models": []}
+
+    doctor_seen: list[dict[str, object]] = []
+
+    async def _fake_doctor(config: dict[str, object]) -> int:
+        doctor_seen.append(config)
+        return 0
+
+    monkeypatch.setattr(cli_qs.typer, "confirm", _accept)
+    monkeypatch.setattr(cli_qs, "_ollama_get", _fake_ollama)
+    monkeypatch.setattr(cli_qs, "_run_doctor", _fake_doctor)
+    monkeypatch.setattr(sd, "preinstall_extensions", lambda: 0)
+
+    result = runner.invoke(app, ["quickstart", "--no-pull-models"])
+    assert result.exit_code == 0, result.output
+    assert len(confirmed) == 1
+    db_file = tmp_path / "corpus.duckdb"
+    sidecar_file = tmp_path / "corpus.duckdb.events.db"
+    cfg_file = tmp_path / "config.yaml"
+    assert db_file.exists()
+    assert sidecar_file.exists()
+    assert cfg_file.exists()
+
+    con = duckdb.connect(str(db_file), read_only=True)
+    applied = con.execute("SELECT count(*) FROM schema_migrations").fetchone()
+    con.close()
+    assert applied is not None and applied[0] > 0
+
+    with sqlite3.connect(str(sidecar_file)) as side:
+        tables = {r[0] for r in side.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert "stored_events" in tables
+
+    cfg = yaml.safe_load(cfg_file.read_text(encoding="utf-8"))
+    assert cfg["database"]["backend"] == "duckdb"
+    assert cfg["database"]["connection_string"].startswith("duckdb:///")
+    assert doctor_seen and doctor_seen[-1]["database"] == cfg["database"]
+
+
+def test_duckdb_provisioning_pipeline_without_asyncpg(tmp_path: Path) -> None:
+    """The DuckDB provisioning pipeline runs with asyncpg unimportable.
+
+    A subprocess sets a blocked ``asyncpg`` sentinel (any module-level
+    import raises) and drives the REAL shared pipeline: the migrate
+    runner (explicit dims), the sidecar, and the config pair. The
+    merged-config read stays out: ``get_default_config`` pulls the
+    typed-defaults modules (research/cycle_consensus and friends) that
+    still carry module-level asyncpg imports — that sweep is W1-b
+    item 2, and its bare-install boot test upgrades this probe to the
+    full route then. The subprocess keeps the pytest process free of
+    import surgery (order-proof).
+    """
+    import os
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parent.parent
+    script = tmp_path / "_route_probe.py"
+    body = [
+        "import sys",
+        "from pathlib import Path",
+        "",
+        "sys.path.insert(0, sys.argv[1])",
+        'sys.modules["asyncpg"] = None  # any module-level import now raises',
+        "",
+        "import corpus_kb._setup.quickstart",
+        "import corpus_kb._setup.quickstart_types",
+        "import corpus_kb._setup.quickstart_duckdb",
+        "import corpus_kb._setup.setup_duckdb",
+        "import corpus_kb._setup.migrate",
+        "import corpus_kb.storage.gateway",
+        "import corpus_kb.domain.events_tables",
+        "",
+        "from corpus_kb._setup.migrate import run_duckdb_migrations",
+        "from corpus_kb._setup.setup_duckdb import provision_sidecar",
+        "from corpus_kb._setup.config_writeback import write_database_pair",
+        "",
+        'dsn = "duckdb:///" + str(Path("corpus.duckdb").resolve()).replace("\\\\", "/")',
+        "report = run_duckdb_migrations(dsn, embedding_dims=2560)",
+        "assert report.applied or report.dry_run is False",
+        "assert provision_sidecar(dsn) == 0, 'sidecar failed'",
+        'write_database_pair(Path("config.yaml"), "duckdb", dsn)',
+        'assert Path("corpus.duckdb").exists(), "no analytics file"',
+        'assert Path("corpus.duckdb.events.db").exists(), "no sidecar"',
+        'assert "backend: duckdb" in Path("config.yaml").read_text(encoding="utf-8")',
+        'print("ROUTE-OK")',
+    ]
+    script.write_text(chr(10).join(body), encoding="utf-8")
+    env = {key: value for key, value in os.environ.items() if not key.startswith("CORPUS_KB_")}
+    result = subprocess.run(
+        [sys.executable, str(script), str(root / "src")],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
+    assert result.returncode == 0, (
+        "probe failed rc="
+        + str(result.returncode)
+        + "\nstdout="
+        + result.stdout
+        + "\nstderr="
+        + result.stderr
+    )
+    assert "ROUTE-OK" in result.stdout

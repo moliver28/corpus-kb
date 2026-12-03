@@ -37,7 +37,13 @@ def refuse_pg_only_flags(
             )
 
 
-def refuse_pg_only_setup_flags(backend: str, *, build_local: bool, skip_image_verify: bool) -> None:
+def refuse_pg_only_setup_flags(
+    backend: str,
+    *,
+    build_local: bool,
+    skip_image_verify: bool,
+    with_dev: bool = False,
+) -> None:
     """Refuse the Postgres-only setup flags on a DuckDB target.
 
     Raises one ConfigError naming the first set flag; the CLI maps it to
@@ -48,6 +54,7 @@ def refuse_pg_only_setup_flags(backend: str, *, build_local: bool, skip_image_ve
         (
             ("--build-local", build_local),
             ("--skip-image-verify", skip_image_verify),
+            ("--with-dev", with_dev),
         ),
         remediation="Drop the flag. Or point setup at Postgres.",
     )

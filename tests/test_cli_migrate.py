@@ -487,7 +487,7 @@ async def _bootstrap_pre_043(db_name: str) -> str:
     """
     import asyncpg
 
-    from corpus_kb._setup.migrate import ensure_migrations_table
+    from corpus_kb._setup.migrate_postgres import ensure_migrations_table
     from corpus_kb._setup.schema_apply import EXTENSION_GATED_MIGRATIONS, packaged_schema_path
     from tests.research_db import BASE_DSN, drop_research_db, super_dsn_for
 

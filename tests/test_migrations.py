@@ -9,10 +9,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-if TYPE_CHECKING:
-    asyncpg = pytest.importorskip("asyncpg")
+from corpus_kb._setup.migrate import run_migrations
+from corpus_kb._setup.migrate_postgres import prepare_age_session
 
-from corpus_kb._setup.migrate import prepare_age_session, run_migrations
+if TYPE_CHECKING:
+    import asyncpg
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "src" / "corpus_kb" / "migrations"
 AGE_MIGRATION = MIGRATIONS_DIR / "004_enable_age.sql"

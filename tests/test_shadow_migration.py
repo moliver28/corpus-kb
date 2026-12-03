@@ -88,7 +88,7 @@ async def _create_db() -> str:
         # Full numeric chain (minus extension-gated 004/005) so the v1 tables
         # carry the columns the ingest pipeline writes (chunk_hash from 007,
         # the 010 vector layout, ...) — the research_db.py harness pattern.
-        from corpus_kb._setup.migrate import ensure_migrations_table
+        from corpus_kb._setup.migrate_postgres import ensure_migrations_table
 
         await ensure_migrations_table(conn)
         for path in sorted(MIGRATIONS.iterdir()):

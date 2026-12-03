@@ -221,9 +221,7 @@ def _root(
     """
     if transport is not None:
         if transport != "stdio":
-            # The root --transport flag serves ONE purpose: the mcp-configs/
-            # editor configs launch `corpus-kb --transport stdio`. Anything
-            # else gets an honest pointer; the HTTP server is `start`.
+            # Root --transport serves mcp-configs/ stdio only; HTTP uses `start`.
             typer.echo(
                 f"Unknown transport '{transport}' for the root command. "
                 "Use `corpus-kb --transport stdio` (editor agents) or "
@@ -263,6 +261,9 @@ def setup(
     skip_image_verify: bool = typer.Option(
         False, "--skip-image-verify", help="Postgres only. Skip image cosign verification."
     ),
+    with_dev: bool = typer.Option(
+        False, "--with-dev", help="Postgres only. Contributors: opt into the editable dev install."
+    ),
 ) -> int:
     """One-line setup: docker stack + database + migrations + models.
 
@@ -271,7 +272,9 @@ def setup(
     from corpus_kb.errors import ConfigError
 
     try:
-        refuse_flags(backend, build_local=build_local, skip_image_verify=skip_image_verify)
+        refuse_flags(
+            backend, build_local=build_local, skip_image_verify=skip_image_verify, with_dev=with_dev
+        )
     except ConfigError as exc:
         typer.echo(f"ERROR: {exc}. {exc.remediation}")
         raise typer.Exit(code=exc.cli_exit) from None
@@ -290,6 +293,8 @@ def setup(
         argv.append("--build-local")
     if skip_image_verify:
         argv.append("--skip-image-verify")
+    if with_dev:
+        argv.append("--with-dev")
     return install_main(argv)
 
 

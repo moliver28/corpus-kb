@@ -31,6 +31,9 @@ from corpus_kb.storage.duckdb_support import (
     map_connect_error,
 )
 
+if TYPE_CHECKING:
+    import asyncpg
+
 __all__ = [
     "APPEND_ONLY_TABLES",
     "DuckDbGateway",
@@ -75,7 +78,9 @@ class SqlGateway(Protocol):
 
 #: One SQL-speaking connection: the asyncpg transaction scope (pool path)
 #: or a gateway. The tenant_connection yield type; every helper that runs
-#: raw fetch/execute against either engine takes this.
+#: raw fetch/execute against either engine takes this. The asyncpg arm is
+#: a forward reference: the DuckDB path imports this module without
+#: asyncpg installed (the ``[postgres]`` extra target).
 SqlConn: TypeAlias = "asyncpg.Connection | SqlGateway"
 
 

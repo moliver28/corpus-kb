@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-from corpus_kb._setup.migrate import applied_migrations, ensure_migrations_table
+from corpus_kb._setup.migrate_postgres import applied_migrations, ensure_migrations_table
 from corpus_kb._setup.schema_apply import EXTENSION_GATED_MIGRATIONS, apply_schema
 from corpus_kb._setup.store_width import substitute_dims
 from tests import research_db

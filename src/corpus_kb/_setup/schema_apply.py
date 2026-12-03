@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import asyncpg
 
-from corpus_kb._setup.migrate import applied_migrations, ensure_migrations_table
+from corpus_kb._setup.migrate_postgres import applied_migrations, ensure_migrations_table
 
 # EXTENSION_GATED_MIGRATIONS is re-exported for existing readers (issue #508);
 # its owning definition lives in migrate_report.

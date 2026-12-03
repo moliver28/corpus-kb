@@ -45,7 +45,7 @@ async def events_tables_present(conn_str: str, backend: str) -> bool:
     names = events_table_names()
     if backend == "duckdb" or conn_str.startswith("duckdb:///"):
         return _sidecar_tables_present(conn_str, names)
-    import asyncpg
+    import asyncpg  # the DuckDB route must import this module without it
 
     conn = await asyncpg.connect(conn_str, timeout=3)
     try:
