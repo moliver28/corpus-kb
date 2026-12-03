@@ -14,16 +14,16 @@ W3 live verification against Ollama 0.31.1 (2026-10-15, qwen3:4b): the
 transport path for token-logprob grading WORKS — ``Client.generate``
 sends ``logprobs`` (bool) and ``top_logprobs`` (int, 0-20) as TOP-LEVEL
 body fields and the server answers 200 with per-token alternatives (a
-numeric ``logprobs`` is what 400s). Grading is still unusable: the qwen3
-4B revision reasons before any verdict, so the judgment position carries
-no yes/no mass within a bounded ``num_predict``, while mid-reasoning
-echo words (the quoted instruction "yes or no") carry P ~ 1.0 mass that
-poisons a max-mass scan. The live mode is therefore
+numeric ``logprobs`` is what 400s). Grading is still unusable there: the
+qwen3 4B revision reasons before any verdict, so the judgment position
+carries no yes/no mass within a bounded ``num_predict``, while
+mid-reasoning echo words (the quoted instruction "yes or no") carry
+P ~ 1.0 mass that poisons a max-mass scan. The live mode is therefore
 ``generative-binary``: one bounded generate per pair with ``think``
 disabled, the verdict parsed from the response text, and a binary score
 {yes: 1.0, no: 0.0} with a neutral 0.5 whenever no unambiguous verdict
-appears. True cross-encoder grading returns when Ollama ships a rerank
-endpoint or stable logprobs.
+appears (both words, or neither). True cross-encoder grading returns when
+Ollama ships a rerank endpoint or stable logprobs.
 FakeReranker: deterministic reranker for CI / degraded mode, mirroring
 FakeEmbedder in corpus_kb/rag/embedder.py.
 LlamaCppReranker (``reranking.backend: llamacpp``): true cross-encoder
@@ -47,8 +47,9 @@ import hashlib
 import logging
 import re
 from collections import OrderedDict
-from typing import TYPE_CHECKING, Protocol, cast, runtime_checkable
+from typing import Protocol, cast, runtime_checkable
 
+import asyncpg
 import httpx
 from ollama import Client, ResponseError
 
@@ -98,10 +99,6 @@ class Reranker(Protocol):
     async def rerank(self, query: str, results: list[SearchResult]) -> list[SearchResult]:
         """Return ``results`` re-ranked by relevance to ``query``."""
         ...
-
-
-if TYPE_CHECKING:
-    import asyncpg
 
 
 class IdentityReranker:

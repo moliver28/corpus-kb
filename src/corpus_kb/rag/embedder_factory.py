@@ -10,10 +10,9 @@ sync backends run in a worker thread so the event loop stays live.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any, cast
+from typing import Any, cast
 
-if TYPE_CHECKING:
-    import asyncpg
+import asyncpg
 
 from corpus_kb.storage.gateway import SqlGateway
 

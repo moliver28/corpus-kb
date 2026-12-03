@@ -4,8 +4,8 @@ OllamaEmbedder: calls a local Ollama instance, caching results in memory.
 PgmlEmbedder: calls PostgresML for in-database embeddings.
 FakeEmbedder: deterministic embedder for CI / degraded mode.
 
-On connection failure all embedders log a warning and return
-zero-vectors, so callers continue in degraded mode.
+On connection failure all embedders log a warning and return zero-vectors
+so callers can continue operating in degraded mode.
 """
 
 from __future__ import annotations
@@ -14,14 +14,12 @@ import hashlib
 import logging
 import time
 from collections import OrderedDict
-from typing import TYPE_CHECKING, Any, Protocol, cast, runtime_checkable
+from typing import Any, Protocol, cast, runtime_checkable
 
+import asyncpg
 import httpx
 from ollama import Client
 from ollama._types import EmbedResponse
-
-if TYPE_CHECKING:
-    import asyncpg
 
 from corpus_kb.dimensions import EMBEDDING_DIMENSIONS
 
