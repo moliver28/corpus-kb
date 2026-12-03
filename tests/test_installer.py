@@ -57,7 +57,7 @@ async def test_doctor_cpu_only() -> None:
 
     output = stdout_capture.getvalue()
     assert "Profile:      minimal" in output
-    assert "ollama pull qwen3-embedding:4b" in output
+    assert "corpus-kb models pull embedding" in output
 
 
 def _host_has_gpu() -> bool:

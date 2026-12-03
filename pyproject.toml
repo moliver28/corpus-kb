@@ -839,6 +839,14 @@ help = "Rewrite the UI op manifest artifacts after a registry change"
 cmd = "python scripts/schema_parity_gate.py"
 help = "sqlglot schema parity across both migration sets (issue #127, rule 10)"
 
+# Default-feature honesty gate (perf program W1-d, rule 10): every
+# enabled flag in get_default_config() + the packaged config.yaml must
+# resolve to a servable backend — enabled: true + backend: null with
+# silent degradation fails the PR (the reranking state this kills).
+[tool.poe.tasks.default-features]
+cmd = 'python -m pytest tests/test_default_features_honesty.py -q --tb=short'
+help = 'No feature silently dead at the default config (W1-d)'
+
 [tool.poe.tasks.validation-gate]
 # Wave 4 validators + mode semantics + determinism (zero-drift rule 10:
 # the full test pair runs here; the determinism pin lives in

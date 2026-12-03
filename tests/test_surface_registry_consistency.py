@@ -64,8 +64,10 @@ def test_surface_names_unique() -> None:
 
 def test_cli_paths_resolve_to_registered_commands() -> None:
     from corpus_kb import cli
+    from corpus_kb.cli import cli_models
 
     sub_apps = {
+        "models": cli_models.app,
         "research": cli.research_app,
         "coding": cli.coding_app,
         "codebook": cli.codebook_app,

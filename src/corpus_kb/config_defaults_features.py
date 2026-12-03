@@ -175,6 +175,9 @@ _FEATURE_CONFIG: dict[str, object] = {
         "service_name": "corpus-kb",
     },
     "installer": {
+        # Setup does NOT pre-pull ~4 GB of weights (W1-d): the lazy
+        # models pull is the default; true restores setup-time pulls.
+        "ml_pull": False,
         "postgres_image": "ghcr.io/moliver28/corpus-kb-postgres:0.1.0-pg17",
         # Literal tilde form: ~ expands at READ time (install_state
         # expanduser), never at import time — an import-time

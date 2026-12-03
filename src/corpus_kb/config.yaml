@@ -203,7 +203,9 @@ retrieval:
     max_scan_tuples: 20000
 
 reranking:
-  enabled: true
+  # Honest disabled default (owner amendment 5): one command enables it
+  # (models pull reranker + llama-server + base_url), then flip this.
+  enabled: false
   # backend selects the scorer: null = qwen3 judgment scorer via Ollama,
   # llamacpp = true cross-encoder via POST {llamacpp_url}/v1/rerank
   # (llama-server; see docs/ADMIN.md), generative = the null alias,
@@ -596,6 +598,8 @@ installer:
   postgres_image: ghcr.io/moliver28/corpus-kb-postgres:0.1.0-pg17
   data_dir: ~/.corpus-kb
   verify_image_signature: true
+  # Setup does not pre-pull weights; corpus-kb models pull is the path.
+  ml_pull: false
   # All three profiles embed at 2560 dims (the schema width); only the LLM
   # varies. A different embedding width needs a schema migration first.
   profiles:

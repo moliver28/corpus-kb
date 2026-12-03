@@ -48,6 +48,7 @@
         "labeling_triage",
         "lexical_classify",
         "list_documents",
+        "models_list",
         "neighbors_classify",
         "nli_classify",
         "notebook_ask",
