@@ -61,9 +61,9 @@ def no_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 class TestDefaults:
-    def test_default_backend_is_postgres(self):
+    def test_default_backend_is_duckdb(self):
         database = cast(dict[str, object], get_default_config()["database"])
-        assert database["backend"] == "postgres"
+        assert database["backend"] == "duckdb"
 
     def test_default_max_hops_is_five(self):
         graph = cast(dict[str, object], get_default_config()["graph"])
@@ -77,7 +77,8 @@ class TestDefaults:
         cfg = cast(dict[str, object], yaml.safe_load((ROOT / name).read_text(encoding="utf-8")))
         database = cast(dict[str, object], cfg["database"])
         graph = cast(dict[str, object], cfg["graph"])
-        assert database["backend"] == "postgres"
+        assert database["backend"] == "duckdb"
+        assert graph["backend"] == "duckdb"
         assert graph["max_hops"] == 5
 
 

@@ -302,9 +302,9 @@ def test_resolved_backend_env_wins(monkeypatch: pytest.MonkeyPatch) -> None:
     assert resolved_backend({"database": {"backend": "postgres"}}) == "duckdb"
 
 
-def test_resolved_backend_defaults_postgres(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_resolved_backend_defaults_duckdb(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CORPUS_KB_DATABASE_BACKEND", raising=False)
-    assert resolved_backend({}) == "postgres"
+    assert resolved_backend({}) == "duckdb"
 
 
 @pytest.mark.asyncio

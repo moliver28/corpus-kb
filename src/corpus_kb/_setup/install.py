@@ -415,7 +415,7 @@ async def setup_cmd(
     fresh: bool,
     build_local: bool = False,
     skip_image_verify: bool = False,
-    backend: str = "postgres",
+    backend: str = "duckdb",
     dsn: str = "",
     with_dev: bool = False,
 ) -> int:
@@ -429,7 +429,7 @@ async def setup_cmd(
     if backend == "duckdb":
         from corpus_kb._setup.setup_duckdb import setup_duckdb_cmd
 
-        return await setup_duckdb_cmd(config, dry_run=dry_run, dsn_arg=dsn)
+        return await setup_duckdb_cmd(config, dry_run=dry_run, dsn_arg=dsn, with_dev=with_dev)
     if backend != "postgres":
         print(f"\nERROR: unknown backend {backend!r}. Use postgres or duckdb.")
         return 2
@@ -526,7 +526,7 @@ def main(argv: list[str] | None = None) -> int:
     setup_parser.add_argument(
         "--backend",
         choices=("postgres", "duckdb"),
-        default="postgres",
+        default="duckdb",
         help=(
             "Storage backend. duckdb = one local file, no Docker: "
             "creates the database file, migrations, event sidecar, and "

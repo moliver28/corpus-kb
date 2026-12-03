@@ -187,6 +187,9 @@ def get_app_for_config(cfg: dict[str, Any] | None) -> CorpusApplication:
     db_cfg = (cfg or {}).get("database", {})
     dsn = dsn_from_config(cfg)
     if str(db_cfg.get("backend") or "postgres") == "duckdb":
+        from corpus_kb.storage.connect import reject_postgres_dsn_for_duckdb
+
+        reject_postgres_dsn_for_duckdb(dsn)
         return get_app(dsn or "", backend="duckdb")
     return get_app()
 

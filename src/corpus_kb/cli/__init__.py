@@ -245,11 +245,11 @@ def setup(
     dry_run: bool = typer.Option(False, "--dry-run", help="Print steps without executing"),
     fresh: bool = typer.Option(False, "--fresh", help="Reset checkpoint and start from phase 1"),
     backend: str = typer.Option(
-        "postgres",
+        "duckdb",
         "--backend",
         help=(
-            "Storage backend: postgres (docker compose stack, default) or "
-            "duckdb (one local file, no Docker)"
+            "Storage backend: duckdb (one local file, no Docker "
+            "-- the default) or postgres (docker compose stack, opt-in)"
         ),
     ),
     dsn: str = typer.Option(
@@ -287,8 +287,7 @@ def setup(
         argv.append("--dry-run")
     if fresh:
         argv.append("--fresh")
-    if backend != "postgres":
-        argv.extend(["--backend", backend])
+    argv.extend(["--backend", backend])
     if dsn:
         argv.extend(["--dsn", dsn])
     if build_local:

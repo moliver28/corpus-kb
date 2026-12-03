@@ -643,6 +643,12 @@ def test_doctor_skips_research_checks_without_postgres(
 ) -> None:
     """With Postgres unreachable the research section stays empty, not broken."""
 
+    # The PG journey skip needs the postgres backend explicitly (the
+    # shipped default is duckdb, W1-c).
+    monkeypatch.setenv("CORPUS_KB_DATABASE_BACKEND", "postgres")
+    monkeypatch.setenv(
+        "CORPUS_KB_DATABASE_URL", "postgresql://corpus_user:corpus_pass@localhost:5432/corpus_kb"
+    )
     _patch_doctor_probes(monkeypatch, postgres_ok=False)
 
     client = TestClient(create_http_app())

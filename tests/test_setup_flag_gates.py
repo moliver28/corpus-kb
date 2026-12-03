@@ -48,7 +48,16 @@ def test_setup_pg_accepts_both() -> None:
         "postgres", build_local=True, skip_image_verify=True, with_dev=True
     )  # no raise
     result = runner.invoke(
-        app, ["setup", "--dry-run", "--build-local", "--skip-image-verify", "--with-dev"]
+        app,
+        [
+            "setup",
+            "--backend",
+            "postgres",
+            "--dry-run",
+            "--build-local",
+            "--skip-image-verify",
+            "--with-dev",
+        ],
     )
     assert result.exit_code == 0, result.output
     assert "ERROR" not in result.output

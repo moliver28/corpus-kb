@@ -28,7 +28,7 @@ def resolved_backend(config: dict[str, Any], environ: dict[str, str] | None = No
     raw = env.get("CORPUS_KB_DATABASE_BACKEND") or str(
         (config.get("database") or {}).get("backend") or ""
     )
-    return raw or "postgres"
+    return raw or "duckdb"  # the shipped default (W1-c)
 
 
 # The checks whose FAIL means "the configured database did not answer"

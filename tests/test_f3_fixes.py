@@ -40,8 +40,11 @@ ENV_PORT = 59999
 
 def _doctor_config() -> dict[str, object]:
     return {
+        # The PG-probe pins need the postgres backend explicitly
+        # (the shipped default is duckdb, W1-c).
         "database": {
-            "connection_string": f"postgresql://corpus_user:corpus_pass@localhost:{CONFIG_PORT}/config_db"
+            "backend": "postgres",
+            "connection_string": f"postgresql://corpus_user:corpus_pass@localhost:{CONFIG_PORT}/config_db",
         },
     }
 
@@ -66,7 +69,7 @@ async def test_doctor_probes_env_dsn_over_config(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(install_mod, "check_postgres", _spy)
     captured = StringIO()
     with patch("sys.stdout", captured):
-        await install_mod.doctor_cmd(_doctor_config())  # type: ignore[arg-type]
+        await install_mod.doctor_cmd(_doctor_config())
     assert str(ENV_PORT) in seen["dsn"], "doctor must probe the ENV target when the env DSN is set"
     assert str(CONFIG_PORT) not in seen["dsn"], "doctor ignored the env override (F-1 regression)"
     assert "Postgres:     UNREACHABLE" in captured.getvalue(), (
@@ -86,7 +89,7 @@ async def test_doctor_falls_back_to_config_dsn_without_env(monkeypatch: pytest.M
     monkeypatch.setattr(install_mod, "check_postgres", _spy)
     captured = StringIO()
     with patch("sys.stdout", captured):
-        await install_mod.doctor_cmd(_doctor_config())  # type: ignore[arg-type]
+        await install_mod.doctor_cmd(_doctor_config())
     assert str(CONFIG_PORT) in seen["dsn"]
     assert "Postgres:     UNREACHABLE" in captured.getvalue()
 

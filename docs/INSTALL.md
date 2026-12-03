@@ -1,6 +1,6 @@
 # Install Corpus-KB
 
-This guide takes you from a clean machine to a running Corpus-KB server. The current release targets **Postgres 17** with **pgvector** and **Apache AGE**, **Python 3.11.5 or newer**, and **Ollama** for local embeddings. This page installs the Postgres engine. The no-Docker DuckDB path is shorter; see [STORAGE-BACKENDS.md](STORAGE-BACKENDS.md).
+This guide takes you from a clean machine to a running Corpus-KB server. The current release targets **Python 3.11.5 or newer** and **Ollama** for local embeddings. The shipped storage engine is **DuckDB** — one local file, no Docker. Postgres 17 with pgvector and Apache AGE stays an opt-in engine. This page carries the Postgres walk-through. The DuckDB quickstart lives in [STORAGE-BACKENDS.md](STORAGE-BACKENDS.md).
 
 ## The fast path: pipx
 

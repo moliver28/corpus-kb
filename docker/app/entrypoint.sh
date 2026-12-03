@@ -9,6 +9,13 @@ set -e
 APP_PORT="${CORPUS_KB_PORT:-8010}"
 APP_HOST="${CORPUS_KB_HOST:-0.0.0.0}"
 
+# The container IS the Postgres stack: this entrypoint waits for
+# Postgres, bootstraps the Postgres schema, and the image ships AGE.
+# Pin both engine defaults so the packaged DuckDB defaults cannot flip
+# them under a Postgres DSN. An explicit variable passes through.
+export CORPUS_KB_DATABASE_BACKEND="${CORPUS_KB_DATABASE_BACKEND:-postgres}"
+export CORPUS_KB_GRAPH_BACKEND="${CORPUS_KB_GRAPH_BACKEND:-age}"
+
 if [ -z "${CORPUS_KB_DATABASE_URL:-}" ]; then
     echo "corpus-kb entrypoint: CORPUS_KB_DATABASE_URL is not set. Set the DSN and retry." >&2
     exit 3
