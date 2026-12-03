@@ -49,13 +49,20 @@ def _emit(result: dict[str, Any], json_output: bool) -> None:
     if result.get("models") is not None:
         rows = result["models"]
         if isinstance(rows, list):
+            print(
+                "  RAM cost is the steady-state resident estimate;"
+                " on unified-memory machines it is the same budget."
+            )
             for row in rows:
                 if isinstance(row, dict):
                     mark = "x" if row.get("installed") else " "
-                    print(
+                    line = (
                         f"  [{mark}] {row.get('id')}: {row.get('target')}"
                         f" (ram {row.get('ram_gb')} GB, disk {row.get('disk_gb')} GB)"
                     )
+                    if row.get("pullable") is False:
+                        line += " [placeholder: the upstream tag is missing today]"
+                    print(line)
 
 
 def _exit_for(result: dict[str, Any]) -> int:
@@ -96,7 +103,7 @@ def pull(
     """Provision one model or extra; downloads resume; offline is a note.
 
     Exit codes: 0 pulled (or the idle no-target answer), 1 the pull
-    failed.
+    failed, 3 unknown target.
     """
     from corpus_kb.tools.models_tools import models_pull
 
@@ -124,7 +131,8 @@ def use(
     """Flip the configured model; refuses width mismatches.
 
     Exit codes: 0 flipped (or refused — the envelope names the migration
-    command), 3 unknown target.
+    command), 1 the config write failed (the fix names the manual edit),
+    3 unknown target.
     """
     from corpus_kb.tools.models_tools import models_use
 

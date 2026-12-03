@@ -28,6 +28,10 @@ class ModelSpec:
     ram_gb: float
     disk_gb: float
     description: str
+    # False marks a placeholder target: the upstream tag does not exist
+    # yet, so ``models pull`` would fail today. ``models list`` prints
+    # the marker; flip the field when upstream ships the tag.
+    pullable: bool = True
 
 
 REGISTRY: tuple[ModelSpec, ...] = (
@@ -69,10 +73,11 @@ REGISTRY: tuple[ModelSpec, ...] = (
         native_dims=None,
         ram_gb=3.5,
         disk_gb=2.5,
+        pullable=False,  # placeholder: the Ollama registry has no such tag yet
         description=(
-            "The rerank model. The Ollama registry has no rerank endpoint:"
-            " serve the GGUF with llama-server and point"
-            " reranking.base_url at it."
+            "The rerank model (placeholder). The qwen3-reranker tag is not"
+            " on the Ollama registry today, so the pull fails: serve the"
+            " GGUF with llama-server and point reranking.base_url at it."
         ),
     ),
     ModelSpec(
@@ -94,6 +99,20 @@ REGISTRY: tuple[ModelSpec, ...] = (
         ram_gb=2.0,
         disk_gb=2.0,
         description="GLiNER-Relex relation weights for the ml extraction backend.",
+    ),
+    ModelSpec(
+        id="ml",
+        kind="extra",
+        provider="extra",
+        target="ml",
+        native_dims=None,
+        ram_gb=2.5,
+        disk_gb=2.5,
+        description=(
+            "The [ml] pip extra (gliner2, gliner, huggingface_hub): the"
+            " packages the ml extraction backend imports. Pull the weights"
+            " too: gliner, then relex when relations matter."
+        ),
     ),
     ModelSpec(
         id="latechunk",

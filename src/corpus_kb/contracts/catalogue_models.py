@@ -1,8 +1,10 @@
 """The operation catalogue: the models family (perf program W1-d).
 
 ``models_pull``/``models_list``/``models_use`` are the model swap UX the
-owner amendment requires: models self-provision through ONE family,
-never hand-installed. ``models_pull`` with no target is the honest idle
+owner amendment requires: every install or flip goes through ONE family.
+First-use auto-provision runs only where the owner opted in
+(``installer.ml_pull: true``); the default names the commands instead.
+``models_pull`` with no target is the honest idle
 outcome — a real download always names its target — so the parity
 harness driving default parameters never starts a multi-gigabyte
 download. ``models_use`` refuses a width-mismatched model with the
@@ -38,7 +40,7 @@ MODELS_OPERATIONS: tuple[Operation, ...] = (
             SurfaceSpec(CLI, "models pull"),
             SurfaceSpec(HTTP, "/api/models/pull", "POST"),
         ),
-        exit_codes=(0, 1),
+        exit_codes=(0, 1, 3),
     ),
     Operation(
         name="models_list",
@@ -73,6 +75,6 @@ MODELS_OPERATIONS: tuple[Operation, ...] = (
             SurfaceSpec(CLI, "models use"),
             SurfaceSpec(HTTP, "/api/models/use", "POST"),
         ),
-        exit_codes=(0, 3),
+        exit_codes=(0, 1, 3),
     ),
 )

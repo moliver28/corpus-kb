@@ -34,7 +34,7 @@ async def models_pull(pool: Any, config: dict[str, Any], target: str = "") -> di
             "provider": "",
             "notes": (
                 "Name a target to pull (corpus-kb models list shows the ids:"
-                " embedding, llm, minimal-llm, reranker, gliner, relex,"
+                " embedding, llm, minimal-llm, reranker, gliner, relex, ml,"
                 " latechunk). Nothing was downloaded."
             ),
         }
@@ -57,6 +57,7 @@ async def models_list(
                 "provider": spec.provider,
                 "target": spec.target,
                 "installed": spec.id in present,
+                "pullable": spec.pullable,
                 "native_dims": spec.native_dims,
                 "ram_gb": spec.ram_gb,
                 "disk_gb": spec.disk_gb,
@@ -86,7 +87,7 @@ async def models_use(pool: Any, config: dict[str, Any], target: str = "") -> dic
 
     status, model, note = await ops.use_model(target, config_write_target())
     refused_reason = note if status == "refused" else ""
-    fix = note if status in ("refused", "unknown_target") else ""
+    fix = note if status in ("refused", "unknown_target", "error") else ""
     return {
         "status": status,
         "model": model,

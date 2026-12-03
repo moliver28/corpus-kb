@@ -169,7 +169,7 @@ _CORE_CONFIG: dict[str, object] = {
     "reranking": {
         # Honest disabled default (owner amendment 5, perf program W1-d):
         # enabled=True with backend=None silently degraded to un-reranked
-        # RRF.  is the enable path.
+        # RRF. corpus-kb models pull reranker is the enable path.
         "enabled": False,
         # backend selects the scorer: null = qwen3 judgment scorer via
         # Ollama, "llamacpp" = true cross-encoder client (POST /v1/rerank

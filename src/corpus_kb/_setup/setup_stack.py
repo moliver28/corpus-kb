@@ -184,16 +184,19 @@ async def setup_verify_extensions(conn_str: str, apply: bool) -> int:
 def setup_pull_weights(apply: bool, config: dict[str, Any] | None = None) -> int:
     """Pre-pull extraction weights ONLY when installer.ml_pull is true.
 
-    The shipped default (perf program W1-d) is the first-use lazy pull
-    through ``corpus-kb models pull gliner`` / ``relex``; setup prints
-    that command and skips the multi-gigabyte download. Opt in with
-    ``installer.ml_pull: true`` to restore the setup-time pull.
+    The shipped default (perf program W1-d) downloads nothing: the ml
+    backend needs the [ml] packages plus the weights, and first use
+    names the commands (``corpus-kb models pull ml``, then ``gliner``)
+    without running them. Opt in with ``installer.ml_pull: true`` to
+    restore the setup-time pull.
     """
     cfg = config or {}
     if not bool((cfg.get("installer") or {}).get("ml_pull", False)):
         print("[Step 5b/6] Extraction weights: skipped (installer.ml_pull: false).")
-        print("  The ml extraction backend self-provisions on first use;")
-        print("  pull now with: corpus-kb models pull gliner")
+        print("  Nothing downloads on first use. The ml backend falls back to")
+        print("  regex until you run: corpus-kb models pull ml")
+        print("  then: corpus-kb models pull gliner (relex too for relations)")
+        print("  Set installer.ml_pull: true to provision on first use instead.")
         return 0
     from .setup_steps import install_extraction_weights
 

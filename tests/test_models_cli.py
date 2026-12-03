@@ -75,7 +75,7 @@ def test_pull_idle_note_exits_zero(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "Nothing was downloaded" in result.output
 
 
-def test_pull_renders_the_cost_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_list_renders_the_cost_rows(monkeypatch: pytest.MonkeyPatch) -> None:
     envelope = {
         "status": "success",
         "target": "",
@@ -93,6 +93,7 @@ def test_pull_renders_the_cost_rows(monkeypatch: pytest.MonkeyPatch) -> None:
                 "installed": False,
                 "ram_gb": 3.5,
                 "disk_gb": 2.5,
+                "pullable": False,
             },
             "not-a-row",
         ],
@@ -101,9 +102,11 @@ def test_pull_renders_the_cost_rows(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_handler(monkeypatch, "models_list", fake)
     result = runner.invoke(app, ["models", "list"])
     assert result.exit_code == 0, result.output
+    assert "unified-memory" in result.output  # the RAM rationale header
     assert "[x] embedding: qwen3-embedding:4b" in result.output
     assert "ram 3.0 GB, disk 2.6 GB" in result.output
     assert "[ ] reranker: qwen3-reranker:4b" in result.output
+    assert "placeholder" in result.output  # the unpullable-today marker
 
 
 def test_pull_failure_exits_one(monkeypatch: pytest.MonkeyPatch) -> None:

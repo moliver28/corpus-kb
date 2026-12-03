@@ -52,7 +52,7 @@ def _extra_installed(module_name: str) -> bool:
     return importlib.util.find_spec(module_name) is not None
 
 
-_EXTRA_PROBES: dict[str, str] = {"latechunk": "transformers"}
+_EXTRA_PROBES: dict[str, str] = {"latechunk": "transformers", "ml": "gliner2"}
 
 
 async def installed_ids() -> set[str]:
@@ -166,8 +166,8 @@ def dimension_guard(spec: ModelSpec, configured_dims: int) -> tuple[bool, str]:
     if spec.native_dims is None or spec.native_dims == configured_dims:
         return True, ""
     return False, (
-        f"{spec.target} is {spec.native_dims}d but the store holds"
-        f" {configured_dims}d. Run: corpus-kb migrate-width --dimensions"
+        f"{spec.target} is {spec.native_dims}d but the configured width"
+        f" is {configured_dims}d. Run: corpus-kb migrate-width --dimensions"
         f" {spec.native_dims} --backend duckdb (or postgres), then re-embed."
     )
 
@@ -176,7 +176,8 @@ async def use_model(target: str, config_path: Path) -> tuple[str, str, str]:
     """Flip the configured model through the config write-back seam.
 
     Returns (status, model, note): ``success`` with the applied summary,
-    ``refused`` with the dimension-guard reason, ``unknown_target``.
+    ``refused`` with the dimension-guard reason, ``unknown_target``, or
+    ``error`` when the write-back fails (the note names the manual fix).
     ``embedding`` targets set embedding.model, ``llm`` targets set
     judge.model, ``reranker`` targets set reranking.model (with the
     llama-server note, because Ollama cannot serve rerankers).
@@ -192,8 +193,14 @@ async def use_model(target: str, config_path: Path) -> tuple[str, str, str]:
     allowed, reason = dimension_guard(spec, dims)
     if not allowed:
         return "refused", spec.target, reason
-    block, key = _model_slot(spec)
-    write_model_key(config_path, block, key, spec.target)
+    try:
+        block, key = _model_slot(spec)
+        write_model_key(config_path, block, key, spec.target)
+    except ValueError as exc:
+        # The write-back refuses a missing or doubled key; a kind with no
+        # config slot (extras, weights) cannot flip at all. Either way the
+        # envelope stays honest and names the manual fix.
+        return "error", spec.target, f"the flip failed: {exc}"
     note = f"Set {block}.{key} = {spec.target} in {config_path}."
     if spec.kind == "reranker":
         note += " Serve the GGUF with llama-server; Ollama has no rerank endpoint."

@@ -1,7 +1,6 @@
 """Extraction stage for the ingest pipeline (zero-drift Wave 3B split).
-Moved byte-identical from ``ingest_common``: the extractor fallback chain
-(``extract_with_fallback`` and its honest notes) plus the config reads.
-``ingest_common`` re-exports the public names.
+The extractor fallback chain (``extract_with_fallback``) plus the config
+reads; ``ingest_common`` re-exports the public names.
 """
 
 from __future__ import annotations
@@ -213,10 +212,11 @@ async def extract_with_fallback(
                 raise
             failures.append(f"{step.key}: {type(exc).__name__}: {exc}")
             if isinstance(exc, ImportError) and ("gliner" in str(exc) or "huggingface" in str(exc)):
-                failures.append(
-                    "the ml extraction models self-provision on first use:"
-                    " run corpus-kb models pull gliner (or relex)"
-                )
+                # Every surface ingests through this chain, so the once-per-process
+                # ml provision hook lives here; it honors installer.ml_pull.
+                from ..models.lazy import ml_provision_note
+
+                failures.append(await ml_provision_note(config))
             logger.warning(step.failure_warning, exc)
 
     from ..extraction import RegexExtractor
