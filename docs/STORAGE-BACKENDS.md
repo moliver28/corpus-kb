@@ -1,6 +1,6 @@
 # Storage backends: Postgres and DuckDB
 
-Corpus-KB runs on two storage engines. Postgres is the default. DuckDB is the local single-user engine. One config key selects the engine. `corpus-kb migrate-data` moves a corpus between them. No re-ingest.
+Corpus-KB runs on two storage engines. DuckDB is the shipped default (one local file, no Docker). Postgres is opt-in for shared corpora and larger scale. One config key selects the engine. `corpus-kb migrate-data` moves a corpus between them. No re-ingest.
 
 ## Contents
 

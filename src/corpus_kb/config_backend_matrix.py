@@ -53,7 +53,7 @@ _RAW: list[str] = [
     "coding.require_structured_enforcement|honored|config_defaults_features.py||require_structured_enforcement|",
     "database.backend database.connection_string routing.enabled retrieval.self_query.enabled "
     "retrieval.self_query.model retrieval.self_query.base_url retrieval.self_query.timeout_seconds "
-    "server.host|honored|server_wiring.py|Engine, DSN, router, self-query, host|self_query|",
+    "server.host|honored|server_wiring.py|Engine (duckdb default), DSN, router|self_query|",
     "embedding.base_url embedding.batch_size embedding.max_batch_texts embedding.query_instruction|"
     "honored|rag/embedder.py||base_url|",
     "embedding.dimensions embedding.late_chunking embedding.model|honored|"
@@ -73,7 +73,7 @@ _RAW: list[str] = [
     "extraction.tune.batch_size extraction.tune.model extraction.tune.steps "
     "extraction.tune.learning_rate extraction.tune.lora_alpha extraction.tune.lora_dropout "
     "extraction.tune.lora_r|honored|extraction/lora_tune.py|LoRA tuning knobs|learning_rate|",
-    "graph.backend|both-with-mix-rules|backend_gates.py|Postgres-under-duck refuses (G09)||"
+    "graph.backend|both-with-mix-rules|backend_gates.py|duckdb default; AGE refuses (G09)||"
     "GRAPH_BACKEND_POSTGRES_ON_DUCKDB_ERROR",
     "graph.duckdb_graph_backend|duckdb-only|backend_gates.py|Tuned value refuses under postgres||"
     "DUCKDB_GRAPH_BACKEND_ON_POSTGRES_ERROR",

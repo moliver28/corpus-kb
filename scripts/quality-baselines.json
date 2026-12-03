@@ -40,7 +40,7 @@
     "src/corpus_kb/api/http.py": 328,
     "src/corpus_kb/api/research_http.py": 415,
     "src/corpus_kb/api/routes_analysis_methods.py": 313,
-    "src/corpus_kb/cli/__init__.py": 417,
+    "src/corpus_kb/cli/__init__.py": 416,
     "src/corpus_kb/cli/cli_analysis_methods.py": 264,
     "src/corpus_kb/cli/cli_graph_hops.py": 261,
     "src/corpus_kb/cli/cli_ingest.py": 502,
@@ -112,7 +112,7 @@
     "src/corpus_kb/surface_wrappers.py": 950,
     "tests/_parity_legs.py": 1940,
     "src/corpus_kb/_setup/doctor_report.py": 256,
-    "src/corpus_kb/config_defaults_features.py": 253
+    "src/corpus_kb/config_defaults_features.py": 252
   },
   "persona_meter": {
     "report_path": "tests/fixtures/persona_meter/report.v1.json",

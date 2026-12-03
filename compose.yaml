@@ -64,6 +64,12 @@ services:
       # In-network DSN; the same sanctioned credentials as the postgres
       # service above.
       CORPUS_KB_DATABASE_URL: postgresql://corpus_user:corpus_pass@postgres:5432/corpus_kb
+      # The app profile IS the Postgres stack (AGE graph included). Pin
+      # both engines so the packaged DuckDB defaults cannot flip them
+      # here — compose exec runs a fresh process, so these rows carry
+      # the same defaults the entrypoint exports for the server.
+      CORPUS_KB_DATABASE_BACKEND: postgres
+      CORPUS_KB_GRAPH_BACKEND: age
       # Ollama endpoint. Interpolation keeps the app honest when the
       # ollama profile is off: unset means the packaged default
       # (localhost:11434), which degrades to zero vectors exactly like a

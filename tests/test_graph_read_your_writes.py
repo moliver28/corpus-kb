@@ -76,6 +76,9 @@ async def test_add_entity_then_search_graph_pg(
 
     pinned = os.environ.get("CORPUS_KB_DATABASE_URL", _PG_TEST_DSN)
     monkeypatch.setenv("CORPUS_KB_DATABASE_URL", pinned)
+    # The PG-path test pins the backend to match its DSN (the shipped
+    # default is duckdb, W1-c).
+    monkeypatch.setenv("CORPUS_KB_DATABASE_BACKEND", "postgres")
     name = f"ryw-pg-{uuid4().hex[:12]}"
 
     result = await add_entity(pg_pool, name, tenant_id=TEST_TENANT)

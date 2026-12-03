@@ -200,6 +200,43 @@ async def test_failed_provisioning_leaves_config_byte_identical(
     assert "config was not changed" in out.getvalue()
 
 
+@pytest.mark.asyncio
+async def test_failed_extra_short_circuits_without_orphan_sidecar(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A failed duckdb install stops the run: no orphan sidecar, no crash.
+
+    Without the package the extensions step cannot even import duckdb,
+    while the sidecar would still build on stdlib sqlite and leave a
+    half store. The run must skip both and leave the config untouched.
+    """
+    import sys
+
+    import corpus_kb._setup.setup_duckdb as sd
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setitem(sys.modules, "duckdb", None)
+    monkeypatch.setattr(sd, "ensure_duckdb_extra", lambda: 1)
+    db = tmp_path / "kb.duckdb"
+    config = tmp_path / "config.yaml"
+    original = (
+        b"database:\n  backend: postgres\n  connection_string: postgresql://prod:5432/corpus_kb\n"
+    )
+    config.write_bytes(original)
+    out = StringIO()
+    with (
+        patch("sys.stdout", out),
+        patch("corpus_kb._setup.install.confirm", return_value=True),
+    ):
+        rc = await setup_duckdb_cmd({}, dry_run=False, dsn_arg=str(db))
+
+    assert rc == 1
+    assert "config was not changed" in out.getvalue()
+    assert not db.exists()
+    assert not (tmp_path / "kb.duckdb.events.db").exists()
+    assert config.read_bytes() == original
+
+
 # --- wiring (install.setup_cmd + argparse) -----------------------------------------
 
 

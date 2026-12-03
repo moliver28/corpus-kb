@@ -256,8 +256,12 @@ def test_overlay_legacy_key_beats_main_file_canonical_through_the_loader(
 def test_search_reranker_selector_survives_the_loader(
     tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # pgml reranking needs the postgres backend explicitly (the shipped
+    # default is duckdb, W1-c; the mix gate refuses pgml under duckdb).
     _write_probe_config(
-        tmp_path, monkeypatch, "search:\n  reranker: pgml\n  reranker_model: enc/small\n"
+        tmp_path,
+        monkeypatch,
+        "database:\n  backend: postgres\nsearch:\n  reranker: pgml\n  reranker_model: enc/small\n",
     )
     config = load_config()
     reranker = create_reranker(config)
