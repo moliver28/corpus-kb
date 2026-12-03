@@ -10,8 +10,9 @@ This module answers three needs:
   have produced the object under check, so the empty or False answer
   is exact, not a guess.
 * ``require_asyncpg`` / ``require_psycopg`` import a driver for a
-  Postgres-only entry point, or raise an ``ImportError`` that names
-  the exact install command for this layout.
+  Postgres-only entry point, or raise an ``ImportError`` whose
+  remediation names the ``[postgres]`` extra install line for both
+  layouts (clone and installed package).
 * Every helper is cheap enough to sit inside a hot except clause or
   a per-call branch.
 
@@ -96,25 +97,29 @@ def is_pg_pool(obj: object) -> TypeGuard[asyncpg.Pool]:
     return isinstance(obj, pool_type)
 
 
-def _extra_install_command() -> str:
-    """The pip command that installs ``[postgres]`` in this layout."""
-    from corpus_kb.install_layout import extra_install_command
-
-    return extra_install_command("postgres")
+#: The remediation ``require_*`` raises with. It names both install
+#: forms (clone and installed package) instead of detecting the layout
+#: here: the layout detector lives behind ``install_layout``, whose
+#: asset resolver imports the ``_setup`` package, and a driver helper
+#: every layer imports must stay free of that edge on any
+#: import-linter version.
+_BOTH_FORMS = (
+    'pip install -e ".[postgres]" in a clone, or '
+    'pip install "corpus-kb[postgres]" for an installed package'
+)
 
 
 def require_asyncpg() -> ModuleType:
     """Import asyncpg for a Postgres-only entry point, or raise honestly.
 
-    The ``ImportError`` names the install command for this layout (a
-    clone gets the editable form, a wheel or pipx install the package
-    form), so the failure is an instruction, not a stack trace.
+    The ``ImportError`` carries the exact install line, so the failure
+    is an instruction, not a stack trace.
     """
     try:
         import asyncpg
     except ImportError as exc:
-        message = "The Postgres driver (asyncpg) is missing. Run: "
-        raise ImportError(f"{message}{_extra_install_command()}.") from exc
+        message = "The Postgres driver (asyncpg) is missing. Install it: "
+        raise ImportError(f"{message}{_BOTH_FORMS}.") from exc
     return cast(ModuleType, asyncpg)
 
 
@@ -127,6 +132,6 @@ def require_psycopg() -> ModuleType:
     try:
         import psycopg
     except ImportError as exc:
-        message = "The Postgres driver (psycopg) is missing. Run: "
-        raise ImportError(f"{message}{_extra_install_command()}.") from exc
+        message = "The Postgres driver (psycopg) is missing. Install it: "
+        raise ImportError(f"{message}{_BOTH_FORMS}.") from exc
     return cast(ModuleType, psycopg)
