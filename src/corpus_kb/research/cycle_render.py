@@ -10,10 +10,11 @@ emit the schema-pinned events; every prose string is a guide_copy constant.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.research import guide_copy
 from corpus_kb.research.cycle_events import (

@@ -29,7 +29,6 @@ import asyncio
 from datetime import UTC, datetime
 from uuid import UUID
 
-import asyncpg
 import pytest
 
 pytestmark = [pytest.mark.requires_postgres, pytest.mark.ollama]
@@ -78,6 +77,8 @@ async def db_conn(research_dsn: str):
     A single connection keeps the session-scoped RLS tenant config stable
     across statements, which the RLS and verification reads rely on.
     """
+    import asyncpg
+
     try:
         conn = await asyncpg.connect(research_dsn)
     except (OSError, asyncpg.PostgresError):
@@ -94,6 +95,8 @@ async def db_pool(research_dsn: str):
     lock while the stage helpers acquire their own; two slots cover that
     shape without a self-deadlock.
     """
+    import asyncpg
+
     try:
         pool = await asyncpg.create_pool(research_dsn, min_size=1, max_size=2)
     except (OSError, asyncpg.PostgresError):

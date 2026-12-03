@@ -78,7 +78,7 @@ def _run_sync(coro: Callable[[], Coroutine[Any, Any, int]]) -> int:
     """asyncio.run + KeyboardInterrupt -> clean exit 0 (watch Ctrl-C)."""
     import asyncio
 
-    import asyncpg
+    from corpus_kb.utils.pg_driver import pg_error_types
 
     try:
         return _finish(asyncio.run(coro()))
@@ -89,7 +89,7 @@ def _run_sync(coro: Callable[[], Coroutine[Any, Any, int]]) -> int:
         print(f"ERROR: cannot reach the database/provider: {exc}")
         print("Fix: check the service is running, or run corpus-kb quickstart.")
         raise typer.Exit(code=INGEST_EXIT_CONFIG) from None
-    except asyncpg.PostgresError as exc:
+    except pg_error_types() as exc:
         # Bad DSN / wrong password / unknown database surface as
         # asyncpg.PostgresError subclasses, not OSError — same honest
         # config/connection bucket, exit 3.

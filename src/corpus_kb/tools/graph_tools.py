@@ -14,7 +14,10 @@ tools are handed a pool explicitly). The envelope is exactly what POST
 
 from __future__ import annotations
 
-import asyncpg
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.tools._uuid_input import uuid_arg
 from corpus_kb.tools.ingest_common import DEFAULT_TENANT_ID, load_config_or_pass

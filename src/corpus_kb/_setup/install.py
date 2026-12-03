@@ -128,10 +128,10 @@ async def doctor_cmd(config: dict[str, Any], json_output: bool = False) -> int:
     info["overlay_paths"] = [str(overlay) for overlay in config_overlay_paths()]
 
     # Offline config-truth checks (no Postgres needed).
-    from corpus_kb._setup.doctor_config_keys import config_key_check
+    from corpus_kb._setup.doctor_config_keys import config_key_check, postgres_extra_check
     from corpus_kb._setup.doctor_env import env_var_check
 
-    env_check = [env_var_check(), config_key_check()]
+    env_check = [env_var_check(), config_key_check(), postgres_extra_check(config)]
 
     db_cfg = config.get("database", {})
     # Runtime precedence (review F-1): env wins over config so doctor probes

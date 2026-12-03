@@ -22,9 +22,12 @@ broken input never becomes a quiet empty run. Floats round to 6 places.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import asyncpg
 import yaml
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.errors import ValidationError
 

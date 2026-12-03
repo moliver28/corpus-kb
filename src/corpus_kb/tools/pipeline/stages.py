@@ -27,9 +27,10 @@ from __future__ import annotations
 import contextlib
 import logging
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from ...ingestion.source_types import VISIBILITY_VALUES
 from ...storage.gateway import SqlGateway

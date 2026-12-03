@@ -58,3 +58,42 @@ def config_key_check() -> ResearchCheck:
         fix="Remove the key, or check the spelling in docs/ADMIN.md.",
         doc=DOC_ADMIN,
     )
+
+
+def postgres_extra_check(config: dict[str, Any]) -> ResearchCheck:
+    """Warn when the backend needs asyncpg and this install lacks it.
+
+    The Postgres stack lives in the ``[postgres]`` extra since the
+    perf-program W1-b move (base installs boot without it). A backend of
+    ``postgres`` with the package missing is WARN material — the exit
+    code stays 0 or 3 on database reachability alone — with the exact
+    install command as the fix line.
+    """
+    import importlib.util
+
+    from corpus_kb._setup.doctor_engine import resolved_backend
+    from corpus_kb.install_layout import extra_install_command
+
+    backend = resolved_backend(config)
+    present = importlib.util.find_spec("asyncpg") is not None
+    if present:
+        return ResearchCheck(
+            name="Postgres extra",
+            status=STATUS_OK,
+            detail=f"asyncpg installed (backend: {backend})",
+            doc=DOC_ADMIN,
+        )
+    if backend == "duckdb":
+        return ResearchCheck(
+            name="Postgres extra",
+            status=STATUS_OK,
+            detail="asyncpg not installed and not needed (backend: duckdb)",
+            doc=DOC_ADMIN,
+        )
+    return ResearchCheck(
+        name="Postgres extra",
+        status=STATUS_WARN,
+        detail=f"backend is {backend} but asyncpg is missing",
+        fix=f"Run: {extra_install_command('postgres')}",
+        doc=DOC_ADMIN,
+    )

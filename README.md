@@ -15,14 +15,16 @@ Pick the path that fits you. Both end at the same working system.
 Install [pipx](https://pipx.pypa.io/) first if you do not have it. Then:
 
 ```bash
-pipx install corpus-kb
+pipx install "corpus-kb[duckdb]"
 corpus-kb quickstart
 corpus-kb demo-kb
 ```
 
 No repo clone is needed. `quickstart` checks your machine and names any
-missing piece. `demo-kb` loads a small sample library, so search works
-right away.
+missing piece. It offers the local DuckDB file first (no Docker). The
+Postgres path needs the `[postgres]` extra instead
+(`pip install "corpus-kb[postgres]"`). `demo-kb` loads a small sample
+library, so search works right away.
 
 Three downloads come first:
 
@@ -42,7 +44,7 @@ for answers. The setup pulls each download for you.
 The browser UI needs the repo. First install the package:
 
 ```bash
-pip install -e .
+pip install -e ".[duckdb]"
 ```
 
 Then build the browser app once. You need Node 24 and pnpm for this

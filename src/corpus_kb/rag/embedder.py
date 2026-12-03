@@ -14,12 +14,14 @@ import hashlib
 import logging
 import time
 from collections import OrderedDict
-from typing import Any, Protocol, cast, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, cast, runtime_checkable
 
-import asyncpg
 import httpx
 from ollama import Client
 from ollama._types import EmbedResponse
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.dimensions import EMBEDDING_DIMENSIONS
 

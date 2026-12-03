@@ -27,6 +27,7 @@ from corpus_kb.errors import ConflictError, InternalError
 from corpus_kb.handlers.migrate_attach import TARGET_NOT_EMPTY
 from corpus_kb.handlers.migrate_digest import EventRecord
 from corpus_kb.handlers.migrate_pg import PgCursor
+from corpus_kb.utils.pg_driver import require_psycopg
 
 if TYPE_CHECKING:
     from eventsourcing.application import Application
@@ -180,8 +181,8 @@ def collect_postgres_events(conn_str: str) -> tuple[list[EventRecord], list[Even
 
 
 def _collect_postgres_snapshots(conn_str: str, table: str) -> list[EventRecord]:
-    import psycopg
 
+    psycopg = require_psycopg()
     snapshots: list[EventRecord] = []
     with psycopg.connect(conn_str) as conn, PgCursor(conn.cursor()) as cur:
         cur.execute(
@@ -210,10 +211,9 @@ def assert_postgres_events_empty(conn_str: str) -> None:
     crash half-written; the leg refuses first, with the same message the
     corpus gate raises.
     """
-    import psycopg
-
     from corpus_kb.domain.application import CorpusApplication, events_table_name
 
+    psycopg = require_psycopg()
     app = CorpusApplication(conn_str, backend="postgres")
     with psycopg.connect(conn_str) as conn, PgCursor(conn.cursor()) as cur:
         for table in (_snapshot_table(app), events_table_name(app)):
@@ -229,11 +229,11 @@ def write_postgres_events(
 ) -> None:
     """Events through the recorder API (it owns the PG composite type);
     snapshots through the fixed-shape upsert."""
-    import psycopg
     from eventsourcing.persistence import StoredEvent
 
     from corpus_kb.domain.application import CorpusApplication
 
+    psycopg = require_psycopg()
     app = CorpusApplication(conn_str, backend="postgres")
     stored = [
         StoredEvent(

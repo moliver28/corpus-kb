@@ -71,8 +71,9 @@ def assert_bypassrls(pg_dsn: str) -> None:
     and still matches its own counts — the one silent-loss shape this
     tool can close by check.
     """
-    import psycopg
+    from corpus_kb.utils.pg_driver import require_psycopg
 
+    psycopg = require_psycopg()
     with psycopg.connect(pg_dsn) as conn, conn.cursor() as cur:
         cur.execute(
             "SELECT coalesce(rolsuper, false) OR coalesce(rolbypassrls, false)"

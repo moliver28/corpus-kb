@@ -56,8 +56,6 @@ async def wired_store(
     DatabaseUnavailableError, and the gateway's typed lock error passes
     through unchanged.
     """
-    import asyncpg
-
     from corpus_kb.config import load_config
     from corpus_kb.errors import (
         ConfigError,
@@ -72,6 +70,7 @@ async def wired_store(
     # path when the backend is duckdb, so app/event-store resolution and
     # the handler DSNs follow the same file the store opened (issue #330).
     from corpus_kb.storage.connect import config_conn_str
+    from corpus_kb.utils.pg_driver import require_asyncpg
 
     conn_str = config_conn_str(cfg)
     if not conn_str:
@@ -108,8 +107,9 @@ async def wired_store(
                 "No database connection string is set."
                 " Set CORPUS_KB_DATABASE_URL or database.connection_string."
             )
+        pg_driver = require_asyncpg()
         try:
-            pool = await asyncpg.create_pool(conn_str)
+            pool: asyncpg.Pool = await pg_driver.create_pool(conn_str)
         except ValueError as exc:  # asyncpg's DSN parse failures are ValueErrors
             raise ConfigError(
                 f"Connection string {conn_str!r} is not a usable postgresql:// DSN."

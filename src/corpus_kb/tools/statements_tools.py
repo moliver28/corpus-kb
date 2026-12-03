@@ -9,9 +9,10 @@ only, nothing writes a row. Lazy imports keep module load light.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..errors import ValidationError
 from .ingest_common import DEFAULT_TENANT_ID

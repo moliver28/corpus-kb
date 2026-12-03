@@ -13,8 +13,6 @@ import logging
 import re
 from typing import TYPE_CHECKING
 
-import asyncpg
-
 from corpus_kb._setup.migrate_admin import (
     apply_session_settings,
     dsn_role,
@@ -31,6 +29,8 @@ from corpus_kb._setup.store_width import (
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import asyncpg
+
 logger = logging.getLogger(__name__)
 
 
@@ -45,6 +45,8 @@ async def prepare_age_session(conn: asyncpg.Connection) -> bool:
     through the path. Returns False when the AGE shared library is
     absent or the role may not load it, leaving the connection untouched.
     """
+    import asyncpg
+
     try:
         await conn.execute("LOAD 'age'")
     except (asyncpg.UndefinedFileError, asyncpg.InsufficientPrivilegeError):
@@ -120,6 +122,9 @@ async def run_postgres_migrations(
     and the width this run leaves ``chunks_vectors`` with is recorded in
     the store meta table (issue #559).
     """
+    from corpus_kb.utils.pg_driver import require_asyncpg
+
+    asyncpg = require_asyncpg()
     dims = embedding_dims if embedding_dims is not None else configured_embedding_dims()
     import importlib.resources as resources
 

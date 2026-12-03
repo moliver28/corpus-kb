@@ -24,10 +24,11 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.handlers._singleton import SingletonSlot
 from corpus_kb.storage.gateway import SqlGateway, is_gateway

@@ -361,7 +361,7 @@ def test_cli_ingest_exit_3_on_postgres_error(
 ) -> None:
     """L11: bad DSN/credentials raise asyncpg.PostgresError (not OSError) —
     same honest config/connection bucket, exit 3."""
-    import asyncpg
+    asyncpg = pytest.importorskip("asyncpg")
 
     file = tmp_path / "note.md"
     file.write_text("hello", encoding="utf-8")

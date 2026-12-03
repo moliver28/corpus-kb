@@ -20,9 +20,10 @@ text; ties cannot happen because anchors are checked 4 down to 1.
 from __future__ import annotations
 
 import asyncio
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.labeling import engine
 from corpus_kb.labeling.engine import StoredChunk

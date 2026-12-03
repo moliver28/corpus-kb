@@ -25,9 +25,12 @@ from __future__ import annotations
 import asyncio
 import logging
 import sys
+from typing import TYPE_CHECKING
 
-import asyncpg
 from mcp.server.mcpserver import MCPServer
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.errors import ConfigError, DatabaseUnavailableError, StoreNewerError
 

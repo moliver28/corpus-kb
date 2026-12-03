@@ -22,8 +22,10 @@ from __future__ import annotations
 import asyncio
 import os
 import re
+from typing import TYPE_CHECKING
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 _PG_HOST = os.environ.get("POSTGRES_HOST", "localhost")
 _PG_PORT = os.environ.get("POSTGRES_PORT", "5432")
@@ -90,6 +92,8 @@ if not re.fullmatch(r"[a-z_0-9]+", _PG_USER):
 
 
 async def create_research_db() -> str:
+    import asyncpg
+
     admin = await asyncpg.connect(SUPER_DSN)
     admin_statements = {
         "drop": f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)',
@@ -135,6 +139,8 @@ async def create_research_db() -> str:
 
 
 async def drop_research_db() -> None:
+    import asyncpg
+
     admin = await asyncpg.connect(SUPER_DSN)
     statements = {"drop": f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)'}
     await admin.execute(statements["drop"])
@@ -153,6 +159,8 @@ async def superuser_conn() -> asyncpg.Connection:
     exist because :func:`create_research_db` already connects through this
     same superuser DSN, so it works wherever the harness works.
     """
+    import asyncpg
+
     return await asyncpg.connect(super_dsn_for(DB_NAME))
 
 

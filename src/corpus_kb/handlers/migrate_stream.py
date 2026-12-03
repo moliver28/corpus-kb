@@ -106,8 +106,9 @@ def _pg_row_transform(con: StreamConn, entry: TablePlan) -> Callable[[Sequence[o
 
 def _pg_refs(pg_dsn: str, bares: Sequence[str]) -> dict[str, str]:
     """Resolve each mirror table on the target ('public.x', else 'corpus.x')."""
-    import psycopg
+    from corpus_kb.utils.pg_driver import require_psycopg
 
+    psycopg = require_psycopg()
     refs: dict[str, str] = {}
     with psycopg.connect(pg_dsn) as conn, PgCursor(conn.cursor()) as cur:
         for bare in bares:
@@ -130,9 +131,10 @@ def _pg_refs(pg_dsn: str, bares: Sequence[str]) -> dict[str, str]:
 
 async def _prepare_pg_target(pg_dsn: str, copies: Sequence[TablePlan]) -> dict[str, str]:
     """Schema when missing (shared bootstrap), then the empty-target gate."""
-    import asyncpg
-
     from corpus_kb._setup.schema_apply import apply_schema
+    from corpus_kb.utils.pg_driver import require_asyncpg
+
+    asyncpg = require_asyncpg()
 
     conn = await asyncpg.connect(pg_dsn)
     try:
@@ -142,7 +144,9 @@ async def _prepare_pg_target(pg_dsn: str, copies: Sequence[TablePlan]) -> dict[s
     if has_mirror is None:
         await apply_schema(pg_dsn)
     refs = _pg_refs(pg_dsn, [entry.name.split(".")[-1] for entry in copies])
-    import psycopg
+    from corpus_kb.utils.pg_driver import require_psycopg
+
+    psycopg = require_psycopg()
 
     with psycopg.connect(pg_dsn) as conn, PgCursor(conn.cursor()) as cur:
         for bare in sorted(refs):
@@ -168,10 +172,12 @@ async def to_postgres(duckdb_dsn: str, pg_dsn: str) -> dict:
     """One duckdb_to_postgres leg: stream copy + events + verified digest."""
     started = time.monotonic()
     import duckdb as duckdb_module
-    import psycopg
 
     from corpus_kb._setup.migrate import duckdb_dsn_to_path
     from corpus_kb.handlers.migrate_roundtrip import assert_bypassrls
+    from corpus_kb.utils.pg_driver import require_psycopg
+
+    psycopg = require_psycopg()
 
     assert_bypassrls(pg_dsn)
     con = duckdb_module.connect(duckdb_dsn_to_path(duckdb_dsn), read_only=True)

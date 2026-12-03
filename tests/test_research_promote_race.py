@@ -15,11 +15,13 @@ rowcount makes both racers win, which fails the one-winner assertion.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 
-import asyncpg
 import pytest
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.research.promote_code import (
     DerivedPrototypes,

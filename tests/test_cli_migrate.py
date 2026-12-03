@@ -14,7 +14,6 @@ import re
 from pathlib import Path
 from typing import Any
 
-import asyncpg
 import pytest
 from typer.testing import CliRunner
 
@@ -23,6 +22,8 @@ from corpus_kb._setup.migrate_report import EXTENSION_GATED_MIGRATIONS, MigrateR
 from corpus_kb._setup.store_width import substitute_dims
 from corpus_kb.cli import app
 from corpus_kb.errors import ConfigError
+
+asyncpg = pytest.importorskip("asyncpg")
 
 runner = CliRunner()
 
@@ -233,7 +234,7 @@ async def _run_postgres_with(
     async def fake_connect(_dsn: str) -> _FakeExtensionConn:
         return conn
 
-    monkeypatch.setattr(postgres_mod.asyncpg, "connect", fake_connect)
+    monkeypatch.setattr(asyncpg, "connect", fake_connect)
     return await postgres_mod.run_postgres_migrations("postgresql://double/test", **kwargs)
 
 
@@ -367,6 +368,8 @@ class _NoOldColumnConn:
         self.probes = 0
 
     async def fetchval(self, _sql: str) -> int:
+        import asyncpg
+
         self.probes += 1
         raise asyncpg.PostgresError('relation "chunks_vectors" does not exist')
 

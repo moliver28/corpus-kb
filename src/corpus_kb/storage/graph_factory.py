@@ -25,8 +25,6 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any, cast
 
-import asyncpg
-
 from corpus_kb.config import (
     AGE_ON_DUCKDB_ERROR,
     GRAPH_BACKEND_POSTGRES_ON_DUCKDB_ERROR,
@@ -39,6 +37,7 @@ from corpus_kb.storage.duckpgq import DUCKDB_GRAPH_BACKENDS
 from corpus_kb.storage.graph_store import GraphStore
 
 if TYPE_CHECKING:
+    import asyncpg
     from duckdb import DuckDBPyConnection
 
     from corpus_kb.storage.gateway import DuckDbGateway
@@ -112,6 +111,7 @@ async def create_graph_store(
     on DuckDB the recursive-CTE store is the only graph engine.
     """
     from corpus_kb.storage import AgeGraphStore, AgeUnavailableError, PostgresGraphStore
+    from corpus_kb.utils.pg_driver import pg_error_types
 
     database = cfg.get("database", {}) or {}
     selected = str(backend or database.get("backend") or "postgres")
@@ -144,10 +144,7 @@ async def create_graph_store(
                 store: GraphStore = AgeGraphStore(pool)
                 await store.search_entities("")  # probe AGE availability
                 return store
-            except (
-                AgeUnavailableError,
-                asyncpg.PostgresError,
-            ) as exc:
+            except (AgeUnavailableError, *pg_error_types()) as exc:
                 # Any probe Postgres error (permission denial, missing
                 # extension) falls back; the fallback store is the contract.
                 logger.warning(

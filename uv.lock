@@ -1089,10 +1089,9 @@ name = "corpus-kb"
 version = "0.1.1"
 source = { editable = "." }
 dependencies = [
-    { name = "asyncpg" },
     { name = "cymem" },
     { name = "defusedxml" },
-    { name = "eventsourcing", extra = ["postgres"] },
+    { name = "eventsourcing" },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "mcp", extra = ["cli"] },
@@ -1101,10 +1100,8 @@ dependencies = [
     { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' or (extra == 'extra-9-corpus-kb-docling' and extra == 'extra-9-corpus-kb-semchunk')" },
     { name = "ollama" },
     { name = "opentelemetry-api" },
-    { name = "pgvector" },
     { name = "preshed" },
     { name = "psutil" },
-    { name = "psycopg", extra = ["binary"] },
     { name = "pydantic" },
     { name = "python-pptx" },
     { name = "pyyaml" },
@@ -1206,6 +1203,12 @@ otel = [
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-sdk" },
 ]
+postgres = [
+    { name = "asyncpg" },
+    { name = "eventsourcing", extra = ["postgres"] },
+    { name = "pgvector" },
+    { name = "psycopg", extra = ["binary"] },
+]
 pynvml = [
     { name = "pynvml" },
 ]
@@ -1236,7 +1239,7 @@ ui = [
 
 [package.metadata]
 requires-dist = [
-    { name = "asyncpg", specifier = ">=0.29.0" },
+    { name = "asyncpg", marker = "extra == 'postgres'", specifier = ">=0.29.0" },
     { name = "bertopic", marker = "extra == 'topics'", specifier = ">=0.16" },
     { name = "cymem", specifier = "<2.0.14" },
     { name = "datasketch", marker = "extra == 'dedup'", specifier = ">=2.0,<3" },
@@ -1246,7 +1249,8 @@ requires-dist = [
     { name = "diff-cover", marker = "extra == 'dev'", specifier = ">=9.0" },
     { name = "docling", marker = "extra == 'docling'", specifier = ">=2.144" },
     { name = "duckdb", marker = "extra == 'duckdb'", specifier = ">=1.5,<2.0" },
-    { name = "eventsourcing", extras = ["postgres"], specifier = ">=9.0" },
+    { name = "eventsourcing", specifier = ">=9.0" },
+    { name = "eventsourcing", extras = ["postgres"], marker = "extra == 'postgres'", specifier = ">=9.0" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "fasttext-wheel", marker = "extra == 'quality'", specifier = ">=0.9.2" },
     { name = "gliner", marker = "extra == 'ml'", specifier = ">=0.2.13" },
@@ -1274,12 +1278,12 @@ requires-dist = [
     { name = "opentelemetry-exporter-otlp-proto-http", marker = "extra == 'otel'", specifier = ">=1.45" },
     { name = "opentelemetry-sdk", marker = "extra == 'otel'", specifier = ">=1.45" },
     { name = "peft", marker = "extra == 'tune'", specifier = ">=0.11" },
-    { name = "pgvector", specifier = ">=0.3.0" },
+    { name = "pgvector", marker = "extra == 'postgres'", specifier = ">=0.3.0" },
     { name = "poethepoet", marker = "extra == 'dev'", specifier = ">=0.24" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=4.0" },
     { name = "preshed", specifier = "<3.0.14" },
     { name = "psutil", specifier = ">=6.0" },
-    { name = "psycopg", extras = ["binary"], specifier = ">=3.1" },
+    { name = "psycopg", extras = ["binary"], marker = "extra == 'postgres'", specifier = ">=3.1" },
     { name = "pydantic", specifier = ">=2.0" },
     { name = "pynvml", marker = "extra == 'pynvml'" },
     { name = "pypdf", marker = "extra == 'docling'", specifier = ">=6.21" },
@@ -1327,7 +1331,7 @@ requires-dist = [
     { name = "vulture", marker = "extra == 'dev'", specifier = ">=2.10" },
     { name = "xenon", marker = "extra == 'dev'", specifier = ">=0.9" },
 ]
-provides-extras = ["graphqlite", "langextract", "pynvml", "duckdb", "latechunk", "quality", "inductive", "ml", "tune", "topics", "ui", "otel", "eval", "semchunk", "dedup", "calibrate", "code", "docling", "scan", "ocr-vl", "notebook", "classify", "setfit", "llamaindex", "dev"]
+provides-extras = ["graphqlite", "langextract", "pynvml", "duckdb", "postgres", "latechunk", "quality", "inductive", "ml", "tune", "topics", "ui", "otel", "eval", "semchunk", "dedup", "calibrate", "code", "docling", "scan", "ocr-vl", "notebook", "classify", "setfit", "llamaindex", "dev"]
 
 [[package]]
 name = "coverage"

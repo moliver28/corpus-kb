@@ -11,12 +11,14 @@ from __future__ import annotations
 
 import json
 from collections.abc import AsyncIterator
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
-import asyncpg
 import httpx
 import pytest
 from test_ingest_integrity import _FakePool, _LockConn
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.ingestion.base import TOKEN_BUDGET_CHARS, SourceProfile, validate_plan
 from corpus_kb.ingestion.strategies.web import WEB_STRATEGY_NAME, WebStructureStrategy

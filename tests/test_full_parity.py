@@ -29,10 +29,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
 
-import asyncpg
 import pytest
 from full_parity_corpus import (
     BATTERY,
@@ -59,6 +58,9 @@ from full_parity_corpus import (
     result_ids,
     seed_plan,
 )
+
+if TYPE_CHECKING:
+    import asyncpg
 
 pytest.importorskip("duckdb")
 
@@ -194,6 +196,8 @@ async def build_duck_leg(tmp_path: Path) -> DuckLeg:
 
 
 async def build_pg_leg(dsn: str) -> PgLeg:
+    import asyncpg
+
     pool = await asyncpg.create_pool(dsn, min_size=1, max_size=2)
     return PgLeg(pool)
 
@@ -236,6 +240,8 @@ def parity_pg_dsn() -> str:
     owner = research_db._PG_USER
 
     async def _create() -> str:
+        import asyncpg
+
         admin = await asyncpg.connect(research_db.super_dsn_for("postgres"))
         try:
             admin_statements = {
@@ -256,6 +262,8 @@ def parity_pg_dsn() -> str:
         return dsn
 
     async def _drop() -> None:
+        import asyncpg
+
         admin = await asyncpg.connect(research_db.super_dsn_for("postgres"))
         try:
             statements = {"drop": f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)'}
@@ -743,6 +751,8 @@ async def _pg_graph_envelope(parity_pg_dsn: str) -> dict[str, Any]:
     inserts the same fixed ids), and the relation upsert cannot dedupe a
     NULL-chunk triple — clear the tenant's graph rows first.
     """
+    import asyncpg
+
     from corpus_kb.storage.graph_store import PostgresGraphStore
     from corpus_kb.storage.tenant_conn import tenant_connection
     from corpus_kb.utils.models import Entity, Relation

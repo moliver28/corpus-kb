@@ -28,12 +28,14 @@ from __future__ import annotations
 from contextlib import ExitStack
 from io import StringIO
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 from unittest.mock import patch
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
-import asyncpg
 import pytest
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.config import load_config
 from corpus_kb.handlers.research_handler import ResearchHandler
@@ -109,6 +111,8 @@ def _cfg(dsn: str) -> dict[str, object]:
 
 
 async def _run_cycle(dsn: str, **kwargs: object) -> tuple[int, str]:
+    import asyncpg
+
     kwargs.setdefault("cfg", _cfg(dsn))
     pool = await asyncpg.create_pool(dsn)
     captured = StringIO()
@@ -144,6 +148,8 @@ def _projection_stack(
 
 
 async def _last_checkpoint(dsn: str) -> dict[str, object]:
+    import asyncpg
+
     pool = await asyncpg.create_pool(dsn)
     try:
         return await last_cycle_checkpoint(pool, TENANT)
@@ -152,6 +158,8 @@ async def _last_checkpoint(dsn: str) -> dict[str, object]:
 
 
 async def test_gray_zone_gate_converges_after_reviews(research_dsn: str, tmp_path: Path) -> None:
+    import asyncpg
+
     pool = await asyncpg.create_pool(research_dsn)
     try:
         # -- World: real ingest events, projected with the deterministic embedder.

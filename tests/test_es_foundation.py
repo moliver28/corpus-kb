@@ -17,11 +17,14 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 from uuid import UUID
 
-import asyncpg
 import pytest
 from research_db import TEST_TENANT, superuser_conn
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.domain.aggregates import Document
 from corpus_kb.projections.checkpoint import CheckpointManager
@@ -402,6 +405,8 @@ async def test_migration_016_rollback_and_reapply(research_pool, research_dsn):
     the research checkpoint; re-applying 016 restores the tables. Must stay
     LAST in this file (it drops tables other tests use)."""
     from pathlib import Path
+
+    import asyncpg
 
     migrations = Path(__file__).resolve().parent.parent / "src" / "corpus_kb" / "migrations"
 

@@ -23,10 +23,12 @@ phrase ascending.
 
 from __future__ import annotations
 
-from typing import Protocol, cast
+from typing import TYPE_CHECKING, Protocol, cast
 
-import asyncpg
 import numpy as np
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..classification import engine as classification_engine
 from ..errors import ValidationError

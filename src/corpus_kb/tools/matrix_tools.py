@@ -15,9 +15,10 @@ module; ``tools/analysis_tools.py`` is their only consumer.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.errors import ValidationError
 

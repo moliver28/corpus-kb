@@ -14,12 +14,14 @@ from __future__ import annotations
 import json
 from importlib import resources
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
-import asyncpg
 import pytest
 import yaml
 from starlette.testclient import TestClient
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.cli._plumbing import flow
 from corpus_kb.config import load_config

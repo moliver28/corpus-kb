@@ -27,13 +27,13 @@ import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
-import asyncpg
-
 from corpus_kb.contracts.model import DEFAULT_TENANT_ID
 from corpus_kb.errors import ConfigError, CorpusError, DatabaseUnavailableError
 from corpus_kb.storage.graph_factory import create_graph_store
+from corpus_kb.utils.pg_driver import is_pg_pool, require_asyncpg
 
 if TYPE_CHECKING:
+    import asyncpg
     from fastapi import FastAPI
 
     from corpus_kb.api.socket import JSONRPCServer
@@ -70,6 +70,8 @@ def wire_notebooks(http_app: object, cfg: dict[str, Any]) -> bool:
 async def initialize_postgres_pool(connection_string: str) -> asyncpg.Pool:
     """Create and return an asyncpg connection pool."""
     from corpus_kb.storage import connect as _connect
+
+    asyncpg = require_asyncpg()
 
     try:
         pool = await asyncpg.create_pool(
@@ -458,7 +460,7 @@ async def run_all(services: dict[str, Any]) -> None:
 async def shutdown(services: dict[str, Any]) -> None:
     """Graceful shutdown: close pools, stop projections."""
     pool = services["pool"]
-    if isinstance(pool, asyncpg.Pool):
+    if is_pg_pool(pool):
         await pool.close()
     gateway = services.get("gateway")
     if gateway is not None:

@@ -17,7 +17,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-import asyncpg
 
 from corpus_kb.contracts.model import DEFAULT_TENANT_ID as DEFAULT_TENANT
 from corpus_kb.dimensions import EMBEDDING_DIMENSIONS
@@ -28,6 +27,8 @@ logger = logging.getLogger(__name__)
 
 async def validate() -> bool:
     """Run all validation checks. Returns True if all pass."""
+    import asyncpg
+
     from corpus_kb.config import load_config
 
     cfg = load_config()
