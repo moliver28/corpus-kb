@@ -687,18 +687,6 @@ async def test_setup_skips_image_verify_via_cli_flag(tmp_path: Path) -> None:
     assert not cosign_calls
 
 
-def test_verify_postgres_image_missing_cosign_errors_clearly() -> None:
-    """_verify_postgres_image raises a clear error when cosign is not installed."""
-    with (
-        patch.object(install_module.shutil, "which", return_value=None),
-        pytest.raises(RuntimeError, match="cosign is required"),
-    ):
-        install_module._verify_postgres_image(
-            "ghcr.io/moliver28/corpus-kb-postgres:0.1.0-pg17",
-            skip_verify=False,
-        )
-
-
 def test_verify_postgres_image_failed_verification_errors_clearly() -> None:
     """_verify_postgres_image raises a clear error when cosign verify fails."""
     with (
@@ -990,3 +978,127 @@ def test_runtime_load_config_is_env_first(monkeypatch: Any, tmp_path: Path) -> N
     monkeypatch.setenv("CORPUS_KB_DATABASE_URL", "postgresql://from-env")
     config = runtime_load_config()
     assert config["database"]["connection_string"] == "postgresql://from-env"
+
+
+# ---------------------------------------------------------------------------
+# cosign auto-skip (perf program W1-a item 2)
+# ---------------------------------------------------------------------------
+
+
+def test_verify_postgres_image_warns_and_continues_without_cosign(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """cosign absent + verification on: one loud warning, then continue."""
+    monkeypatch.setattr(install_module.shutil, "which", lambda name: None)
+    runs: list[list[str]] = []
+    monkeypatch.setattr(
+        install_module.subprocess,
+        "run",
+        lambda cmd, **kw: runs.append(cmd) or subprocess.CompletedProcess(cmd, 0),
+    )
+    install_module._verify_postgres_image("ghcr.io/moliver28/corpus-kb-postgres:test", False)
+    text = capsys.readouterr().out
+    assert "WARNING" in text
+    assert "cosign not found" in text
+    assert "verify_image_signature" in text
+    assert not runs  # no cosign invocation was attempted
+
+
+def test_verify_postgres_image_failure_still_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    """cosign present + a failed verification stays a hard RuntimeError."""
+
+    def _fail_run(cmd: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
+        raise subprocess.CalledProcessError(1, cmd, output="", stderr="bad signature")
+
+    monkeypatch.setattr(install_module.shutil, "which", lambda name: "/usr/bin/cosign")
+    monkeypatch.setattr(install_module.subprocess, "run", _fail_run)
+    with pytest.raises(RuntimeError, match="signature verification failed"):
+        install_module._verify_postgres_image("ghcr.io/moliver28/corpus-kb-postgres:test", False)
+
+
+# ---------------------------------------------------------------------------
+# Layout-aware dependency install (perf program W1-a item 3)
+# ---------------------------------------------------------------------------
+
+
+def _run_deps_capture(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    captured: dict[str, Any] = {}
+
+    def _fake_run(args: list[str], cwd: str | None = None) -> subprocess.CompletedProcess[str]:
+        captured["args"] = args
+        captured["cwd"] = cwd
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr("corpus_kb._setup.deps_install.subprocess.run", _fake_run)
+    return captured
+
+
+def test_install_python_deps_default_is_plain_package_in_clone(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Clone + no --with-dev: non-editable `pip install .` at the checkout root."""
+    from corpus_kb._setup.deps_install import install_python_deps
+
+    monkeypatch.setattr("corpus_kb.install_layout.is_clone_layout", lambda: True)
+    monkeypatch.setattr("corpus_kb.install_layout.extra_install_cwd", lambda: str(tmp_path))
+    captured = _run_deps_capture(monkeypatch)
+    assert install_python_deps() == 0
+    assert captured["args"] == [sys.executable, "-m", "pip", "install", "."]
+    assert captured["cwd"] == str(tmp_path)
+    out = capsys.readouterr().out
+    assert "[Step 2/6] Installing Python dependencies: pip install ." in out
+    assert "install ...." not in out
+
+
+def test_install_python_deps_with_dev_restores_editable(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Clone + --with-dev: the historical editable dev install."""
+    from corpus_kb._setup.deps_install import install_python_deps
+
+    monkeypatch.setattr("corpus_kb.install_layout.is_clone_layout", lambda: True)
+    monkeypatch.setattr("corpus_kb.install_layout.extra_install_cwd", lambda: str(tmp_path))
+    captured = _run_deps_capture(monkeypatch)
+    assert install_python_deps(with_dev=True) == 0
+    assert captured["args"] == [sys.executable, "-m", "pip", "install", "-e", ".[dev]"]
+    assert captured["cwd"] == str(tmp_path)
+    assert 'pip install -e ".[dev]"' in capsys.readouterr().out
+
+
+def test_install_python_deps_default_package_form_when_installed(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Installed layout: `pip install corpus-kb`, no working directory."""
+    from corpus_kb._setup.deps_install import install_python_deps
+
+    monkeypatch.setattr("corpus_kb.install_layout.is_clone_layout", lambda: False)
+    monkeypatch.setattr("corpus_kb.install_layout.extra_install_cwd", lambda: None)
+    captured = _run_deps_capture(monkeypatch)
+    assert install_python_deps() == 0
+    assert captured["args"] == [sys.executable, "-m", "pip", "install", "corpus-kb"]
+    assert captured["cwd"] is None
+    out = capsys.readouterr().out
+    assert "[Step 2/6] Installing Python dependencies: pip install corpus-kb" in out
+
+
+def test_setup_parser_accepts_with_dev(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """--with-dev reaches setup_cmd (argparse surface pins the flag name)."""
+    seen: dict[str, bool] = {}
+
+    async def _fake_setup_cmd(
+        config: Any,
+        dry_run: bool,
+        fresh: bool,
+        build_local: bool = False,
+        skip_image_verify: bool = False,
+        backend: str = "postgres",
+        dsn: str = "",
+        with_dev: bool = False,
+    ) -> int:
+        seen["with_dev"] = with_dev
+        return 0
+
+    monkeypatch.setattr(install_module, "setup_cmd", _fake_setup_cmd)
+    monkeypatch.setattr(install_module, "load_config", lambda: {})
+    assert install_module.main(["setup", "--dry-run", "--with-dev"]) == 0
+    assert seen["with_dev"] is True

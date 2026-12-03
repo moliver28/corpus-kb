@@ -37,24 +37,34 @@ def test_setup_duck_refuses_skip_image_verify() -> None:
     _assert_refused(result, "--skip-image-verify")
 
 
+def test_setup_duck_refuses_with_dev() -> None:
+    result = runner.invoke(app, ["setup", "--backend", "duckdb", "--with-dev"])
+    _assert_refused(result, "--with-dev")
+
+
 def test_setup_pg_accepts_both() -> None:
     """Postgres targets pass the gate; the dry run prints and exits clean."""
-    refuse_pg_only_setup_flags("postgres", build_local=True, skip_image_verify=True)  # no raise
-    result = runner.invoke(app, ["setup", "--dry-run", "--build-local", "--skip-image-verify"])
+    refuse_pg_only_setup_flags(
+        "postgres", build_local=True, skip_image_verify=True, with_dev=True
+    )  # no raise
+    result = runner.invoke(
+        app, ["setup", "--dry-run", "--build-local", "--skip-image-verify", "--with-dev"]
+    )
     assert result.exit_code == 0, result.output
     assert "ERROR" not in result.output
 
 
 def test_refusal_message_under_20_words() -> None:
     """Every refusal sentence stays at or under the 20-word STE cap."""
-    for backend_flag in ("--build-local", "--skip-image-verify"):
-        kwargs = (
-            {"build_local": True, "skip_image_verify": False}
-            if backend_flag == "--build-local"
-            else {"build_local": False, "skip_image_verify": True}
-        )
+    base = {"build_local": False, "skip_image_verify": False, "with_dev": False}
+    cases = (
+        ("--build-local", {"build_local": True}),
+        ("--skip-image-verify", {"skip_image_verify": True}),
+        ("--with-dev", {"with_dev": True}),
+    )
+    for backend_flag, override in cases:
         with pytest.raises(ConfigError) as excinfo:
-            refuse_pg_only_setup_flags("duckdb", **kwargs)
+            refuse_pg_only_setup_flags("duckdb", **{**base, **override})
         message = str(excinfo.value)
         remediation = excinfo.value.remediation
         for sentence in message.split(". ") + remediation.split(". "):

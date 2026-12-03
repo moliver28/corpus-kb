@@ -1,18 +1,17 @@
 """Shared types and config readers for the quickstart step machine.
 
-The dataclasses every collaborator speaks (StepResult, the options,
-the injected dependencies, the outcome), the honest step states, the
-config-block readers, and the reranker copy. The runner lives in
-``quickstart.py``; the CLI wiring in ``cli_quickstart.py``.
+Imports NO asyncpg-adjacent module at run time, so the DuckDB route
+loads it freely.
 """
 
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Protocol
 
-from corpus_kb._setup.db_provision import DsnParts, PgProbe
-from corpus_kb._setup.schema_apply import SchemaApplyResult
+if TYPE_CHECKING:
+    from corpus_kb._setup.schema_apply import SchemaApplyResult
 
 STATE_OK = "OK"
 STATE_SKIP = "SKIP"
@@ -51,20 +50,47 @@ class StepResult:
 
 
 @dataclass
+class DsnParts:
+    """The five fields quickstart needs from a connection string."""
+
+    user: str
+    password: str
+    host: str
+    port: int
+    database: str
+
+
+@dataclass
+class PgProbe:
+    """One DSN probe outcome; the flags drive quickstart's resolution.
+
+    ``database_missing`` means the SERVER answered but the named
+    database does not exist; ``auth_failed`` means the role is missing
+    or the password is wrong. Both are provisionable states.
+    """
+
+    ok: bool
+    detail: str
+    database_missing: bool = False
+    auth_failed: bool = False
+
+
+@dataclass
 class QuickstartOptions:
-    """The CLI flags of one quickstart run."""
+    """The CLI flags of one quickstart run (backend resolved upstream)."""
 
     dsn: str | None = None
     superuser_dsn: str | None = None
     no_write: bool = False
     pull_models: bool = True
     json_output: bool = False
+    backend: str = ""
 
 
 OllamaGet = Callable[[str, str], Awaitable[tuple[int, dict[str, object]] | None]]
 PgProbeFn = Callable[[str], Awaitable[PgProbe]]
 ProvisionFn = Callable[[str, DsnParts], Awaitable[str]]
-ApplySchemaFn = Callable[[str], Awaitable[SchemaApplyResult]]
+ApplySchemaFn = Callable[[str], Awaitable["SchemaApplyResult"]]
 PullFn = Callable[[str], int]
 DoctorFn = Callable[[dict[str, object]], Awaitable[int]]
 
@@ -83,6 +109,40 @@ class QuickstartDeps:
     pull_model: PullFn
     run_doctor: DoctorFn
     set_env_dsn: Callable[[str], None]
+
+
+class RouteRunner(Protocol):
+    """The runner surface the routes use (structural, so no import edge).
+
+    Members mirror the runner's private collaborators on purpose: the
+    routes are the runner's own split halves, not outside callers.
+    """
+
+    outcome: QuickstartOutcome
+    _opts: QuickstartOptions
+    _deps: QuickstartDeps
+    _adopted: str | None
+    _adopted_backend: str
+    _superuser_dsn: str | None
+
+    @property
+    def _configured(self) -> str: ...
+
+    def _add(
+        self,
+        name: str,
+        state: str,
+        detail: str,
+        extra: tuple[str, ...] = (),
+        *,
+        gates_exit: bool = True,
+    ) -> None: ...
+
+    async def _preflight_ollama(self) -> None: ...
+
+    async def _step_models(self) -> None: ...
+
+    async def _step_doctor(self) -> None: ...
 
 
 @dataclass
@@ -116,6 +176,59 @@ def runtime_dsn(config: dict[str, object]) -> str:
     if not dsn:
         raise ValueError("No database.connection_string in the config (or CORPUS_KB_DATABASE_URL)")
     return dsn
+
+
+def _backend_from_dsn(dsn: str) -> str | None:
+    """Infer backend from an explicit DSN or bare ``.duckdb`` file path."""
+    lower = dsn.strip().lower()
+    if lower.startswith("duckdb:") or lower.endswith(".duckdb"):
+        return "duckdb"
+    return "postgres" if lower.startswith(("postgres://", "postgresql://")) else None
+
+
+def choose_backend(
+    config: dict[str, object], prompt: Callable[[], str], *, dsn: str | None = None
+) -> str:
+    """Resolve storage backend: --dsn, env vars, user config, else prompt."""
+    import os
+
+    if dsn:
+        by_flag = _backend_from_dsn(dsn)
+        if by_flag is not None:
+            return by_flag
+    env_backend = os.environ.get("CORPUS_KB_DATABASE_BACKEND", "").strip()
+    if env_backend:
+        return env_backend
+    env_dsn = os.environ.get("CORPUS_KB_DATABASE_URL", "").strip()
+    if env_dsn:
+        by_env = _backend_from_dsn(env_dsn)
+        if by_env is not None:
+            return by_env
+    block = cfg_dict(config, "database")
+    written = _user_database_keys()
+    if "backend" in written:
+        return cfg_str(block, "backend", "postgres")
+    if "connection_string" in written:
+        return _backend_from_dsn(cfg_str(block, "connection_string")) or "postgres"
+    answer = (prompt() or "").strip().lower()
+    return "postgres" if answer.startswith("p") else "duckdb"
+
+
+def _user_database_keys() -> set[str]:
+    """The database keys the user's config file actually names."""
+    import yaml
+
+    from corpus_kb.config import config_file_path
+
+    path = config_file_path()
+    if path is None:
+        return set()
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return set()
+    database = raw.get("database") if isinstance(raw, dict) else None
+    return set(database) if isinstance(database, dict) else set()
 
 
 def model_present(present: set[str], model: str) -> bool:

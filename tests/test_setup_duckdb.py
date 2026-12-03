@@ -6,6 +6,7 @@ the network-touching extension install is patched.
 
 from __future__ import annotations
 
+import asyncio
 import sqlite3
 from io import StringIO
 from pathlib import Path
@@ -291,3 +292,55 @@ def test_preinstall_extensions_offline_note_keeps_going(
     assert rc == 1
     text = out.getvalue()
     assert "extension_directory" in text
+
+
+# --- layout-aware extra install (perf program W1-a item 1) -----------------
+
+
+def test_ensure_duckdb_extra_runs_layout_args(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The pip argv and cwd come from install_layout, not a hardcoded clone form."""
+    from corpus_kb._setup.setup_duckdb import ensure_duckdb_extra
+
+    seen: dict[str, Any] = {}
+
+    def _fake_run(args: list[str], cwd: str | None = None, check: bool = True) -> Any:
+        seen["args"] = args
+        seen["cwd"] = cwd
+        return type("R", (), {"returncode": 0})()
+
+    monkeypatch.setattr("corpus_kb._setup.setup_duckdb.duckdb_extra_needed", lambda: True)
+    monkeypatch.setattr("corpus_kb._setup.setup_duckdb.subprocess.run", _fake_run)
+    monkeypatch.setattr(
+        "corpus_kb._setup.setup_duckdb.extra_install_args", lambda extra: ["pip-argv", extra]
+    )
+    monkeypatch.setattr("corpus_kb._setup.setup_duckdb.extra_install_cwd", lambda: "/checkout")
+    monkeypatch.setattr(
+        "corpus_kb._setup.setup_duckdb.extra_install_command",
+        lambda extra: f"pip install corpus-kb[{extra}]",
+    )
+    out = StringIO()
+    with patch("sys.stdout", out):
+        rc = ensure_duckdb_extra()
+    assert rc == 0
+    assert seen["args"] == ["pip-argv", "duckdb"]
+    assert seen["cwd"] == "/checkout"
+    # The display is honest for THIS layout, not always the editable form.
+    assert "pip install corpus-kb[duckdb]" in out.getvalue()
+
+
+def test_dry_run_prints_layout_correct_command(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The dry-run plan shows the package form when pipx-installed."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("corpus_kb._setup.setup_duckdb.duckdb_extra_needed", lambda: True)
+    monkeypatch.setattr(
+        "corpus_kb._setup.setup_duckdb.extra_install_command",
+        lambda extra: f'pip install "corpus-kb[{extra}]"',
+    )
+    out = StringIO()
+    with patch("sys.stdout", out):
+        rc = asyncio.run(setup_duckdb_cmd({}, dry_run=True, dsn_arg=""))
+    assert rc == 0
+    assert 'pip install "corpus-kb[duckdb]"' in out.getvalue()
+    assert "-e" not in out.getvalue()
