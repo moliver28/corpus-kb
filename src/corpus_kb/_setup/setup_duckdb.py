@@ -20,14 +20,17 @@ from __future__ import annotations
 import importlib.util
 import sqlite3
 import subprocess
-import sys
 from contextlib import closing
 from pathlib import Path
 from typing import Any
 
 from corpus_kb._setup.config_writeback import config_write_target, write_database_pair
-from corpus_kb._setup.migrate import run_migrations
 from corpus_kb._setup.setup_common import install_surface
+from corpus_kb.install_layout import (
+    extra_install_args,
+    extra_install_command,
+    extra_install_cwd,
+)
 from corpus_kb.storage.duckdb_support import duckdb_path_to_conn_string, events_sidecar_path
 
 #: The default analytics file, relative to the working directory.
@@ -68,14 +71,14 @@ def duckdb_extra_needed() -> bool:
 
 
 def ensure_duckdb_extra() -> int:
-    """Install the ``[duckdb]`` extra into the active environment when missing."""
+    """Install the ``[duckdb]`` extra when missing, layout-aware (W1-a item 1)."""
     if not duckdb_extra_needed():
         print("[Step 1/5] duckdb python package: already installed")
         return 0
-    print('[Step 1/5] Installing the duckdb python package: pip install -e ".[duckdb]"')
+    print(f"[Step 1/5] Installing the duckdb python package: {extra_install_command('duckdb')}")
     result = subprocess.run(
-        [sys.executable, "-m", "pip", "install", "-e", ".[duckdb]"],
-        cwd=".",
+        extra_install_args("duckdb"),
+        cwd=extra_install_cwd(),
         check=False,
     )
     if result.returncode:
@@ -84,9 +87,16 @@ def ensure_duckdb_extra() -> int:
 
 
 async def provision_analytics(dsn: str) -> int:
-    """Create the .duckdb file and apply migrations_duckdb (shared runner)."""
+    """Create the .duckdb file and apply migrations_duckdb (shared runner).
+
+    The migrate runner is imported at call time: its module graph keeps
+    the Postgres branch importable, and the DuckDB path must not require
+    asyncpg (the ``[postgres]`` extra target).
+    """
     print(f"[Step 2/5] Analytics file and migrations: {dsn}")
     try:
+        from corpus_kb._setup.migrate import run_migrations
+
         await run_migrations(dsn)
     except Exception as exc:
         print(f"  ERROR: migrations failed: {exc}")
@@ -170,7 +180,7 @@ def print_duckdb_plan(dsn: str, sidecar: str, config_path: Path, extra_needed: b
     """The exact steps an apply run would execute. Prints only."""
     print("\nThis plan would:")
     if extra_needed:
-        print('  1. run: pip install -e ".[duckdb]"')
+        print(f"  1. run: {extra_install_command('duckdb')}")
     else:
         print("  1. keep the installed duckdb python package")
     print(f"  2. create the analytics file and apply migrations: {dsn}")

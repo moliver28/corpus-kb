@@ -102,7 +102,7 @@ async def _bootstrap_old_shape() -> asyncpg.Connection:
         "ALTER TABLE chunks_vectors ADD CONSTRAINT vector_not_null CHECK (vector IS NOT NULL)"
     )
 
-    from corpus_kb._setup.migrate import ensure_migrations_table
+    from corpus_kb._setup.migrate_postgres import ensure_migrations_table
 
     await ensure_migrations_table(conn)
     for path in sorted(MIGRATIONS.iterdir()):

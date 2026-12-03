@@ -25,12 +25,6 @@ import logging
 import re
 from typing import TYPE_CHECKING
 
-from corpus_kb._setup.migrate_postgres import (  # noqa: F401 — historical import surface
-    applied_migrations,
-    ensure_migrations_table,
-    prepare_age_session,
-    run_postgres_migrations,
-)
 from corpus_kb._setup.migrate_report import MigrateReport
 from corpus_kb._setup.store_width import (
     configured_embedding_dims,
@@ -200,6 +194,10 @@ async def run_migrations(
         return await asyncio.to_thread(
             run_duckdb_migrations, connection_string, dry_run, embedding_dims=dims
         )
+    # Imported at call time: the DuckDB route must not require asyncpg
+    # (the [postgres] extra target).
+    from corpus_kb._setup.migrate_postgres import run_postgres_migrations
+
     return await run_postgres_migrations(
         connection_string,
         superuser_dsn=superuser_dsn,
