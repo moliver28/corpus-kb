@@ -9,14 +9,17 @@ outcome — a real download always names its target — so the parity
 harness driving default parameters never starts a multi-gigabyte
 download. ``models_use`` refuses a width-mismatched model with the
 exact migration command (the dimension guard). Surfaces: MCP, CLI,
-HTTP — the socket spec stays off (the demo-load precedent; the family
-is an operator command, not a request path). Registry-first rule: the
-rows landed before the handlers. All strings are plain English.
+HTTP, and socket (F3b, one runtime: every catalogue op is
+socket-reachable, so a CLI or MCP call beside the running server routes
+the same envelope through it; the server never pulls during an embed
+request, and ``models_pull`` stays the operator's provisioning command).
+Registry-first rule: the rows landed before the handlers. All strings
+are plain English.
 """
 
 from __future__ import annotations
 
-from corpus_kb.contracts.model import CLI, HTTP, MCP, Operation, ParamSpec, SurfaceSpec
+from corpus_kb.contracts.model import CLI, HTTP, MCP, SOCKET, Operation, ParamSpec, SurfaceSpec
 
 MODELS_PULL_ENVELOPE = ("status", "target", "provider", "notes")
 MODELS_LIST_ENVELOPE = ("status", "models", "installed_count", "count")
@@ -39,6 +42,7 @@ MODELS_OPERATIONS: tuple[Operation, ...] = (
             SurfaceSpec(MCP, "models_pull"),
             SurfaceSpec(CLI, "models pull"),
             SurfaceSpec(HTTP, "/api/models/pull", "POST"),
+            SurfaceSpec(SOCKET, "models_pull"),
         ),
         exit_codes=(0, 1, 3),
     ),
@@ -56,6 +60,7 @@ MODELS_OPERATIONS: tuple[Operation, ...] = (
             SurfaceSpec(MCP, "models_list"),
             SurfaceSpec(CLI, "models list"),
             SurfaceSpec(HTTP, "/api/models", "GET"),
+            SurfaceSpec(SOCKET, "models_list"),
         ),
         exit_codes=(0,),
     ),
@@ -74,6 +79,7 @@ MODELS_OPERATIONS: tuple[Operation, ...] = (
             SurfaceSpec(MCP, "models_use"),
             SurfaceSpec(CLI, "models use"),
             SurfaceSpec(HTTP, "/api/models/use", "POST"),
+            SurfaceSpec(SOCKET, "models_use"),
         ),
         exit_codes=(0, 1, 3),
     ),

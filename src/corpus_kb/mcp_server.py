@@ -25,7 +25,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import sys
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from mcp.server.mcpserver import MCPServer
 
@@ -45,13 +45,17 @@ SERVER_INSTRUCTIONS = (
 )
 
 
-def build_mcp_server(pg_pool: asyncpg.Pool, config: dict[str, object] | None = None) -> MCPServer:
-    """Build the MCP server over one shared pool.
+def build_mcp_server(
+    pg_pool: asyncpg.Pool | None, config: dict[str, object] | None = None, *, route: Any = None
+) -> MCPServer:
+    """Build the MCP server over one shared pool (or one socket route).
 
     Every catalogue operation with an MCP surface, plus every
     ``surface_registry`` research/coding row, becomes a tool. Registration
     fails loudly on registry drift (a row without a function, a catalogue
-    parameter the shared function does not take).
+    parameter the shared function does not take). ``route`` (F3b) set:
+    the pool stays ``None`` and every tool call forwards over the socket
+    (``mcp_route``) — no second open of the store the server holds.
     """
     from corpus_kb.mcp_tools import register_catalogue_tools, register_registry_tools
     from corpus_kb.surface_registry import SERVER_DESCRIPTION, SERVER_NAME
@@ -61,17 +65,17 @@ def build_mcp_server(pg_pool: asyncpg.Pool, config: dict[str, object] | None = N
         description=SERVER_DESCRIPTION,
         instructions=SERVER_INSTRUCTIONS,
     )
-    registered = register_catalogue_tools(server, pg_pool, config)
-    registered += register_registry_tools(server, pg_pool, config, tuple(registered))
+    registered = register_catalogue_tools(server, pg_pool, config, route=route)
+    registered += register_registry_tools(server, pg_pool, config, tuple(registered), route=route)
     logger.info("MCP server built with %d tools", len(registered))
     return server
 
 
 async def _serve_stdio() -> None:
-    """One event loop for the store and the protocol: config, open, serve."""
+    """One event loop for the store (or route) and the protocol."""
     from corpus_kb._setup.version_guard import assert_store_supported
     from corpus_kb.config import load_config
-    from corpus_kb.socket_client import refuse_if_routed
+    from corpus_kb.socket_client import resolve_route
     from corpus_kb.storage.connect import config_conn_str, open_pool_typed_store
 
     cfg = load_config()
@@ -81,26 +85,31 @@ async def _serve_stdio() -> None:
             "No database connection string. Set CORPUS_KB_DATABASE_URL or "
             "configure database.connection_string in config.yaml."
         )
-    # F3a routing seam: a live server serving THIS store refuses the
-    # second single-writer open with a typed error, before the pool opens.
-    await refuse_if_routed(cfg)
-    # Boot guard (W5-a): a store NEWER than this code refuses, typed,
-    # before the pool opens; older or fresh stores proceed unchanged.
-    backend = "duckdb" if conn_str.startswith("duckdb:") else "postgres"
-    await assert_store_supported(conn_str, backend)
+    # F3b routing seam: a live server serving THIS store becomes THE
+    # runtime. Every catalogue tool forwards over the socket; this
+    # process never opens the single-writer file a second time. The
+    # identity check inside resolve_route carries the version guard.
+    route = await resolve_route(cfg)
+    pool = None
+    if route is None:
+        # Boot guard (W5-a): a store NEWER than this code refuses, typed,
+        # before the pool opens; older or fresh stores proceed unchanged.
+        backend = "duckdb" if conn_str.startswith("duckdb:") else "postgres"
+        await assert_store_supported(conn_str, backend)
+        try:
+            pool = await open_pool_typed_store(conn_str)
+        except Exception as exc:
+            raise DatabaseUnavailableError(
+                f"Failed to connect to the database at {conn_str}: {exc}",
+                remediation="Run corpus-kb setup. Check the DSN and credentials.",
+            ) from exc
     try:
-        pool = await open_pool_typed_store(conn_str)
-    except Exception as exc:
-        raise DatabaseUnavailableError(
-            f"Failed to connect to the database at {conn_str}: {exc}",
-            remediation="Run corpus-kb setup. Check the DSN and credentials.",
-        ) from exc
-    try:
-        server = build_mcp_server(pool, cfg)
+        server = build_mcp_server(pool, cfg, route=route)
         logger.info("Serving MCP tools over stdio")
         await server.run_stdio_async()
     finally:
-        await pool.close()
+        if pool is not None:
+            await pool.close()
         logger.info("MCP stdio server stopped; store closed")
 
 

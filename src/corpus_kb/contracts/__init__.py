@@ -59,6 +59,8 @@ from corpus_kb.contracts.model import (
     SkippedOperation,
     SurfaceSpec,
     error_triplet,
+    socket_method_for_mcp_tool,
+    socket_method_for_op,
     surfaces_of,
 )
 
@@ -98,6 +100,8 @@ __all__ = [
     "SurfaceSpec",
     "error_triplet",
     "get_operation",
+    "socket_method_for_mcp_tool",
+    "socket_method_for_op",
     "surfaces_of",
 ]
 
