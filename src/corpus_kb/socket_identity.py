@@ -64,14 +64,19 @@ def write_token(cfg: dict[str, Any]) -> str:
     """Create the server's random token file (mode 0600) and return it.
 
     Every start writes a fresh token, so a stale file from a crashed
-    server never authenticates a new one. Windows ignores the POSIX mode;
-    the file still lands under the user profile, and the TCP endpoint is
-    loopback-only.
+    server never authenticates a new one. The mode is enforced AFTER the
+    open too (``os.fchmod``): a pre-existing looser-mode file is tightened
+    before the fresh token lands in it. Windows ignores the POSIX mode
+    (chmod is a documented no-op there); the file still lands under the
+    user profile, and the TCP endpoint is loopback-only.
     """
     path = token_path(cfg)
     token = secrets.token_hex(32)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    fchmod = getattr(os, "fchmod", None)  # POSIX only; chmod is a no-op on Windows
+    if fchmod is not None:
+        fchmod(fd, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         handle.write(token)
     return token
@@ -90,10 +95,14 @@ def read_token(cfg: dict[str, Any]) -> str | None:
 def _canonical_store_id(conn_str: str) -> str:
     """The id the fingerprint hashes: a resolved path or the DSN text.
 
-    DuckDB: the resolved absolute path, slash-normalized and lowercased,
-    so two spellings of one file agree. Postgres: the DSN text as the
-    config resolution produced it — the digest is one-way, so no
-    credential ever travels.
+    DuckDB: the resolved absolute path through ``os.path.normcase`` (the
+    file system's own case rules: lowercased on Windows and default
+    macOS, IDENTITY on POSIX, so two case-variant paths stay two stores
+    there) and slash-normalized, so two spellings of one file agree. A
+    case-insensitive spelling mismatch therefore fails CLOSED as a typed
+    mismatch refusal instead of routing into the wrong store. Postgres:
+    the DSN text as the config resolution produced it — the digest is
+    one-way, so no credential ever travels.
     """
     from corpus_kb.storage.connect import is_duckdb_dsn
 
@@ -101,7 +110,7 @@ def _canonical_store_id(conn_str: str) -> str:
         from corpus_kb.storage.duckdb_support import duckdb_conn_string_to_path
 
         resolved = Path(duckdb_conn_string_to_path(conn_str)).resolve()
-        return str(resolved).replace("\\", "/").lower()
+        return os.path.normcase(str(resolved)).replace("\\", "/")
     return conn_str
 
 

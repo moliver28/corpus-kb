@@ -18,14 +18,8 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from corpus_kb.cli._plumbing import ValidateMode, validate_kwargs
-from corpus_kb.cli.cli_ingest import (
-    INGEST_EXIT_CONFIG,
-    INGEST_EXIT_FAILED,
-    INGEST_EXIT_OK,
-    _ingest_exit_code,
-    _resolve_files,
-)
+from corpus_kb.cli._plumbing import EXIT_FAILED, EXIT_OK, ValidateMode, validate_kwargs
+from corpus_kb.cli.cli_ingest import INGEST_EXIT_CONFIG, _ingest_exit_code, _resolve_files
 from corpus_kb.cli.cli_ingest_views import print_ingest_result
 from corpus_kb.errors import CorpusError
 
@@ -49,6 +43,31 @@ def _refused(exc: CorpusError) -> int:
     print(f"ERROR: {exc}")
     print(f"Fix: {exc.remediation}")
     return exc.cli_exit
+
+
+def text_result_exit(result: dict[str, object], json_output: bool) -> int:
+    """The text op's exit for one pipeline envelope — BOTH paths share it.
+
+    The unrouted ``ingest-text`` flow and the routed flow call this, so
+    the exit codes cannot drift: 0 ingested, 1 failed (the text command's
+    documented table; degraded ``partial`` embeddings are a failure, not
+    the files command's 2).
+    """
+    if json_output:
+        # The EXACT pipeline envelope — no reshaping, no added keys.
+        print(json.dumps(result, indent=2, default=str))
+        return EXIT_OK if result.get("status") == "success" else EXIT_FAILED
+    status = str(result.get("status", "error"))
+    if status != "success":
+        print(f"ingest-text: {status}")
+        return EXIT_FAILED
+    profile = result.get("profile")
+    profile_note = f", profile {profile}" if profile is not None else ""
+    print(
+        f"ingested {result.get('document_id')}: {result.get('chunk_count')} chunks, "
+        f"{result.get('entity_count')} entities{profile_note}"
+    )
+    return EXIT_OK
 
 
 async def ingest_files_routed(
@@ -96,7 +115,12 @@ async def ingest_text_routed(
     json_output: bool,
     validate: ValidateMode | None,
 ) -> int:
-    """The routed ``ingest-text`` flow: one ``ingest_text`` request."""
+    """The routed ``ingest-text`` flow: one ``ingest_text`` request.
+
+    The envelope exits come from :func:`text_result_exit` — the SAME
+    mapping the unrouted command uses, so the exit codes cannot drift
+    with a server live.
+    """
     from corpus_kb.socket_client import send_request
 
     params: dict[str, object] = {"text": text, "source": source, "source_type": source_type}
@@ -107,18 +131,4 @@ async def ingest_text_routed(
         )
     except CorpusError as exc:
         return _refused(exc)
-    if json_output:
-        # The EXACT pipeline envelope — no reshaping, no added keys.
-        print(json.dumps(result, indent=2, default=str))
-        return INGEST_EXIT_OK if result.get("status") == "success" else INGEST_EXIT_FAILED
-    status = str(result.get("status", "error"))
-    if status != "success":
-        print(f"ingest-text: {status}")
-        return INGEST_EXIT_FAILED
-    profile = result.get("profile")
-    profile_note = f", profile {profile}" if profile is not None else ""
-    print(
-        f"ingested {result.get('document_id')}: {result.get('chunk_count')} chunks, "
-        f"{result.get('entity_count')} entities{profile_note}"
-    )
-    return INGEST_EXIT_OK
+    return text_result_exit(result, json_output)

@@ -191,6 +191,27 @@ async def test_identity_send_to_old_protocol_refuses() -> None:
 
 
 @pytest.mark.asyncio
+async def test_posix_case_variant_store_refuses_typed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A POSIX case-variant store mismatch fails CLOSED as a typed refusal.
+
+    Momus P2: under an identity ``normcase`` (POSIX simulation) the two
+    case-variant files hash differently, so ``resolve_route`` raises the
+    typed mismatch refusal instead of ever routing into the wrong store.
+    """
+    if sys.platform == "win32":
+        pytest.skip("normcase lowercases on Windows; the match is correct there")
+    import os as os_module
+
+    monkeypatch.setattr(os_module.path, "normcase", lambda p: p)
+    cfg = _cfg("duckdb:///case.duckdb")
+    async with _live_server(cfg, _identity("duckdb:///Case.duckdb")):
+        await _wait_live(cfg)
+        with pytest.raises(ConflictError) as excinfo:
+            await resolve_route(cfg)
+    assert "Case.duckdb" in str(excinfo.value)
+
+
+@pytest.mark.asyncio
 async def test_random_listener_on_the_endpoint_answers_none() -> None:
     """A non-corpus-kb program holding the port never hijacks the CLI.
 

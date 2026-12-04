@@ -91,6 +91,14 @@ async def test_missing_token_is_refused(server: JSONRPCServer) -> None:
     assert response["error"]["code"] == -32002
 
 
+async def test_non_string_token_is_refused(server: JSONRPCServer) -> None:
+    """A non-string token member (constant-time compare) is refused."""
+    payload = _identity_request()
+    payload["token"] = 12345
+    response = await _call(server, payload)
+    assert response["error"]["code"] == -32002
+
+
 async def test_correct_token_reaches_dispatch(server: JSONRPCServer) -> None:
     """A matching token passes; an unknown method still answers -32601."""
     payload = _identity_request()

@@ -18,7 +18,6 @@ failures there). Every outcome is PRINTED or emitted as ``--json``.
 
 from __future__ import annotations
 
-import json
 import sys
 
 import typer
@@ -28,7 +27,6 @@ import typer
 from corpus_kb.cli._plumbing import (
     _VALIDATE_OPT,
     EXIT_FAILED,
-    EXIT_OK,
     ValidateMode,
     validate_kwargs,
 )
@@ -77,21 +75,9 @@ async def _ingest_text_flow(
         return EXIT_FAILED
     finally:
         await pool.close()
-    if json_output:
-        # The EXACT pipeline envelope — no reshaping, no added keys.
-        print(json.dumps(result, indent=2, default=str))
-        return EXIT_OK if result.get("status") == "success" else EXIT_FAILED
-    status = str(result.get("status", "error"))
-    if status != "success":
-        print(f"ingest-text: {status}")
-        return EXIT_FAILED
-    profile = result.get("profile")
-    profile_note = f", profile {profile}" if profile is not None else ""
-    print(
-        f"ingested {result.get('document_id')}: {result.get('chunk_count')} chunks, "
-        f"{result.get('entity_count')} entities{profile_note}"
-    )
-    return EXIT_OK
+    from corpus_kb.cli.cli_ingest_route import text_result_exit
+
+    return text_result_exit(result, json_output)
 
 
 def ingest_text(

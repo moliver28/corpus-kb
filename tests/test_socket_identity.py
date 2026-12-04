@@ -9,6 +9,7 @@ same config, so two processes agree without a shared parent.
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -106,6 +107,42 @@ def test_write_token_creates_a_random_mode_0600_file(
     second = write_token(cfg)
     assert second != first
     assert path.read_text(encoding="utf-8").strip() == second
+
+
+def test_posix_case_variants_do_not_share_a_fingerprint(monkeypatch: pytest.MonkeyPatch) -> None:
+    """normcase is identity on POSIX: two case-variant paths stay two stores.
+
+    Momus P2: the old unconditional ``.lower()`` collided them, which
+    made ``resolve_route`` fail OPEN (route into the wrong file). The
+    Windows arm is skipped — there normcase lowercases, and NTFS is
+    case-insensitive, so the match is correct.
+    """
+    if sys.platform == "win32":
+        pytest.skip("normcase lowercases on Windows; the match is correct there")
+    monkeypatch.setattr(os.path, "normcase", lambda p: p)
+    assert store_fingerprint("duckdb:///data/KB.duckdb") != store_fingerprint(
+        "duckdb:///data/kb.duckdb"
+    )
+
+
+def test_write_token_tightens_a_pre_existing_loose_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """fchmod tightens the mode even when the token file already existed."""
+    if sys.platform == "win32":
+        pytest.skip("POSIX mode semantics; chmod is a no-op on Windows")
+    home = tmp_path / "home"
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("HOME", str(home))
+    cfg = {"server": {"port": 8124}}
+    path = token_path(cfg)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("stale", encoding="utf-8")
+    path.chmod(0o644)
+
+    write_token(cfg)
+
+    assert path.stat().st_mode & 0o777 == 0o600
 
 
 def test_identity_method_is_reserved_name() -> None:

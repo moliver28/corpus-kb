@@ -9,24 +9,24 @@ its own ``socket_code`` (issue #304); plain exceptions stay -32603.
 
 F3a: taxonomy error bodies carry the declared extras ``type`` and
 ``remediation`` (``corpus_kb/socket_frames.py``), so a client rebuilds the
-typed failure — one exit per class, the Fix line on the wire. The
-reader cap is ``SOCKET_LINE_LIMIT`` (64 KiB) on both ends; an over-limit
-line answers a typed ``payload_too_large`` frame. The per-request TOKEN
-is enforced only on servers started with one. The reserved
-``server_info`` method answers the store fingerprint, the package
-version, the read counter, and the store name OUTSIDE the op catalogue.
+typed failure — one exit per class, the Fix line on the wire. The reader
+cap is ``SOCKET_LINE_LIMIT`` (64 KiB) on both ends; an over-limit line
+answers a typed ``payload_too_large`` frame. The per-request TOKEN is
+enforced only on servers started with one (constant-time compare), and
+the reserved ``server_info`` method answers the store fingerprint,
+version, read counter, and store name OUTSIDE the op catalogue.
 
 The endpoint (issue #348) lives in ``corpus_kb/socket_target.py``, the
 identity facts in ``corpus_kb/socket_identity.py``, the wire frames in
-``corpus_kb/socket_frames.py``, and the client in ``corpus_kb/socket_client.py``.
-The method table lives in ``api/socket_ops.py``: one arm per catalogue
-operation.
+``corpus_kb/socket_frames.py``, the client in ``corpus_kb/socket_client.py``;
+the method table (one arm per catalogue operation) in ``api/socket_ops.py``.
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 import json
 import logging
 import sys
@@ -71,10 +71,8 @@ class JSONRPCServer:
 
     ``socket_path`` is the resolved endpoint from
     :func:`corpus_kb.socket_target.resolve_socket_target`: a unix
-    socket file path (POSIX) or a TCP port number (Windows).
-    ``token``/``identity`` come from the start wiring (it writes the
-    token file and computes the store facts); a bare construction —
-    in-process test legs — enforces nothing.
+    socket file path (POSIX) or a TCP port number (Windows). A bare
+    construction — in-process test legs — enforces nothing.
     """
 
     def __init__(
@@ -219,7 +217,8 @@ class JSONRPCServer:
         """True when the request carries this server's token (None = open)."""
         if self._token is None:
             return True
-        return req.get("token") == self._token
+        presented = req.get("token")
+        return isinstance(presented, str) and hmac.compare_digest(presented, self._token)
 
     async def _dispatch(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
         """Dispatch one RPC method through the shared arm table."""
