@@ -128,6 +128,11 @@ class DuckDbGateway(DuckDbTxMixin):
         # execute serves DML+DDL. Qualified SQL dies here, before any lock.
         # map_pg_casts + bind_params let Postgres-flavored statements and
         # uuid binds run unchanged (issue #330: the one translation site).
+        # One counted read (F3a): the reserved server_info method reports
+        # this number (utils.read_counter); writes are never counted.
+        from corpus_kb.utils.read_counter import count_read
+
+        count_read()
         _reject_corpus_qualified(sql)
         sql = map_pg_casts(sql)
         params = bind_params(args)

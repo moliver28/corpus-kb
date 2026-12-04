@@ -55,6 +55,12 @@ async def wired_store(
     unparseable DSN raises ConfigError, an unreachable database raises
     DatabaseUnavailableError, and the gateway's typed lock error passes
     through unchanged.
+
+    F3a routing seam: when a live server serves THIS store (identity
+    verified over the socket), this bootstrap refuses with a typed
+    ConflictError instead of opening the single-writer file a second
+    time. Its operations learn to route in F3b; until then the refusal
+    is the honest answer.
     """
     from corpus_kb.config import load_config
     from corpus_kb.errors import (
@@ -63,9 +69,11 @@ async def wired_store(
         DatabaseUnavailableError,
         ValidationError,
     )
+    from corpus_kb.socket_client import refuse_if_routed
 
     if cfg is None:
         cfg = load_config()
+    await refuse_if_routed(cfg)
     # The reported DSN is the OPENED one: config_conn_str prefixes a bare
     # path when the backend is duckdb, so app/event-store resolution and
     # the handler DSNs follow the same file the store opened (issue #330).

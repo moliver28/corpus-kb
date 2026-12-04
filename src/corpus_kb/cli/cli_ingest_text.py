@@ -6,7 +6,9 @@ Top-level command registered on the main app (see ``register``):
     and a document type. ``-`` reads the text from stdin. The command
     calls the SAME handler the MCP + HTTP + socket surfaces call
     (``tools.ingest_common:ingest_text``), so every surface returns the
-    same ingest envelope.
+    same ingest envelope. Beside a live same-store server the command
+    routes over the socket instead of opening the store (F3a; the routed
+    flow lives in ``cli_ingest_route``).
 
 HONEST EXIT CODES (stable for scripting, documented in the command's
 help): ``0`` the text was ingested, ``1`` the ingest failed, ``3`` the
@@ -16,7 +18,6 @@ failures there). Every outcome is PRINTED or emitted as ``--json``.
 
 from __future__ import annotations
 
-import json
 import sys
 
 import typer
@@ -26,7 +27,6 @@ import typer
 from corpus_kb.cli._plumbing import (
     _VALIDATE_OPT,
     EXIT_FAILED,
-    EXIT_OK,
     ValidateMode,
     validate_kwargs,
 )
@@ -51,9 +51,15 @@ async def _ingest_text_flow(
     validate: ValidateMode | None,
 ) -> int:
     from corpus_kb.errors import CorpusError
+    from corpus_kb.socket_client import resolve_route
     from corpus_kb.tools.ingest_common import ingest_text
 
     cfg = _load_config()
+    route = await resolve_route(cfg)
+    if route is not None:
+        from corpus_kb.cli.cli_ingest_route import ingest_text_routed
+
+        return await ingest_text_routed(route, text, source, source_type, json_output, validate)
     pool = await _open_pool(cfg)
     try:
         result = await ingest_text(
@@ -69,21 +75,9 @@ async def _ingest_text_flow(
         return EXIT_FAILED
     finally:
         await pool.close()
-    if json_output:
-        # The EXACT pipeline envelope — no reshaping, no added keys.
-        print(json.dumps(result, indent=2, default=str))
-        return EXIT_OK if result.get("status") == "success" else EXIT_FAILED
-    status = str(result.get("status", "error"))
-    if status != "success":
-        print(f"ingest-text: {status}")
-        return EXIT_FAILED
-    profile = result.get("profile")
-    profile_note = f", profile {profile}" if profile is not None else ""
-    print(
-        f"ingested {result.get('document_id')}: {result.get('chunk_count')} chunks, "
-        f"{result.get('entity_count')} entities{profile_note}"
-    )
-    return EXIT_OK
+    from corpus_kb.cli.cli_ingest_route import text_result_exit
+
+    return text_result_exit(result, json_output)
 
 
 def ingest_text(
