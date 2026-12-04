@@ -166,7 +166,10 @@ async def test_reader_limit_overrun_answers_a_typed_frame(
                 "127.0.0.1", int(resolve_socket_target(cfg))
             )
         else:
-            reader, writer = await asyncio.open_connection(str(resolve_socket_target(cfg)))
+            # POSIX endpoint is a unix socket PATH, not a TCP host.
+            reader, writer = await asyncio.open_unix_connection(
+                str(resolve_socket_target(cfg))
+            )
         writer.write((json.dumps({"jsonrpc": "2.0", "id": 5, "method": "m"}) + big + "\n").encode())
         line = await asyncio.wait_for(reader.readline(), 5)
         writer.close()
