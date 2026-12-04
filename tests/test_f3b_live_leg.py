@@ -24,6 +24,10 @@ from typing import Any
 
 import pytest
 
+# The flagship gate's stub world: the fixture is re-exported so pytest
+# resolves it for this module's parametrized leg. The helper travels too.
+from test_surface_parity_deep import _assert_parity
+
 from corpus_kb.api.socket import JSONRPCServer
 from corpus_kb.contracts import OPERATIONS
 from corpus_kb.contracts.model import SOCKET, Operation, surfaces_of
@@ -65,9 +69,7 @@ async def _live_roundtrip(
     live = JSONRPCServer(port)
     await live.start()
     try:
-        return await send_request(
-            RouteTarget(port, ""), method, params, timeout_s=60, token=None
-        )
+        return await send_request(RouteTarget(port, ""), method, params, timeout_s=60, token=None)
     finally:
         await live.stop()
 
@@ -82,7 +84,6 @@ _LIVE_OVER_CAP_ANSWER_OPS: set[str] = set()
 async def test_live_server_envelope_parity(op: Operation, parity_env: dict[str, Any]) -> None:
     """F3b fifth leg: the live server's envelope equals the in-process one."""
     from _parity_legs import LEGS
-    from test_surface_parity_deep import _assert_parity, parity_env  # noqa: F811
 
     ctx = parity_env
     leg = LEGS[op.name]
@@ -120,7 +121,7 @@ def test_pinned_live_answers_over_the_socket_cap() -> None:
     when a register or envelope honestly outgrows the cap — reviewed,
     never silent.
     """
-    assert _LIVE_OVER_CAP_ANSWER_OPS == {"analysis_select_method"}
+    assert {"analysis_select_method"} == _LIVE_OVER_CAP_ANSWER_OPS
 
 
 def test_pinned_zero_operations_without_a_socket_arm() -> None:
