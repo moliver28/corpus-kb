@@ -301,16 +301,15 @@ def _wire_http(cfg: dict[str, Any]) -> HttpWiring:
     console (UX program Wave 6) mirrors that contract.
     """
     from corpus_kb.api.http import create_http_app
-    from corpus_kb.api.socket import get_socket_server
-    from corpus_kb.api.socket_target import resolve_socket_target
+    from corpus_kb.api.socket_identity import wired_socket_server
     from corpus_kb.ui.spa import mount_spa
 
     http_app = create_http_app()
     ui_mounted = mount_spa(http_app, cfg)
     notebooks_mounted = wire_notebooks(http_app, cfg)
-    # Issue #348: one socket endpoint per server — derived from the port
-    # (or server.socket_path / CORPUS_KB_SOCKET_PATH), never the shared default.
-    socket_server = get_socket_server(resolve_socket_target(cfg))
+    # One socket endpoint per server (issue #348); F3a adds the start
+    # token and the store identity (see api/socket_identity).
+    socket_server = wired_socket_server(cfg)
     return HttpWiring(
         http_app=http_app,
         socket_server=socket_server,

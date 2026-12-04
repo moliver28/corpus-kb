@@ -2,14 +2,10 @@
 
 Top-level commands registered on the main app (see ``register``):
 
-  * ``corpus-kb ingest``         — file/dir ingest; ``--watch`` poll loop with
-    auto-heal of embedding outages; ``--reembed`` repair mode.
-  * ``corpus-kb ingest-status``  — read-only view of the ``ingest_runs``
-    ledger + degraded counts (the same handler the MCP + HTTP surfaces call).
-  * ``corpus-kb ingest-reembed`` — re-embed degraded chunks (docs-pinned
-    spelling; identical handler to ``corpus-kb ingest --reembed``).
-  * ``corpus-kb ingest-url``     — fetch (or crawl) a website and ingest its
-    HTML pages through the web_structure strategy.
+  * ``corpus-kb ingest`` — file/dir ingest; ``--watch`` poll loop; beside
+    a live same-store server it routes over the socket (F3a).
+  * ``ingest-status``, ``ingest-reembed``, ``ingest-reingest``,
+    ``ingest-url`` — the read/repair/replay/web front doors.
 
 HONEST EXIT CODES (stable for scripting, documented in each command's
 help): ``0`` everything ok, ``1`` partial success (some files/chunks
@@ -39,9 +35,8 @@ from corpus_kb.contracts.model import DEFAULT_TENANT_ID as TENANT_DEFAULT
 if TYPE_CHECKING:
     import asyncpg
 
-# Ingest's own exit table. It is NOT the shared ``cli._plumbing`` table
-# (``_plumbing.EXIT_FAILED`` there is 1). Scripts depend on these values.
-# Do not renumber.
+# Ingest's own exit table (NOT the shared _plumbing table; scripts depend
+# on these values; do not renumber).
 INGEST_EXIT_OK = 0
 INGEST_EXIT_PARTIAL = 1
 INGEST_EXIT_FAILED = 2
@@ -62,9 +57,7 @@ def register(app: typer.Typer) -> None:
     app.command("ingest-url")(ingest_url_command)
 
 
-# ---------------------------------------------------------------------------
-# shared plumbing
-# ---------------------------------------------------------------------------
+# Shared plumbing: the honest-sync runner the other ingest flows reuse.
 
 
 def _finish(code: int) -> int:
@@ -159,8 +152,7 @@ async def _open_pool(cfg: dict[str, object]) -> asyncpg.Pool:
 
 
 def _watch_interval(cfg: dict[str, object]) -> float:
-    """The poll interval (research.ingest.watch_interval_s; same knob the
-    research watcher uses — one interval setting, not two)."""
+    """The poll interval: research.ingest.watch_interval_s, one knob."""
     research = cfg.get("research")
     ingest_cfg = research.get("ingest") if isinstance(research, dict) else None
     raw = ingest_cfg.get("watch_interval_s", 10) if isinstance(ingest_cfg, dict) else 10
@@ -176,6 +168,13 @@ async def _ingest_files(
     from corpus_kb.tools.ingest_tools import ingest_file
 
     cfg = _load_config()
+    from corpus_kb.api.socket_client import resolve_route
+
+    route = await resolve_route(cfg)
+    if route is not None:
+        from corpus_kb.cli.cli_ingest_route import ingest_files_routed
+
+        return await ingest_files_routed(route, path, source_type, json_output, validate)
     pool = await _open_pool(cfg)
     results: list[dict[str, object]] = []
     try:
