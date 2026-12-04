@@ -184,9 +184,13 @@ The `dimensions` value must match the model output exactly. pgvector enforces th
 
 Activation is capability-checked and honest — late chunking runs only when all of:
 
-- the `latechunk` extra is installed: `pip install -e ".[latechunk]"` (sentence-transformers + transformers + torch),
+- the `latechunk` extra and the model weights are installed: `corpus-kb models pull latechunk` installs the pip extra and downloads the HuggingFace twin of the configured model in one command,
 - `embedding.model` is a token-level family (`qwen3-embedding*` — Ollama's endpoint serves pooled vectors only, so token states come from the local HF stack),
-- `embedding.dimensions` matches the activated model's real output width (Qwen3-Embedding-0.6B = 1024).
+- `embedding.dimensions` matches the model's output width. The gate runs BEFORE the weights download, so a width mismatch costs nothing.
+
+The late-chunk model IS `embedding.model` (one source of truth). The shipped `qwen3-embedding:4b` resolves to the HF repo `Qwen/Qwen3-Embedding-4B` at 2560 dims, 4096-token windows, and 512-token stride. Window plans scale per model, because a 16k-token window only fits the 0.6B model on an 8-16GB machine: 0.6B takes 16k/2k, 4B takes 4k/0.5k, 8B takes 2k/0.25k. `corpus-kb models list` shows the RAM and disk cost per model. Pooling runs on the tensor, on the chosen device (CUDA where present, MPS on Apple silicon, CPU otherwise); each chunk pays one small copy after its span mean.
+
+The SQL embed cache namespaces entries per mode. A cached vector from pooled runs never serves a late-chunking config, and the reverse holds too. An unchanged document re-ingests from cache and skips the forwards.
 
 Otherwise the run uses pooled embeddings and the ingest result says so. `embedding_mode` records `"late-chunking"` or `"pooled"` (shown on the CLI as `embedding:`). `embedding_note` names the exact condition that fell back. Some chunk vectors cannot be located in the document text, or lack source spans. Those vectors pool individually rather than silently pool an unrelated region.
 

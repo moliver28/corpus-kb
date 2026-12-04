@@ -290,13 +290,15 @@ def test_identical_chunks_at_different_positions_diverge_pooled_do_not():
 # ============================================================================
 
 
-def _ingest_config(model: str = "nomic-embed-text", late_chunking: object = True):
+def _ingest_config(
+    model: str = "nomic-embed-text", late_chunking: object = True, dimensions: int = 8
+):
     return {
         "embedding": {
             "provider": "pgml",
             "fallback_provider": "ollama",
             "model": model,
-            "dimensions": 8,
+            "dimensions": dimensions,
             "late_chunking": late_chunking,
         }
     }
@@ -346,6 +348,8 @@ def test_select_happy_path_is_structural_not_real(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(embedder_selection, "is_latechunk_installed", lambda: True)
 
     class _StubLateChunker(FakeTokenEmbedder):
+        dimensions = 1024
+
         def embed_document_chunks(
             self, document_text: str, chunk_char_spans: list[tuple[int, int]]
         ) -> list[LateChunkSpan]:
@@ -353,7 +357,8 @@ def test_select_happy_path_is_structural_not_real(monkeypatch: pytest.MonkeyPatc
 
     stub = _StubLateChunker()
     plan = select_ingest_embedder(
-        _ingest_config(model="qwen3-embedding:0.6b"), late_chunk_factory=lambda: stub
+        _ingest_config(model="qwen3-embedding:0.6b", dimensions=1024),
+        late_chunk_factory=lambda: stub,
     )
     assert plan.mode == LATE_CHUNKING_MODE
     assert plan.note is None
@@ -368,7 +373,10 @@ def test_select_factory_failure_is_honest_pooled(monkeypatch: pytest.MonkeyPatch
         raise RuntimeError("offline model fetch")
 
     plan = select_ingest_embedder(
-        _ingest_config(model="qwen3-embedding:0.6b"), late_chunk_factory=_boom
+        # No profile for this tag, so the pre-construction dimension gate
+        # cannot refuse first: the factory failure path is what runs.
+        _ingest_config(model="qwen3-embedding:experimental", dimensions=8),
+        late_chunk_factory=_boom,
     )
     assert plan.mode == POOLED_MODE
     assert plan.note is not None
@@ -379,14 +387,15 @@ def test_select_factory_failure_is_honest_pooled(monkeypatch: pytest.MonkeyPatch
 def test_select_dimension_mismatch_is_honest_pooled_with_remedy(
     monkeypatch: pytest.MonkeyPatch,
 ):
-    """The activated model's width must match embedding.dimensions or refuse."""
+    """A width mismatch must refuse (post-construction, unknown-profile model)."""
     monkeypatch.setattr(embedder_selection, "is_latechunk_installed", lambda: True)
 
     class _WideLateChunker(FakeTokenEmbedder):
         dimensions = 1024
 
     plan = select_ingest_embedder(
-        _ingest_config(model="qwen3-embedding:0.6b"), late_chunk_factory=_WideLateChunker
+        _ingest_config(model="qwen3-embedding:experimental"),
+        late_chunk_factory=_WideLateChunker,
     )
     assert plan.mode == POOLED_MODE
     assert plan.spans_provider is None
@@ -395,25 +404,48 @@ def test_select_dimension_mismatch_is_honest_pooled_with_remedy(
     assert "set embedding.dimensions to 1024" in plan.note
 
 
+def test_select_known_model_width_gate_refuses_before_construction(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """F5(e): 0.6b predicts 1024; a mismatched config must not construct."""
+    monkeypatch.setattr(embedder_selection, "is_latechunk_installed", lambda: True)
+
+    def _never() -> object:
+        raise AssertionError("the dimension gate must refuse before the HF load")
+
+    plan = select_ingest_embedder(
+        _ingest_config(model="qwen3-embedding:0.6b"), late_chunk_factory=_never
+    )
+    assert plan.mode == POOLED_MODE
+    assert plan.note is not None
+    assert "1024-dim" in plan.note and "8" in plan.note
+
+
 def test_builtin_factory_memoizes_one_embedder(monkeypatch: pytest.MonkeyPatch):
     """Directory ingest calls selection per document: construct the HF stack once."""
     monkeypatch.setattr(embedder_selection, "is_latechunk_installed", lambda: True)
-    saved = embedder_selection._late_embedder_singleton
-    embedder_selection._late_embedder_singleton = None
+    saved = dict(embedder_selection._late_embedder_singletons)
+    embedder_selection._late_embedder_singletons.clear()
     constructions: list[int] = []
 
     class _CountingFake(FakeTokenEmbedder):
-        def __init__(self) -> None:
-            constructions.append(1)
+        def __init__(self, model: str, cache: object = None) -> None:
+            constructions.append(model)
 
     monkeypatch.setattr(embedder_selection, "LateChunkEmbedder", _CountingFake)
     try:
-        first = embedder_selection._construct_late_chunk_embedder()
-        second = embedder_selection._construct_late_chunk_embedder()
+        embedding = {"model": "qwen3-embedding:0.6b", "dimensions": 1024}
+        first = embedder_selection._construct_late_chunk_embedder(embedding, None)
+        second = embedder_selection._construct_late_chunk_embedder(embedding, None)
         assert first is second
-        assert sum(constructions) == 1
+        assert sum("qwen3-embedding:0.6b" in c for c in constructions) == 1
+        other = embedder_selection._construct_late_chunk_embedder(
+            {"model": "qwen3-embedding:4b", "dimensions": 2560}, None
+        )
+        assert other is not first, "a different model needs a distinct embedder"
     finally:
-        embedder_selection._late_embedder_singleton = saved
+        embedder_selection._late_embedder_singletons.clear()
+        embedder_selection._late_embedder_singletons.update(saved)
 
 
 # ============================================================================

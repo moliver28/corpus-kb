@@ -1,34 +1,30 @@
 """Pure core of late chunking (no torch / transformers imports).
 
-Every function here operates on plain Python data (lists of floats, int
-tuples, strings) so the pooling / windowing / char-span mapping math is
-testable WITHOUT the heavy ``latechunk`` stack — the tests drive it directly
-with deterministic fake token vectors. ``late_chunk.LateChunkEmbedder``
-delegates the document path to :func:`build_document_chunk_vectors` and only
-owns the torch/transformers side (tokenization + forward passes); the
-research path's turn-boundary windowing (:func:`macro_windows`) and tensor
-span pooling (:func:`pool_span`) live here too for the same reason.
-
-True late chunking contract: every chunk vector is mean-pooled from
-token-level hidden states produced by a forward pass over the WHOLE
-document (or the sliding window(s) covering the chunk), so identical chunk
-texts at different document positions get DIFFERENT vectors — context
-leaks in. Mean-pool + L2-normalize at this boundary with the shared
-zero-vector no-op contract (``rag.embedder.l2_normalize``).
+Plain Python data in, plain Python data out, so the windowing /
+char-span mapping / pooling-orchestration math is testable WITHOUT the
+heavy ``latechunk`` stack. ``late_chunk.LateChunkEmbedder`` delegates the
+document path to :func:`build_document_chunk_vectors` and owns the
+torch/transformers side. The pooling math moved to ``pooling.py`` (W2-c
+split); this module re-exports it so ``late_chunk_core.pool_token_rows``
+keeps resolving. Every chunk vector mean-pools token states that saw the
+WHOLE document (or the covering window(s)) — context leaks in — with the
+shared L2-normalize + zero-vector no-op boundary contract.
 """
 
 from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
-from collections.abc import Callable
+from collections.abc import Callable, Sized
 from dataclasses import dataclass
+from typing import TypeVar, cast
 
-from corpus_kb.rag.embedder import assert_unit_or_zero, l2_normalize
-from corpus_kb.rag.embedders._latechunk_types import TokenStates
+from corpus_kb.rag.embedder import assert_unit_or_zero
+from corpus_kb.rag.embedders.pooling import merge_poolings, pool_span, pool_token_rows
 
 # qwen3-embedding serves 32k tokens; 16384-token windows with 2048-token
 # stride overlap keep every forward well inside context while capping
-# recompute. Constructor-tunable on LateChunkEmbedder for other families.
+# recompute. These stay the GENERIC fallbacks; the per-model plans live in
+# late_chunk_models (W2-c) and LateChunkEmbedder resolves them by model.
 DEFAULT_WINDOW_TOKENS = 16_384
 DEFAULT_STRIDE_TOKENS = 2_048
 
@@ -40,6 +36,9 @@ CHARS_PER_TOKEN = 4
 # margin under it. Turn-boundary macro-windows stay under this bound.
 MAX_MACRO_TOKENS = 30_000
 MACRO_OVERLAP_RATIO = 0.1
+
+WindowStates = TypeVar("WindowStates", bound=Sized)
+SpanPool = TypeVar("SpanPool")
 
 
 @dataclass(frozen=True)
@@ -64,10 +63,9 @@ class SpanVectors:
 def macro_windows(turn_tokens: list[int]) -> list[tuple[int, int]]:
     """Turn-boundary macro-split (v5 5.3, research path).
 
-    Greedy windows of at most MAX_MACRO_TOKENS tokens (a single oversized
-    turn forms its own window and is truncated at encode time); consecutive
-    windows overlap by ~10% of turns. Returns half-open (lo, hi) turn-index
-    ranges.
+    Greedy windows of at most MAX_MACRO_TOKENS tokens (an oversized turn
+    truncates at encode time); consecutive windows overlap ~10% of turns.
+    Returns half-open (lo, hi) turn-index ranges.
     """
     n = len(turn_tokens)
     if n == 0:
@@ -88,26 +86,11 @@ def macro_windows(turn_tokens: list[int]) -> list[tuple[int, int]]:
     return windows
 
 
-def pool_span(hidden: TokenStates, start: int, end: int, seq_len: int) -> list[float]:
-    """Mean-pool token states over [start, end) clamped into [1, seq_len).
-
-    A span past the truncation point pools the final token instead of an
-    empty slice; normalization keeps the zero-vector no-op contract.
-    """
-    lo = max(1, min(start, seq_len - 1))
-    hi = min(end, seq_len - 1)
-    if hi <= lo:
-        hi = min(lo + 1, seq_len)
-    span = hidden[0, lo:hi, :]
-    return l2_normalize(span.mean(dim=0).tolist())
-
-
 def plan_windows(n_tokens: int, window: int, stride: int) -> list[tuple[int, int]]:
     """Sliding windows of <= ``window`` tokens covering [0, n_tokens).
 
-    Consecutive windows overlap by ``stride`` tokens. A document fitting in
-    one window takes the fast path (single window, no recompute). Returns
-    half-open (lo, hi) token-index ranges.
+    Consecutive windows overlap by ``stride`` tokens; a document that fits
+    takes the single-window fast path. Returns half-open ranges.
     """
     if n_tokens <= 0:
         return []
@@ -126,6 +109,12 @@ def plan_windows(n_tokens: int, window: int, stride: int) -> list[tuple[int, int
     return windows
 
 
+def windows_covering(token_start: int, token_end: int, windows: list[tuple[int, int]]) -> int:
+    """How many planned windows overlap a token span (span-past-all counts 1)."""
+    n = sum(1 for w_lo, w_hi in windows if token_start < w_hi and token_end > w_lo)
+    return n if n else (1 if windows else 0)
+
+
 def char_to_token_spans(
     char_spans: list[tuple[int, int]],
     token_offsets: list[tuple[int, int]] | None,
@@ -133,11 +122,10 @@ def char_to_token_spans(
 ) -> list[tuple[int, int]]:
     """Map half-open char spans to half-open token spans.
 
-    With ``token_offsets`` (per-token (start, end) char offsets from the ONE
-    full-document tokenization) the mapping is precise: a chunk spans every
-    token overlapping its char range. Without offsets (tokenizer lacks the
-    mapping) the chars/4 heuristic is applied consistently. Char spans are
-    clamped into the document; empty spans widen to one character.
+    With ``token_offsets`` (from the ONE full-document tokenization) the
+    mapping is precise: a chunk spans every token overlapping its char
+    range. Without them the chars/4 heuristic applies consistently. Spans
+    clamp into the document; empty spans widen to one character.
     """
     if not token_offsets:
         return [
@@ -174,56 +162,29 @@ def window_text(
     return document_text[lo * CHARS_PER_TOKEN : hi * CHARS_PER_TOKEN]
 
 
-def pool_token_rows(rows: list[list[float]], start: int, end: int) -> list[float]:
-    """Mean-pool plain token rows over [start, end), L2-normalized.
-
-    The zero-vector no-op contract holds: all-zero rows pool to a zero
-    vector instead of dividing by zero. Degenerate inputs (no rows) return
-    the empty vector the caller's zero-check treats as degraded.
-    """
-    if not rows:
-        return []
-    lo = max(0, min(start, len(rows) - 1))
-    hi = max(lo + 1, min(end, len(rows)))
-    picked = rows[lo:hi]
-    means = [sum(col) / len(picked) for col in zip(*picked, strict=True)]
-    return l2_normalize(means)
-
-
-def merge_poolings(poolings: list[list[float]]) -> list[float]:
-    """Element-wise mean of per-window poolings, re-normalized.
-
-    A chunk covered by >1 window gets the mean of its per-window poolings
-    (unit vectors average to a shorter vector; the boundary contract is a
-    unit norm, hence the renormalize). Zero poolings stay zero.
-    """
-    if not poolings:
-        return []
-    if len(poolings) == 1:
-        return poolings[0]
-    merged = [sum(p[i] for p in poolings) / len(poolings) for i in range(len(poolings[0]))]
-    return l2_normalize(merged)
-
-
 def build_document_chunk_vectors(
     *,
     document_text: str,
     chunk_char_spans: list[tuple[int, int]],
     n_tokens: int,
     token_offsets: list[tuple[int, int]] | None,
-    window_forward: Callable[[str], list[list[float]]],
+    window_forward: Callable[[str], WindowStates],
+    pool_span_fn: Callable[[WindowStates, int, int], SpanPool] | None = None,
+    merge_poolings_fn: Callable[[list[SpanPool]], list[float]] | None = None,
     window_tokens: int = DEFAULT_WINDOW_TOKENS,
     stride_tokens: int = DEFAULT_STRIDE_TOKENS,
     special_prefix_tokens: int = 1,
 ) -> list[LateChunkSpan]:
     """Late-chunk a whole document: map spans, forward windows, pool spans.
 
-    ``window_forward`` turns a window's text into plain token hidden rows
-    (including the tokenizer's special prefix/suffix rows — BERT-style
-    tokenizers prepend one, hence ``special_prefix_tokens``). Each chunk
-    span is pooled from EVERY window covering it and the per-window poolings
-    are averaged; ``windows_used`` records how many contributed.
+    ``window_forward`` turns a window's text into its token states (rows
+    for the pure path, a torch view for the hot path — the pool callables
+    must match the state type; the defaults are the pure row poolers).
+    Each chunk span pools from EVERY window covering it; ``windows_used``
+    records how many contributed.
     """
+    pool_fn = pool_span_fn or cast("Callable[[WindowStates, int, int], SpanPool]", pool_token_rows)
+    merge_fn = merge_poolings_fn or cast("Callable[[list[SpanPool]], list[float]]", merge_poolings)
     if not chunk_char_spans:
         return []
     token_spans = char_to_token_spans(chunk_char_spans, token_offsets, len(document_text))
@@ -236,24 +197,24 @@ def build_document_chunk_vectors(
             LateChunkSpan(vector=[], token_start=s, token_end=e, windows_used=0)
             for s, e in token_spans
         ]
-    rows_per_window: list[list[list[float]]] = [
+    states_per_window: list[WindowStates] = [
         window_forward(window_text(document_text, token_offsets, lo, hi)) for lo, hi in windows
     ]
     results: list[LateChunkSpan] = []
     for token_start, token_end in token_spans:
-        pools: list[list[float]] = []
-        for (w_lo, w_hi), rows in zip(windows, rows_per_window, strict=True):
+        pools: list[SpanPool] = []
+        for (w_lo, w_hi), states in zip(windows, states_per_window, strict=True):
             if token_start >= w_hi or token_end <= w_lo:
                 continue
             local_start = max(token_start, w_lo) - w_lo + special_prefix_tokens
             local_end = min(token_end, w_hi) - w_lo + special_prefix_tokens
-            pools.append(pool_token_rows(rows, local_start, local_end))
+            pools.append(pool_fn(states, local_start, local_end))
         if not pools:
             # Span past every (truncated) window: pool the final token of the
             # last window — same honest clamp as pool_span past truncation.
-            rows = rows_per_window[-1]
-            pools.append(pool_token_rows(rows, max(0, len(rows) - 1), len(rows)))
-        vector = merge_poolings(pools)
+            rows = states_per_window[-1]
+            pools.append(pool_fn(rows, len(rows) - 1, len(rows)))
+        vector = merge_fn(pools)
         assert_unit_or_zero(vector)
         results.append(
             LateChunkSpan(
@@ -264,3 +225,22 @@ def build_document_chunk_vectors(
             )
         )
     return results
+
+
+__all__ = [
+    "CHARS_PER_TOKEN",
+    "DEFAULT_STRIDE_TOKENS",
+    "DEFAULT_WINDOW_TOKENS",
+    "MAX_MACRO_TOKENS",
+    "LateChunkSpan",
+    "SpanVectors",
+    "build_document_chunk_vectors",
+    "char_to_token_spans",
+    "macro_windows",
+    "merge_poolings",
+    "plan_windows",
+    "pool_span",
+    "pool_token_rows",
+    "window_text",
+    "windows_covering",
+]

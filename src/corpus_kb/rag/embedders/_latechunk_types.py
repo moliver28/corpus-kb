@@ -80,7 +80,18 @@ class AutoModelOutput(Protocol):
 class IntTensor2D(Protocol):
     """(batch, seq_len) integer ids/mask tensor."""
 
+    def to(self, device: str) -> IntTensor2D:
+        """Move the tensor to ``device`` (chainable, torch semantics)."""
+        return self
+
     def tolist(self) -> list[list[int]]: ...
+
+
+@runtime_checkable
+class OffsetMappingTensor(Protocol):
+    """(batch, seq, 2) offset-mapping tensor view (transformers 5.x shape)."""
+
+    def tolist(self) -> list[list[list[int]]]: ...
 
 
 @runtime_checkable
@@ -136,6 +147,10 @@ class AutoModelLike(Protocol):
         """Switch to eval mode when ``mode`` is false; return the model."""
         return self
 
+    def to(self, device: str) -> AutoModelLike:
+        """Move the model to ``device`` (chainable, nn.Module semantics)."""
+        return self
+
     def __call__(
         self, *, input_ids: IntTensor2D, attention_mask: IntTensor2D
     ) -> AutoModelOutput: ...
@@ -162,8 +177,6 @@ class STModelLike(Protocol):
     @property
     def max_seq_length(self) -> int: ...
 
-    def get_sentence_embedding_dimension(self) -> int | None: ...
-
 
 class TransformersModule(Protocol):
     """``transformers`` module surface used by late chunking."""
@@ -178,10 +191,32 @@ class SentenceTransformersModule(Protocol):
     def SentenceTransformer(self, name: str, **kwargs: object) -> STModelLike: ...  # noqa: N802
 
 
+class CudaModule(Protocol):
+    """``torch.cuda`` surface: accelerator availability."""
+
+    def is_available(self) -> bool: ...
+
+
+class MpsModule(Protocol):
+    """``torch.backends.mps`` surface: Apple GPU availability."""
+
+    def is_available(self) -> bool: ...
+
+
+class BackendsModule(Protocol):
+    """``torch.backends`` surface: per-backend flags."""
+
+    mps: MpsModule
+
+
 class TorchModule(Protocol):
     """``torch`` module surface used by late chunking."""
 
     def no_grad(self) -> AbstractNoGrad: ...
+
+    cuda: CudaModule
+
+    backends: BackendsModule
 
 
 class AbstractNoGrad(Protocol):

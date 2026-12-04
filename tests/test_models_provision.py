@@ -34,7 +34,7 @@ async def test_pull_unknown_target_names_the_list_command(monkeypatch: pytest.Mo
 
 
 async def test_pull_offline_degrades_honestly(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def offline(target: str) -> tuple[str, str, str]:
+    async def offline(target: str, hf_repo: str | None = None) -> tuple[str, str, str]:
         return (
             "offline",
             "ollama",
@@ -48,6 +48,63 @@ async def test_pull_offline_degrades_honestly(monkeypatch: pytest.MonkeyPatch) -
     assert "resumes" in str(result["notes"])
 
 
+async def test_pull_latechunk_installs_extra_then_configured_weights(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """W2-c: the latechunk pull provisions the extra AND the model's HF twin."""
+    calls: list[tuple[str, str]] = []
+
+    async def extra_ok(target: str) -> tuple[str, str]:
+        calls.append(("extra", target))
+        return ("success", "installed the [latechunk] extra through pip.")
+
+    async def hf_ok(target: str) -> tuple[str, str]:
+        calls.append(("hf", target))
+        return ("success", f"pulled {target} into the HuggingFace hub cache.")
+
+    monkeypatch.setattr(models_ops, "_pull_extra", extra_ok)
+    monkeypatch.setattr(models_ops, "_pull_hf", hf_ok)
+    config = {"embedding": {"model": "qwen3-embedding:4b"}}
+    result = await models_tools.models_pull(None, config, target="latechunk")
+    assert result["status"] == "success"
+    assert ("extra", "latechunk") in calls
+    assert ("hf", "Qwen/Qwen3-Embedding-4B") in calls, (
+        "the configured embedding model's HF twin must be provisioned"
+    )
+
+
+async def test_pull_latechunk_weights_failure_degrades_the_status(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def extra_ok(target: str) -> tuple[str, str]:
+        return ("success", "installed the [latechunk] extra through pip.")
+
+    async def hf_offline(target: str) -> tuple[str, str]:
+        return ("offline", "the weights download failed: no network")
+
+    monkeypatch.setattr(models_ops, "_pull_extra", extra_ok)
+    monkeypatch.setattr(models_ops, "_pull_hf", hf_offline)
+    result = await models_tools.models_pull(
+        None, {"embedding": {"model": "qwen3-embedding:4b"}}, target="latechunk"
+    )
+    assert result["status"] == "offline"
+    assert "weights download failed" in str(result["notes"])
+
+
+async def test_pull_latechunk_unknown_model_notes_the_inactive_twin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def extra_ok(target: str) -> tuple[str, str]:
+        return ("success", "installed the [latechunk] extra through pip.")
+
+    monkeypatch.setattr(models_ops, "_pull_extra", extra_ok)
+    result = await models_tools.models_pull(
+        None, {"embedding": {"model": "nomic-embed-text"}}, target="latechunk"
+    )
+    assert result["status"] == "success"
+    assert "stays inactive" in str(result["notes"])
+
+
 # ---------------------------------------------------------------------------
 # The lazy first-use hook
 # ---------------------------------------------------------------------------
@@ -56,7 +113,7 @@ async def test_pull_offline_degrades_honestly(monkeypatch: pytest.MonkeyPatch) -
 async def test_lazy_hook_pulls_once_then_notes(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[str] = []
 
-    async def offline(target: str) -> tuple[str, str, str]:
+    async def offline(target: str, hf_repo: str | None = None) -> tuple[str, str, str]:
         calls.append(target)
         return "offline", "hf", "the weights download failed: offline"
 
@@ -73,7 +130,7 @@ async def test_lazy_hook_pulls_once_then_notes(monkeypatch: pytest.MonkeyPatch) 
 
 
 async def test_lazy_hook_success(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def works(target: str) -> tuple[str, str, str]:
+    async def works(target: str, hf_repo: str | None = None) -> tuple[str, str, str]:
         return "success", "hf", "pulled"
 
     monkeypatch.setattr(models_ops, "pull_model", works)

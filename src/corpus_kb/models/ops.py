@@ -151,8 +151,11 @@ async def _pull_extra(target: str) -> tuple[str, str]:
     return "offline", f"pip could not install the [{target}] extra; read the output above."
 
 
-async def pull_model(target: str) -> tuple[str, str, str]:
-    """Pull one target: (status, provider, note). Never raises."""
+async def pull_model(target: str, hf_repo: str | None = None) -> tuple[str, str, str]:
+    """Pull one target: (status, provider, note). Never raises.
+    ``hf_repo`` extends an extra pull with the HF weights the extra
+    needs (W2-c); a weights failure after the install reports it.
+    """
     spec = spec_for(target)
     if spec is None:
         return (
@@ -166,15 +169,20 @@ async def pull_model(target: str) -> tuple[str, str, str]:
         status, note = await _pull_hf(spec.target)
     else:
         status, note = await _pull_extra(spec.target)
+        if hf_repo is not None:
+            weights_status, weights_note = await _pull_hf(hf_repo)
+            note = f"{note} {weights_note}"
+            if status == "success":
+                status = weights_status
     return status, spec.provider, note
 
 
 def dimension_guard(spec: ModelSpec, configured_dims: int) -> tuple[bool, str]:
     """The ``models use`` width check: (allowed, refusal reason).
 
-    The live store width is fixed at creation (halfvec(2560) shipped);
-    a model whose native width differs needs the W4-c2 width migration
-    first, so the flip is refused with the exact command.
+    The store width is fixed at creation (halfvec(2560) shipped); a model
+    of another width needs the W4-c2 migration first, so the flip refuses
+    with the exact command.
     """
     if spec.native_dims is None or spec.native_dims == configured_dims:
         return True, ""

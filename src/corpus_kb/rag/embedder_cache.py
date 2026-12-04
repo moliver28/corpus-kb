@@ -8,6 +8,11 @@ query-side instruction prefix — so an instruction change invalidates every
 entry on its own. Lookup filters on the model name, so a model flip never
 serves a stale vector.
 
+Variant namespacing (W2-c): ``variant`` folds into the stored model value
+(``"model|variant"``) when it is not the default pooled form, so a
+late-chunking-era entry can never serve a pooled config or vice versa.
+Pooled rows keep the bare model value, so pre-variant rows stay valid.
+
 Degraded zero vectors are never stored: a table row must be a real model
 output. An embedder that runs at a width other than the fixed schema width
 (2560) skips this cache, because the table cannot hold its vectors.
@@ -34,8 +39,7 @@ logger = logging.getLogger(__name__)
 #: outside this width cannot be stored, so the cache gates on it.
 SCHEMA_EMBEDDING_WIDTH = EMBEDDING_DIMENSIONS
 
-#: Keys per lookup round: batched reads keep the DuckDB single-writer gate
-#: cheap (the gateway serves reads outside the gate only while no tx is open).
+#: Keys per lookup round: batched reads keep the DuckDB single-writer gate cheap.
 LOOKUP_CHUNK = 512
 
 
@@ -67,9 +71,15 @@ _STORE_SQL_DUCK = (
 class EmbeddingCache:
     """SQL-backed second tier behind the embedder's in-memory LRU."""
 
-    def __init__(self, gateway: SqlGateway, model: str, dimensions: int) -> None:
+    def __init__(
+        self,
+        gateway: SqlGateway,
+        model: str,
+        dimensions: int,
+        variant: str = "pooled",
+    ) -> None:
         self._gateway = gateway
-        self._model = model
+        self._model = model if variant == "pooled" else f"{model}|{variant}"
         self._is_duckdb = gateway_backend(gateway) == "duckdb"
         self._enabled = dimensions == SCHEMA_EMBEDDING_WIDTH
         self._width_warned = False

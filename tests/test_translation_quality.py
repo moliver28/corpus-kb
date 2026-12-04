@@ -44,6 +44,21 @@ def test_empty_translation_is_not_measured() -> None:
     assert (result.state, result.score) == ("not_measured", None)
 
 
+def _st_importable() -> bool:
+    try:
+        import importlib
+
+        importlib.import_module("sentence_transformers")
+    except Exception:
+        return False
+    return True
+
+
+@pytest.mark.skipif(
+    _st_importable(),
+    reason="sentence-transformers importable: the assessor measures instead of "
+    "reporting not_measured (this test pins the extras-less contract)",
+)
 def test_missing_extra_is_not_measured_no_crash() -> None:
     # Extras-less CI: the lazy sentence-transformers import fails, and the
     # honest answer is not_measured — never a fabricated score (D-5).
@@ -52,6 +67,11 @@ def test_missing_extra_is_not_measured_no_crash() -> None:
     assert result.score is None
 
 
+@pytest.mark.skipif(
+    _st_importable(),
+    reason="sentence-transformers importable: the floor applies when the "
+    "assessor can measure (this test pins the extras-less contract)",
+)
 def test_floor_reads_config_leaf() -> None:
     cfg: dict[str, Any] = {"min_quality_cosine": 0.5, "lid_weights_path": ""}
     # With the extra absent the floor never applies; the state stays honest.
@@ -80,6 +100,11 @@ def test_cache_none_is_missing() -> None:
     assert view.quality_state == STATE_MISSING
 
 
+@pytest.mark.skipif(
+    _st_importable(),
+    reason="sentence-transformers importable: a cached hit gets its quality "
+    "measured (this test pins the extras-less not_measured state)",
+)
 def test_cache_hit_carries_text_languages_and_state() -> None:
     from corpus_kb.coding.translated_view import _cache_key
 

@@ -10,14 +10,15 @@ Seven probes over scratch DuckDB stores print one JSON line of p50s:
 5. ``bench_ops_embed_cache_decode_p50_ms`` / ``..._encode_...`` — 2560-dim halfvec
    codec, 1000 ops each.
 6. ``bench_ops_config_load_p50_ms`` — config + ontology, 10 loads.
-7. ``bench_ops_latechunk_pool_p50_ms`` — pooling microbench, skips honestly without
-   the ``latechunk`` extra.
+7. ``bench_ops_latechunk_pool_p50_ms`` — pooling microbench (the torch
+   span pooler, W2-c), skips honestly without the ``latechunk`` extra.
 
 Report-only extras: the screen stage split (load / convert / solve under
-``CORPUS_KB_BENCH_STAGES``), the degraded pooling twin, and the observed
-``embedding_mode`` of one degraded bench ingest. Ollama down is the
-designed degraded path. ``--check`` (the W0-b gate) exits 1 over any
-``bench_ops_*`` ceiling; exact equality passes.
+``CORPUS_KB_BENCH_STAGES``), the pure-Python pooling reference
+(``..._python_ref_...``, the pre-W2-c stage) and the degraded pooling twin,
+and the observed ``embedding_mode`` of one degraded bench ingest. Ollama
+down is the designed degraded path. ``--check`` (the W0-b gate) exits 1
+over any ``bench_ops_*`` ceiling; exact equality passes.
 """
 
 from __future__ import annotations
@@ -159,7 +160,8 @@ async def measure(iterations: int) -> dict[str, Any]:
     measured["bench_ops_embed_cache_encode_p50_ms"] = percentile(encode, 50)
     measured["bench_ops_config_load_p50_ms"] = percentile(config_load_samples(), 50)
     pool = latechunk_pool_samples()
-    measured["bench_ops_latechunk_pool_p50_ms"] = (
+    measured["bench_ops_latechunk_pool_p50_ms"] = None if pool is None else percentile(pool[2], 50)
+    measured["bench_ops_latechunk_pool_python_ref_p50_ms"] = (
         None if pool is None else percentile(pool[0], 50)
     )
     measured["bench_ops_latechunk_pool_degraded_p50_ms"] = (

@@ -24,9 +24,11 @@ async def models_pull(pool: Any, config: dict[str, Any], target: str = "") -> di
 
     An empty target is the honest idle outcome — the parity harness and
     accidental calls never start a multi-gigabyte download; a real pull
-    names its target explicitly.
+    names its target explicitly. ``latechunk`` provisions BOTH the pip
+    extra and the configured embedding model's HuggingFace twin (W2-c):
+    the late-chunk model IS ``embedding.model``.
     """
-    del pool, config  # the models family needs no database
+    del pool  # the models family needs no database
     if not target:
         return {
             "status": "idle",
@@ -38,8 +40,31 @@ async def models_pull(pool: Any, config: dict[str, Any], target: str = "") -> di
                 " latechunk). Nothing was downloaded."
             ),
         }
-    status, provider, note = await ops.pull_model(target)
+    hf_repo: str | None = None
+    if target == "latechunk":
+        hf_repo = _latechunk_hf_repo(config)
+    status, provider, note = await ops.pull_model(target, hf_repo=hf_repo)
+    if target == "latechunk" and hf_repo is None:
+        note = (
+            f"{note} No HF twin for the configured embedding model;"
+            " the extra is installed and late chunking stays inactive"
+            " until embedding.model is a qwen3-embedding* tag."
+        )
     return {"status": status, "target": target, "provider": provider, "notes": note}
+
+
+def _latechunk_hf_repo(config: dict[str, Any]) -> str | None:
+    """The HF twin of the configured embedding model, or None when unknown."""
+    from corpus_kb.errors import ConfigError
+    from corpus_kb.rag.embedder import DEFAULT_EMBEDDING_MODEL
+    from corpus_kb.rag.embedders.late_chunk_models import resolve_late_chunk_profile
+
+    embedding = (config or {}).get("embedding") or {}
+    model = str(embedding.get("model", DEFAULT_EMBEDDING_MODEL))
+    try:
+        return resolve_late_chunk_profile(model).hf_repo
+    except ConfigError:
+        return None
 
 
 async def models_list(
