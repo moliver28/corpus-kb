@@ -9,7 +9,7 @@
   "bench_cold_start_ready_p50_s": 1.61,
   "bench_first_query_p50_s": 0.1,
   "bench_ingest_doc_p50_ms": 244.1,
-  "bench_matrix_op_p50_s": 29.0,
+  "bench_matrix_op_p50_s": 12.5,
   "bench_route_p50_ms": 1.8,
   "max_file_lines": {
     "plugins/corpus-rag/cli_spec.py": 344,

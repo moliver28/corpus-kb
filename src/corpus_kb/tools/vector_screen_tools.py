@@ -12,6 +12,11 @@ Both are pure numpy over :mod:`analysis.vectors` — no embedder call, no
 LLM, byte-deterministic on one machine (BLAS pinned to one thread).
 The scan is blocked (one 1024-row block at a time) so a 20k-chunk
 tenant never materializes a full n-times-n matrix.
+
+Numeric shape (the W2-b perf pin): each screen builds one normalized
+float32 matrix and scans it in float32. Value jitter stays inside the
+program's documented 4-decimal tolerance; sort order and cutoff rules
+are unchanged.
 """
 
 from __future__ import annotations
@@ -94,7 +99,10 @@ async def duplicates_screen(
     if not space.ids:
         return _empty("empty", "pairs", _EMPTY_REASON, _EMPTY_REMEDY, 0, space.excluded_zero_count)
     with vectors.pin_numeric_threads(), vectors.bench_stage("solve_s"):
-        units = vectors.unit_rows(space.matrix)
+        # One normalized float32 matrix per screen (W2-b): asarray is a
+        # no-op on the loader's float32 output and downcasts a float64
+        # stand-in in one pass.
+        units = vectors.unit_rows(np.asarray(space.matrix, dtype=np.float32))
         found: list[tuple[float, str, str]] = []
         for start in range(0, len(space.ids), _BLOCK):
             sims = units[start : start + _BLOCK] @ units.T
@@ -151,7 +159,10 @@ async def outliers_rank(
         )
     effective_k = min(int(k), total - 1)
     with vectors.pin_numeric_threads(), vectors.bench_stage("solve_s"):
-        units = vectors.unit_rows(space.matrix)
+        # One normalized float32 matrix per screen (W2-b): asarray is a
+        # no-op on the loader's float32 output and downcasts a float64
+        # stand-in in one pass.
+        units = vectors.unit_rows(np.asarray(space.matrix, dtype=np.float32))
         rows: list[tuple[float, str]] = []
         for start in range(0, total, _BLOCK):
             sims = units[start : start + _BLOCK] @ units.T

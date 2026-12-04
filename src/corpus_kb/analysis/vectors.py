@@ -2,7 +2,7 @@
 
 ONE accessor for every vector-space method (screens, neighbors,
 centroids, clusters, the NLI candidate prefilter): the tenant's stored
-chunk embeddings as a single float64 matrix. The read reuses the
+chunk embeddings as a single float32 matrix. The read reuses the
 classification family's storage path (same SQL shape, tenant GUC,
 keyset batches) and never writes.
 
@@ -19,6 +19,12 @@ The numeric pin: BLAS thread counts change floating-point summation
 order, so the matrix math in this family runs under
 :func:`pin_numeric_threads` (one thread when threadpoolctl is present,
 unpinned when the optional helper is absent).
+
+The dtype pin (perf-program W2-b): stored vectors are float32 at rest,
+so the loader builds its matrix in one float32 pass and never upcasts.
+The screens normalize and scan that matrix in float32. The numeric
+change carries the program's documented 4-decimal value tolerance;
+sort order and cutoff rules are unchanged.
 
 The stage hook (perf-program W0-a, report-only): when env
 ``CORPUS_KB_BENCH_STAGES=1``, the loader and the screen ops record
@@ -97,10 +103,10 @@ def bench_stage(name: str) -> Iterator[None]:
 
 @dataclass(frozen=True)
 class VectorSpace:
-    """The tenant's embedded chunks: ids plus one aligned float64 matrix."""
+    """The tenant's embedded chunks: ids plus one aligned float32 matrix."""
 
     ids: list[str]
-    matrix: np.ndarray  # shape (n, d), float64; row i is ids[i]
+    matrix: np.ndarray  # shape (n, d), float32; row i is ids[i]
     excluded_zero_count: int
 
 
@@ -146,9 +152,9 @@ async def load_tenant_vectors_with_texts(
     dims: set[int] = set()
     with bench_stage("convert_s"):
         for item in stored:
-            vector = np.asarray(item.vector, dtype=np.float64).reshape(-1)
-            dims.add(int(vector.shape[0]))
-            triples.append((str(item.chunk_id), str(item.text), vector))
+            row = np.asarray(item.vector).reshape(-1)
+            dims.add(int(row.shape[0]))
+            triples.append((str(item.chunk_id), str(item.text), row))
         if len(dims) > 1:
             low = sorted(dims)
             raise ValidationError(
@@ -158,7 +164,9 @@ async def load_tenant_vectors_with_texts(
         ids = [chunk_id for chunk_id, _text, _row in triples]
         excluded = 0
         if triples:
-            matrix = np.stack([row for _chunk_id, _text, row in triples])
+            # ONE conversion pass (W2-b): the stored rows are float32 at
+            # rest, so the matrix build never upcasts them to float64.
+            matrix = np.asarray([row for _chunk_id, _text, row in triples], dtype=np.float32)
             keep = np.linalg.norm(matrix, axis=1) > ZERO_NORM_EPS
             excluded = int(np.count_nonzero(~keep))
             matrix = matrix[keep]
@@ -169,13 +177,16 @@ async def load_tenant_vectors_with_texts(
                     ids.append(chunk_id)
                     texts[chunk_id] = text
         else:
-            matrix = np.zeros((0, 0), dtype=np.float64)
+            matrix = np.zeros((0, 0), dtype=np.float32)
             texts = {}
     return VectorSpace(ids=ids, matrix=matrix, excluded_zero_count=excluded), texts
 
 
 def unit_rows(matrix: np.ndarray) -> np.ndarray:
-    """Row-normalize to unit length; zero rows stay zero (never NaN)."""
+    """Row-normalize to unit length; zero rows stay zero (never NaN).
+
+    The dtype is preserved: float32 in, float32 out (the W2-b pin).
+    """
     norms = np.linalg.norm(matrix, axis=1, keepdims=True)
     safe = np.where(norms == 0.0, 1.0, norms)
     return matrix / safe
