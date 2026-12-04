@@ -20,7 +20,7 @@ import pytest
 import yaml
 
 from corpus_kb import socket_identity
-from corpus_kb.cli.cli_ingest import INGEST_EXIT_OK, _ingest_files
+from corpus_kb.cli.cli_ingest import INGEST_EXIT_OK, INGEST_EXIT_PARTIAL, _ingest_files
 from corpus_kb.cli.cli_store import wired_store
 from corpus_kb.config import load_config
 from corpus_kb.errors import ConflictError
