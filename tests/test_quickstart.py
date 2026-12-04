@@ -1022,7 +1022,7 @@ def test_choose_backend_unrecognized_dsn_prints_notice_and_prompts(
     assert chosen == "postgres"
     assert prompted == [True]
     out = capsys.readouterr().out
-    assert "Unrecognized --dsn scheme; ignoring it." in out
+    assert "Cannot detect storage backend from --dsn." in out
 
 
 def test_choose_backend_unrecognized_dsn_env_backend_prints_notice_without_prompt(
@@ -1030,8 +1030,8 @@ def test_choose_backend_unrecognized_dsn_env_backend_prints_notice_without_promp
 ) -> None:
     """Env-resolved backend: the notice still prints and no prompt ever fires.
 
-    The notice claims only what is always true (the DSN is ignored); it
-    must not claim prompting when env/config resolves the run silently.
+    The notice claims only what is always true — backend detection fell
+    through — without claiming prompting or that the caller ignores the DSN.
     """
     from corpus_kb._setup.quickstart_types import choose_backend
 
@@ -1039,7 +1039,7 @@ def test_choose_backend_unrecognized_dsn_env_backend_prints_notice_without_promp
     monkeypatch.setenv("CORPUS_KB_DATABASE_BACKEND", "duckdb")
     chosen = choose_backend({}, _refuse_prompt, dsn="mysql://localhost:3306/kb")
     assert chosen == "duckdb"
-    assert "Unrecognized --dsn scheme; ignoring it." in capsys.readouterr().out
+    assert "Cannot detect storage backend from --dsn." in capsys.readouterr().out
 
 
 def test_duckdb_branch_relies_on_single_cli_json_sink(
@@ -1088,4 +1088,4 @@ def test_duckdb_branch_relies_on_single_cli_json_sink(
     assert payload["status"] == "ok"
     assert "branch-chatter" not in result.output
     assert "doctor-chatter" not in result.output
-    assert "Unrecognized" not in result.output
+    assert "Cannot detect storage backend" not in result.output
