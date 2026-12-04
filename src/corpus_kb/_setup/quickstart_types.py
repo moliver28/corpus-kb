@@ -196,7 +196,7 @@ def choose_backend(
         by_flag = _backend_from_dsn(dsn)
         if by_flag is not None:
             return by_flag
-        print("Unrecognized --dsn scheme; prompting for the storage backend.")
+        print("Unrecognized --dsn scheme; ignoring it.")
     env_backend = os.environ.get("CORPUS_KB_DATABASE_BACKEND", "").strip().casefold()
     if env_backend:
         return env_backend
