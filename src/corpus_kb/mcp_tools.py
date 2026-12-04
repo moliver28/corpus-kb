@@ -5,13 +5,11 @@ function to call, the pool/config injection, and the exposed parameters.
 This module owns those mechanics; ``mcp_server.py`` owns the server
 object and the stdio entry point.
 
-Two sources feed one generator: the parity catalogue (``corpus_kb
-.contracts`` — every row with an MCP surface gets a tool; handlers
-naming the DEEPER handler resolve through ``TOOL_LAYER_OVERRIDES`` to
-the tool layer the HTTP surface routes through) and
-``surface_registry.SURFACES`` (research/coding rows outside the
-catalogue; ``REGISTRY_TOOL_FUNCTIONS`` maps each MCP tool name to its
-tool-layer function, and a row without one fails the build).
+Two sources feed one generator: the parity catalogue (every row with
+an MCP surface gets a tool; handlers naming the DEEPER handler resolve
+through ``TOOL_LAYER_OVERRIDES``) and ``surface_registry.SURFACES``
+(``REGISTRY_TOOL_FUNCTIONS`` maps each MCP tool name to its tool-layer
+function; a row without one fails the build).
 
 The wrapper exposes ONLY the catalogue's parameters (or, for registry
 tools, the function's own minus pool/config). Pool and config are
@@ -20,16 +18,15 @@ function's real signature, with catalogue defaults winning where the row
 pins the effective default (the W3 search/query ``k``), so the advertised
 tool cannot drift from the tested code or the catalogue.
 
-F3b (one runtime): ``build_wrapper`` accepts a F3a ``RouteTarget``; set,
-the call forwards over the socket (``mcp_route``), no pool opens. Tool
-modules load lazily: import cost is stdlib + mcp + contracts.
+F3b: ``build_wrapper`` takes a ``RouteTarget``; set, the call forwards
+over the socket, no pool opens. Lazy imports (mcp only).
 """
 
 from __future__ import annotations
 
 import importlib
 import inspect
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from mcp.server.mcpserver import MCPServer
 
@@ -39,9 +36,11 @@ from corpus_kb.telemetry import emit as _emit_event
 from corpus_kb.telemetry.attribution import METHOD_FOR_OP, method_id_for_op
 from corpus_kb.utils.type_hints import safe_type_hints
 
+if TYPE_CHECKING:
+    from corpus_kb.socket_client import RouteTarget
+
 # Ops that cannot run server-side as-is. EMPTY by design (program rule:
-# prefer zero exclusions). Every entry MUST carry an honest reason; the
-# tests fail when a reason is missing.
+# prefer zero exclusions). Every entry MUST carry an honest reason.
 EXCLUDED_TOOLS: dict[str, str] = {}
 
 # Catalogue rows whose ``handler`` names the deeper handler, mapped to the
@@ -140,7 +139,7 @@ def build_wrapper(
     name: str,
     catalogue_defaults: dict[str, object] | None = None,
     method_id: str | None = None,
-    route: Any = None,
+    route: RouteTarget | None = None,
 ) -> Any:
     """Wrap one shared function into an MCP tool callable.
 
@@ -216,7 +215,7 @@ def build_wrapper(
 
 
 def register_catalogue_tools(
-    server: MCPServer, pool: Any, config: Any, route: Any = None
+    server: MCPServer, pool: Any, config: Any, route: RouteTarget | None = None
 ) -> list[str]:
     """Register one tool per catalogue operation with an MCP surface."""
     registered: list[str] = []
@@ -255,7 +254,8 @@ def register_catalogue_tools(
 
 
 def register_registry_tools(
-    server: MCPServer, pool: Any, config: Any, already: tuple[str, ...] = (), route: Any = None
+    server: MCPServer, pool: Any, config: Any, already: tuple[str, ...] = (),
+    route: RouteTarget | None = None,
 ) -> list[str]:
     """Register the surface_registry MCP rows outside the catalogue.
 

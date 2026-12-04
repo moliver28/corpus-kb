@@ -104,7 +104,9 @@ async def flow(
     envelope (and this flow's emit and exit mapping) is unchanged, and no
     second single-writer open happens. With no server the path is today's
     in-process one, byte-identical. A routed call skips the local
-    telemetry emit: the server's arm emits there.
+    telemetry emit: register ops land their event server-side through
+    their spec arms; the search and ingest_text hand arms are declared
+    no-event paths, so a routed MCP run writes no event for those two.
     """
     from corpus_kb.cli import cli_ingest
     from corpus_kb.errors import CorpusError

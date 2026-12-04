@@ -207,8 +207,8 @@ async def send_request(
         answer_line = await asyncio.wait_for(reader.readline(), timeout_s)
     except ValueError as exc:
         raise PayloadTooLargeError(
-            "The answer is over the socket cap. The server and this client "
-            "disagree on the cap. Restart both on the same version."
+            "The server's answer is over the 64 KiB socket cap.",
+            remediation="Stop the server and run the command in-process, or narrow the request.",
         ) from exc
     except TimeoutError as exc:
         raise _timeout_error(target) from exc

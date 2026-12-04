@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from corpus_kb.api._body import opt_int
+from corpus_kb.api._socket_specs import Arm
 from corpus_kb.tools.models_tools import DEFAULT_LIST_LIMIT
 
 
@@ -59,7 +60,10 @@ async def _models_pull(params: dict[str, Any], tenant_id: str) -> dict[str, Any]
     from corpus_kb.api.research_http import research_pool
     from corpus_kb.tools.models_tools import models_pull
 
-    return await models_pull(await research_pool(), {}, target=str(params.get("target", "")))
+    raw = params.get("target")
+    return await models_pull(
+        await research_pool(), {}, target=str(raw) if raw is not None else ""
+    )
 
 
 async def _models_list(params: dict[str, Any], tenant_id: str) -> dict[str, Any]:
@@ -77,7 +81,10 @@ async def _models_use(params: dict[str, Any], tenant_id: str) -> dict[str, Any]:
     from corpus_kb.api.research_http import research_pool
     from corpus_kb.tools.models_tools import models_use
 
-    return await models_use(await research_pool(), {}, target=str(params.get("target", "")))
+    raw = params.get("target")
+    return await models_use(
+        await research_pool(), {}, target=str(raw) if raw is not None else ""
+    )
 
 
 async def _demo_load(params: dict[str, Any], tenant_id: str) -> dict[str, Any]:
@@ -104,7 +111,7 @@ async def _ingest_upload(params: dict[str, Any], tenant_id: str) -> dict[str, An
     )
 
 
-LIFECYCLE_ARMS: dict[str, Any] = {
+LIFECYCLE_ARMS: dict[str, Arm] = {
     "models_pull": _models_pull,
     "models_list": _models_list,
     "models_use": _models_use,

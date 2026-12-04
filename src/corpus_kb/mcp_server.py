@@ -25,12 +25,14 @@ from __future__ import annotations
 import asyncio
 import logging
 import sys
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from mcp.server.mcpserver import MCPServer
 
 if TYPE_CHECKING:
     import asyncpg
+
+    from corpus_kb.socket_client import RouteTarget
 
 from corpus_kb.errors import ConfigError, ConflictError, DatabaseUnavailableError, StoreNewerError
 
@@ -46,7 +48,10 @@ SERVER_INSTRUCTIONS = (
 
 
 def build_mcp_server(
-    pg_pool: asyncpg.Pool | None, config: dict[str, object] | None = None, *, route: Any = None
+    pg_pool: asyncpg.Pool | None,
+    config: dict[str, object] | None = None,
+    *,
+    route: RouteTarget | None = None,
 ) -> MCPServer:
     """Build the MCP server over one shared pool (or one socket route).
 
@@ -60,6 +65,10 @@ def build_mcp_server(
     from corpus_kb.mcp_tools import register_catalogue_tools, register_registry_tools
     from corpus_kb.surface_registry import SERVER_DESCRIPTION, SERVER_NAME
 
+    # The route invariant: a routed session forwards over the socket and
+    # must not hold a pool (the unrouted registration-only stub callers
+    # may pass pool=None and never call a tool).
+    assert route is None or pg_pool is None, "a routed MCP session must not hold a pool"
     server = MCPServer(
         name=SERVER_NAME,
         description=SERVER_DESCRIPTION,

@@ -317,6 +317,60 @@ async def test_mcp_tool_without_socket_arm_refuses_typed() -> None:
 
 
 @pytest.mark.asyncio
+async def test_demo_kb_routes_beside_server_and_never_locks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P1 pin: demo-kb beside the server routes; the fallback refuses typed.
+
+    The client-side open seam is a sentinel: the routed demo load must
+    never call ``demo_kb._open_pool``. The read counter proves the
+    server did the work. And the store-opener itself refuses typed in
+    front of the open, so the raw single-writer lock error is gone.
+    """
+    from corpus_kb.api.research_http import set_research_pool
+    from corpus_kb.cli.cli_demo_kb import _load_envelope
+    from corpus_kb.demo_kb import _open_pool
+    from corpus_kb.storage.gateway import DuckDbGateway
+
+    async with _store_server(tmp_path, monkeypatch) as (cfg, _gateway):
+        # A dead embedding endpoint pins the demo load to the degraded
+        # zero-vector path: fast and deterministic (CI has no Ollama).
+        cfg["embedding"] = {
+            "provider": "ollama",
+            "base_url": "http://127.0.0.1:9",
+            "model": cfg.get("embedding", {}).get("model", "qwen3-embedding:4b"),
+        }
+        (tmp_path / "config-route.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
+        monkeypatch.setenv("CORPUS_KB_CONFIG", str(tmp_path / "config-route.yaml"))
+        await _wait_live(cfg)
+        set_research_pool(None)
+
+        async def _no_client_open(*args: Any, **kwargs: Any) -> None:
+            raise AssertionError("the routed demo load opened the store client-side")
+
+        monkeypatch.setattr("corpus_kb.demo_kb._open_pool", _no_client_open)
+
+        route = await resolve_route(cfg)
+        assert route is not None
+        before = await _read_counter(cfg)
+        envelope = await _load_envelope(cfg, route)
+        after = await _read_counter(cfg)
+
+        assert envelope["status"] == "success"
+        assert after > before
+
+        # The opener itself refuses typed in front of the open (the
+        # un-routed path can never reach the raw lock error).
+        async def _no_open_ever(*args: Any, **kwargs: Any) -> None:
+            raise AssertionError("the refusal did not precede the open")
+
+        monkeypatch.setattr(DuckDbGateway, "connect", _no_open_ever)
+        with pytest.raises(ConflictError):
+            await _open_pool(cfg)
+        await _close_research_pool()
+
+
+@pytest.mark.asyncio
 async def test_direct_site_command_refuses_beside_server_without_opening(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

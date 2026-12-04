@@ -10,9 +10,10 @@ store.
 
 A tool the catalogue maps to no socket method (registry rows such as
 ``doctor``) refuses typed per call; the session still starts and the
-other tools route. The routed path skips the client-side telemetry emit:
-the server's own arm emits there, so one call still lands at most one
-event.
+other tools route. The routed path skips the client-side telemetry emit.
+Register ops land their event server-side through their spec arms; the
+search and ingest_text hand arms are declared no-event paths, so a
+routed run writes no event for exactly those two tools.
 """
 
 from __future__ import annotations
