@@ -61,9 +61,7 @@ async def _models_pull(params: dict[str, Any], tenant_id: str) -> dict[str, Any]
     from corpus_kb.tools.models_tools import models_pull
 
     raw = params.get("target")
-    return await models_pull(
-        await research_pool(), {}, target=str(raw) if raw is not None else ""
-    )
+    return await models_pull(await research_pool(), {}, target=str(raw) if raw is not None else "")
 
 
 async def _models_list(params: dict[str, Any], tenant_id: str) -> dict[str, Any]:
@@ -82,9 +80,7 @@ async def _models_use(params: dict[str, Any], tenant_id: str) -> dict[str, Any]:
     from corpus_kb.tools.models_tools import models_use
 
     raw = params.get("target")
-    return await models_use(
-        await research_pool(), {}, target=str(raw) if raw is not None else ""
-    )
+    return await models_use(await research_pool(), {}, target=str(raw) if raw is not None else "")
 
 
 async def _demo_load(params: dict[str, Any], tenant_id: str) -> dict[str, Any]:

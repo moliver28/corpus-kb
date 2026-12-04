@@ -11,15 +11,15 @@ through ``TOOL_LAYER_OVERRIDES``) and ``surface_registry.SURFACES``
 (``REGISTRY_TOOL_FUNCTIONS`` maps each MCP tool name to its tool-layer
 function; a row without one fails the build).
 
-The wrapper exposes ONLY the catalogue's parameters (or, for registry
-tools, the function's own minus pool/config). Pool and config are
-injected, never advertised. The JSON schema comes from the shared
+The wrapper exposes ONLY the catalogue's parameters (registry tools:
+the function's own minus pool/config); pool and config are injected,
+never advertised. The JSON schema comes from the shared
 function's real signature, with catalogue defaults winning where the row
 pins the effective default (the W3 search/query ``k``), so the advertised
 tool cannot drift from the tested code or the catalogue.
 
-F3b: ``build_wrapper`` takes a ``RouteTarget``; set, the call forwards
-over the socket, no pool opens. Lazy imports (mcp only).
+F3b: ``build_wrapper`` takes a ``RouteTarget``; set, calls forward over
+the socket. Lazy imports (mcp only).
 """
 
 from __future__ import annotations
@@ -39,12 +39,10 @@ from corpus_kb.utils.type_hints import safe_type_hints
 if TYPE_CHECKING:
     from corpus_kb.socket_client import RouteTarget
 
-# Ops that cannot run server-side as-is. EMPTY by design (program rule:
-# prefer zero exclusions). Every entry MUST carry an honest reason.
+# Ops that cannot run server-side as-is. EMPTY; entries need real reasons.
 EXCLUDED_TOOLS: dict[str, str] = {}
 
-# Catalogue rows whose ``handler`` names the deeper handler, mapped to the
-# tool-layer function every surface routes through ("module:function").
+# Rows whose ``handler`` names the deeper handler (op -> tool function).
 TOOL_LAYER_OVERRIDES: dict[str, str] = {
     "release_assess": "corpus_kb.tools.release_tools:release_assess",
     "release_request": "corpus_kb.tools.release_tools:release_request",
@@ -143,11 +141,10 @@ def build_wrapper(
 ) -> Any:
     """Wrap one shared function into an MCP tool callable.
 
-    The wrapper's signature carries only the exposed parameters, with the
-    shared function's real annotations and defaults. Pool and config are
-    bound in the closure and never advertised. The result is a plain dict
-    (the envelope); ``structured_output=False`` keeps the wire shape a
-    JSON text block.
+    The wrapper's signature carries only the exposed parameters, with
+    the shared function's real annotations and defaults. Pool and config
+    are bound in the closure, never advertised. The result is a plain
+    dict; ``structured_output=False`` keeps the wire a JSON text block.
 
     ``catalogue_defaults`` (catalogue tools only) overrides a signature
     default for the ADVERTISED schema when the catalogue row carries the
@@ -254,7 +251,10 @@ def register_catalogue_tools(
 
 
 def register_registry_tools(
-    server: MCPServer, pool: Any, config: Any, already: tuple[str, ...] = (),
+    server: MCPServer,
+    pool: Any,
+    config: Any,
+    already: tuple[str, ...] = (),
     route: RouteTarget | None = None,
 ) -> list[str]:
     """Register the surface_registry MCP rows outside the catalogue.
