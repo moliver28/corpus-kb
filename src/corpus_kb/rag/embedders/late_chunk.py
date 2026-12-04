@@ -14,8 +14,9 @@ retrieval views: the answer span, the QA span, and the question span.
 * Sources >32k tokens are macro-split at TURN boundaries with ~10% turn
   overlap before the per-window forward passes.
 * Pooling stays in torch until AFTER the span mean: each chunk pays one
-  ``.tolist()`` on its pooled vector; the matrix never becomes Python
-  floats (``pooling.py``). Device: CUDA where present, MPS on
+  vector ``.tolist()`` on its pooled result; the matrix never becomes
+  Python floats (``pooling.py``; per-window norm readbacks are scalar
+  syncs). Device: CUDA where present, MPS on
   darwin-arm64, CPU the honest fallback.
 * Cache: the optional SQL tier (``SpanCache`` over ``EmbeddingCache``),
   keyed per model, window plan, document, and span, in the late-chunking

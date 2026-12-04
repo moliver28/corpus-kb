@@ -448,6 +448,34 @@ def test_builtin_factory_memoizes_one_embedder(monkeypatch: pytest.MonkeyPatch):
         embedder_selection._late_embedder_singletons.update(saved)
 
 
+def test_builtin_factory_memoizes_per_store_seam(monkeypatch: pytest.MonkeyPatch):
+    """The memo key folds the store seam: a cache-less first selection
+    never leaks into later live-pool selections (and vice versa)."""
+    monkeypatch.setattr(embedder_selection, "is_latechunk_installed", lambda: True)
+    saved = dict(embedder_selection._late_embedder_singletons)
+    embedder_selection._late_embedder_singletons.clear()
+    caches: list[object] = []
+
+    class _CountingFake(FakeTokenEmbedder):
+        def __init__(self, model: str, cache: object = None) -> None:
+            caches.append(cache)
+
+    monkeypatch.setattr(embedder_selection, "LateChunkEmbedder", _CountingFake)
+    try:
+        embedding = {"model": "qwen3-embedding:0.6b", "dimensions": 1024}
+        seamless = embedder_selection._construct_late_chunk_embedder(embedding, None)
+        assert caches == [None], "a seam-less first call builds no cache"
+        store = object()
+        live = embedder_selection._construct_late_chunk_embedder(embedding, store)
+        assert live is not seamless, "a different store seam needs a distinct embedder"
+        assert caches[-1] is not None, "the live seam builds its late-chunking cache"
+        again = embedder_selection._construct_late_chunk_embedder(embedding, store)
+        assert again is live, "the same store seam memoizes"
+    finally:
+        embedder_selection._late_embedder_singletons.clear()
+        embedder_selection._late_embedder_singletons.update(saved)
+
+
 # ============================================================================
 # embed_chunks integration (fake-pool pattern from test_ingest_common)
 # ============================================================================

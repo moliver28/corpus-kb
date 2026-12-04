@@ -328,3 +328,101 @@ def test_window_states_view_carries_true_seq_len():
 # ============================================================================
 # Device ladder: cuda -> mps (darwin-arm64 only) -> cpu fallback
 # ============================================================================
+
+
+# ============================================================================
+# Device ladder: cuda -> mps (darwin-arm64 only) -> cpu fallback.
+# Protocol fakes stand in for torch, so these RUN in the extras-less CI half.
+# ============================================================================
+
+
+class _FakeCuda:
+    """CudaModule double: one availability flag."""
+
+    def __init__(self, available: bool) -> None:
+        self._available = available
+
+    def is_available(self) -> bool:
+        return self._available
+
+
+class _FakeMps:
+    """MpsModule double: one availability flag."""
+
+    def __init__(self, available: bool) -> None:
+        self._available = available
+
+    def is_available(self) -> bool:
+        return self._available
+
+
+class _FakeBackends:
+    """BackendsModule double: the mps surface under torch.backends."""
+
+    def __init__(self, available: bool) -> None:
+        self.mps = _FakeMps(available)
+
+
+class _FakeTorch:
+    """TorchModule double: cuda + backends, no no_grad (the ladder needs none)."""
+
+    def __init__(self, cuda: bool, mps: bool) -> None:
+        self.cuda = _FakeCuda(cuda)
+        self.backends = _FakeBackends(mps)
+
+
+def _patch_ladder(monkeypatch: pytest.MonkeyPatch, cuda: bool, mps: bool) -> None:
+    from corpus_kb.rag.embedders import pooling
+
+    monkeypatch.setattr(pooling, "import_torch", lambda: _FakeTorch(cuda, mps))
+
+
+def test_device_ladder_cuda_wins_where_present(monkeypatch: pytest.MonkeyPatch):
+    from corpus_kb.rag.embedders.pooling import select_device
+
+    _patch_ladder(monkeypatch, cuda=True, mps=True)
+    assert select_device() == "cuda"
+
+
+def test_device_ladder_mps_on_darwin_arm64(monkeypatch: pytest.MonkeyPatch):
+    import platform
+    import sys
+
+    from corpus_kb.rag.embedders.pooling import select_device
+
+    _patch_ladder(monkeypatch, cuda=False, mps=True)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(platform, "machine", lambda: "arm64")
+    assert select_device() == "mps"
+
+
+def test_device_ladder_mps_refused_off_darwin(monkeypatch: pytest.MonkeyPatch):
+    """mps availability counts only on Apple silicon: windows/linux stay cpu."""
+    import platform
+    import sys
+
+    from corpus_kb.rag.embedders.pooling import select_device
+
+    _patch_ladder(monkeypatch, cuda=False, mps=True)
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(platform, "machine", lambda: "amd64")
+    assert select_device() == "cpu"
+
+
+def test_device_ladder_mps_refused_on_darwin_x86(monkeypatch: pytest.MonkeyPatch):
+    import platform
+    import sys
+
+    from corpus_kb.rag.embedders.pooling import select_device
+
+    _patch_ladder(monkeypatch, cuda=False, mps=True)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(platform, "machine", lambda: "x86_64")
+    assert select_device() == "cpu"
+
+
+def test_device_ladder_cpu_honest_fallback(monkeypatch: pytest.MonkeyPatch):
+    from corpus_kb.rag.embedders.pooling import select_device
+
+    _patch_ladder(monkeypatch, cuda=False, mps=False)
+    assert select_device() == "cpu"

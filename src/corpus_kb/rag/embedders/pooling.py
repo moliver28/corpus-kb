@@ -6,8 +6,9 @@ the ``latechunk`` stack, and are the baseline the torch twin is asserted
 against. The torch functions (``pool_window_span`` /
 ``merge_span_poolings``) are the document hot path: the mean runs on the
 tensor INSIDE the forward pass's device, and each chunk pays exactly ONE
-``.tolist()`` AFTER pooling — the seq_len x hidden matrix never becomes
-Python floats. Per-window pooling normalizes in torch first, so the
+vector ``.tolist()`` after the merge — the seq_len x hidden matrix
+never becomes Python floats. (``_unit`` adds one SCALAR norm readback per
+covering window; see ``pool_window_span``.) Per-window pooling normalizes in torch first, so the
 multi-window merge keeps the exact unit-then-mean semantics of the pure
 reference. ``select_device`` picks CUDA where present, MPS on darwin-arm64,
 and CPU as the honest fallback.
@@ -112,7 +113,7 @@ def merge_poolings(poolings: list[list[float]]) -> list[float]:
 
 
 # ============================================================================
-# Torch twin (document hot path; states stay tensors until ONE tolist)
+# Torch twin (document hot path; one vector tolist per chunk, scalar norm syncs only)
 # ============================================================================
 
 
@@ -122,7 +123,10 @@ def pool_window_span(states: WindowStates, start: int, end: int) -> WindowMean:
     The clamp mirrors ``pool_token_rows`` (spans past the window pool the
     final row; degenerate spans widen to one row). Returns the UNIT tensor
     — normalization runs on-device so the merge below keeps the pure
-    reference's unit-then-mean semantics without any ``.tolist()``.
+    reference's unit-then-mean semantics. The material claim: the
+    seq_len x hidden matrix never becomes Python floats. The per-window
+    norm readback in ``_unit`` is one scalar device round-trip per covering
+    window — worth watching on GPU, never a matrix copy.
     """
     n = len(states)
     lo = max(0, min(start, n - 1))
@@ -132,12 +136,13 @@ def pool_window_span(states: WindowStates, start: int, end: int) -> WindowMean:
 
 
 def merge_span_poolings(poolings: list[WindowMean]) -> list[float]:
-    """Mean of per-window unit poolings, re-normalized, ONE ``.tolist()``.
+    """Mean of per-window unit poolings, re-normalized, one vector ``.tolist()``.
 
     Tensor-level twin of :func:`merge_poolings`: the averaged unit vectors
-    stay a tensor through the merge and the renormalize; the single
-    ``.tolist()`` happens on the final vector only. Zero poolings stay
-    zero (the zero-vector no-op contract).
+    stay a tensor through the merge and the renormalize; the only vector
+    ``.tolist()`` happens on the final vector (``_unit``'s per-window norm
+    readback is a scalar sync). Zero poolings stay zero (the zero-vector
+    no-op contract).
     """
     if not poolings:
         return []
