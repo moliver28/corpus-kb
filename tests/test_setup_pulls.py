@@ -183,26 +183,77 @@ def test_pull_models_consents_probes_the_tags_once(
     assert commands == [["ollama", "pull", model] for model in SETUP_REQUIRED_MODELS]
 
 
-def test_pull_models_consents_unreachable_ollama_pulls_everything(
+def test_pull_models_consents_probe_fail_skips_and_prints_two_steps(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """An unanswered probe skips nothing: every agreed model still pulls."""
+    """Ollama installed but not answering: skip the pulls, print the steps.
+
+    Decision E9: the two steps are 'Start Ollama.' and one
+    'Then run: corpus-kb models pull <model>' per agreed model. No
+    pull runs, so the pull never auto-starts the Ollama app (L8).
+    """
     commands = _record_runs(monkeypatch)
     probed = _patch_tags_probe(monkeypatch, None)
+    monkeypatch.setattr(setup_pulls_module, "_ollama_installed", lambda: True)
 
     exit_code = pull_models_consents([(model, True) for model in SETUP_REQUIRED_MODELS])
 
     assert exit_code == 0
     assert probed == ["http://localhost:11434"]
-    assert commands == [["ollama", "pull", model] for model in SETUP_REQUIRED_MODELS]
-    assert "already present" not in capsys.readouterr().out
+    assert commands == []  # E9: the pull never starts the app.
+    out = capsys.readouterr().out
+    assert "  Start Ollama." in out
+    for model in SETUP_REQUIRED_MODELS:
+        assert f"  Then run: corpus-kb models pull {model}" in out
 
 
-def test_pull_models_consents_unreachable_ollama_fails_honestly(
+def test_pull_models_consents_probe_fail_declined_models_print_nothing(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """With the probe down, a failing pull still makes the exit nonzero."""
+    """With the probe down and nothing agreed, no steps and no probe run.
+
+    The probe only runs when something is agreed, so an all-declined
+    consent list keeps today's quiet skip lines.
+    """
+    commands = _record_runs(monkeypatch)
+    probed = _patch_tags_probe(monkeypatch, None)
+    monkeypatch.setattr(setup_pulls_module, "_ollama_installed", lambda: True)
+
+    exit_code = pull_models_consents([(model, False) for model in SETUP_REQUIRED_MODELS])
+
+    assert exit_code == 0
+    assert probed == []
+    assert commands == []
+    out = capsys.readouterr().out
+    assert "Start Ollama." not in out
+
+
+def test_pull_models_consents_probe_fail_absent_ollama_pulls_as_before(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No Ollama binary at all: the pull is attempted and fails honestly.
+
+    The E9 skip covers 'installed but not answering'. Without the
+    binary there is nothing to auto-start, so today's honest failure
+    stands (the fake run answers 0 here; the failure shape is pinned by
+    the failing-run test below).
+    """
+    commands = _record_runs(monkeypatch)
     _patch_tags_probe(monkeypatch, None)
+    monkeypatch.setattr(setup_pulls_module, "_ollama_installed", lambda: False)
+
+    exit_code = pull_models_consents([(SETUP_REQUIRED_MODELS[0], True)])
+
+    assert exit_code == 0
+    assert commands == [["ollama", "pull", SETUP_REQUIRED_MODELS[0]]]
+
+
+def test_pull_models_consents_absent_ollama_failing_pull_fails_honestly(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """No Ollama binary, failing pull: the exit stays nonzero (today's shape)."""
+    _patch_tags_probe(monkeypatch, None)
+    monkeypatch.setattr(setup_pulls_module, "_ollama_installed", lambda: False)
     commands: list[list[str]] = []
 
     def failing_run(cmd: list[str], **_kwargs: object) -> int:
@@ -215,7 +266,7 @@ def test_pull_models_consents_unreachable_ollama_fails_honestly(
 
     assert exit_code == 1
     assert commands == [["ollama", "pull", SETUP_REQUIRED_MODELS[0]]]
-    assert "already present" not in capsys.readouterr().out
+    assert "Start Ollama." not in capsys.readouterr().out
 
 
 def test_pull_models_consents_pulls_agreed_models(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -325,10 +376,11 @@ def test_install_ollama_model_tags_gate(
         assert "already present" not in out
 
 
-def test_install_ollama_model_unreachable_ollama_still_pulls(
+def test_install_ollama_model_probe_fail_skips_and_prints_two_steps(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """An unanswered probe skips nothing: the pull runs and its failure propagates."""
+    """Ollama installed but not answering: skip the pull, print the steps."""
+    monkeypatch.setattr(setup_pulls_module, "_ollama_installed", lambda: True)
 
     def fake_confirm(question: str) -> bool:
         return True
@@ -340,6 +392,28 @@ def test_install_ollama_model_unreachable_ollama_still_pulls(
 
     exit_code = install_ollama_model("model-x", apply=True)
 
+    assert exit_code == 0
+    assert fake_subprocess.calls == []  # E9: the pull never starts the app.
+    out = capsys.readouterr().out
+    assert "  Start Ollama." in out
+    assert "  Then run: corpus-kb models pull model-x" in out
+
+
+def test_install_ollama_model_probe_fail_absent_ollama_still_pulls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No Ollama binary: the pull is attempted and its failure propagates."""
+
+    def fake_confirm(question: str) -> bool:
+        return True
+
+    monkeypatch.setattr(setup_stack, "_confirm_fn", lambda: fake_confirm)
+    _patch_tags_probe(monkeypatch, None)
+    monkeypatch.setattr(setup_pulls_module, "_ollama_installed", lambda: False)
+    fake_subprocess = _FakeSubprocess(returncode=3)
+    monkeypatch.setattr(setup_pulls_module, "subprocess", fake_subprocess)
+
+    exit_code = install_ollama_model("model-x", apply=True)
+
     assert exit_code == 3
     assert fake_subprocess.calls == [["ollama", "pull", "model-x"]]
-    assert "already present" not in capsys.readouterr().out
