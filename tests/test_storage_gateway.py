@@ -785,3 +785,14 @@ def test_research_db_dsn_is_env_derived(monkeypatch: pytest.MonkeyPatch) -> None
             else:
                 os.environ[name] = value
         importlib.reload(importlib.import_module("research_db"))
+
+
+def test_storage_package_dir_lists_lazy_exports() -> None:
+    """PEP 562: dir(corpus_kb.storage) exposes every lazy re-export name."""
+    import corpus_kb.storage as storage_pkg
+
+    assert callable(getattr(storage_pkg, "__dir__", None))
+    names = dir(storage_pkg)
+    for export in storage_pkg.__all__:
+        assert export in names
+    assert names == sorted(names)

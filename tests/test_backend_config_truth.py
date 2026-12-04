@@ -105,6 +105,30 @@ class TestEnvOverride:
         database = cast(dict[str, object], config["database"])
         assert database["backend"] == "postgres"
 
+    @pytest.mark.parametrize(
+        ("raw_value", "expected"),
+        [(" DuckDB ", "duckdb"), ("POSTGRES", "postgres"), ("\tDuckDB\n", "duckdb")],
+    )
+    def test_env_var_normalizes_whitespace_and_case(
+        self, tmp_path: Path, raw_value: str, expected: str
+    ) -> None:
+        from corpus_kb._setup.doctor_engine import resolved_backend
+        from corpus_kb._setup.quickstart_types import choose_backend
+
+        payload = {
+            "database": {"backend": "postgres"},
+            "extraction": {"backend": "regex"},
+        }
+        path = tmp_path / "config.yaml"
+        path.write_text(yaml.safe_dump(payload), encoding="utf-8")
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setenv("CORPUS_KB_DATABASE_BACKEND", raw_value)
+            config = load_config(str(path))
+            assert choose_backend(config, lambda: "duckdb") == expected
+            assert resolved_backend(config) == expected
+        database = cast(dict[str, object], config["database"])
+        assert database["backend"] == expected
+
 
 # ---------------------------------------------------------------------------
 # backend_mix_errors — the pure gate

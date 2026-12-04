@@ -203,8 +203,8 @@ retrieval:
     max_scan_tuples: 20000
 
 reranking:
-  # Honest disabled default (owner amendment 5): one command enables it
-  # (models pull reranker + llama-server + base_url), then flip this.
+  # Honest disabled default (owner amendment 5): serve the GGUF with
+  # llama-server, run corpus-kb models use reranker + base_url, then flip this.
   enabled: false
   # backend selects the scorer: null = qwen3 judgment scorer via Ollama,
   # llamacpp = true cross-encoder via POST {llamacpp_url}/v1/rerank
@@ -606,8 +606,9 @@ installer:
     performance: { ram_gb_max: 999, vram_gb_max: 8, model: "qwen3-embedding:4b", llm: "qwen3:14b" }
 
 database:
-  # Storage engine selector: postgres (default) or duckdb. The loader
-  # refuses Postgres-only engines (AGE, pgml) while duckdb is set.
+  # Storage engine selector: duckdb (the shipped default, perf
+  # program W1-c) or postgres (opt-in). The loader refuses
+  # Postgres-only engines (AGE, pgml) while duckdb is set.
   # Env override: CORPUS_KB_DATABASE_BACKEND (docs/ADMIN.md).
   backend: duckdb
   connection_string: duckdb:///corpus.duckdb

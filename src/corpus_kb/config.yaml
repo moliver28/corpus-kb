@@ -203,8 +203,8 @@ retrieval:
     max_scan_tuples: 20000
 
 reranking:
-  # Honest disabled default (owner amendment 5): one command enables it
-  # (models pull reranker + llama-server + base_url), then flip this.
+  # Honest disabled default (owner amendment 5): serve the GGUF with
+  # llama-server, run corpus-kb models use reranker + base_url, then flip this.
   enabled: false
   # backend selects the scorer: null = qwen3 judgment scorer via Ollama,
   # llamacpp = true cross-encoder via POST {llamacpp_url}/v1/rerank

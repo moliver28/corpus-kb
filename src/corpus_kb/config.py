@@ -148,13 +148,7 @@ _ENV_OVERRIDES: dict[tuple[str, str], str] = {
 
 
 def apply_env_overrides(config: dict[str, Any]) -> None:
-    """Apply CORPUS_KB_* environment variable overrides to ``config``.
-
-    Every mapped variable is live: the config key it writes has a real
-    consumer (install.py, install_state.py, server_wiring.py). Doctor reports
-    any set-but-unmapped CORPUS_KB_* variable (see KNOWN_CORPUS_KB_ENV_VARS
-    and _setup/doctor_env.py).
-    """
+    """Apply CORPUS_KB_* overrides to ``config``; doctor warns on unmapped vars."""
     bool_keys = {"verify_image_signature", "openai_compat", "enabled", "adopt_on_start"}
     int_keys = {"dimensions", "port"}
     float_keys = {"timeout_s"}
@@ -169,6 +163,9 @@ def apply_env_overrides(config: dict[str, Any]) -> None:
                 section_dict[key] = float(value)
             elif key in bool_keys:
                 section_dict[key] = value.lower() in {"1", "true", "yes", "on"}
+            elif (section, key) == ("database", "backend"):
+                # Normalize whitespace and case before backend routing/validation.
+                section_dict[key] = value.strip().casefold()
             else:
                 section_dict[key] = value
 

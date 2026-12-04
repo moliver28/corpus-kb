@@ -202,17 +202,19 @@ async def setup_duckdb_cmd(
         return 0
 
     exit_code = ensure_duckdb_extra(True) if with_dev else ensure_duckdb_extra()
+    # Short-circuit on the FIRST failure (never leave a half store or sidecar).
     if not exit_code:
-        # No duckdb package: skip the dependent steps (never a half store).
-        exit_code |= await provision_analytics(dsn)
-        exit_code |= provision_sidecar(dsn)
-        exit_code |= preinstall_extensions()
+        exit_code = await provision_analytics(dsn)
+    if not exit_code:
+        exit_code = provision_sidecar(dsn)
+    if not exit_code:
+        exit_code = preinstall_extensions()
     if exit_code:
         # The config write is the ONE destructive step: a failed run must
         # never flip a working database block to this file.
         print("Setup failed. The config was not changed.")
         return exit_code
-    exit_code |= write_config_pair(config_path, dsn)
+    exit_code = write_config_pair(config_path, dsn)
 
     print("\nNext steps:")
     print("  corpus-kb doctor   - check the install")

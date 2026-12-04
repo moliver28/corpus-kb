@@ -1001,3 +1001,91 @@ def test_duckdb_provisioning_pipeline_without_asyncpg(tmp_path: Path) -> None:
         + result.stderr
     )
     assert "ROUTE-OK" in result.stdout
+
+
+def test_choose_backend_unrecognized_dsn_prints_notice_and_prompts(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An unrecognized --dsn scheme prints one honest notice before prompting."""
+    from corpus_kb import config as config_module
+    from corpus_kb._setup.quickstart_types import choose_backend
+
+    _clear_backend_env(monkeypatch)
+    monkeypatch.setattr(config_module, "config_file_path", lambda: None)
+    prompted: list[bool] = []
+
+    def _ask() -> str:
+        prompted.append(True)
+        return "postgres"
+
+    chosen = choose_backend({}, _ask, dsn="mysql://localhost:3306/kb")
+    assert chosen == "postgres"
+    assert prompted == [True]
+    out = capsys.readouterr().out
+    assert "Cannot detect storage backend from --dsn." in out
+
+
+def test_choose_backend_unrecognized_dsn_env_backend_prints_notice_without_prompt(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Env-resolved backend: the notice still prints and no prompt ever fires.
+
+    The notice claims only what is always true — backend detection fell
+    through — without claiming prompting or that the caller ignores the DSN.
+    """
+    from corpus_kb._setup.quickstart_types import choose_backend
+
+    _clear_backend_env(monkeypatch)
+    monkeypatch.setenv("CORPUS_KB_DATABASE_BACKEND", "duckdb")
+    chosen = choose_backend({}, _refuse_prompt, dsn="mysql://localhost:3306/kb")
+    assert chosen == "duckdb"
+    assert "Cannot detect storage backend from --dsn." in capsys.readouterr().out
+
+
+def test_duckdb_branch_relies_on_single_cli_json_sink(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Only the CLI --json sink captures stdout; run_duckdb_branch adds no second sink."""
+    import corpus_kb._setup.setup_duckdb as sd
+    import corpus_kb.cli.cli_quickstart as cli_qs
+
+    _stub_duckdb_setup(monkeypatch)
+    monkeypatch.setattr(sd, "preinstall_extensions", lambda: (print("branch-chatter"), 0)[1])
+    stack = FakeStack()
+    machine = QuickstartRunner(
+        QuickstartOptions(backend="duckdb", json_output=True), stack.deps(dict(CONFIG))
+    )
+    assert asyncio.run(machine.run()) == 0
+    # No branch-level stdout sink: direct runner output reaches stdout.
+    assert "branch-chatter" in capsys.readouterr().out
+
+    # Through the CLI with --json, the ONE CLI sink keeps stdout pure JSON,
+    # even when --dsn carries an unrecognized scheme notice and steps print.
+    _clear_backend_env(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli_qs, "_stdin_is_tty", lambda: True)
+    monkeypatch.setattr(cli_qs.typer, "confirm", lambda *_a, **_kw: _refuse_prompt())
+
+    async def _fake_ollama(_url: str, path: str) -> tuple[int, dict[str, object]]:
+        if path == "/api/version":
+            return 200, {"version": "0.6.9"}
+        return 200, {"models": []}
+
+    async def _fake_doctor(_config: dict[str, object]) -> int:
+        print("doctor-chatter")
+        return 0
+
+    monkeypatch.setattr(cli_qs, "_ollama_get", _fake_ollama)
+    monkeypatch.setattr(cli_qs, "_run_doctor", _fake_doctor)
+
+    result = runner.invoke(
+        app, ["quickstart", "--dsn", "mysql://localhost/kb", "--no-pull-models", "--json"]
+    )
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.output)
+    assert payload["status"] == "ok"
+    assert "branch-chatter" not in result.output
+    assert "doctor-chatter" not in result.output
+    assert "Cannot detect storage backend" not in result.output

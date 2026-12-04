@@ -221,20 +221,20 @@ def quickstart(
     runner: QuickstartRunner | None = None
     try:
         config = load_config()
-        backend = choose_backend(config, lambda: _prompt_backend(json_output), dsn=dsn)
-        opts = QuickstartOptions(
-            dsn=dsn,
-            superuser_dsn=superuser_dsn,
-            no_write=no_write,
-            pull_models=pull_models,
-            json_output=json_output,
-            backend=backend,
-        )
-        runner = QuickstartRunner(opts, build_deps(config, backend))
         sink = (
             contextlib.redirect_stdout(io.StringIO()) if json_output else contextlib.nullcontext()
         )
         with sink:
+            backend = choose_backend(config, lambda: _prompt_backend(json_output), dsn=dsn)
+            opts = QuickstartOptions(
+                dsn=dsn,
+                superuser_dsn=superuser_dsn,
+                no_write=no_write,
+                pull_models=pull_models,
+                json_output=json_output,
+                backend=backend,
+            )
+            runner = QuickstartRunner(opts, build_deps(config, backend))
             code = asyncio.run(runner.run())
     except ValueError as exc:
         outcome = runner.outcome if runner is not None else QuickstartOutcome()
