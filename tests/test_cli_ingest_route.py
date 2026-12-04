@@ -99,6 +99,7 @@ async def test_unrouted_text_flow_shares_the_same_exit_helper(
         return 7  # a marker: the return value must come FROM the helper
 
     monkeypatch.setattr(cli_ingest_module, "_load_config", lambda: {})
+
     async def fake_open_pool(cfg):
         return _FakePool()
 
