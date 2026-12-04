@@ -62,7 +62,8 @@ async def test_load_vectors_orders_ids_excludes_zero(monkeypatch: pytest.MonkeyP
     await _patch_stored(monkeypatch, rows)
     space = await vectors.load_tenant_vectors(pg_pool=None, tenant_id="t", config=None)
     assert space.ids == ["c1", "c2", "c5"]
-    assert space.matrix.dtype == np.float64
+    # W2-b float32 pin: stored rows are float32 at rest; the load never upcasts.
+    assert space.matrix.dtype == np.float32
     assert space.matrix.shape == (3, 2)
     assert space.excluded_zero_count == 2
 
