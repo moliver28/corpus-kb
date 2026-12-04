@@ -137,6 +137,10 @@ def test_latechunk_probe_pin_degenerate_contract(monkeypatch: Any) -> None:
     from corpus_kb.rag.embedders import late_chunk
 
     monkeypatch.setattr(late_chunk, "is_latechunk_installed", lambda: True)
+    import importlib.util
+
+    if importlib.util.find_spec("torch") is None:
+        pytest.skip("torch absent (extras-less CI): the patched gate cannot drive the torch arm")
     samples = probes.latechunk_pool_samples() or ([], [], [])
     normal, degraded, torch_normal = samples
     assert len(normal) == probes.POOL_ITERATIONS

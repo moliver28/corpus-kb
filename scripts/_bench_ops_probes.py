@@ -96,13 +96,15 @@ def latechunk_pool_samples() -> tuple[list[float], list[float], list[float]] | N
     twin (all-zero rows, pinning the zero-vector no-op contract). The
     torch arm must match the reference within 1e-6 on the fixture.
     """
+    import importlib.util
+
     from corpus_kb.rag.embedders.late_chunk import is_latechunk_installed
     from corpus_kb.rag.embedders.late_chunk_core import pool_token_rows
     from corpus_kb.rag.embedders.pooling import merge_span_poolings, pool_window_span
 
-    if not is_latechunk_installed():
+    if not is_latechunk_installed() or importlib.util.find_spec("torch") is None:
         print(
-            "[bench-ops] SKIP latechunk pool: the latechunk extra is not installed.",
+            "[bench-ops] SKIP latechunk pool: the latechunk stack is not usable here.",
             file=sys.stderr,
         )
         return None
