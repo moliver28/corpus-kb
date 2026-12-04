@@ -162,7 +162,7 @@ _RAW: list[str] = [
     "handlers/router_handler.py||prototypes|",
     "server.port|honored|server_port.py|HTTP bind port||",
     "server.openai_compat|honored|api/http.py|||",
-    "server.socket_path server.socket_port|honored|api/socket_target.py|||",
+    "server.socket_path server.socket_port|honored|socket_target.py|||",
     "statements.enabled statements.templates_dir|honored|tools/pipeline/atomize.py|Atomizer gate "
     "and templates|templates_dir|",
     "statements.max_per_chunk|honored|statements/atomize.py|Per-chunk statement cap||",

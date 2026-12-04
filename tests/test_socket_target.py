@@ -22,9 +22,9 @@ from typing import Any
 import pytest
 
 from corpus_kb.api.socket import JSONRPCServer
-from corpus_kb.api.socket_target import resolve_socket_target
 from corpus_kb.config import apply_env_overrides, get_default_config
 from corpus_kb.errors import ConfigError, ConflictError
+from corpus_kb.socket_target import resolve_socket_target
 
 IS_WIN = sys.platform == "win32"
 
@@ -110,19 +110,26 @@ def test_socket_path_env_override(monkeypatch: Any) -> None:
 
 
 def test_wire_http_uses_resolved_target(monkeypatch: Any) -> None:
-    """Both engines derive the endpoint from the config (issue #348)."""
+    """Both engines derive the endpoint from the config (issue #348).
+
+    F3a: the wiring hands the server a start token and the store
+    identity (``wired_socket_server``), so the fake accepts them and the
+    token write is patched (no file lands in the data home).
+    """
     import corpus_kb.api.http as http_mod
     import corpus_kb.api.socket as socket_mod
     import corpus_kb.server_wiring as wiring
+    import corpus_kb.socket_identity as socket_identity_mod
     import corpus_kb.ui.spa as spa_mod
 
     seen: dict[str, Any] = {}
 
-    def fake_get(target: str | int) -> Any:
+    def fake_get(target: str | int, **_kwargs: object) -> Any:
         seen["target"] = target
         return object()
 
     monkeypatch.setattr(socket_mod, "get_socket_server", fake_get)
+    monkeypatch.setattr(socket_identity_mod, "write_token", lambda cfg: "test-token")
     monkeypatch.setattr(http_mod, "create_http_app", lambda: object())
     monkeypatch.setattr(spa_mod, "mount_spa", lambda app, cfg: False)
     monkeypatch.setattr(wiring, "wire_notebooks", lambda app, cfg: False)

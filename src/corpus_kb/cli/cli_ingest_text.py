@@ -6,7 +6,9 @@ Top-level command registered on the main app (see ``register``):
     and a document type. ``-`` reads the text from stdin. The command
     calls the SAME handler the MCP + HTTP + socket surfaces call
     (``tools.ingest_common:ingest_text``), so every surface returns the
-    same ingest envelope.
+    same ingest envelope. Beside a live same-store server the command
+    routes over the socket instead of opening the store (F3a; the routed
+    flow lives in ``cli_ingest_route``).
 
 HONEST EXIT CODES (stable for scripting, documented in the command's
 help): ``0`` the text was ingested, ``1`` the ingest failed, ``3`` the
@@ -51,9 +53,15 @@ async def _ingest_text_flow(
     validate: ValidateMode | None,
 ) -> int:
     from corpus_kb.errors import CorpusError
+    from corpus_kb.socket_client import resolve_route
     from corpus_kb.tools.ingest_common import ingest_text
 
     cfg = _load_config()
+    route = await resolve_route(cfg)
+    if route is not None:
+        from corpus_kb.cli.cli_ingest_route import ingest_text_routed
+
+        return await ingest_text_routed(route, text, source, source_type, json_output, validate)
     pool = await _open_pool(cfg)
     try:
         result = await ingest_text(
