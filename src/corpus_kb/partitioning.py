@@ -7,8 +7,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from uuid import uuid4
 
-from unstructured.partition.auto import partition as _unstructured_partition
-
 
 @dataclass(frozen=True, slots=True)
 class ElementProxy:
@@ -74,7 +72,15 @@ def _to_proxy(element: object) -> ElementProxy:
 
 
 def partition(path: Path | str, strategy: str = "auto") -> list[ElementProxy]:
-    """Partition *path* with Unstructured and return typed element proxies."""
+    """Partition *path* with Unstructured and return typed element proxies.
+
+    The ``unstructured`` import stays inside this function. Its dependency
+    chain costs about one second of import time. A module-level import
+    would tax every CLI, MCP, and server start. Only real partition calls
+    pay it (mirrors the lazy Postgres driver imports; perf program W2-r).
+    """
+    from unstructured.partition.auto import partition as _unstructured_partition
+
     path_obj = Path(path)
     if not path_obj.exists():
         raise FileNotFoundError(path_obj)

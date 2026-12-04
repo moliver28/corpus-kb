@@ -10,7 +10,10 @@ uses) — no Postgres, no Ollama.
 from __future__ import annotations
 
 import json
+import sys
+import types
 from collections.abc import AsyncIterator
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 
 import httpx
@@ -37,6 +40,7 @@ from corpus_kb.web.sections import (
     CHROME_CATEGORIES,
     CHROME_MIN_TEXT_CHARS,
     pack_elements,
+    partition_html_proxies,
 )
 from corpus_kb.web.settings import config_from_mapping
 
@@ -1144,3 +1148,52 @@ async def test_body_deadline_aborts_a_trickling_response() -> None:
             WebFetchConfig(timeout_seconds=1),
             httpx.MockTransport(handler),
         )
+
+
+# --- The lazy unstructured seam in web.sections (perf program W2-r) ---------
+
+
+def test_sections_module_defers_unstructured_import() -> None:
+    """The module carries no module-level partition_html import."""
+    import corpus_kb.web.sections as mod
+
+    assert not hasattr(mod, "partition_html")
+
+
+def test_partition_html_proxies_resolves_deferred_import_from_fake_module(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A fake unstructured module proves the import resolves inside the call.
+
+    The fake stands in for the real dependency, so the test needs no live
+    unstructured install to pass.
+    """
+    calls: list[dict[str, object]] = []
+
+    def fake_partition_html(*, text: str, include_metadata: bool) -> list[object]:
+        calls.append({"text": text, "include_metadata": include_metadata})
+        return [
+            SimpleNamespace(
+                text="Intro",
+                category="Title",
+                id="t1",
+                metadata=SimpleNamespace(category_depth=0),
+            ),
+            SimpleNamespace(text="Body text", category="NarrativeText", id="b1", metadata=None),
+        ]
+
+    unstructured = types.ModuleType("unstructured")
+    partition_mod = types.ModuleType("unstructured.partition")
+    html_mod = types.ModuleType("unstructured.partition.html")
+    html_mod.partition_html = fake_partition_html
+    unstructured.partition = partition_mod
+    partition_mod.html = html_mod
+    monkeypatch.setitem(sys.modules, "unstructured", unstructured)
+    monkeypatch.setitem(sys.modules, "unstructured.partition", partition_mod)
+    monkeypatch.setitem(sys.modules, "unstructured.partition.html", html_mod)
+
+    proxies = partition_html_proxies("<html><body><h1>Intro</h1><p>Body text</p></body></html>")
+
+    assert calls and calls[0]["include_metadata"] is True
+    assert [proxy.text for proxy in proxies] == ["Intro", "Body text"]
+    assert [proxy.element_type for proxy in proxies] == ["Title", "NarrativeText"]

@@ -19,7 +19,6 @@ from dataclasses import dataclass, field, replace
 from uuid import uuid4
 
 from lxml import html as lxml_html
-from unstructured.partition.html import partition_html
 
 from ..partitioning import ElementProxy
 
@@ -123,7 +122,14 @@ def _table_markdown(table_html: str) -> str:
 
 
 def partition_html_proxies(raw: str) -> list[ElementProxy]:
-    """Partition raw HTML and wrap the elements (tables as markdown text)."""
+    """Partition raw HTML and wrap the elements (tables as markdown text).
+
+    The ``unstructured`` import stays inside this function (see
+    ``corpus_kb.partitioning.partition``): the dependency chain costs about
+    one second of import time, and only a real partition call needs it.
+    """
+    from unstructured.partition.html import partition_html
+
     elements: list[object] = list(partition_html(text=raw, include_metadata=True))
     proxies = [_proxy_from_element(element) for element in elements]
     out: list[ElementProxy] = []
