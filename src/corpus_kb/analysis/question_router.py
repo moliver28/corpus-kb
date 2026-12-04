@@ -29,12 +29,15 @@ register, same output — always.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from corpus_kb.analysis.method_register import MethodRecommendation, MethodRegister
+from corpus_kb.analysis.method_register_loader import phrase_index_for
 from corpus_kb.analysis.method_register_rubric import rank_methods
 from corpus_kb.analysis.question_intent import QuestionIntent
 from corpus_kb.analysis.question_router_centroids import (
+    PhraseIndex,
     RoutingEmbedder,
     centroids_for,
     cosine,
@@ -102,7 +105,8 @@ def route_question(
     margin = _setting(settings, "margin", DEFAULT_MARGIN)
     normalized = normalize_text(question)
 
-    hits, phrase_counts, names = _phrase_pass(normalized, register)
+    index = phrase_index_for(register)
+    hits, phrase_counts, names = _phrase_pass(normalized, index)
     candidate_ids = list(hits) or list(phrase_counts)
     if not candidate_ids:
         # No row carries phrases, so nothing can score. Honest dead end;
@@ -118,7 +122,7 @@ def route_question(
     # Stage 1: idf-weighted phrase evidence decides when it can. Stage 2
     # (embedding cosine) runs only on a tie or a shortfall; an unusable
     # stage 2 leaves the stage 1 scores standing, run degraded.
-    scores = phrase_scores(candidate_ids, hits, register)
+    scores = phrase_scores(candidate_ids, hits, register, weights=index.idf_weights)
     degraded, note, mode = False, None, "phrase"
     if not _decisive(scores, threshold, margin):
         if embedder is None:
@@ -178,7 +182,7 @@ def _embedding_scores(
 def _build_readings(
     ordered: list[str],
     hits: dict[str, list[str]],
-    names: dict[str, str],
+    names: Mapping[str, str],
 ) -> list[dict[str, str]]:
     """The top candidate restatements for an ambiguous answer."""
     readings: list[dict[str, str]] = []
@@ -214,27 +218,15 @@ def _build_trace(
 
 
 def _phrase_pass(
-    normalized: str, register: MethodRegister
-) -> tuple[dict[str, list[str]], dict[str, int], dict[str, str]]:
-    """Match seed phrases as substrings; skip rows without phrases.
-
-    Returns the matched phrases per method, the authored phrase count per
-    method, and the method names. A row whose ``question_phrases`` is
-    absent or empty never joins the candidate pool.
-    """
+    normalized: str, index: PhraseIndex
+) -> tuple[dict[str, list[str]], Mapping[str, int], Mapping[str, str]]:
+    """Match pre-normalized seed phrases as substrings; skip rows without phrases."""
     hits: dict[str, list[str]] = {}
-    phrase_counts: dict[str, int] = {}
-    names: dict[str, str] = {}
-    for record in register.methods:
-        phrases = record.question_phrases
-        if not phrases:
-            continue
-        phrase_counts[record.id] = len(phrases)
-        names[record.id] = record.name
-        matched = [phrase for phrase in phrases if normalize_text(phrase) in normalized]
+    for method_id, _name, pairs in index.entries:
+        matched = [raw for raw, norm in pairs if norm in normalized]
         if matched:
-            hits[record.id] = matched
-    return hits, phrase_counts, names
+            hits[method_id] = matched
+    return hits, index.phrase_counts, index.names
 
 
 def _setting(settings: dict[str, object] | None, key: str, default: float) -> float:
