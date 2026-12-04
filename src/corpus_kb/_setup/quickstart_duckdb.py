@@ -11,8 +11,6 @@ succeeded.
 
 from __future__ import annotations
 
-import contextlib
-import io
 from types import ModuleType
 
 from corpus_kb._setup.config_writeback import config_write_target
@@ -86,13 +84,7 @@ async def run_duckdb_branch(runner: RouteRunner) -> None:
         runner.outcome.exit_code = 1
         return
 
-    sink = (
-        contextlib.redirect_stdout(io.StringIO())
-        if runner._opts.json_output
-        else contextlib.nullcontext()
-    )
-    with sink:
-        failed = await _run_provisioning_steps(runner, duckdb_setup, dsn)
+    failed = await _run_provisioning_steps(runner, duckdb_setup, dsn)
 
     if not failed:
         runner._adopted = dsn

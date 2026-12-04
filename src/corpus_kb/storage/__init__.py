@@ -40,6 +40,10 @@ def __getattr__(name: str) -> object:
     return getattr(importlib.import_module(target, __name__), name)
 
 
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(_LAZY))
+
+
 __all__ = [
     "AgeGraphStore",
     "AgeUnavailableError",

@@ -201,6 +201,45 @@ async def test_failed_provisioning_leaves_config_byte_identical(
 
 
 @pytest.mark.asyncio
+async def test_failed_analytics_short_circuits_sidecar_and_extensions(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """An analytics failure stops immediately: no sidecar, no extensions, config untouched."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("CORPUS_KB_CONFIG", raising=False)
+    config = tmp_path / "config.yaml"
+    original = (
+        b"database:\n  backend: postgres\n  connection_string: postgresql://prod:5432/corpus_kb\n"
+    )
+    config.write_bytes(original)
+    db = tmp_path / "kb.duckdb"
+
+    async def broken_analytics(_dsn: str) -> int:
+        return 1
+
+    ext_calls: list[int] = []
+
+    def track_extensions() -> int:
+        ext_calls.append(1)
+        return 0
+
+    monkeypatch.setattr("corpus_kb._setup.setup_duckdb.provision_analytics", broken_analytics)
+    monkeypatch.setattr("corpus_kb._setup.setup_duckdb.preinstall_extensions", track_extensions)
+    out = StringIO()
+    with (
+        patch("sys.stdout", out),
+        patch("corpus_kb._setup.install.confirm", return_value=True),
+    ):
+        rc = await setup_duckdb_cmd({}, dry_run=False, dsn_arg=str(db))
+
+    assert rc == 1
+    assert not (tmp_path / "kb.duckdb.events.db").exists(), "orphan sidecar must not be created"
+    assert ext_calls == [], "extensions must not pre-install after analytics failure"
+    assert "Setup failed. The config was not changed." in out.getvalue()
+    assert config.read_bytes() == original
+
+
+@pytest.mark.asyncio
 async def test_failed_extra_short_circuits_without_orphan_sidecar(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

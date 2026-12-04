@@ -40,14 +40,57 @@ def _fake_run(
 
 
 async def test_ollama_tags_swallows_a_missing_cli(monkeypatch: pytest.MonkeyPatch) -> None:
-    _fake_run(monkeypatch, raise_oserror=True)
+    def _missing(*_args: Any, **_kwargs: Any) -> Any:
+        raise OSError("no such binary")
+
+    monkeypatch.setattr(models_ops.subprocess, "Popen", _missing)
     assert await models_ops._ollama_tags() == set()
 
 
 async def test_ollama_tags_parses_the_name_column(monkeypatch: pytest.MonkeyPatch) -> None:
-    _fake_run(monkeypatch, stdout="NAME ID\nqwen3-embedding:4b   abc\n\nqwen3:4b  def\n")
+    class _FakeProc:
+        def communicate(self) -> tuple[str, str]:
+            return "NAME ID\nqwen3-embedding:4b   abc\n\nqwen3:4b  def\n", ""
+
+        def kill(self) -> None:
+            pass
+
+    monkeypatch.setattr(models_ops.subprocess, "Popen", lambda *_a, **_kw: _FakeProc())
     tags = await models_ops._ollama_tags()
     assert tags == {"qwen3-embedding:4b", "qwen3:4b"}
+
+
+async def test_ollama_tags_returns_empty_on_grandchild_pipe_hang(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Timeout kills the child and bounds waiting even if a grandchild holds the pipe."""
+    import threading
+    import time
+
+    release = threading.Event()
+    killed: list[bool] = []
+
+    class _HangingPipeProc:
+        def communicate(self) -> tuple[str, str]:
+            # Simulates a grandchild inheriting stdout: blocks even after kill().
+            release.wait(timeout=5.0)
+            return "", ""
+
+        def kill(self) -> None:
+            killed.append(True)
+
+    monkeypatch.setattr(models_ops.subprocess, "Popen", lambda *_a, **_kw: _HangingPipeProc())
+    monkeypatch.setattr(models_ops, "_OLLAMA_LIST_TIMEOUT_S", 0.05)
+    monkeypatch.setattr(models_ops, "_OLLAMA_LIST_KILL_GRACE_S", 0.05)
+
+    start = time.monotonic()
+    tags = await models_ops._ollama_tags()
+    elapsed = time.monotonic() - start
+    release.set()
+
+    assert tags == set()
+    assert killed == [True]
+    assert elapsed < 1.5
 
 
 async def test_installed_ids_sees_hf_weights_in_the_hub_cache(

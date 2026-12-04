@@ -14,38 +14,51 @@ string and a note, never a crash.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import importlib.util
 import subprocess
+import threading
 from pathlib import Path
 
 from corpus_kb.models.registry import ModelSpec, spec_for
 
 _OLLAMA_TIMEOUT_S = 1800
+_OLLAMA_LIST_TIMEOUT_S = 10.0
+_OLLAMA_LIST_KILL_GRACE_S = 0.5
+
+
+def _run_ollama_list() -> list[str]:
+    """Run ``ollama list`` in a daemon thread with a hard post-kill join cap."""
+    out: list[str] = []
+    proc_box: list[subprocess.Popen[str]] = []
+
+    def _worker() -> None:
+        try:
+            proc = subprocess.Popen(
+                ["ollama", "list"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+            )
+            proc_box.append(proc)
+            stdout, _ = proc.communicate()
+            out.extend(stdout.splitlines())
+        except OSError:
+            return
+
+    worker = threading.Thread(target=_worker, daemon=True)
+    worker.start()
+    worker.join(_OLLAMA_LIST_TIMEOUT_S)
+    if worker.is_alive():
+        if proc_box:
+            with contextlib.suppress(OSError):
+                proc_box[0].kill()
+        worker.join(_OLLAMA_LIST_KILL_GRACE_S)
+        return []
+    return out
 
 
 async def _ollama_tags() -> set[str]:
     """The locally present Ollama tags (empty when the CLI is absent)."""
-
-    def _list() -> list[str]:
-        try:
-            result = subprocess.run(
-                ["ollama", "list"],
-                capture_output=True,
-                text=True,
-                timeout=10,
-                check=False,
-            )
-        except (OSError, subprocess.TimeoutExpired):
-            return []
-        return result.stdout.splitlines()
-
-    rows = await asyncio.to_thread(_list)
-    tags: set[str] = set()
-    for row in rows[1:]:
-        parts = row.split()
-        if parts:
-            tags.add(parts[0])
-    return tags
+    rows = await asyncio.to_thread(_run_ollama_list)
+    return {parts[0] for row in rows[1:] if (parts := row.split())}
 
 
 def _extra_installed(module_name: str) -> bool:
@@ -193,14 +206,18 @@ async def use_model(target: str, config_path: Path) -> tuple[str, str, str]:
     allowed, reason = dimension_guard(spec, dims)
     if not allowed:
         return "refused", spec.target, reason
+    block, key = "", ""
     try:
         block, key = _model_slot(spec)
         write_model_key(config_path, block, key, spec.target)
     except ValueError as exc:
-        # The write-back refuses a missing or doubled key; a kind with no
-        # config slot (extras, weights) cannot flip at all. Either way the
-        # envelope stays honest and names the manual fix.
         return "error", spec.target, f"the flip failed: {exc}"
+    except OSError as exc:
+        return (
+            "error",
+            spec.target,
+            f"the flip failed: {exc}. Set {block}.{key} = {spec.target} in {config_path} manually.",
+        )
     note = f"Set {block}.{key} = {spec.target} in {config_path}."
     if spec.kind == "reranker":
         note += " Serve the GGUF with llama-server; Ollama has no rerank endpoint."

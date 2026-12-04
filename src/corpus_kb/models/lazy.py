@@ -61,11 +61,13 @@ async def ml_provision_note(config: dict[str, object]) -> str:
             " then: corpus-kb models pull gliner"
         )
     extra_ok, extra_note = await ensure_once("ml")
+    if extra_ok:
+        # pip landed new distributions mid-process; refresh the finders
+        # immediately so both gliner and the next ingest see them even on a
+        # partial success.
+        importlib.invalidate_caches()
     weights_ok, weights_note = await ensure_once("gliner")
     if extra_ok and weights_ok:
-        # pip landed new distributions mid-process; refresh the finders so
-        # the retry in this or the next ingest actually imports them.
-        importlib.invalidate_caches()
         return "the ml packages and weights provisioned; the next ingest extracts with them"
     return f"the ml self-provision did not finish: {extra_note} {weights_note}"
 

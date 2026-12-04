@@ -25,8 +25,13 @@ SWEET_SPOT_CHUNKS = 100_000
 def resolved_backend(config: dict[str, Any], environ: dict[str, str] | None = None) -> str:
     """The backend the doctor probes: env override first, then config, then postgres."""
     env = os.environ if environ is None else environ
-    raw = env.get("CORPUS_KB_DATABASE_BACKEND") or str(
-        (config.get("database") or {}).get("backend") or ""
+    raw = (
+        (
+            env.get("CORPUS_KB_DATABASE_BACKEND")
+            or str((config.get("database") or {}).get("backend") or "")
+        )
+        .strip()
+        .casefold()
     )
     return raw or "duckdb"  # the shipped default (W1-c)
 

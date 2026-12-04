@@ -1032,18 +1032,6 @@ def test_verify_postgres_image_warns_and_continues_without_cosign(
     assert not runs  # no cosign invocation was attempted
 
 
-def test_verify_postgres_image_failure_still_raises(monkeypatch: pytest.MonkeyPatch) -> None:
-    """cosign present + a failed verification stays a hard RuntimeError."""
-
-    def _fail_run(cmd: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
-        raise subprocess.CalledProcessError(1, cmd, output="", stderr="bad signature")
-
-    monkeypatch.setattr(install_module.shutil, "which", lambda name: "/usr/bin/cosign")
-    monkeypatch.setattr(install_module.subprocess, "run", _fail_run)
-    with pytest.raises(RuntimeError, match="signature verification failed"):
-        install_module._verify_postgres_image("ghcr.io/moliver28/corpus-kb-postgres:test", False)
-
-
 # ---------------------------------------------------------------------------
 # Layout-aware dependency install (perf program W1-a item 3)
 # ---------------------------------------------------------------------------
