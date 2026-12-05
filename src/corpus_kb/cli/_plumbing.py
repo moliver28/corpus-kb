@@ -97,6 +97,16 @@ async def flow(
     The caller owns ``emit`` (each op prints its own summary lines); this
     function owns the pool lifecycle and the error mapping. The pool
     closes on every path (success, typed error, unexpected raise).
+
+    F3b routing: a live same-store server (F3a ``resolve_route``) becomes
+    THE runtime — the op goes over the socket through the catalogue's own
+    socket method, the SAME arm the socket surface serves, so the
+    envelope (and this flow's emit and exit mapping) is unchanged, and no
+    second single-writer open happens. With no server the path is today's
+    in-process one, byte-identical. A routed call skips the local
+    telemetry emit: register ops land their event server-side through
+    their spec arms; the search and ingest_text hand arms are declared
+    no-event paths, so a routed MCP run writes no event for those two.
     """
     from corpus_kb.cli import cli_ingest
     from corpus_kb.errors import CorpusError
@@ -104,6 +114,20 @@ async def flow(
     module = __import__(f"corpus_kb.tools.{module_name}", fromlist=[op_name])
     handler: Callable[..., Awaitable[dict[str, object]]] = getattr(module, op_name)
     cfg = cli_ingest._load_config()
+
+    try:
+        routed: dict[str, object] | None = await _routed_result(cfg, op_name, kwargs)
+    except CorpusError as exc:
+        # A routed failure is a server-side failure: the taxonomy's
+        # message, Fix line, and class exit survive the socket (the same
+        # contract the routed ingest front doors use).
+        print(f"ERROR: {exc}")
+        print(f"Fix: {exc.remediation}")
+        return exc.cli_exit
+    if routed is not None:
+        emit(routed, json_output)
+        return exit_for(routed, ok_statuses)
+
     pool = await cli_ingest._open_pool(cfg)
 
     # Opt-in telemetry (issue #442): one event per register-op run when
@@ -124,3 +148,27 @@ async def flow(
         await pool.close()
     emit(result, json_output)
     return exit_for(result, ok_statuses)
+
+
+async def _routed_result(
+    cfg: dict[str, Any], op_name: str, kwargs: dict[str, Any]
+) -> dict[str, object] | None:
+    """The live same-store server's envelope for one op, or None.
+
+    ``None`` when no server serves this store (or the op has no socket
+    method): the caller takes today's in-process path unchanged. After a
+    request is SENT there is no fall back — the envelope or a typed
+    error comes back, never a second attempt.
+    """
+    from corpus_kb.contracts import socket_method_for_op
+    from corpus_kb.socket_client import ROUTE_REQUEST_TIMEOUT_S, resolve_route, send_request
+
+    route = await resolve_route(cfg)
+    if route is None:
+        return None
+    method = socket_method_for_op(op_name)
+    if method is None:
+        return None
+    return await send_request(
+        route, method, dict(kwargs), timeout_s=ROUTE_REQUEST_TIMEOUT_S, token=route.token
+    )

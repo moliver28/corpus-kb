@@ -2,16 +2,14 @@
 
 Top-level commands registered on the main app (see ``register``):
 
-  * ``corpus-kb ingest`` — file/dir ingest; ``--watch`` poll loop; beside
-    a live same-store server it routes over the socket (F3a).
+  * ``corpus-kb ingest`` — file/dir ingest; ``--watch`` poll loop (routes
+    over the socket beside a live same-store server, F3a).
   * ``ingest-status``, ``ingest-reembed``, ``ingest-reingest``,
     ``ingest-url`` — the read/repair/replay/web front doors.
 
-HONEST EXIT CODES (stable for scripting, documented in each command's
-help): ``0`` everything ok, ``1`` partial success (some files/chunks
-failed), ``2`` total failure, ``3`` configuration error (bad path, unknown
-``--source-type``, unreachable database, migration missing). Every outcome
-is PRINTED or emitted as ``--json`` — no silent successes, ever.
+HONEST EXIT CODES (stable for scripting, in each command's help): ``0`` ok,
+``1`` partial success, ``2`` total failure, ``3`` configuration error. Every
+outcome is PRINTED or emitted as ``--json`` — no silent successes, ever.
 """
 
 from __future__ import annotations
@@ -139,10 +137,12 @@ async def _open_pool(cfg: dict[str, object]) -> asyncpg.Pool:
     """The configured store, typed for the pipeline signatures.
 
     One opener for both engines (issue #330): a duckdb backend yields the
-    gateway through the same call the server wiring uses.
+    gateway the server wiring uses; the seam refuses beside a live server.
     """
+    from corpus_kb.socket_client import refuse_if_routed
     from corpus_kb.storage.connect import config_conn_str, open_pool_typed_store
 
+    await refuse_if_routed(cfg)
     return await open_pool_typed_store(config_conn_str(cfg))
 
 

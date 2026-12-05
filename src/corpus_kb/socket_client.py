@@ -7,13 +7,10 @@ ingest front door, which routes the operation over the socket.
 - No live server, or a POSTGRES store (a second client is safe): None —
   the caller opens in-process, exactly as before (design section 14).
 - A live DuckDB-serving endpoint, fingerprint and version matching: a
-  :class:`RouteTarget`. The caller routes; it must NEVER open the file
-  a second time.
-- A listener that is not a corpus-kb server (EOF, garbage, a slow
-  port): None — today's in-process path; any program can hold the port.
-- A real corpus-kb server that mismatches (other store or version, a
-  token the client cannot read, an identity protocol it predates): a
-  typed refusal.
+  :class:`RouteTarget`; the caller routes, never a second open.
+- Not a corpus-kb listener (EOF, garbage): None — in-process path; a
+  real server that mismatches (store, version, token, protocol) refuses
+  typed.
 """
 
 from __future__ import annotations
@@ -42,6 +39,7 @@ from corpus_kb.socket_target import _probe_live, resolve_socket_target
 
 #: How long one identity request waits (typed timeout on expiry).
 IDENTITY_TIMEOUT_S = 5.0
+ROUTE_REQUEST_TIMEOUT_S = 900.0  # routed ops: the pipeline runs server-side
 
 _CONNECT_TIMEOUT_S = 3.0
 _DEFAULT_TIMEOUT_S = 30.0
@@ -201,15 +199,16 @@ async def send_request(
         if len(line) >= SOCKET_LINE_LIMIT:
             raise PayloadTooLargeError(
                 "The request is over the socket cap before it is sent. "
-                "Send the content as a file path instead."
+                "Send the content as a file path instead.",
+                remediation="Send the content as a file path instead of inline text.",
             )
         writer.write(line + b"\n")
         await writer.drain()
         answer_line = await asyncio.wait_for(reader.readline(), timeout_s)
     except ValueError as exc:
         raise PayloadTooLargeError(
-            "The answer is over the socket cap. The server and this client "
-            "disagree on the cap. Restart both on the same version."
+            "The server's answer is over the 64 KiB socket cap.",
+            remediation="Stop the server and run the command in-process, or narrow the request.",
         ) from exc
     except TimeoutError as exc:
         raise _timeout_error(target) from exc
@@ -242,6 +241,7 @@ async def _connect(endpoint: str | int) -> tuple[asyncio.StreamReader, asyncio.S
 
 __all__ = [
     "IDENTITY_TIMEOUT_S",
+    "ROUTE_REQUEST_TIMEOUT_S",
     "RouteTarget",
     "refuse_if_routed",
     "resolve_route",
