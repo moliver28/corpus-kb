@@ -211,11 +211,9 @@ def ingest_gate(ctx: 'LegContext', run: StageRun) -> int:
 
 
 def extra_children(monitor: StageMonitor | None) -> int:
-    """Tree members beyond the launcher-to-interpreter command chain.
-
-    Anything past the chain is a process the command actually spawned
-    (a browser tab under decision E8, a helper binary, a pip call).
-    """
+    """Tree members beyond the launcher-to-interpreter command chain:
+    anything past the chain is a process the command actually spawned
+    (a browser tab under decision E8, a helper binary, a pip call)."""
     if monitor is None:
         return 0
     return max(0, monitor.max_tree_size - flib.command_chain_length())
