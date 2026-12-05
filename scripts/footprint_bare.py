@@ -24,6 +24,7 @@ from footprint_legs import (
     INGEST_ALLOWED,
     ingest_gate,
     INSTALL_EXTRAS,
+    SETUP_ALLOWED,
     LegContext,
     corpus_count,
     expected_ports,
