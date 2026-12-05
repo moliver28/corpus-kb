@@ -247,10 +247,11 @@ async def test_outliers_order_matches_float64(monkeypatch: pytest.MonkeyPatch) -
 def test_blocked_matmul_matches_float64_within_1e_4() -> None:
     """The float32 blocked scan stays within 1e-4 of the float64 scan.
 
-    A seeded 256x64 fixture crossed at 32-row blocks (8 blocks) pins
-    the whole similarity matrix, not one pair.
+    A seeded 256x2560 fixture (the production schema width) crossed at
+    32-row blocks (8 blocks) pins the whole similarity matrix, not one
+    pair.
     """
-    rows = np.random.default_rng(20261203).standard_normal((256, 64))
+    rows = np.random.default_rng(20261203).standard_normal((256, 2560))
     units32 = vectors.unit_rows(np.asarray(rows, dtype=np.float32))
     blocked = np.concatenate(
         [units32[start : start + 32] @ units32.T for start in range(0, 256, 32)]

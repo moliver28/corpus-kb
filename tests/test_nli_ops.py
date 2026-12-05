@@ -99,7 +99,14 @@ def _patch_space(
     from corpus_kb.analysis import vectors
 
     ids = sorted(rows)
-    matrix = np.asarray([rows[i] for i in ids], dtype=np.float64) if rows else np.zeros((0, 0))
+    # Stand-in dtype pin: production hands float32 at the seam (W2-b),
+    # including the empty-corpus case.
+    matrix = (
+        np.asarray([rows[i] for i in ids], dtype=np.float32)
+        if rows
+        else np.zeros((0, 0), dtype=np.float32)
+    )
+    assert matrix.dtype == np.float32
     space = vectors.VectorSpace(ids=ids, matrix=matrix, excluded_zero_count=0)
 
     async def fake_load(pg_pool: object, tenant_id: str, config: object):

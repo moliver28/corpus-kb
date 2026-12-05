@@ -33,8 +33,10 @@ _OUTLIER = "m00000000000"
 def _rows() -> tuple[VectorSpace, list[dict[str, object]]]:
     matrix = np.array(
         [[1.0, 0.0]] * 8 + [[0.0, 1.0]] * 5 + [[1.0, 0.0]],
-        dtype=np.float64,
+        dtype=np.float32,
     )
+    # Stand-in dtype pin: production hands float32 at the seam (W2-b).
+    assert matrix.dtype == np.float32
     ids = _CLEAN_A + _CLEAN_B + [_OUTLIER]
     labels = ["a"] * 8 + ["b"] * 5 + ["b"]
     rows = [
@@ -51,7 +53,9 @@ def _singleton_world() -> tuple[VectorSpace, list[dict[str, object]]]:
     singleton, its train split misses the class, and the module's shape
     check would raise a raw error without the handler's guard.
     """
-    matrix = np.array([[1.0, 0.0]] * 11 + [[0.0, 1.0]], dtype=np.float64)
+    matrix = np.array([[1.0, 0.0]] * 11 + [[0.0, 1.0]], dtype=np.float32)
+    # Stand-in dtype pin: production hands float32 at the seam (W2-b).
+    assert matrix.dtype == np.float32
     ids = [f"s{index:011d}" for index in range(11)] + ["x00000000000"]
     labels = ["a"] * 11 + ["b"]
     rows = [

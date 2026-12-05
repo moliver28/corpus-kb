@@ -98,7 +98,8 @@ that does not match.
 <prefix>(<scope>)?: <imperative summary>
 ```
 
-- The summary starts with a capital letter and is **10–500 characters**.
+- The summary is **10–500 characters**. CI does not check capitalization;
+  lowercase after the colon is the common recent practice.
 - An optional scope names the affected area (e.g. `feat(rag): ...`,
   `fix(installer): ...`). Keep scopes short and stable.
 - The body and footers must also begin with a conventional commit prefix or

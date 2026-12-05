@@ -687,7 +687,7 @@ def parity_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
     from corpus_kb.analysis.vectors import VectorSpace
     from corpus_kb.labeling.engine import StoredChunk
 
-    def _canned_space() -> VectorSpace:
+    def _canned_space() -> VectorSpace:  # float32 stand-in (W2-b production dtype)
         matrix = np.array(
             [
                 [1.0, 0.0],
@@ -697,7 +697,7 @@ def parity_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
                 [0.2, 0.8],
                 [0.8, 0.2],
             ],
-            dtype=np.float64,
+            dtype=np.float32,
         )
         return VectorSpace(
             ids=[f"chunk-{index}" for index in range(matrix.shape[0])],
