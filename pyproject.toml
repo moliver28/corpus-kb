@@ -813,6 +813,18 @@ help = "Latency ceilings P1-P4 (bench_latency.py). Reference runner only: Ollama
 cmd = "python scripts/bench_ops.py --check"
 help = "Per-op p50 ceilings (bench_ops.py): route-register load, DuckDB chunk write, DuckDB entity/relation write, graph batch add, embed-cache decode/encode, config load, late-chunk pool. Reference runner only (ubuntu-latest): Ollama down is the designed degraded path; other machines report advisory numbers and may run red."
 
+# Footprint probe (moving-parts design F0, zero-drift rule 10: poe target +
+# ci.yml `footprint` job + enforcement-map row). The measuring instrument for
+# the end-user-laziness program: three legs (BARE / PRESENT / IDLE), each in a
+# fresh venv with the built wheel, recording processes, ports, file deltas,
+# bytes, seconds, and outbound hosts per stage. --check compares the gated
+# rows with the `footprint` block in scripts/quality-baselines.json; the
+# design caps counts exactly and bytes/seconds with wide ceilings that only
+# ratchet down. Prints one SKIP line and exits 0 when PyPI is unreachable.
+[tool.poe.tasks.footprint]
+cmd = "python scripts/footprint_probe.py --check"
+help = "Footprint ceilings (footprint_probe.py): BARE/PRESENT/IDLE legs in fresh venvs; counts gated exactly, bytes/seconds under wide ceilings; SKIP when PyPI is unreachable"
+
 [tool.poe.tasks.verify]
 sequence = ["lint", "lint-imports", "format-check", "types", "dead-code", "deps", "complexity", "size-ratchet", "dup-check", "audit-deps", "test"]
 help = "Quality gates: lint + lint-imports + format-check + types + dead-code + deps + complexity + size-ratchet + dup-check + audit-deps + test (coverage gates run in CI on the covered suite)"
