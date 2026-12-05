@@ -254,6 +254,158 @@ def test_rrf_pure_twin_matches_the_sql_fusion_port() -> None:
     assert rrf_pure([], [], 100, 60) == []
 
 
+def test_fusion_reproduces_the_recorded_sql_output_bit_identically() -> None:
+    """W3-f byte-identity pin (offline): the shipped fusion reproduces
+    corpus.rrf_fusion output VERBATIM — same order, same fields, and
+    scores bit-identical via IEEE-754 bytes (no tolerance).
+
+    The expected rows were recorded from a live PostgreSQL 16 server with
+    migration 024's body installed (verified before recording:
+    ``ORDER BY fused.fscore DESC, a.cid ASC`` present, 006's
+    ``first_appearance`` absent). The recording procedure lives in
+    docs/research/perf-w3f/fusion_probe_after.py; the live exact-equality
+    pin against the server runs in tests/test_rrf_sql.py.
+    """
+    import struct
+
+    dense = [
+        {
+            "chunk_id": "6200fc9f-6838-5159-91f4-7255385e4c3f",
+            "text": "recorded fixture row 0 of the W3-f identity pin",
+            "source": "",
+            "doc_id": "45c99fd3-270c-55e7-b417-c95f67ed13f1",
+            "score": 0.9,
+            "_key": "unit:1",
+            "_kind": "answer",
+            "_unit_id": 1,
+            "_exchange_id": None,
+            "_seq": 0,
+            "_doc_id": "45c99fd3-270c-55e7-b417-c95f67ed13f1",
+        },
+        {
+            "chunk_id": "4675ce18-e888-5653-a34d-b1c15fd92e61",
+            "text": "recorded fixture row 1 of the W3-f identity pin",
+            "source": "",
+            "doc_id": "45c99fd3-270c-55e7-b417-c95f67ed13f1",
+            "score": 0.4,
+            "_key": "unit:2",
+            "_kind": "question",
+            "_unit_id": 2,
+            "_exchange_id": None,
+            "_seq": 1,
+            "_doc_id": "45c99fd3-270c-55e7-b417-c95f67ed13f1",
+        },
+        {
+            "chunk_id": "8083cee0-7ef4-5eaf-b613-06301c8e0782",
+            "text": "recorded fixture row 4 of the W3-f identity pin",
+            "source": "",
+            "doc_id": "2a231d78-eccc-5967-8f40-7a9741610bd4",
+            "score": 0.1,
+            "_key": "unit:5",
+            "_kind": "answer",
+            "_unit_id": 5,
+            "_exchange_id": None,
+            "_seq": 4,
+            "_doc_id": "2a231d78-eccc-5967-8f40-7a9741610bd4",
+        },
+    ]
+    lexical = [
+        {
+            "chunk_id": "9b6b5dd4-e9ae-5d7c-914d-aa155b6b8f3a",
+            "text": "recorded fixture row 2 of the W3-f identity pin",
+            "source": "",
+            "doc_id": "a663e2e8-066f-55f2-897c-a37a9138183a",
+            "score": 0.7,
+            "_key": "unit:3",
+            "_kind": "answer",
+            "_unit_id": 3,
+            "_exchange_id": None,
+            "_seq": 2,
+            "_doc_id": "a663e2e8-066f-55f2-897c-a37a9138183a",
+        },
+        {
+            "chunk_id": "6200fc9f-6838-5159-91f4-7255385e4c3f",
+            "text": "recorded fixture row 0 of the W3-f identity pin",
+            "source": "",
+            "doc_id": "45c99fd3-270c-55e7-b417-c95f67ed13f1",
+            "score": 0.3,
+            "_key": "unit:1",
+            "_kind": "answer",
+            "_unit_id": 1,
+            "_exchange_id": None,
+            "_seq": 0,
+            "_doc_id": "45c99fd3-270c-55e7-b417-c95f67ed13f1",
+        },
+        {
+            "chunk_id": "c2ae9681-fcc6-52c1-b20b-8babc2a87775",
+            "text": "recorded fixture row 5 of the W3-f identity pin",
+            "source": "",
+            "doc_id": "2a231d78-eccc-5967-8f40-7a9741610bd4",
+            "score": 0.2,
+            "_key": "unit:6",
+            "_kind": "question",
+            "_unit_id": 6,
+            "_exchange_id": None,
+            "_seq": 5,
+            "_doc_id": "2a231d78-eccc-5967-8f40-7a9741610bd4",
+        },
+    ]
+
+    fused = _rrf(dense, lexical, 100, 60)
+
+    # The SQL server order, verbatim: overlap row first (1/61 + 1/62), then
+    # the single-leg ranks, with the 1/63 tie band ordered by chunk id ASC.
+    expected_core = [
+        (
+            "6200fc9f-6838-5159-91f4-7255385e4c3f",
+            "recorded fixture row 0 of the W3-f identity pin",
+            "",
+            "45c99fd3-270c-55e7-b417-c95f67ed13f1",
+        ),
+        (
+            "9b6b5dd4-e9ae-5d7c-914d-aa155b6b8f3a",
+            "recorded fixture row 2 of the W3-f identity pin",
+            "",
+            "a663e2e8-066f-55f2-897c-a37a9138183a",
+        ),
+        (
+            "4675ce18-e888-5653-a34d-b1c15fd92e61",
+            "recorded fixture row 1 of the W3-f identity pin",
+            "",
+            "45c99fd3-270c-55e7-b417-c95f67ed13f1",
+        ),
+        (
+            "8083cee0-7ef4-5eaf-b613-06301c8e0782",
+            "recorded fixture row 4 of the W3-f identity pin",
+            "",
+            "2a231d78-eccc-5967-8f40-7a9741610bd4",
+        ),
+        (
+            "c2ae9681-fcc6-52c1-b20b-8babc2a87775",
+            "recorded fixture row 5 of the W3-f identity pin",
+            "",
+            "2a231d78-eccc-5967-8f40-7a9741610bd4",
+        ),
+    ]
+    expected_score_bytes = [
+        bytes.fromhex("3fa0a6c92bff7560"),  # 1/61 + 1/62
+        bytes.fromhex("3f90c9714fbcda3b"),  # 1/61
+        bytes.fromhex("3f90842108421084"),  # 1/62
+        bytes.fromhex("3f90410410410410"),  # 1/63 (tie)
+        bytes.fromhex("3f90410410410410"),  # 1/63 (tie)
+    ]
+    assert [(r["chunk_id"], r["text"], r["source"], r["doc_id"]) for r in fused] == expected_core
+    for row, raw in zip(fused, expected_score_bytes, strict=True):
+        assert struct.pack(">d", float(row["score"])) == raw
+    # The arm metadata rides the fusion exactly as recorded (the overlap
+    # row's payload is identical on both sides here; the winner-row rule is
+    # pinned by test_rrf_pure_twin_matches_the_sql_fusion_port).
+    assert fused[0]["_key"] == "unit:1"
+    assert fused[1]["_key"] == "unit:3"
+    assert fused[3]["_key"] == "unit:5"
+    assert fused[4]["_key"] == "unit:6"
+
+
 # ============================================================================
 # Part (b): SQL-shape audit — every score ORDER BY carries the tiebreaker
 # ============================================================================

@@ -45,15 +45,28 @@ halves the stage. Shipped: pure, with the one-pass dict-copy re-attach.
   (dict key insertion order + float `repr`) on four fixtures (production,
   tie-heavy, disjoint, one-leg-empty), including the chained third fusion,
   and bit-identical scores (`struct.pack("d")` equality) SQL vs pure.
-  Files: `fusion-probe-base-run{1,2}.json` carry the identity asserts'
-  fixture shapes; the asserts themselves hard-failed the probe on any
-  divergence (none occurred).
-- Suite-level: `tests/test_rrf_sql.py` (live PG) pins `corpus.rrf_fusion`
-  and the Python port to equal output — green on this machine against the
-  same live server. The determinism pins
-  (`tests/test_query_determinism.py`) and the eval goldens are green with
-  unchanged fixtures; the fusion-order pins were rewritten to the
-  in-process semantics (the SQL-scripted pins died with the SQL path).
+  The probe SCRIPTS are committed in this directory
+  (`fusion_probe.py` = the three-way comparison with the hard identity
+  asserts; `fusion_probe_after.py` = the shipped-path timing + the
+  shipped-vs-live-SQL identity assert); the run JSONs carry the p50
+  numbers only. The asserts hard-failed the probe on any divergence
+  (none occurred).
+- Committed pins (offline, no server needed): the recorded-fixture test
+  `tests/test_query_determinism.py::
+   test_fusion_reproduces_the_recorded_sql_output_bit_identically` pins
+  the shipped fusion to a fixture RECORDED from a live PG 16 server with
+  migration 024's body installed — same order, same fields, scores
+  bit-identical via IEEE-754 bytes.
+- Suite-level: `tests/test_rrf_sql.py` pins SQL(006) == the verbatim
+  pre-refactor handler loop under 1e-12 (the historical pair), and —
+  added with the momus follow-up —
+  `test_rrf_fusion_024_matches_the_shipped_port_bit_identically` runs
+  the SHIPPED port against a live server with migration 024's body and
+  requires EXACT equality (order, strings, score bytes). The
+  determinism pins (`tests/test_query_determinism.py`) and the eval
+  goldens are green with unchanged fixtures; the fusion-order pins were
+  rewritten to the in-process semantics (the SQL-scripted pins died with
+  the SQL path).
 
 ## Local before/after of the shipped path (this machine, advisory)
 
