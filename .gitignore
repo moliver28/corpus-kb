@@ -85,3 +85,7 @@ graphify-out/
 
 # Local DuckDB scratch store (W1-c flip default DSN)
 /corpus.duckdb
+
+# Footprint probe local reports (moving-parts F0): the gate writes one
+# report JSON per leg; CI uploads them as artifacts, never commits them.
+/footprint-reports/

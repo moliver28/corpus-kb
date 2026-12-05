@@ -94,6 +94,10 @@ jobs:
       # bench_code arms the bench-latency job: any src/** change can
       # move a p50, plus the bench drivers and the ceilings file.
       bench_code: ${{ steps.filter.outputs.bench_code }}
+      # footprint_code arms the footprint probe job: any src/** change
+      # can move the measured footprint, plus the probe scripts, the
+      # ceilings file, the poe target surface, and the gate wiring.
+      footprint_code: ${{ steps.filter.outputs.footprint_code }}
       # ollama_live is the gate the live-Ollama steps consume: the path
       # filter OR the manual live_ollama dispatch input. A dispatched run
       # has no event diff, so the input decides there on its own.
@@ -213,6 +217,16 @@ jobs:
               - 'scripts/_bench_ops_duckdb.py'
               - 'scripts/_bench_ops_probes.py'
               - 'scripts/_bench_matrix_seed.py'
+            footprint_code:
+              # The footprint probe (moving-parts design F0, zero-drift
+              # rule 10): any src/** change can move the measured
+              # footprint, plus the probe scripts, the ceilings file,
+              # the poe target surface, and the gate wiring itself.
+              - '.github/workflows/ci.yml'
+              - 'pyproject.toml'
+              - 'src/**'
+              - 'scripts/footprint_*.py'
+              - 'scripts/quality-baselines.json'
 
   # ─────────────────────────────────────────────────────────────────────
   # Lint: ruff check + format check (fast, ~10s, no deps needed)
@@ -532,6 +546,76 @@ jobs:
         with:
           name: bench-ops-report-${{ matrix.os }}
           path: bench-ops-report.json
+
+  # ─────────────────────────────────────────────────────────────────────
+  # Footprint probe (moving-parts design F0, zero-drift rule 10): the
+  # measuring instrument for the end-user-laziness program. Three legs
+  # (BARE / PRESENT / IDLE), each in a fresh venv with the built wheel.
+  # BARE: fake `ollama` binary (logs argv, exits 1) + a recording proxy
+  # that 502s every host but the package index; install, setup, start,
+  # one ingest, one search under CORPUS_KB_UI_OPEN=0, plus one E8
+  # variant start without the guard. PRESENT: stub Ollama answers
+  # /api/tags + /api/embed; caches pre-filled; 0 pulls / 0 installs /
+  # 0 downloads asserted. IDLE: 60 s of silence with the gateway read
+  # counter read before/after through the reserved `server_info`
+  # identity. macOS excluded per the design brief. Both legs enforce
+  # --check: counts gate exactly, bytes/seconds carry wide ceilings
+  # that only ratchet down. The windows leg runs the probe script
+  # directly (the same command the `footprint` poe target wraps; the
+  # windows CI convention, as in bench-ops).
+  footprint:
+    name: "footprint (${{ matrix.os }}, BARE/PRESENT/IDLE probe)"
+    runs-on: ${{ matrix.os }}
+    needs: [changes]
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Path gate notice
+        shell: bash # windows default is pwsh; this step uses bash syntax
+        env:
+          FOOTPRINT_ARMED: ${{ needs.changes.outputs.footprint_code }}
+        run: |
+          if [ "$FOOTPRINT_ARMED" = "true" ]; then
+            echo "Footprint path gate OPEN: the three legs proceed."
+          else
+            echo "Footprint path gate CLOSED: this job short-circuits green; no legs ran."
+          fi
+
+      - uses: actions/checkout@v4
+        if: needs.changes.outputs.footprint_code == 'true'
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        if: needs.changes.outputs.footprint_code == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install poethepoet and project deps
+        if: needs.changes.outputs.footprint_code == 'true'
+        shell: bash # windows default is pwsh; this step uses bash syntax
+        run: |
+          pip install poethepoet
+          pip install -e ".[dev,duckdb,postgres]"
+      - name: Footprint legs (one table)
+        if: needs.changes.outputs.footprint_code == 'true'
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            python scripts/footprint_probe.py --check | tee footprint-report.txt
+          else
+            poe footprint | tee footprint-report.txt
+          fi
+      - name: Upload the report artifact
+        if: always() && needs.changes.outputs.footprint_code == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: footprint-report-${{ matrix.os }}
+          path: |
+            footprint-report.txt
+            footprint-reports/
 
   # ─────────────────────────────────────────────────────────────────────
   # Validate-configs: checks MCP config JSON files for format correctness
