@@ -2,14 +2,13 @@
 # are declarative SQL text plus the ABC-mandated thin methods.
 """DuckDB graph store — the storage-portability program's Level 3 backend.
 
-Same ``GraphStore`` ABC, same traversal SQL as ``PostgresGraphStore`` (both
-render from ``storage/graph_sql.py``), over one DuckDB connection. The
-store stays OFF the SqlGateway: it owns its transaction semantics on the
-connection (§3.1). Table names stay unqualified (the gateway guard rejects
-``corpus.`` on DuckDB; graph SQL is naturally unqualified). Every predicate-
-able statement carries an explicit ``tenant_id`` predicate.
+Same ``GraphStore`` ABC, same traversal SQL as ``PostgresGraphStore``
+(both render from ``storage/graph_sql.py``), over one DuckDB connection.
+OFF the SqlGateway (§3.1); unqualified table names (the gateway guard
+rejects ``corpus.``); every predicate-able statement carries an explicit
+``tenant_id`` predicate.
 
-Concurrency posture (§1.1): DuckDB is single-writer; one asyncio lock
+Concurrency posture (§1.1): single-writer engine; one asyncio lock
 serializes transaction scopes and one threading lock guards individual
 sync calls under ``asyncio.to_thread``. Errors translate at this boundary
 into the shared taxonomy — the ``_age_unavailable`` precedent, with the
@@ -28,6 +27,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..utils.models import Chunk, Document, Entity, Relation
 from .duckdb_errors import _translate_error
+from .duckdb_store_batch import duckdb_batch_add_entities, duckdb_batch_add_relations
 from .duckpgq import ensure_duckpgq, merge_min_depth_rows, traversal_statements
 from .entity_aliases import resolve_entity_id
 from .graph_sql import (
@@ -70,9 +70,8 @@ class DuckDbGraphStore(GraphStore):
         self._stmt_lock = threading.Lock()
         self._tx_lock = asyncio.Lock()
         self._tx_depth = 0
-        # DuckPGQ opt-in (graph.duckdb_graph_backend). None = opted in and
-        # not probed yet; False after any failure = permanent CTE for this
-        # connection.
+        # DuckPGQ opt-in (graph.duckdb_graph_backend): None = opted in,
+        # not probed yet; False after any failure = permanent CTE.
         self._pgq_active: bool | None = None if traversal_engine == "duckpgq" else False
         self._pgq_warned = False
 
@@ -88,12 +87,10 @@ class DuckDbGraphStore(GraphStore):
 
         The one-shot probe installs and loads the extension and creates
         the static property graph. Any engine failure (install, load,
-        statement crash) warns once (typed DuckPGQUnavailableError text)
-        and turns the branch off for this connection, permanently; the
-        current call then takes the CTE path so the caller still gets
-        CTE-identical rows. Walks deeper than the engine's chain bound
-        never reach this branch: the callers pre-check depth and take the
-        CTE path with the engine still on.
+        statement crash) warns once and turns the branch off for this
+        connection, permanently; the current call takes the CTE path.
+        Deeper-than-engine walks never reach this branch (callers
+        pre-check depth).
         """
         if self._pgq_active is False:
             return None
@@ -243,6 +240,10 @@ class DuckDbGraphStore(GraphStore):
             ],
         )
         return str(row["relation_id"]) if row else relation.relation_id
+
+    # W3-c: batch bodies live in duckdb_store_batch (size-ratchet ceiling).
+    batch_add_entities = duckdb_batch_add_entities
+    batch_add_relations = duckdb_batch_add_relations
 
     # -- reads ---------------------------------------------------------------
 
@@ -510,9 +511,8 @@ class DuckDbGraphStore(GraphStore):
         """Hold the store lock across a DuckDB transaction on the connection.
 
         Nested scopes are a depth-counter no-op (DuckDB has no SAVEPOINT;
-        §3.1 gateway semantics) — they neither begin/commit nor touch the
-        already-held lock — so the fail-open degraded-probe contracts port
-        unchanged.
+        §3.1) — they neither begin/commit nor touch the held lock — so the
+        fail-open degraded-probe contracts port unchanged.
         """
         if self._tx_depth:
             self._tx_depth += 1

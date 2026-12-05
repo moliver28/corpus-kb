@@ -1,0 +1,18 @@
+{
+  "row": "bench_ops_graph_batch_p50_ms",
+  "before_p50_ms": [
+    22454.634399997303,
+    20036.405699996976,
+    20108.4572999971
+  ],
+  "after_p50_ms": [
+    13503.127899981337,
+    13098.527699999977,
+    13998.816400009673
+  ],
+  "before_median_ms": 20108.4572999971,
+  "after_median_ms": 13503.127899981337,
+  "delta_pct": -32.8,
+  "machine": "local windows worktree (%TEMP% scratch DuckDB files; advisory only \u2014 the ubuntu reference leg enforces)",
+  "driver": "graph_batch_samples(5) from scripts/_bench_ops_duckdb (gate-identical sampler)"
+}
