@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 import logging
-import weakref
 from collections.abc import Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -233,11 +232,9 @@ class AgeGraphStore(GraphStore):
         self._tenant_id = tenant_id
         self._conn: asyncpg.Connection | None = None
         self._age_checked = False
-        # Loaded-extension session state rides a physical connection; this
-        # cache keys on identity so later acquisitions skip the LOAD rounds.
-        self._setup_conns: weakref.WeakValueDictionary[int, asyncpg.Connection] = (
-            weakref.WeakValueDictionary()
-        )
+        # Setup state rides a physical connection; key on identity so later
+        # acquisitions skip the LOAD rounds (proxies are not weakref-able).
+        self._setup_conns: dict[int, asyncpg.Connection] = {}
 
     async def _get_conn(self) -> asyncpg.Connection:
         """Return the transaction connection, or acquire + set up a pooled one."""
@@ -270,22 +267,25 @@ class AgeGraphStore(GraphStore):
                 self._age_checked = True
             try:
                 await conn.execute("LOAD 'age'")
-                # ag_catalog sits LAST: cypher(), agtype and the graphid_ops
-                # operator class resolve through the path, while the relational
-                # documents/chunks statements keep landing in public.
+                # ag_catalog sits LAST: cypher(), agtype and graphid_ops resolve
+                # through the path; relational statements keep landing in public.
                 await conn.execute('SET search_path = "$user", public, ag_catalog')
             except asyncpg.PostgresError as exc:
                 if _is_age_absence_error(exc):
                     raise _age_unavailable(f"session setup failed: {exc}") from exc
                 raise
-            # A dead pooled connection fails its first statement and is
-            # pool-replaced; the fresh identity re-runs this setup.
+            # Dead identities fail their first statement and are pool-
+            # replaced; prune them so backend restarts do not accumulate.
             self._setup_conns[id(conn)] = conn
+            self._setup_conns = {
+                key: cached
+                for key, cached in self._setup_conns.items()
+                if not getattr(cached, "is_closed", lambda: False)()
+            }
         # Session-scoped (is_local=false): the openCypher statements that
         # follow run via autocommit, where a LOCAL set_config evaporates with
         # its statement and every write then violates FORCE RLS (the #75/#87
-        # defect class). _release_conn resets the session GUC before the
-        # connection returns to the pool.
+        # defect class). _release_conn resets the session GUC on release.
         await conn.execute(
             "SELECT set_config('app.current_tenant_id', $1, false)",
             self._tenant_id,

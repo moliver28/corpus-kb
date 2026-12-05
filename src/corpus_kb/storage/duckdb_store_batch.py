@@ -20,6 +20,7 @@ DuckDB walls honored (the shared parity contract is graph_batch_sql):
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from . import graph_batch_sql as batch_sql
@@ -108,6 +109,33 @@ async def duckdb_batch_add_relations(
     return results
 
 
+def _relation_row_key(row: Mapping[str, object]) -> tuple[str, str, str, str]:
+    """The unique key of one RETURNING/fetch relations row."""
+    return (
+        str(row["source_entity_id"]),
+        str(row["target_entity_id"]),
+        str(row["relation_type"]),
+        str(row["chunk_id"]),
+    )
+
+
+async def _fetch_stored_relations(
+    store: DuckDbGraphStore, missing: list[Relation]
+) -> dict[tuple[str, str, str, str], str]:
+    """Canonical ids for the keys the INSERT skipped (already stored)."""
+    rows = await store._fetch(
+        _RELATION_FETCH_SQL,
+        [
+            store._tenant_id,
+            [relation.source_entity_id for relation in missing],
+            [relation.target_entity_id for relation in missing],
+            [relation.relation_type for relation in missing],
+            [relation.chunk_id for relation in missing],
+        ],
+    )
+    return {_relation_row_key(row): str(row["relation_id"]) for row in rows}
+
+
 async def _insert_relations(
     store: DuckDbGraphStore,
     keyed: list[Relation],
@@ -130,37 +158,14 @@ async def _insert_relations(
             [relation.extractor_id for relation in batch],
         ],
     )
+    # NULL-chunk rows never skip (the unique index keeps NULLs apart), so
+    # only chunk-keyed RETURNING rows enter the canonical map.
     canonical = {
-        (
-            str(row["source_entity_id"]),
-            str(row["target_entity_id"]),
-            str(row["relation_type"]),
-            str(row["chunk_id"]),
-        ): str(row["relation_id"])
+        _relation_row_key(row): str(row["relation_id"])
         for row in rows
         if row["chunk_id"] is not None
     }
     missing = [relation for relation in keyed if batch_sql.relation_key(relation) not in canonical]
     if missing:
-        rows = await store._fetch(
-            _RELATION_FETCH_SQL,
-            [
-                store._tenant_id,
-                [relation.source_entity_id for relation in missing],
-                [relation.target_entity_id for relation in missing],
-                [relation.relation_type for relation in missing],
-                [relation.chunk_id for relation in missing],
-            ],
-        )
-        canonical.update(
-            {
-                (
-                    str(row["source_entity_id"]),
-                    str(row["target_entity_id"]),
-                    str(row["relation_type"]),
-                    str(row["chunk_id"]),
-                ): str(row["relation_id"])
-                for row in rows
-            }
-        )
+        canonical.update(await _fetch_stored_relations(store, missing))
     return canonical
