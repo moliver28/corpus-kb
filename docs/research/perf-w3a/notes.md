@@ -39,14 +39,21 @@ Interim values (pre-change slowest sample x 1.19, superseded below):
 - `bench_ingest_doc_p50_ms`: 244.1 -> 168.4
   (slowest observed sample 141.54 x 1.19 = 168.43)
 
-Final re-pin (this PR's ubuntu bench legs, ci.yml run 47474333807 on the
-merged head): the rows move down in the PR that speeds the measured
-path, so they pin to the slowest POST-change observed sample x 1.19.
+Final re-pin (this PR's ubuntu bench legs): the rows move down in the PR
+that speeds the measured path, so they pin to the slowest POST-change
+observed sample x 1.19. Two post-change chunk_write samples exist (the
+shared 2-vCPU runner swings the probe widely — 37 percent between the
+two pre-change runs), so the ceiling keys off the slower one, the same
+rule the W0-b graph_batch row used:
 
-- `bench_ops_duckdb_chunk_write_p50_ms`: -> 173.6
-  (post-change ubuntu sample 145.8312 x 1.19 = 173.539, rounded up)
+- `bench_ops_duckdb_chunk_write_p50_ms`: -> 235.1
+  (samples 145.8312 in run 47474333807 and 197.5434 in run
+  47476316469; slowest 197.5434 x 1.19 = 235.077, rounded up; the 173.6
+  first pin from the single faster sample failed that run and was
+  re-pinned)
 - `bench_ingest_doc_p50_ms`: -> 146.7
-  (post-change ubuntu sample 123.2260 x 1.19 = 146.639, rounded up)
+  (post-change ubuntu sample 123.2260 x 1.19 = 146.639, rounded up;
+  green in both runs)
 
-Both bench-latency and bench-ops `--check` legs passed at these values
-on the same run.
+bench-latency passed in both runs; bench-ops passed everywhere except
+the ubuntu chunk_write row over the too-tight 173.6 pin, re-pinned here.
