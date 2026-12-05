@@ -59,8 +59,10 @@ async def wired_store(
     F3a routing seam: when a live server serves THIS store (identity
     verified over the socket), this bootstrap refuses with a typed
     ConflictError instead of opening the single-writer file a second
-    time. Its operations learn to route in F3b; until then the refusal
-    is the honest answer.
+    time. F3b routed the commands that can route generically (the
+    ``flow`` runner, the MCP session, the ingest front doors); the
+    commands still reaching this bootstrap refuse honestly — zero direct
+    opens survive beside a same-store server, routed or refused.
     """
     from corpus_kb.config import load_config
     from corpus_kb.errors import (

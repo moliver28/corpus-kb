@@ -30,8 +30,7 @@ class Surface(NamedTuple):
     mcp_tool: str
     description: str
     http_route: str | None = None  # set for every surface outside the parity allowlist
-    # Transports the op declares; default full parity (ruling 4a exempts
-    # HTTP-by-nature ops from the rest).
+    # Transports declared; default full parity (ruling 4a exempts upload).
     surfaces: tuple[str, ...] = ("cli", "mcp", "http")
 
 
@@ -219,10 +218,8 @@ SURFACES: tuple[Surface, ...] = (
         description="Fetch (or crawl) a website and ingest its HTML pages.",
         http_route="/api/ingest/url",
     ),
-    # Multipart upload (owner ruling 4a, 2026-11-12): HTTP by nature. The
-    # browser posts multipart form data; the JSON side of the SAME pipeline
-    # stays ingest-file (CLI/MCP/socket), so this row declares an HTTP-only
-    # surface set instead of wrapping the pipeline in a JSON sibling.
+    # Multipart upload (ruling 4a): the HTTP wire shape stays multipart;
+    # F3b adds the socket method over the SAME ingest_upload handler.
     Surface(
         name="ingest-upload",
         cli_path="",
@@ -232,7 +229,7 @@ SURFACES: tuple[Surface, ...] = (
             "standard file-ingest envelope."
         ),
         http_route="/api/ingest/upload",
-        surfaces=("http",),
+        surfaces=("http", "socket"),
     ),
     # -- lifecycle UI ops (UI SPA Task 5b, issue #176): demo load + doctor ---
     Surface(
@@ -241,6 +238,7 @@ SURFACES: tuple[Surface, ...] = (
         mcp_tool="demo_load",
         description="Load the bundled sample corpus through the standard ingest pipeline.",
         http_route="/api/demo/load",
+        surfaces=("cli", "mcp", "http", "socket"),
     ),
     Surface(
         name="doctor",
@@ -249,13 +247,14 @@ SURFACES: tuple[Surface, ...] = (
         description="Read-only diagnostics: profile, Postgres, Ollama, env vars, checks.",
         http_route="/api/doctor",
     ),
-    # -- models family (perf program W1-d): pull / list / use ---------------
+    # -- models family (W1-d; F3b adds the socket method per row) ----------
     Surface(
         name="models-pull",
         cli_path="models pull",
         mcp_tool="models_pull",
         description="Provision one model or extra; downloads resume; offline is a note.",
         http_route="/api/models/pull",
+        surfaces=("cli", "mcp", "http", "socket"),
     ),
     Surface(
         name="models-list",
@@ -263,6 +262,7 @@ SURFACES: tuple[Surface, ...] = (
         mcp_tool="models_list",
         description="Known models with installed state, native width, RAM, disk.",
         http_route="/api/models",
+        surfaces=("cli", "mcp", "http", "socket"),
     ),
     Surface(
         name="models-use",
@@ -270,6 +270,7 @@ SURFACES: tuple[Surface, ...] = (
         mcp_tool="models_use",
         description="Flip the configured model; refuses width mismatches.",
         http_route="/api/models/use",
+        surfaces=("cli", "mcp", "http", "socket"),
     ),
     # -- lifecycle read lists (UI SPA Task 5b, spec B2): the GET rows -------
     Surface(
@@ -573,8 +574,7 @@ SURFACES: tuple[Surface, ...] = (
         description="List the claims for a doc or project slug.",
         http_route="/api/project/claim-list",
     ),
-    # -- UI manifest self-upgrade reads (issue #182): the Review and Ask
-    #    screens resolve these ids through getOp. ------------------------
+    # -- UI manifest self-upgrade reads (issue #182, getOp ids) ------------
     Surface(
         name="documents-list",
         cli_path="list-documents",

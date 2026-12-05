@@ -2,11 +2,12 @@
 
 One row: the bundled sample-corpus loader. ``load_demo_kb`` IS the ONE
 handler every surface routes through (the CLI ``demo-kb`` command, the
-MCP ``demo_load`` tool, and POST /api/demo/load), so the row declares
-all three surfaces and no socket surface — the registry row
-``demo-load`` declares the same set. The row ends the gap where the
-registry declared the surface but no catalogue row locked its envelope
-(the #415 ``degraded`` key shipped declared only in a docstring).
+MCP ``demo_load`` tool, POST /api/demo/load, and — F3b, one runtime —
+the ``demo_load`` socket method), so the row declares all four surfaces;
+the registry row ``demo-load`` declares the same set. The row ends the
+gap where the registry declared the surface but no catalogue row locked
+its envelope (the #415 ``degraded`` key shipped declared only in a
+docstring).
 
 All strings are plain English (ASD-STE100).
 """
@@ -14,7 +15,7 @@ All strings are plain English (ASD-STE100).
 from __future__ import annotations
 
 from corpus_kb.contracts.envelopes import DEMO_ENVELOPE
-from corpus_kb.contracts.model import CLI, HTTP, MCP, Operation, SurfaceSpec
+from corpus_kb.contracts.model import CLI, HTTP, MCP, SOCKET, Operation, SurfaceSpec
 
 DEMO_OPERATIONS: tuple[Operation, ...] = (
     Operation(
@@ -33,6 +34,7 @@ DEMO_OPERATIONS: tuple[Operation, ...] = (
             SurfaceSpec(MCP, "demo_load"),
             SurfaceSpec(CLI, "demo-kb"),
             SurfaceSpec(HTTP, "/api/demo/load", "POST"),
+            SurfaceSpec(SOCKET, "demo_load"),
         ),
         exit_codes=(0, 1),
     ),

@@ -3,11 +3,12 @@
 ``surface_registry.SURFACES`` is the ONE source of truth for the
 research/coding command surfaces. This helper states the END-STATE contract:
 every operation must be complete on every transport it DECLARES (CLI / MCP /
-HTTP). Each ``Surface`` row carries a per-op surface set (``surfaces``);
-the default is the full trio, so every pre-existing row stays cli+mcp+http
-complete and :func:`assert_full_surface_parity` holds against the live
-registry. The one declared exception today is the multipart upload row
-(``ingest-upload``, HTTP-only by nature — ruling 4a).
+HTTP, plus the declared-only socket transport). Each ``Surface`` row carries
+a per-op surface set (``surfaces``); the default is the full trio, so every
+pre-existing row stays cli+mcp+http complete and
+:func:`assert_full_surface_parity` holds against the live registry. The one
+reduced row today is the multipart upload (``ingest-upload``), which serves
+HTTP plus its F3b socket method.
 
 The :data:`TRANSPORT_ALLOWLIST` mechanism stays (an empty dict) as the
 documented-exception fallback: if a surface genuinely cannot serve a
@@ -30,6 +31,12 @@ _TRANSPORT_FIELDS: dict[str, str] = {
     "mcp": "mcp_tool",
     "http": "http_route",
 }
+
+# The socket transport carries no per-row field: the catalogue (contracts)
+# owns the socket method names, and the runtime dispatch table is the
+# coverage truth — the F3b live leg pins ZERO catalogue operations without
+# a socket arm. A row that declares socket is complete by declaration.
+DECLARED_ONLY_TRANSPORTS: frozenset[str] = frozenset({"socket"})
 
 # Documented exceptions to declared transport parity (surface name ->
 # transports it is ALLOWED to miss). EMPTY: the per-op ``surfaces`` set is
@@ -62,11 +69,13 @@ def surface_coverage_gaps(
     Returns one human-readable string per incomplete surface (empty list =
     every surface complete within its declared set). A surface "counts" on
     a transport when the corresponding field is set: ``cli_path`` (CLI),
-    ``mcp_tool`` (MCP), ``http_route`` (HTTP). Three findings are gaps:
-    a declared transport with an unset field, an undeclared transport with
-    a set field (the row over-declares), and an unknown declared name.
-    With ``allowlist`` (``TRANSPORT_ALLOWLIST`` shape), a missing transport
-    listed for that surface is an accepted exception, not a gap.
+    ``mcp_tool`` (MCP), ``http_route`` (HTTP). A declared socket transport
+    needs no field (see :data:`DECLARED_ONLY_TRANSPORTS`). Three findings
+    are gaps: a declared transport with an unset field, an undeclared
+    transport with a set field (the row over-declares), and an unknown
+    declared name. With ``allowlist`` (``TRANSPORT_ALLOWLIST`` shape), a
+    missing transport listed for that surface is an accepted exception,
+    not a gap.
     """
     gaps: list[str] = []
     for surface in registry:
@@ -77,10 +86,13 @@ def surface_coverage_gaps(
         missing = [
             transport
             for transport in declared
-            if transport not in _TRANSPORT_FIELDS
-            or (
-                not _surface_field(surface, _TRANSPORT_FIELDS[transport])
-                and transport not in allowed
+            if not (
+                transport in DECLARED_ONLY_TRANSPORTS
+                or transport in allowed
+                or (
+                    transport in _TRANSPORT_FIELDS
+                    and _surface_field(surface, _TRANSPORT_FIELDS[transport])
+                )
             )
         ]
         if missing:
