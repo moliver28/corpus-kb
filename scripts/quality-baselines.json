@@ -89,7 +89,7 @@
     "src/corpus_kb/research/retrieval_settings.py": 256,
     "src/corpus_kb/research/search_settings.py": 269,
     "src/corpus_kb/server_wiring.py": 576,
-    "src/corpus_kb/storage/age_graph_store.py": 633,
+    "src/corpus_kb/storage/age_graph_store.py": 626,
     "src/corpus_kb/storage/duckdb_search.py": 308,
     "src/corpus_kb/storage/duckdb_store.py": 541,
     "src/corpus_kb/storage/duckdb_support.py": 297,
