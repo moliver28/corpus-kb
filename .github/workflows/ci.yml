@@ -613,7 +613,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: footprint-report-${{ matrix.os }}
-          path: footprint-report.txt
+          path: |
+            footprint-report.txt
+            footprint-reports/
 
   # ─────────────────────────────────────────────────────────────────────
   # Validate-configs: checks MCP config JSON files for format correctness
