@@ -33,6 +33,7 @@ from corpus_kb.contracts import OPERATIONS
 from corpus_kb.contracts.model import SOCKET, Operation, surfaces_of
 from corpus_kb.errors import PayloadTooLargeError
 from corpus_kb.socket_client import RouteTarget, send_request
+from corpus_kb.socket_target import resolve_socket_target
 
 
 def free_tcp_port() -> int:
@@ -66,10 +67,17 @@ async def _live_roundtrip(
     open (no token): identity and token cases live in the F3a files.
     """
     port = free_tcp_port()
-    live = JSONRPCServer(port)
+    # The endpoint resolves per platform (unix path on posix, TCP port
+    # +1000 on Windows), the same way the shipped server resolves it.
+    # A raw int here binds a unix FILE on posix while the client dials
+    # TCP — every round trip then refuses.
+    endpoint = resolve_socket_target({"server": {"port": port}})
+    live = JSONRPCServer(endpoint)
     await live.start()
     try:
-        return await send_request(RouteTarget(port, ""), method, params, timeout_s=60, token=None)
+        return await send_request(
+            RouteTarget(endpoint, ""), method, params, timeout_s=60, token=None
+        )
     finally:
         await live.stop()
 

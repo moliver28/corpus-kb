@@ -65,6 +65,17 @@ def _reset_singletons() -> Iterator[None]:
     reset_app()
 
 
+@pytest.fixture(autouse=True)
+def _no_database_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CI exports a postgres DSN; these tests own their DuckDB configs.
+
+    ``load_config`` ranks the env var over the config file, so a leaked
+    ``CORPUS_KB_DATABASE_URL`` flips every routing decision to a store
+    the tests never built. F3a's own route tests drop the same var.
+    """
+    monkeypatch.delenv("CORPUS_KB_DATABASE_URL", raising=False)
+
+
 async def _close_research_pool() -> None:
     """Close the arms' shared store singleton; release the file lock."""
     from corpus_kb.api.research_http import research_pool, set_research_pool
