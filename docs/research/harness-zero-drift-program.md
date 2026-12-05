@@ -301,6 +301,15 @@ Python is within a year of its end of life; the 3.11 window opened
 `pytest_warnings` ceiling stays 0. Do not add a `filterwarnings` ignore for
 it: a message-matched filter would hide real `api_core` warnings.
 
+Sub-ms probe ceilings (W2 closeout amendment): the single-sample ceiling
+formula — one reference sample, ×1.15–×1.19 headroom — applies to
+seconds-scale rows only (the `bench_*` latency ceilings). It does not
+transfer to sub-ms `bench_ops_*` rows. A shared 2-vCPU runner can swing a
+sub-ms probe by ~92 percent between samples of identical code (W2-a
+precedent: three samples, 0.0439 / 0.0572 / 0.0843 ms, same code). A
+sub-ms ceiling needs wider headroom or a median over repeated samples.
+Do not set one from a single sample at ×1.15.
+
 Rule for future waves: every new gate is (a) a `poe` target and (b) called by
 a CI job. It is also (c) documented in this table and in `AGENTS.md`. A gate
 that exists only locally is not a gate.
