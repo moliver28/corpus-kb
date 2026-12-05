@@ -1,9 +1,11 @@
 """Module functions for the chunk and vector write paths (W4-1 split).
 
-The DuckDB chunk-write loop, the vector write, and the vector bind-row
-builder moved here verbatim from ``PostgresIngestStore`` so that file
-stays under the 250-line soft limit. The store methods build their rows
-and delegate here; the ChunkSink seam keeps its byte-identical shapes.
+The vector write and the vector bind-row builder moved here verbatim from
+``PostgresIngestStore`` so that file stays under the 250-line soft limit.
+The store methods build their rows and delegate here; the ChunkSink seam
+keeps its byte-identical shapes. The DuckDB chunk write orchestrates the
+two-scope FK dance here and rides the batch statements in
+``ingest_store_chunks_batch`` (perf-program W3-a).
 """
 
 from __future__ import annotations
@@ -23,6 +25,14 @@ from .ingest_sql import (
     pg_vector_type_mod_probe,
     vector_width_config_error,
     vector_write_params,
+)
+from .ingest_store_chunks_batch import (
+    INSERT_MANY_SQL,
+    chunk_insert_rows,
+    effective_chunk_indexes,
+    probe_chunk_state,
+    rewrite_chunk_row,
+    update_chunks_values,
 )
 
 _CHUNK_TOMBSTONE_SQL = (
@@ -136,21 +146,25 @@ async def _delete_chunk_dependents(tx: SqlGateway, where: str, *args: Any) -> No
 
 
 async def store_chunks_duckdb(gateway: SqlGateway, tenant_id: str, chunks: list[Chunk]) -> set[str]:
-    """Per-row chunk write path (DuckDB): FK commit-visibility pre-pass."""
+    """DuckDB chunk write: FK commit-visibility pre-pass, then a batched rewrite.
+
+    Scope 1 (the FK wall, unchanged): a chunk whose stored hash differs
+    loses its derived child rows first, and the whole scope commits
+    before anything rewrites the chunks rows — DuckDB cannot UPDATE a row
+    a child row still references. Scope 2 probes the committed state once
+    per document, inserts new chunks in one ``executemany``, rewrites
+    changed chunks in one set-based ``UPDATE ... FROM (VALUES ...)``, and
+    tombstones the shrunken tail.
+    """
     needs_embedding: set[str] = set()
     doc_id = chunks[0].document_id
+    indexes = effective_chunk_indexes(chunks)
     async with gateway.transaction(tenant_id) as tx:
-        for count, chunk in enumerate(chunks):
-            chunk_index = chunk.sibling_order if chunk.sibling_order is not None else count
-            row = await tx.fetchrow(
-                "SELECT chunk_id, chunk_hash FROM chunks "
-                "WHERE tenant_id = $1 AND doc_id = $2 AND chunk_index = $3",
-                tenant_id,
-                chunk.document_id,
-                chunk_index,
-            )
-            if row is not None and row["chunk_hash"] != chunk.chunk_hash:
-                await _delete_chunk_dependents(tx, "WHERE chunk_id = $1", row["chunk_id"])
+        state = await probe_chunk_state(tx, tenant_id, chunks, indexes)
+        for chunk, chunk_index in zip(chunks, indexes, strict=True):
+            stored = state.get((chunk.document_id, chunk_index))
+            if stored is not None and stored[1] != chunk.chunk_hash:
+                await _delete_chunk_dependents(tx, "WHERE chunk_id = $1", stored[0])
         await _delete_chunk_dependents(
             tx,
             "WHERE tenant_id = $1 AND chunk_id IN (SELECT chunk_id FROM chunks "
@@ -160,67 +174,52 @@ async def store_chunks_duckdb(gateway: SqlGateway, tenant_id: str, chunks: list[
             len(chunks),
         )
     async with gateway.transaction(tenant_id) as tx:
-        for count, chunk in enumerate(chunks):
-            chunk_index = chunk.sibling_order if chunk.sibling_order is not None else count
-            existing = await tx.fetchrow(
-                "SELECT chunk_id, chunk_hash FROM chunks "
-                "WHERE tenant_id = $1 AND doc_id = $2 AND chunk_index = $3",
-                tenant_id,
-                chunk.document_id,
-                chunk_index,
-            )
+        state = await probe_chunk_state(tx, tenant_id, chunks, indexes)
+        new_chunks: list[Chunk] = []
+        new_indexes: list[int] = []
+        update_rows: list[tuple[object, ...]] = []
+        repeats: list[tuple[Chunk, int]] = []
+        seen: set[tuple[str, int]] = set()
+        for chunk, chunk_index in zip(chunks, indexes, strict=True):
+            key = (chunk.document_id, chunk_index)
+            if key in seen:
+                repeats.append((chunk, chunk_index))
+                continue
+            seen.add(key)
+            existing = state.get(key)
             if existing is None:
-                row = await tx.fetchrow(
-                    """
-                    INSERT INTO chunks (chunk_id, tenant_id, doc_id, chunk_index,
-                        text, source_type, entity_name, heading_path, file_path,
-                        start_line, end_line, metadata, chunk_hash, source_timestamp,
-                        context_blurb)
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
-                    ON CONFLICT (tenant_id, doc_id, chunk_index) DO NOTHING
-                    RETURNING chunk_id
-                    """,
-                    chunk.chunk_id,
-                    tenant_id,
-                    chunk.document_id,
-                    chunk_index,
-                    chunk.text,
-                    chunk.source_type,
-                    chunk.entity_name,
-                    json.dumps(chunk.heading_path) if chunk.heading_path else None,
-                    chunk.metadata.get("file_path") if chunk.metadata else None,
-                    chunk.start_line,
-                    chunk.end_line,
-                    json.dumps(chunk.metadata),
-                    chunk.chunk_hash,
-                    chunk.source_timestamp,
-                    chunk.context_blurb,
+                # The probe proved the row absent, so the insert lands and
+                # the in-memory chunk_id IS the stored id (the per-row
+                # RETURNING answered with the same value).
+                new_chunks.append(chunk)
+                new_indexes.append(chunk_index)
+                needs_embedding.add(str(chunk.chunk_id))
+            elif existing[1] != chunk.chunk_hash:
+                update_rows.append(
+                    (
+                        chunk.text,
+                        chunk.chunk_hash,
+                        chunk.source_timestamp,
+                        chunk.context_blurb,
+                        json.dumps(chunk.metadata),
+                        existing[0],
+                    )
                 )
-                if row is not None:
-                    needs_embedding.add(str(row["chunk_id"]))
-            elif existing["chunk_hash"] != chunk.chunk_hash:
-                await tx.execute(
-                    """
-                    UPDATE chunks SET text = $1, chunk_hash = $2, source_timestamp = $3,
-                        context_blurb = $4, metadata = $5, superseded_at = NULL,
-                        tombstoned_at = NULL
-                    WHERE chunk_id = $6
-                    """,
-                    chunk.text,
-                    chunk.chunk_hash,
-                    chunk.source_timestamp,
-                    chunk.context_blurb,
-                    json.dumps(chunk.metadata),
-                    existing["chunk_id"],
-                )
-                chunk.chunk_id = str(existing["chunk_id"])
-                needs_embedding.add(str(existing["chunk_id"]))
+                chunk.chunk_id = existing[0]
+                needs_embedding.add(existing[0])
             else:
                 # Hash unchanged, no-op. DuckDB: relations built later in
                 # this run carry the in-memory chunk_id, so it is
                 # re-pointed at the stored row (extractors key
                 # relations on chunk.chunk_id).
-                chunk.chunk_id = str(existing["chunk_id"])
+                chunk.chunk_id = existing[0]
+        if new_chunks:
+            await tx.executemany(
+                INSERT_MANY_SQL, chunk_insert_rows(tenant_id, new_chunks, new_indexes)
+            )
+        await update_chunks_values(tx, update_rows)
+        for chunk, chunk_index in repeats:
+            await rewrite_chunk_row(tx, tenant_id, chunk, chunk_index, needs_embedding)
         await tx.execute(
             _CHUNK_TOMBSTONE_SQL,
             tenant_id,
