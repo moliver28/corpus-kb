@@ -98,7 +98,7 @@ def run_leg_stage(
 
 
 def install_wheel_stage(ctx: LegContext, wheel: Path, extras: str, proxy_url: str) -> None:
-    """The measured install stage + the windows magic fixup bootstrap."""
+    """The measured install stage + the windows magic fixup."""
     flib.create_venv(ctx.venv_dir)
     cmd = [
         str(flib.venv_python(ctx.venv_dir)),
