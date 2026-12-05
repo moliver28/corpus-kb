@@ -185,4 +185,42 @@ def canonical_block_for(legacy_block: str) -> str:
     return ""
 
 
-__all__ = ["apply_legacy_aliases", "canonical_block_for", "used_legacy_keys"]
+def apply_extraction_backend_alias(config: dict[str, object]) -> None:
+    """Sync ``graph.extractor`` with the preferred ``extraction.backend`` key.
+
+    The extraction backend used to live at ``graph.extractor`` — the wrong
+    section (embedding uses ``embedding.provider``, the graph store uses
+    ``graph.backend``). ``extraction.backend`` is the preferred key now;
+    ``graph.extractor`` keeps working forever as the accepted alias. The
+    function moved here from config.py in perf program W3-d (size split);
+    ``corpus_kb.config`` re-exports it, so every import surface keeps
+    working.
+
+    Precedence: a non-empty ``extraction.backend`` string WINS and is
+    mirrored into ``graph.extractor``, so every consumer that still reads
+    the alias (ingest_extract's fallback chain) sees the effective value.
+    When only ``graph.extractor`` is set, it stays authoritative — old
+    configs and hand-built dicts never silently lose their backend.
+    Mutates ``config`` in place; safe on any dict shape.
+    """
+    extraction = config.get("extraction")
+    backend: object | None = None
+    if isinstance(extraction, dict):
+        raw = extraction.get("backend")
+        if isinstance(raw, str) and raw:
+            backend = raw
+    if backend is None:
+        return
+    graph = config.get("graph")
+    if not isinstance(graph, dict):
+        graph = {}
+        config["graph"] = graph
+    graph["extractor"] = backend
+
+
+__all__ = [
+    "apply_extraction_backend_alias",
+    "apply_legacy_aliases",
+    "canonical_block_for",
+    "used_legacy_keys",
+]
