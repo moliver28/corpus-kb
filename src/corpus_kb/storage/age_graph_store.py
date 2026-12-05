@@ -232,9 +232,6 @@ class AgeGraphStore(GraphStore):
         self._tenant_id = tenant_id
         self._conn: asyncpg.Connection | None = None
         self._age_checked = False
-        # Setup state rides a physical connection; key on identity so later
-        # acquisitions skip the LOAD rounds (proxies are not weakref-able).
-        self._setup_conns: dict[int, asyncpg.Connection] = {}
 
     async def _get_conn(self) -> asyncpg.Connection:
         """Return the transaction connection, or acquire + set up a pooled one."""
@@ -261,35 +258,31 @@ class AgeGraphStore(GraphStore):
         """Probe AGE once per store; LOAD 'age' once per pooled connection."""
         import asyncpg
 
-        if id(conn) not in self._setup_conns:
-            if not self._age_checked:
-                await self._probe_age(conn)
-                self._age_checked = True
-            try:
+        if not self._age_checked:
+            await self._probe_age(conn)
+            self._age_checked = True
+        try:
+            # The search_path is the loaded-state sentinel: ag_catalog persists
+            # on the physical connection across pool releases, so one probe
+            # statement (it also sets the tenant GUC, session-scoped;
+            # _release_conn resets it on release) replaces the per-call
+            # LOAD + search_path + tenant round trips on a set-up session.
+            # No per-connection identity cache: pooled proxies are not
+            # weak-referenceable and reject is_closed() after release.
+            row = await conn.fetchrow(
+                "SELECT current_setting('search_path') LIKE '%ag_catalog%' AS aged,"
+                " set_config('app.current_tenant_id', $1, false)",
+                self._tenant_id,
+            )
+            if row is None or not row.get("aged"):
                 await conn.execute("LOAD 'age'")
                 # ag_catalog sits LAST: cypher(), agtype and graphid_ops resolve
                 # through the path; relational statements keep landing in public.
                 await conn.execute('SET search_path = "$user", public, ag_catalog')
-            except asyncpg.PostgresError as exc:
-                if _is_age_absence_error(exc):
-                    raise _age_unavailable(f"session setup failed: {exc}") from exc
-                raise
-            # Dead identities fail their first statement and are pool-
-            # replaced; prune them so backend restarts do not accumulate.
-            self._setup_conns[id(conn)] = conn
-            self._setup_conns = {
-                key: cached
-                for key, cached in self._setup_conns.items()
-                if not getattr(cached, "is_closed", lambda: False)()
-            }
-        # Session-scoped (is_local=false): the openCypher statements that
-        # follow run via autocommit, where a LOCAL set_config evaporates with
-        # its statement and every write then violates FORCE RLS (the #75/#87
-        # defect class). _release_conn resets the session GUC on release.
-        await conn.execute(
-            "SELECT set_config('app.current_tenant_id', $1, false)",
-            self._tenant_id,
-        )
+        except asyncpg.PostgresError as exc:
+            if _is_age_absence_error(exc):
+                raise _age_unavailable(f"session setup failed: {exc}") from exc
+            raise
 
     async def _probe_age(self, conn: asyncpg.Connection) -> None:
         """Fail fast with a clear error when the extension or graph is absent."""

@@ -14,5 +14,17 @@
   "after_median_ms": 13503.127899981337,
   "delta_pct": -32.8,
   "machine": "local windows worktree (%TEMP% scratch DuckDB files; advisory only \u2014 the ubuntu reference leg enforces)",
-  "driver": "graph_batch_samples(5) from scripts/_bench_ops_duckdb (gate-identical sampler)"
+  "driver": "graph_batch_samples(5) from scripts/_bench_ops_duckdb (gate-identical sampler)",
+  "ubuntu_ci_post_change_samples_ms": [
+    819.0844060000018,
+    814.4517049999536
+  ],
+  "ubuntu_ci_pre_change_samples_ms": [
+    5178.400343000007,
+    3606.508908000002,
+    3056.0149510000088
+  ],
+  "ceiling_new": 974.8,
+  "ceiling_derivation": "slower of the two post-change ubuntu samples (819.0844) x 1.19 = 974.710, rounded up to one decimal",
+  "ceiling_old": 5400.0
 }

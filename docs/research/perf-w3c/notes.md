@@ -86,7 +86,41 @@ ceiling keys off the SLOWER of the observed post-change samples.
 Per the program doc: the row moves down in the PR that speeds the
 measured path, pinned to the slowest POST-change ubuntu sample x 1.19,
 rounded up, never below any observed post-change sample. The current
-5400.0 ceiling stays for the first CI run (an interim pre-change-derived
-pin would be 6162.3 — a raise, which the ratchet forbids); the final
-value lands as a follow-up commit in this PR once this PR's ubuntu
-samples exist.
+5400.0 ceiling stayed for the first two CI runs (an interim
+pre-change-derived pin would be 6162.3 — a raise, which the ratchet
+forbids); this PR carries two post-change ubuntu samples now:
+
+- 819.0844 ms — run 47513045651 (artifact `bench-ops-report-ubuntu-latest`)
+- 814.4517 ms — run 47516700826 (artifact `bench-ops-report-ubuntu-latest`)
+
+The probe swings ~70% between PRE-change reference runs; the two
+post-change samples sit 0.6% apart, so the slower one keys the pin:
+
+- `bench_ops_graph_batch_p50_ms`: 5400.0 -> 974.8
+  (slowest post-change sample 819.0844 x 1.19 = 974.710, rounded up to
+  one decimal; both observed samples pass under it)
+
+## CI rounds so far (defects found and fixed here)
+
+- Round 1 (`d5e4a175`, run 47513045651): xenon D on
+  `_insert_relations` (complexity gate lives in the CI lint job — now
+  split into named helpers and gated locally); the AGE setup cache held
+  `WeakValueDictionary` entries and asyncpg pooled proxies are not
+  weak-referenceable (live roundtrip test); `graph_store.py` shrank
+  581 -> 573 and the size-ratchet test requires ceilings to follow the
+  code down (entry moved with it). graph_batch sample 819.08 under the
+  5400.0 ceiling.
+- Round 2 (`99a7bd8b`, run 47516700826): the AGE prune called
+  `is_closed()` on released pool proxies — `InterfaceError` in the live
+  roundtrip test (and the warning-ratchet suite through it). The cache
+  became a session-state sentinel: the probe statement reads
+  `search_path` (ag_catalog persists per physical connection across
+  releases) and sets the tenant GUC in the same round trip, so a set-up
+  session skips LOAD + search_path entirely — one round trip per call
+  in steady state, no identity map, no proxy method calls. graph_batch
+  sample 814.45 under the 5400.0 ceiling.
+- Rows NOT owned by this PR also failed on both runs on the shared
+  runner: `bench_ops_duckdb_entrel_write_p50_ms` (W3-b row; 886.22 and
+  884.29 over 637.0), `bench_ingest_doc_p50_ms` (W3-a row; 148.52 and
+  153.97 over 146.7), `bench_matrix_op_p50_s` (12.98 over 12.5, one
+  run). Measured here only for the report; not touched in this PR.
