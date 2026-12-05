@@ -1,0 +1,260 @@
+{
+  "artifact": "perf-w2c late-vs-pooled retrieval A/B at 2560 (evidence, not a gate)",
+  "method": "One fixture document of 22 sections; each section is one chunk with a labeled query set (lexical, paraphrase, coreference). Late arm: the W2-c document path (embed_document_chunks, per-model 4096/512 windows, torch span pooling). Pooled arm: OllamaEmbedder per chunk text. Queries carry the shared instruct prefix in both arms. Metric: cosine rank of the labeled section; recall@k, MRR, mean rank.",
+  "fixture": {
+    "sections": 22,
+    "document_chars": 3094,
+    "queries": 22,
+    "query_kinds": {
+      "lexical": 9,
+      "paraphrase": 5,
+      "coref": 8
+    }
+  },
+  "arms": {
+    "late_chunking_2560": {
+      "recall_at_1": 0.8636363636363636,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "mrr": 0.9204545454545454,
+      "mean_rank": 1.2272727272727273,
+      "model": "qwen3-embedding:4b",
+      "hf_repo": "Qwen/Qwen3-Embedding-4B",
+      "dimensions": 2560,
+      "device": "cpu",
+      "window_tokens": 4096,
+      "stride_tokens": 512,
+      "windows_planned": 1,
+      "forward_calls": 23,
+      "load_s": 31.44,
+      "document_embed_s": 53.25,
+      "query_embed_s": 52.93
+    },
+    "pooled_2560": {
+      "recall_at_1": 0.9090909090909091,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "mrr": 0.9356060606060606,
+      "mean_rank": 1.2272727272727273,
+      "model": "qwen3-embedding:4b",
+      "dimensions": 2560,
+      "chunk_texts_embed_s": 10.85,
+      "query_embed_s": 0.49
+    }
+  },
+  "per_kind": {
+    "lexical": {
+      "n": 9,
+      "late": {
+        "recall_at_1": 0.8888888888888888,
+        "recall_at_5": 1.0,
+        "recall_at_10": 1.0,
+        "mrr": 0.9444444444444444,
+        "mean_rank": 1.1111111111111112
+      },
+      "pooled": {
+        "recall_at_1": 1.0,
+        "recall_at_5": 1.0,
+        "recall_at_10": 1.0,
+        "mrr": 1.0,
+        "mean_rank": 1.0
+      }
+    },
+    "paraphrase": {
+      "n": 5,
+      "late": {
+        "recall_at_1": 1.0,
+        "recall_at_5": 1.0,
+        "recall_at_10": 1.0,
+        "mrr": 1.0,
+        "mean_rank": 1.0
+      },
+      "pooled": {
+        "recall_at_1": 1.0,
+        "recall_at_5": 1.0,
+        "recall_at_10": 1.0,
+        "mrr": 1.0,
+        "mean_rank": 1.0
+      }
+    },
+    "coref": {
+      "n": 8,
+      "late": {
+        "recall_at_1": 0.75,
+        "recall_at_5": 1.0,
+        "recall_at_10": 1.0,
+        "mrr": 0.84375,
+        "mean_rank": 1.5
+      },
+      "pooled": {
+        "recall_at_1": 0.75,
+        "recall_at_5": 1.0,
+        "recall_at_10": 1.0,
+        "mrr": 0.8229166666666666,
+        "mean_rank": 1.625
+      }
+    }
+  },
+  "per_query": [
+    {
+      "query": "Where does Kestrel Batteries make its solid-state cells?",
+      "expected_section": 8,
+      "kind": "lexical",
+      "late_rank": 1,
+      "pooled_rank": 1
+    },
+    {
+      "query": "How many parcels per hour does the Venlo hub sort?",
+      "expected_section": 12,
+      "kind": "lexical",
+      "late_rank": 1,
+      "pooled_rank": 1
+    },
+    {
+      "query": "What energy density did Kestrel reach in 2024?",
+      "expected_section": 9,
+      "kind": "lexical",
+      "late_rank": 1,
+      "pooled_rank": 1
+    },
+    {
+      "query": "Who runs the digital berth booking system?",
+      "expected_section": 6,
+      "kind": "lexical",
+      "late_rank": 2,
+      "pooled_rank": 1
+    },
+    {
+      "query": "When did the tidal turbine program reach grid parity?",
+      "expected_section": 1,
+      "kind": "lexical",
+      "late_rank": 1,
+      "pooled_rank": 1
+    },
+    {
+      "query": "What compression ratio does the edge agent achieve?",
+      "expected_section": 21,
+      "kind": "lexical",
+      "late_rank": 1,
+      "pooled_rank": 1
+    },
+    {
+      "query": "How many members does the Flevoland solar cooperative have?",
+      "expected_section": 10,
+      "kind": "lexical",
+      "late_rank": 1,
+      "pooled_rank": 1
+    },
+    {
+      "query": "What did the 2022 wadden report document?",
+      "expected_section": 5,
+      "kind": "lexical",
+      "late_rank": 1,
+      "pooled_rank": 1
+    },
+    {
+      "query": "Which company streams harbour sensor telemetry?",
+      "expected_section": 2,
+      "kind": "paraphrase",
+      "late_rank": 1,
+      "pooled_rank": 1
+    },
+    {
+      "query": "How fast can the distribution hub in Venlo process parcels?",
+      "expected_section": 12,
+      "kind": "paraphrase",
+      "late_rank": 1,
+      "pooled_rank": 1
+    },
+    {
+      "query": "What powers the Overijssel battery plant?",
+      "expected_section": 8,
+      "kind": "paraphrase",
+      "late_rank": 1,
+      "pooled_rank": 1
+    },
+    {
+      "query": "Where is Northwind Software based and how big is it?",
+      "expected_section": 3,
+      "kind": "paraphrase",
+      "late_rank": 1,
+      "pooled_rank": 1
+    },
+    {
+      "query": "What improvement did berth bookings see under the new system?",
+      "expected_section": 7,
+      "kind": "paraphrase",
+      "late_rank": 1,
+      "pooled_rank": 1
+    },
+    {
+      "query": "Who received the 2023 logistics medal?",
+      "expected_section": 6,
+      "kind": "coref",
+      "late_rank": 4,
+      "pooled_rank": 4
+    },
+    {
+      "query": "What award did the harbourmaster win?",
+      "expected_section": 6,
+      "kind": "coref",
+      "late_rank": 1,
+      "pooled_rank": 1
+    },
+    {
+      "query": "Which two companies built the floating charging dock together?",
+      "expected_section": 16,
+      "kind": "coref",
+      "late_rank": 1,
+      "pooled_rank": 1
+    },
+    {
+      "query": "What does the floating dock store its energy in?",
+      "expected_section": 17,
+      "kind": "coref",
+      "late_rank": 1,
+      "pooled_rank": 1
+    },
+    {
+      "query": "What feed does the floating charging dock use at slack water?",
+      "expected_section": 17,
+      "kind": "coref",
+      "late_rank": 1,
+      "pooled_rank": 1
+    },
+    {
+      "query": "Why did the seal population rebound?",
+      "expected_section": 14,
+      "kind": "coref",
+      "late_rank": 1,
+      "pooled_rank": 1
+    },
+    {
+      "query": "What do researchers credit for the seal recovery?",
+      "expected_section": 15,
+      "kind": "coref",
+      "late_rank": 2,
+      "pooled_rank": 3
+    },
+    {
+      "query": "What trained the anomaly detection module?",
+      "expected_section": 19,
+      "kind": "coref",
+      "late_rank": 1,
+      "pooled_rank": 1
+    },
+    {
+      "query": "Where did Riddermark move its hub to?",
+      "expected_section": 12,
+      "kind": "lexical",
+      "late_rank": 1,
+      "pooled_rank": 1
+    }
+  ],
+  "notes": [
+    "Quantization confound: the pooled arm serves qwen3-embedding:4b through Ollama's GGUF (q8-ish); the late arm loads the HF safetensors (F16) on CPU float32. Same model family, different weights.",
+    "Query vectors: both arms carry the shared instruct() prefix; the late arm pools the last token of the same AutoModel (pooling_mode_lasttoken), so the ingest path keeps ONE resident instance.",
+    "The pooled arm ran Ollama live (localhost:11434); the late arm ran fully local (torch CPU).",
+    "Evidence runner (not committed): one fixture document of 22 sections, 22 labeled queries (7 lexical direct, 6 lexical/short, ... see fixture.query_kinds), cosine ranking over chunk vectors."
+  ]
+}

@@ -120,9 +120,13 @@ REGISTRY: tuple[ModelSpec, ...] = (
         provider="extra",
         target="latechunk",
         native_dims=None,
-        ram_gb=2.5,
-        disk_gb=2.0,
-        description="The [latechunk] extra plus its transformer weights (W2-c).",
+        ram_gb=16.5,
+        disk_gb=10.0,
+        description=(
+            "The [latechunk] extra plus the configured embedding model's"
+            " HuggingFace twin (the 4B shipped default: 4k-token windows,"
+            " one 16.5 GB encoder instance resident, 10 GB disk)."
+        ),
     ),
 )
 

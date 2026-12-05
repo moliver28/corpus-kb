@@ -486,7 +486,7 @@ async def test_late_chunking_engages_on_real_strategy_spans(
     plan = IngestEmbeddingPlan(
         mode=LATE_CHUNKING_MODE, embedder=fake, spans_provider=recording_spans_provider
     )
-    monkeypatch.setattr(embedder_selection, "_late_embedder_singleton", None)
+    monkeypatch.setattr(embedder_selection, "_late_embedder_singletons", {})
     monkeypatch.setattr(ingest_embed, "select_ingest_embedder", lambda config, pool=None: plan)
 
     from pptx_factory import make_research_deck

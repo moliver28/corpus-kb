@@ -35,7 +35,7 @@ TENANT_UUID = UUID(TEST_TENANT)
 
 
 def test_late_chunk_smoke_emits_1024_unit_norm_spans():
-    embedder = LateChunkEmbedder(device="cpu")
+    embedder = LateChunkEmbedder("qwen3-embedding:0.6b", device="cpu")
     assert embedder.dimensions == RESEARCH_DIMENSIONS
     assert isinstance(embedder, Embedder), "must satisfy the master Embedder Protocol"
 
@@ -55,6 +55,53 @@ def test_late_chunk_smoke_emits_1024_unit_norm_spans():
     assert abs(sum(x * x for x in single) ** 0.5 - 1.0) < 0.02
 
 
+def test_document_span_cache_skips_all_forwards_on_replay():
+    """W2-c computes-once: an unchanged document re-ingests with zero forwards.
+
+    The SQL tier keys per model, window plan, document, and span (in the
+    late-chunking variant namespace), so a replayed document is served
+    without a single forward pass and the vectors match the fresh run.
+    """
+    embedder = LateChunkEmbedder("qwen3-embedding:0.6b", device="cpu", cache=_FakeCache())
+
+    doc = " ".join(
+        f"Section {i} covers harbour turbine bearing test {i} with details." for i in range(6)
+    )
+    spans = [
+        (doc.index("Section 0"), doc.index("Section 1") - 1),
+        (doc.index("Section 3"), doc.index("Section 4") - 1),
+    ]
+
+    first = embedder.embed_document_chunks(doc, spans)
+    calls_after_fresh = embedder.forward_calls
+    assert calls_after_fresh >= 1, "the fresh run must have forwarded at least one window"
+    assert embedder._spans._cache.stored, "the fresh run stores its span vectors"
+
+    served = embedder.embed_document_chunks(doc, spans)
+    calls_after_serve = embedder.forward_calls
+    replay = embedder.embed_document_chunks(doc, spans)
+
+    assert calls_after_serve == calls_after_fresh, "a full cache hit pays no forwards"
+    assert replay == served
+    assert [s.vector for s in served] == [s.vector for s in first]
+    assert all(s.windows_used >= 1 for s in served), "served spans keep honest provenance"
+
+
+class _FakeCache:
+    """Offline double for the EmbeddingCache surface SpanCache needs."""
+
+    def __init__(self) -> None:
+        self.stored: dict[str, list[float]] = {}
+
+    def lookup_sync(self, keys: list[str]) -> dict[str, list[float]]:
+        return {key: self.stored[key] for key in keys if key in self.stored}
+
+    def store_sync(self, keys: list[str], vectors: list[list[float]]) -> None:
+        for key, vector in zip(keys, vectors, strict=True):
+            if any(component != 0.0 for component in vector):
+                self.stored[key] = vector
+
+
 class _ZeroEmbedder:
     """Degraded-mode structural double: no model load, every embed is zeros."""
 
@@ -69,7 +116,7 @@ class _ZeroEmbedder:
 
 
 def _counting_embedder() -> tuple[LateChunkEmbedder, list[int]]:
-    embedder = LateChunkEmbedder(device="cpu")
+    embedder = LateChunkEmbedder("qwen3-embedding:0.6b", device="cpu")
     calls: list[int] = []
     real = embedder.embed_batch
 

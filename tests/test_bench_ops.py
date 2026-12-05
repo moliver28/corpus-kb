@@ -137,8 +137,14 @@ def test_latechunk_probe_pin_degenerate_contract(monkeypatch: Any) -> None:
     from corpus_kb.rag.embedders import late_chunk
 
     monkeypatch.setattr(late_chunk, "is_latechunk_installed", lambda: True)
-    normal, degraded = probes.latechunk_pool_samples() or ([], [])
+    import importlib.util
+
+    if importlib.util.find_spec("torch") is None:
+        pytest.skip("torch absent (extras-less CI): the patched gate cannot drive the torch arm")
+    samples = probes.latechunk_pool_samples() or ([], [], [])
+    normal, degraded, torch_normal = samples
     assert len(normal) == probes.POOL_ITERATIONS
+    assert len(torch_normal) == probes.POOL_ITERATIONS
     assert degraded and all(sample >= 0.0 for sample in degraded)
 
 
@@ -177,9 +183,17 @@ def test_screen_stage_split_records_all_stages(monkeypatch: Any) -> None:
 
 
 def test_embedding_mode_observed_is_honest(monkeypatch: Any) -> None:
+    """Ollama down must not fake the mode: late chunking runs without it.
+
+    With the latechunk extra installed the degraded ingest records
+    "late-chunking" (the HF stack is local — the W2-c activation); the
+    extras-less CI env records the honest pooled fallback.
+    """
     monkeypatch.setenv("CORPUS_KB_OLLAMA_HOST", "http://127.0.0.1:9")
     mode = asyncio.run(bench.embedding_mode_observed())
-    assert mode == "pooled"
+    from corpus_kb.rag.embedders import is_latechunk_installed
+
+    assert mode == ("late-chunking" if is_latechunk_installed() else "pooled")
 
 
 def test_skip_duckdb_mode_nulls_the_store_probes(monkeypatch: Any, capsys: Any) -> None:

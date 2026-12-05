@@ -69,7 +69,6 @@
     "src/corpus_kb/mcp_tools.py": 287,
     "src/corpus_kb/queue/worker.py": 273,
     "src/corpus_kb/rag/embedder.py": 482,
-    "src/corpus_kb/rag/embedders/late_chunk_core.py": 266,
     "src/corpus_kb/rag/reranker.py": 386,
     "src/corpus_kb/research/calibration.py": 351,
     "src/corpus_kb/research/cycle.py": 594,
