@@ -29,9 +29,6 @@ from ..errors import ConfigError
 from ..storage.duckdb_support import vector_literal
 from ..storage.gateway import SqlGateway
 from .ingest_sql_text import (
-    _ENTITY_FETCH_DUCKDB_SQL,
-    _ENTITY_INSERT_DUCKDB_SQL,
-    _ENTITY_UPSERT_SQL,
     _FINISH_TAIL,
     _UNCHANGED_TAIL_PG,
     _VECTOR_INSERT,
@@ -91,8 +88,6 @@ class IngestSql:
     document_insert_sql: str
     document_fetch_sql: str
     run_insert_sql: str
-    entity_insert_sql: str
-    entity_fetch_sql: str
     finish_run_sql: str
     fail_run_sql: str
     set_run_project_sql: str
@@ -114,8 +109,6 @@ def ingest_sql_for(backend: str) -> IngestSql:
             document_insert_sql=DOCUMENT_INSERT_DUCKDB_SQL,
             document_fetch_sql=DOCUMENT_FETCH_DUCKDB_SQL,
             run_insert_sql=RUN_INSERT_DUCKDB_SQL,
-            entity_insert_sql=_ENTITY_INSERT_DUCKDB_SQL,
-            entity_fetch_sql=_ENTITY_FETCH_DUCKDB_SQL,
             finish_run_sql=_FINISH_TAIL.format(stages_cast="$4::JSON", run_ref="$1"),
             fail_run_sql=(
                 "UPDATE ingest_runs SET status = 'failed', finished_at = NOW(), error = $2"
@@ -137,8 +130,6 @@ def ingest_sql_for(backend: str) -> IngestSql:
         document_insert_sql=DOCUMENT_UPSERT_SQL,
         document_fetch_sql=DOCUMENT_FETCH_DUCKDB_SQL,  # unused on Postgres
         run_insert_sql=RUN_INSERT_SQL,
-        entity_insert_sql=_ENTITY_UPSERT_SQL,
-        entity_fetch_sql=_ENTITY_FETCH_DUCKDB_SQL,  # unused on Postgres
         finish_run_sql=_FINISH_TAIL.format(stages_cast="$4::jsonb", run_ref="$1::uuid"),
         fail_run_sql=(
             "UPDATE ingest_runs SET status = 'failed', finished_at = NOW(), error = $2"

@@ -5,7 +5,8 @@ integrity ledger live here; ``ingest_common`` keeps only orchestration and
 calls into :class:`PostgresIngestStore`. One pipeline, two backends: the
 store takes an asyncpg pool or any ``SqlGateway``; backend SQL deltas live
 in ``ingest_sql.py``, and the chunk/vector write bodies live in
-``ingest_store_chunks.py``.
+``ingest_store_chunks.py``, the DuckDB entity/relation batch bodies in
+``ingest_store_entrel.py``.
 
 Ledger semantics (migration 022): ``begin_run`` opens a ``status='running'``
 row with the content hash BEFORE any stage writes; ``finish_run`` closes it
@@ -36,7 +37,6 @@ from ..analysis.dates import parse_date_value
 from ..storage.gateway import SqlGateway
 from ..utils.models import Chunk, Document, Entity, Relation
 from . import ingest_batch
-from .ingest_batch import entity_persisted_metadata
 from .ingest_sql import ingest_sql_for, pg_vector_type_mod_probe
 from .ingest_store_chunks import (
     _CHUNK_TOMBSTONE_SQL,
@@ -46,6 +46,7 @@ from .ingest_store_chunks import (
 from .ingest_store_chunks import (
     store_vectors as _store_vector_rows,
 )
+from .ingest_store_entrel import store_entities_duckdb, store_relations_duckdb
 
 logger = logging.getLogger(__name__)
 
@@ -405,36 +406,14 @@ class PostgresIngestStore:
         columns on entities, migration 008) merges into the persisted
         metadata JSONB at this boundary.
         """
-        id_map: dict[str, str] = {}
         if not entities:
-            return id_map
+            return {}
         if not self._sql.is_duckdb:
             async with self._gateway.transaction(self._tenant_id) as tx:
                 return await ingest_batch.upsert_entities(tx, self._tenant_id, entities)
-        async with self._gateway.transaction(self._tenant_id) as tx:
-            for entity in entities:
-                row = await tx.fetchrow(
-                    self._sql.entity_insert_sql,
-                    entity.entity_id,
-                    self._tenant_id,
-                    entity.name,
-                    entity.entity_type,
-                    entity.source_document_id,
-                    entity_persisted_metadata(entity),
-                )
-                if row is None:
-                    # DuckDB dedupe: relations reference entities, so the
-                    # known row is FETCHED, never rewritten. Same contract
-                    # as the Postgres no-op update: the canonical id wins.
-                    row = await tx.fetchrow(
-                        self._sql.entity_fetch_sql,
-                        self._tenant_id,
-                        entity.name,
-                        entity.entity_type,
-                    )
-                if row is not None:
-                    id_map[entity.entity_id] = str(row["entity_id"])
-        return id_map
+        # DuckDB batch arm (W3-b): one conflict probe, one executemany.
+        # The known row is FETCHED, never rewritten (the FK wall above).
+        return await store_entities_duckdb(self._gateway, self._tenant_id, entities)
 
     async def store_relations(
         self,
@@ -456,33 +435,8 @@ class PostgresIngestStore:
                 return await ingest_batch.insert_relations(
                     tx, self._tenant_id, relations, model_version, prompt_version
                 )
-        count = 0
-        async with self._gateway.transaction(self._tenant_id) as tx:
-            for relation in relations:
-                row = await tx.fetchrow(
-                    """
-                    INSERT INTO relations (relation_id, tenant_id, source_entity_id,
-                        target_entity_id, relation_type, weight, metadata,
-                        chunk_id, confidence, extractor_id, model_version, prompt_version)
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-                    ON CONFLICT (tenant_id, source_entity_id, target_entity_id,
-                        relation_type, chunk_id)
-                    DO NOTHING
-                    RETURNING relation_id
-                    """,
-                    relation.relation_id,
-                    self._tenant_id,
-                    relation.source_entity_id,
-                    relation.target_entity_id,
-                    relation.relation_type,
-                    relation.weight if relation.weight else 1.0,
-                    json.dumps(relation.metadata),
-                    relation.chunk_id,
-                    relation.confidence,
-                    relation.extractor_id,
-                    model_version,
-                    prompt_version,
-                )
-                if row is not None:
-                    count += 1
-        return count
+        # DuckDB batch arm (W3-b): one conflict probe, one executemany;
+        # insert-only, so the count is the rows that landed.
+        return await store_relations_duckdb(
+            self._gateway, self._tenant_id, relations, model_version, prompt_version
+        )

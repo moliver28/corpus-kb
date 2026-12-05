@@ -65,31 +65,6 @@ SET_DOCUMENT_PROJECT_DUCKDB_SQL = (
     "UPDATE documents SET project_id = $2 WHERE doc_id = $1 AND tenant_id = $3"
 )
 
-_ENTITY_UPSERT_SQL = """
-    INSERT INTO entities (entity_id, tenant_id, name, entity_type,
-        source_document_id, metadata)
-    VALUES ($1, $2, $3, $4, $5, $6)
-    ON CONFLICT (tenant_id, name, entity_type) DO UPDATE
-        SET entity_id = entities.entity_id
-    RETURNING entity_id
-"""
-
-# DuckDB: an ON CONFLICT DO UPDATE rewrites the row, and relations reference
-# entities, so the dedupe inserts-or-fetches instead of rewriting.
-_ENTITY_INSERT_DUCKDB_SQL = """
-    INSERT INTO entities (entity_id, tenant_id, name, entity_type,
-        source_document_id, metadata)
-    VALUES ($1, $2, $3, $4, $5, $6)
-    ON CONFLICT (tenant_id, name, entity_type) DO NOTHING
-    RETURNING entity_id
-"""
-
-_ENTITY_FETCH_DUCKDB_SQL = (
-    "SELECT entity_id::text AS entity_id FROM entities "
-    "WHERE tenant_id = $1 AND name = $2 AND entity_type = $3"
-)
-
-
 PG_VECTOR_TYPEMOD_SQL = (
     "SELECT a.atttypmod AS width, format_type(a.atttypid, a.atttypmod) AS typ "
     "FROM pg_attribute a WHERE a.attrelid = 'public.chunks_vectors'::regclass"
