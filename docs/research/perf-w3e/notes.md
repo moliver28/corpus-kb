@@ -88,16 +88,34 @@ lines, three separate develop runs):
 Formula (W0-b slower-of-samples precedent, ×1.19, round up at the row's
 own two-decimal convention, never below any observed CI sample):
 
-- decode: 0.46033549999435763 × 1.19 = 0.54780 → **0.55** (was 0.76);
-  1.32× my after-median, above every observed CI sample.
-- encode: 0.7902244999939967 × 1.19 = 0.94037 → **0.95** (was 1.25);
-  1.43× my after-median, above every observed CI sample.
+- decode: 0.46033549999435763 × 1.19 = 0.54780 → first pin **0.55**.
+- encode: 0.7902244999939967 × 1.19 = 0.94037 → first pin **0.95**.
 
-Sub-ms policy note: the anchor is the slowest of three CI runs (not a
-single sample) at ×1.19, with a median-of-3 local after-value 32%/43%
-under the pin — the "median over repeated samples" arm of the W2
-closeout amendment. If this PR's own ubuntu bench legs land over 0.55 /
-0.95, the honest correction is the W3-a re-pin precedent.
+### Honest correction (W3-a precedent): first pins failed CI, re-seated
+
+This PR's own ubuntu bench leg (run 47539268587, job 145733674269)
+measured the NEW code over both first pins:
+
+- decode 0.5834325000080298 over 0.55
+- encode 0.9511589999959824 over 0.95
+
+(The same leg also failed W3-b's entrel row at 891.0 over 637.0 — the
+known shared-runner contention class, owned by the owner-gated #684
+re-seat; not this PR's row.)
+
+A pin below an observed sample is against the hard rule, so the rows
+re-seat to the slower-of-samples × 1.19 formula over the NEW samples
+(W3-a correction precedent, first pin 173.6 failed then re-pinned):
+
+- decode: 0.5834325000080298 × 1.19 = 0.69428 → **0.70** (develop row
+  0.76; still a lowering; 1.68× the local after-median 0.4172)
+- encode: 0.9511589999959824 × 1.19 = 1.13188 → **1.14** (develop row
+  1.25; still a lowering; 1.72× the local after-median 0.6633)
+
+Both sit above every ubuntu sample observed for either code (decode max
+0.5834, encode max 0.9512). Sub-ms policy arm: median over repeated
+samples — the anchor is a CI-measured p50 (itself a median of 1000 ops)
+times the standard 1.19, with the local median-of-3 well under the pin.
 
 ## File layout change
 
