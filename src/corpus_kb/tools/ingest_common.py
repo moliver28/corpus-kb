@@ -39,6 +39,7 @@ from ..config import load_config
 from ..errors import ConfigError, SourceTypeUnknownError
 from ..ontology import Ontology, load_ontology
 from ..rag.embedder_selection import POOLED_MODE
+from ..resource_paths import resolve_ontology_path
 from ..storage.gateway import DuckDbGateway, PostgresGateway, SqlGateway
 from ..utils.models import Chunk, Document
 from ..utils.tracing import (
@@ -255,12 +256,8 @@ def _contextual_enabled(config: dict[str, Any], source_type: str) -> bool:
 
 
 def ontology(config: dict[str, Any]) -> Ontology:
-    """Load the ontology from ``graph.ontology_path`` in config, falling back to default."""
-    graph = _nested_dict(config, "graph")
-    ontology_path = graph.get("ontology_path")
-    if not isinstance(ontology_path, str):
-        ontology_path = "config/ontology.yaml"
-    return load_ontology(ontology_path)
+    """Load the ontology: explicit config path, cwd default, packaged copy."""
+    return load_ontology(resolve_ontology_path(_nested_dict(config, "graph").get("ontology_path")))
 
 
 def build_document(path: str, source_type: str, text: str) -> Document:
