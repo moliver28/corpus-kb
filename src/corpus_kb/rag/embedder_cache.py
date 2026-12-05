@@ -26,10 +26,11 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
-from collections.abc import Callable, Coroutine, Sequence
+from collections.abc import Callable, Coroutine
 from typing import Any
 
 from corpus_kb.dimensions import EMBEDDING_DIMENSIONS
+from corpus_kb.rag.embedder_cache_codec import _vector_of, _vector_value
 from corpus_kb.rag.embedder_cache_runtime import CacheRuntime
 from corpus_kb.storage.gateway import SqlGateway, gateway_backend
 
@@ -229,22 +230,3 @@ class EmbeddingCache:
                 "embedding_cache_2560 disabled: vector width does not match the schema width %d.",
                 SCHEMA_EMBEDDING_WIDTH,
             )
-
-
-def _vector_of(row: Any) -> list[float]:
-    """Parse a driver-specific vector column into a list of floats.
-
-    Postgres serves halfvec as ``'[v, v, ...]'`` text (no codec needed for
-    reads); DuckDB serves FLOAT[2560] as a plain Python list.
-    """
-    raw = row["vector"]
-    if isinstance(raw, str):
-        return [float(part) for part in raw.strip("[ ]").split(",") if part]
-    return [float(part) for part in raw]
-
-
-def _vector_value(vector: list[float], is_duckdb: bool) -> Sequence[float] | str:
-    """Bind-ready vector: plain list on DuckDB, halfvec literal on Postgres."""
-    if is_duckdb:
-        return vector
-    return "[" + ",".join(repr(float(part)) for part in vector) + "]"
