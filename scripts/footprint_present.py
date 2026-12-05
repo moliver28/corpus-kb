@@ -215,7 +215,7 @@ def _present_setup(ctx: LegContext, proxy: RecordingProxy, proxy_url: str) -> No
     before = fscan.model_bytes(ctx.home_dir)
     run, monitor = run_leg_stage(ctx, "setup", cmd, proxy_url, confirm_stdin=True)
     if run.exit_code != 0:
-        raise SystemExit(f"PRESENT setup stage failed:\n{run.stderr_tail}")
+        raise SystemExit(f"PRESENT setup stage failed (exit {run.exit_code}):\nstdout:\n{run.stdout_tail}\nstderr:\n{run.stderr_tail}")
     ctx.row("present_setup_model_bytes", fscan.model_bytes(ctx.home_dir) - before)
     if monitor is not None:
         ctx.row("present_setup_pip_invocations_max", monitor.pip_invocations)
@@ -233,7 +233,7 @@ def _present_ingest(ctx: LegContext) -> None:
     cmd = [str(flib.venv_corpus_kb(ctx.venv_dir)), "ingest", str(doc)]
     run, _monitor = run_leg_stage(ctx, "ingest", cmd, None)
     if run.exit_code != 0:
-        raise SystemExit(f"PRESENT ingest stage failed:\n{run.stderr_tail}")
+        raise SystemExit(f"PRESENT ingest stage failed (exit {run.exit_code}):\nstdout:\n{run.stdout_tail}\nstderr:\n{run.stderr_tail}")
     ctx.row("present_ingest_seconds_max", round(run.seconds, 1))
 
 
@@ -243,7 +243,7 @@ def _present_search(ctx: LegContext) -> None:
     run, _monitor = run_leg_stage(ctx, "search", cmd, None)
     ctx.report["search_exit"] = run.exit_code
     if run.exit_code not in (0, 1, 3):
-        raise SystemExit(f"PRESENT search stage failed oddly:\n{run.stderr_tail}")
+        raise SystemExit(f"PRESENT search stage failed oddly (exit {run.exit_code}):\nstdout:\n{run.stdout_tail}\nstderr:\n{run.stderr_tail}")
     ctx.row("present_search_seconds_max", round(run.seconds, 1))
 
 __all__ = ["PRESENT_EXTRAS", "WEIGHT_MARKERS", "present_leg"]

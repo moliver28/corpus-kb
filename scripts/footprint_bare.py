@@ -132,7 +132,7 @@ def _bare_ingest(
     cmd = [str(flib.venv_corpus_kb(ctx.venv_dir)), "ingest", str(doc)]
     run, monitor = run_leg_stage(ctx, "ingest", cmd, proxy_url)
     if run.exit_code != 0:
-        raise SystemExit(f"BARE ingest stage failed:\n{run.stderr_tail}")
+        raise SystemExit(f"BARE ingest stage failed (exit {run.exit_code}):\nstdout:\n{run.stdout_tail}\nstderr:\n{run.stderr_tail}")
     ctx.row("bare_ingest_tree_children", extra_children(monitor))
     ctx.row("bare_ingest_pip_invocations", monitor.pip_invocations if monitor else 0)
     ctx.row(
@@ -151,7 +151,7 @@ def _bare_search(ctx: LegContext) -> None:
     run, monitor = run_leg_stage(ctx, "search", cmd, None)
     ctx.report["search_exit"] = run.exit_code
     if run.exit_code not in (0, 1, 3):
-        raise SystemExit(f"BARE search stage failed oddly:\n{run.stderr_tail}")
+        raise SystemExit(f"BARE search stage failed oddly (exit {run.exit_code}):\nstdout:\n{run.stdout_tail}\nstderr:\n{run.stderr_tail}")
     ctx.row("bare_search_tree_children", extra_children(monitor) if monitor else 0)
     ctx.row("bare_search_outbound_requests", 0)
     ctx.row("bare_search_seconds_max", _stage_seconds(ctx, "search"))
