@@ -715,3 +715,9 @@ W6BPort.translate
 build_window
 MIN_QUALITY_COSINE_KEY
 LID_WEIGHTS_KEY
+
+# Perf program W3-d: the ontology writer seam. Ontology YAML files are
+# authored artifacts (no runtime writer today), so the invalidation seam
+# has test callers only — it must stay importable for the tool that next
+# writes an ontology file.
+invalidate_ontology_cache
