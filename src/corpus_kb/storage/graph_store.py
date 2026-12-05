@@ -23,6 +23,7 @@ from corpus_kb.contracts.model import DEFAULT_TENANT_ID
 from ..utils.models import Chunk, Document, Entity, Relation
 from .entity_aliases import resolve_conn
 from .graph_sql import neighbors_sql, traversal_row, traverse_sql
+from .graph_store_batch import pg_batch_add_entities, pg_batch_add_relations
 
 logger = logging.getLogger(__name__)
 
@@ -63,14 +64,7 @@ class GraphStore(ABC):
         pass
 
     async def batch_add_entities(self, entities: list[Entity]) -> list[str]:
-        """Add multiple entities to the graph.
-
-        Args:
-            entities: List of Entity objects.
-
-        Returns:
-            List of entity_id strings.
-        """
+        """Add multiple entities; answers one entity_id per input, in order."""
         result: list[str] = []
         for entity in entities:
             eid = await self.add_entity(entity)
@@ -78,14 +72,7 @@ class GraphStore(ABC):
         return result
 
     async def batch_add_relations(self, relations: list[Relation]) -> list[str]:
-        """Add multiple relations to the graph.
-
-        Args:
-            relations: List of Relation objects.
-
-        Returns:
-            List of relation_id strings.
-        """
+        """Add multiple relations; answers one relation_id per input, in order."""
         result: list[str] = []
         for relation in relations:
             rid = await self.add_relation(relation)
@@ -296,6 +283,11 @@ class PostgresGraphStore(GraphStore):
             return str(row["relation_id"]) if row else relation.relation_id
         finally:
             await self._release_conn(conn)
+
+    # W3-c: the batch bodies live in graph_store_batch (this file sits
+    # at its size-ratchet ceiling); the functions bind as methods.
+    batch_add_entities = pg_batch_add_entities
+    batch_add_relations = pg_batch_add_relations
 
     async def get_entity(self, entity_id: str) -> Entity | None:
         """Fetch an entity by ID (an alias id resolves to its canonical row)."""
