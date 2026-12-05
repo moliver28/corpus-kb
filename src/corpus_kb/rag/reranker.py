@@ -1,7 +1,7 @@
 """Rerankers for Corpus-KB.
 
 IdentityReranker (legacy ``search.reranker: none`` selector): pass-through —
-results are already fused by ``corpus.rrf_fusion()``.
+results are already fused by the in-process RRF port (``handlers/query_fusion.rrf_fuse``).
 PgmlReranker (legacy ``search.reranker: pgml`` selector): cross-encoder
 reranking via ``pgml.rank()`` inside PostgreSQL.
 OllamaReranker (``reranking.enabled: true``, the canonical gate; the

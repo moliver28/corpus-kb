@@ -111,10 +111,10 @@ async def post_fusion(
     """RRF fusion (the determinism pin region), rerank, parent expansion.
 
     The fusion is the exact port of corpus.rrf_fusion (migration 024);
-    no fusion SQL is issued on this path (research/retrieval.py keeps
-    the SQL function). The rerank stage runs outside the handler's
-    connection so a max_size=1 pool cannot deadlock on the reranker's
-    own acquire.
+    no fusion SQL is issued anywhere since W3-f (research/retrieval.py
+    fuses with the same in-process port). The rerank stage runs outside
+    the handler's connection so a max_size=1 pool cannot deadlock on the
+    reranker's own acquire.
 
     Issue #136: ``extra_outcomes`` are the multi-query rewrite legs
     (primary first, then one per rewrite); they ride the N-leg fusion.

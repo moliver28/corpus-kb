@@ -1,8 +1,9 @@
 """Eval runner tests (OFFLINE): metric math, scripted search, honest skips.
 
 No Postgres, no Ollama, no deepeval: a scripted connection returns the
-canned dense/FTS/fusion rows (the same SQL markers the real arms emit),
-a fake embedder answers ``embed_cached``, and the answer section runs
+canned dense/FTS rows (the same SQL markers the real arms emit; the fusion
+computes in-process over them since W3-f), a fake embedder answers
+``embed_cached``, and the answer section runs
 with ``--skip-answer-metrics`` or a missing extra. The metric numbers
 are hand-computed and exact.
 """
@@ -11,6 +12,7 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Sequence
 from pathlib import Path
 from types import ModuleType
 from uuid import UUID
@@ -340,29 +342,68 @@ async def test_ranked_children_returns_fused_children_before_parents(
 
 
 async def test_ranked_children_honors_settings_rrf_k(
-    scripted_triple: tuple[_ScriptedPool, _FakeEmbedder, _ScriptedConn],
+    monkeypatch: pytest.MonkeyPatch,
+    scripted: tuple[_ScriptedPool, _FakeEmbedder],
 ) -> None:
+    """retrieval.rrf_k must reach the fusion call (U45: the reader is live).
+
+    W3-f: the fusion is the in-process port, so the recorded call is the
+    ``rrf_fuse`` invocation in retrieval's namespace — config value, legs,
+    and all."""
+    import corpus_kb.research.retrieval as retrieval_module
+    from corpus_kb.handlers.query_fusion import FusedRow, RowLike
+    from corpus_kb.handlers.query_fusion import rrf_fuse as real_fuse
     from corpus_kb.research.retrieval import ranked_children
     from corpus_kb.research.retrieval_settings import RetrievalSettings
 
-    pool, embedder, conn = scripted_triple
+    rrf_ks: list[int] = []
+
+    def recording_fuse(
+        lexical: Sequence[RowLike],
+        dense: Sequence[RowLike],
+        *,
+        k: int,
+        rrf_k: int = 60,
+    ) -> list[FusedRow]:
+        rrf_ks.append(rrf_k)
+        return real_fuse(lexical, dense, k=k, rrf_k=rrf_k)
+
+    monkeypatch.setattr(retrieval_module, "rrf_fuse", recording_fuse)
+    pool, embedder = scripted
     settings = RetrievalSettings(rrf_k=42)
     await ranked_children(pool, embedder, _children_query(), retrieval_settings=settings)
-    assert conn.fusion_args
-    assert all(args[3] == 42 for args in conn.fusion_args)
+    assert rrf_ks
+    assert all(value == 42 for value in rrf_ks)
 
 
 async def test_ranked_children_floors_depth_at_vector_candidates(
-    scripted_triple: tuple[_ScriptedPool, _FakeEmbedder, _ScriptedConn],
+    monkeypatch: pytest.MonkeyPatch,
+    scripted: tuple[_ScriptedPool, _FakeEmbedder],
 ) -> None:
+    import corpus_kb.research.retrieval as retrieval_module
+    from corpus_kb.handlers.query_fusion import FusedRow, RowLike
+    from corpus_kb.handlers.query_fusion import rrf_fuse as real_fuse
     from corpus_kb.research.retrieval import ranked_children
     from corpus_kb.research.retrieval_settings import RetrievalSettings
 
-    pool, embedder, conn = scripted_triple
+    ks: list[int] = []
+
+    def recording_fuse(
+        lexical: Sequence[RowLike],
+        dense: Sequence[RowLike],
+        *,
+        k: int,
+        rrf_k: int = 60,
+    ) -> list[FusedRow]:
+        ks.append(k)
+        return real_fuse(lexical, dense, k=k, rrf_k=rrf_k)
+
+    monkeypatch.setattr(retrieval_module, "rrf_fuse", recording_fuse)
+    pool, embedder = scripted
     settings = RetrievalSettings(vector_candidates=300)
     await ranked_children(pool, embedder, _children_query(), retrieval_settings=settings)
-    assert conn.fusion_args
-    assert all(args[2] == 300 for args in conn.fusion_args)
+    assert ks
+    assert all(value == 300 for value in ks)
 
 
 class _ReversingReranker:

@@ -1,0 +1,93 @@
+{
+  "summary": {
+    "prod_50pct.baseline_p50_ms": 16.8549,
+    "prod_50pct.sql_onpass_p50_ms": 16.0358,
+    "prod_50pct.pure_p50_ms": 6.6011,
+    "tie_heavy.baseline_p50_ms": 23.3179,
+    "tie_heavy.sql_onpass_p50_ms": 20.2248,
+    "tie_heavy.pure_p50_ms": 7.8541,
+    "disjoint.baseline_p50_ms": 11.0237,
+    "disjoint.sql_onpass_p50_ms": 11.7099,
+    "disjoint.pure_p50_ms": 5.1068,
+    "empty_lex.baseline_p50_ms": 14.8154,
+    "empty_lex.sql_onpass_p50_ms": 14.0689,
+    "empty_lex.pure_p50_ms": 5.4814
+  },
+  "runs": [
+    {
+      "run": 1,
+      "p50_ms_by_fixture": {
+        "prod_50pct": {
+          "baseline": 10.186450002947822,
+          "sql_onpass": 16.035799984820187,
+          "pure": 7.832850009435788
+        },
+        "tie_heavy": {
+          "baseline": 23.73024998814799,
+          "sql_onpass": 23.635600024135783,
+          "pure": 8.854149986291304
+        },
+        "disjoint": {
+          "baseline": 12.766500003635883,
+          "sql_onpass": 12.490050023188815,
+          "pure": 4.688000015448779
+        },
+        "empty_lex": {
+          "baseline": 14.815399976214394,
+          "sql_onpass": 13.277849997393787,
+          "pure": 6.115399970440194
+        }
+      }
+    },
+    {
+      "run": 2,
+      "p50_ms_by_fixture": {
+        "prod_50pct": {
+          "baseline": 17.32470002025366,
+          "sql_onpass": 15.896249999059364,
+          "pure": 6.4193000143859535
+        },
+        "tie_heavy": {
+          "baseline": 23.317850020248443,
+          "sql_onpass": 20.224799984134734,
+          "pure": 7.7493500139098614
+        },
+        "disjoint": {
+          "baseline": 11.023699975339696,
+          "sql_onpass": 11.445599986473098,
+          "pure": 5.2078000153414905
+        },
+        "empty_lex": {
+          "baseline": 15.529200027231127,
+          "sql_onpass": 14.068949967622757,
+          "pure": 5.473299999721348
+        }
+      }
+    },
+    {
+      "run": 3,
+      "p50_ms_by_fixture": {
+        "prod_50pct": {
+          "baseline": 16.854949994012713,
+          "sql_onpass": 16.184099979000166,
+          "pure": 6.601100001716986
+        },
+        "tie_heavy": {
+          "baseline": 18.210650014225394,
+          "sql_onpass": 20.047549973241985,
+          "pure": 7.854149997001514
+        },
+        "disjoint": {
+          "baseline": 10.584450006717816,
+          "sql_onpass": 11.709899990819395,
+          "pure": 5.1068000320810825
+        },
+        "empty_lex": {
+          "baseline": 12.68474999233149,
+          "sql_onpass": 14.474399999016896,
+          "pure": 5.481400003191084
+        }
+      }
+    }
+  ]
+}
