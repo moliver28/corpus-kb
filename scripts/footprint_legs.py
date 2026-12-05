@@ -110,8 +110,12 @@ def install_wheel_stage(ctx: LegContext, wheel: Path, extras: str, proxy_url: st
     run, monitor = run_leg_stage(ctx, "install", cmd, proxy_url)
     if run.exit_code != 0:
         raise SystemExit(f"{ctx.name} install stage failed (exit {run.exit_code}):\nstdout:\n{run.stdout_tail}\nstderr:\n{run.stderr_tail}")
-    if monitor is not None:
-        ctx.row(f"{ctx.name}_install_processes_started", monitor.corpus_processes)
+    # The budget row is 'the install leaves nothing running': count
+    # corpus-kb processes still alive after pip exits (pip's build
+    # children exit with it and were never services).
+    matches = persisting_corpus_processes(str(ctx.leg_dir))
+    ctx.report[f"{ctx.name}_install_persistent_matches"] = matches
+    ctx.row(f"{ctx.name}_install_processes_started", len(matches))
 
 
 def windows_magic_fixup(ctx: LegContext) -> None:
