@@ -8,7 +8,7 @@
   "routing_regret_mean": 0.0,
   "bench_cold_start_ready_p50_s": 1.61,
   "bench_first_query_p50_s": 0.1,
-  "bench_ingest_doc_p50_ms": 244.1,
+  "bench_ingest_doc_p50_ms": 168.4,
   "bench_matrix_op_p50_s": 12.5,
   "bench_route_p50_ms": 1.8,
   "max_file_lines": {
@@ -118,7 +118,7 @@
     "schema_path": "tests/fixtures/persona_meter/schema.v1.json"
   },
   "bench_ops_route_register_load_p50_ms": 0.1,
-  "bench_ops_duckdb_chunk_write_p50_ms": 396.0,
+  "bench_ops_duckdb_chunk_write_p50_ms": 382.4,
   "bench_ops_duckdb_entrel_write_p50_ms": 4520.0,
   "bench_ops_graph_batch_p50_ms": 5400.0,
   "bench_ops_embed_cache_decode_p50_ms": 0.76,
