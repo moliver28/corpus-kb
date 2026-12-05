@@ -160,6 +160,7 @@ __all__ = [
     "StageRun",
     "build_wheel",
     "install_wheel",
+    "persisting_corpus_processes",
     "run_command",
 ]
 
@@ -198,3 +199,24 @@ def install_wheel(
         monitor=True,
     )
     return run
+
+
+def persisting_corpus_processes(exclude_dir: str) -> list[str]:
+    """Cmdlines of corpus-kb processes alive RIGHT NOW system-wide,
+    excluding anything under `exclude_dir` (the probe's own scratch
+    tree: its paths carry the signal string without being programs)."""
+    mine = os.getpid()
+    out: list[str] = []
+    for proc in psutil.process_iter(["pid", "cmdline"]):
+        cmdline = proc.info.get("cmdline") or []
+        joined = " ".join(cmdline)
+        if not joined or exclude_dir in joined:
+            continue
+        if not is_corpus_process(cmdline):
+            continue
+        if proc.info.get("pid") == mine:
+            continue
+        out.append(joined[:160])
+        if len(out) >= 10:
+            break
+    return out

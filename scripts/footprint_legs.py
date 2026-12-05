@@ -20,7 +20,7 @@ from pathlib import Path
 
 import footprint_lib as flib
 import footprint_scan as fscan
-from footprint_monitor import StageMonitor, StageRun, run_command
+from footprint_monitor import StageMonitor, StageRun, persisting_corpus_processes, run_command
 import footprint_server as fsrv
 from footprint_proxy import RecordingProxy, spawn_proxy
 from footprint_stub import write_fake_ollama
