@@ -26,6 +26,14 @@
 # weights (~4 GB) from Hugging Face at runtime. They land in the
 # appuser cache (/home/appuser/.cache/huggingface); plan disk for both.
 #
+# LATE CHUNKING (issue #677 note): the topics extra pulls bertopic, which
+# ships sentence-transformers, so the latechunk import probe passes here
+# even though the latechunk extra is not installed. With the shipped
+# default model (qwen3-embedding:4b) the first document ingest therefore
+# downloads the HF twin (Qwen/Qwen3-Embedding-4B, ~8 GB) at runtime into
+# the same appuser cache; without outbound network the run degrades to
+# pooled embeddings with zero vectors (honest `degraded: true`).
+#
 # Runtime shape:
 #   - installs the built wheel (UI dist + packaged config + migrations ship
 #     as package data; the wheel self-check below fails the build otherwise)
@@ -59,10 +67,11 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # working on any BuildKit frontend.
 RUN python -c "import glob, sys, zipfile; \
 names = zipfile.ZipFile(glob.glob('/wheels/corpus_kb-*.whl')[0]).namelist(); \
-required = ('corpus_kb/ui_dist/index.html', 'corpus_kb/config.yaml', 'corpus_kb/storage/schema.sql', 'corpus_kb/migrations/004_enable_age.sql', 'corpus_kb/migrations/005_enable_pgml.sql'); \
+required = ('corpus_kb/ui_dist/index.html', 'corpus_kb/config.yaml', 'corpus_kb/config/ontology.yaml', 'corpus_kb/storage/schema.sql', 'corpus_kb/migrations/004_enable_age.sql', 'corpus_kb/migrations/005_enable_pgml.sql'); \
 migrations = [n for n in names if n.startswith('corpus_kb/migrations/') and n.endswith('.sql')]; \
-missing = [p for p in required if p not in names] + ([] if migrations else ['corpus_kb/migrations/*.sql']); \
-sys.exit('wheel is missing: ' + ', '.join(missing)) if missing else print('wheel self-check ok: ui_dist + config.yaml + schema.sql + %d migration files' % len(migrations))"
+templates = [n for n in names if n.startswith('corpus_kb/config/claim_templates/') and n.endswith('.yaml')]; \
+missing = [p for p in required if p not in names] + ([] if migrations else ['corpus_kb/migrations/*.sql']) + ([] if templates else ['corpus_kb/config/claim_templates/*.yaml']); \
+sys.exit('wheel is missing: ' + ', '.join(missing)) if missing else print('wheel self-check ok: ui_dist + config + ontology + %d claim templates + schema.sql + %d migration files' % (len(templates), len(migrations)))"
 
 FROM python:3.11-slim-bookworm
 

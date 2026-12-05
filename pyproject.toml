@@ -424,6 +424,10 @@ include = ["corpus_kb*"]
 # the demo corpus ship so pipx/wheel installs can run `corpus-kb setup` and
 # `corpus-kb demo-kb` without a checkout. The copies are lockstep-guarded
 # against the checkout-root originals (tests/test_packaging_assets.py).
+# config/claim_templates/*.yaml (issue #677): the claim templates ship so
+# the atomize stage resolves them outside a checkout (the app image and
+# wheel installs have no checkout-root config/). Lockstep-guarded the same
+# way.
 corpus_kb = [
     "*.yaml",
     "coding/prompts/*.yaml",
@@ -431,6 +435,7 @@ corpus_kb = [
     "compose.build-local.yaml",
     "compose.yaml",
     "config/*.yaml",
+    "config/claim_templates/*.yaml",
     "demo_corpus/*.md",
     "eval/*.json",
     "migrations/*.sql",
