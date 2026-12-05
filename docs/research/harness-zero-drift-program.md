@@ -333,6 +333,28 @@ PR reds come from the lock, never the float.
   fix PR or a `uv.toml` written-reason row. A bare red master is a
   program violation.
 
+### Perf W3-f execution record: the retrieval fusion round-trip pushdown (2026-12-05)
+
+`research/retrieval.py` fused the unit/exchange arms through
+`corpus.rrf_fusion` SQL — the last SQL fusion call site. W3-f moved it onto
+the in-process port (`handlers/query_fusion.rrf_fuse`), so NO fusion SQL is
+issued anywhere in the codebase; Postgres and DuckDB share ONE fusion
+(`retrieval._rrf`), and the `missing_rrf_fusion_error` helper is removed
+with its failure mode (a missing migration can no longer break research
+search). Measured on a live Postgres 16.14, per-query 3-fusion chain at
+retrieval defaults (150+150 arm rows, 50% overlap), p50 of pass medians:
+SQL path 12.67/16.85 ms vs shipped in-process path 5.45/4.67 ms on the
+production fixture (-57%/-72%); the SQL-keeping alternative ("carry
+metadata through the SQL") measured at-or-worse than baseline in both
+passes and was rejected — the round trip is the cost, the re-attach tail
+is noise. Byte identity: repr-identical output and bit-identical scores
+against the live SQL function on four fixtures, plus the live-PG parity
+suite (`tests/test_rrf_sql.py`) green. Ratchet: no gated row applies
+(recorded cause — the retrieval round trip sits inside P1 first-query; if
+`bench_first_query_p50_s` measurably drops on the reference runner, IT
+lowers instead). Artifacts: docs/research/perf-w3f/ (before/after probe
+JSONs, notes.md with derivations).
+
 ## Issue mapping
 
 - #84–#86, #80, #76 stay open (feature work, credential-gated; not this program).

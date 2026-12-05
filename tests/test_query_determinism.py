@@ -6,8 +6,8 @@ Two layers are pinned here:
   (handlers/query_fusion.py, an exact mirror of corpus.rrf_fusion
   migration 024). Stub arm rows with TIED fused scores must come out
   ordered by score DESC then chunk id ASC — the same output for every
-  equivalent input. research/retrieval still calls the SQL function; its
-  stub keeps the same contract.
+  equivalent input. research/retrieval fuses with the same port since
+  W3-f (in-process, both engines); its pins keep the same contract.
 * SQL shape: every score-ordered ORDER BY across the query-handler modules
   (query_vector_arms.py + query_search_pg.py + query_handler.py +
   query_crud.py — the Wave-3 split of the pre-2026-10 single
@@ -23,7 +23,6 @@ All offline: no Postgres, no Ollama.
 
 from __future__ import annotations
 
-import asyncio
 import re
 from pathlib import Path
 from typing import cast
@@ -36,7 +35,6 @@ from corpus_kb.errors import MigrationMissingError
 from corpus_kb.handlers.query_fusion import rrf_fuse
 from corpus_kb.handlers.query_handler import QueryHandler
 from corpus_kb.research.retrieval import _rrf
-from corpus_kb.research.search_settings import missing_rrf_fusion_error
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -126,16 +124,6 @@ _CONFIG: dict[str, object] = {
 }
 
 
-def _fused_row(chunk_id: str, score: float) -> dict[str, object]:
-    return {
-        "chunk_id": chunk_id,
-        "text": f"text for {chunk_id[:8]}",
-        "source": "stub",
-        "doc_id": _det_uuid("doc"),
-        "score": score,
-    }
-
-
 def _arm_row(chunk_id: str, score: float = 0.5) -> dict[str, object]:
     """One vector/FTS arm row (the fusion input shape the arms SELECT)."""
     return {
@@ -210,32 +198,32 @@ def test_query_fusion_total_order_pin() -> None:
 
 
 def test_rrf_orders_tied_rows_by_chunk_id() -> None:
-    """research/retrieval._rrf: same contract, two input orders, one output."""
+    """research/retrieval._rrf: same contract, two input orders, one output.
 
-    class _FusionConn:
-        def __init__(self, rows: list[dict[str, object]]) -> None:
-            self.rows = rows
-
-        async def fetch(self, sql: str, *args: object) -> list[dict[str, object]]:
-            return list(self.rows)
-
+    W3-f: the fusion is in-process (the pure port). Each leg ranks its
+    single row first, so the two rows tie at 1/(rrf_k + 1) and ONLY the
+    chunk id decides — whichever leg carried whichever id."""
     ids = [_det_uuid(f"unit-{i}") for i in range(3)]
-    dense = [
-        {"chunk_id": cid, "text": "t", "source": "", "doc_id": "d", "score": 0.02} for cid in ids
-    ]
+    doc = _det_uuid("doc")
 
-    def run(order: list[int]) -> list[tuple[float, str]]:
-        conn = _FusionConn([_fused_row(ids[i], 0.02) for i in order])
-        fused = asyncio.run(_rrf(conn, dense, [], 100, 42))
+    def row(cid: str) -> dict[str, str | float]:
+        return {"chunk_id": cid, "text": "t", "source": "", "doc_id": doc, "score": 0.02}
+
+    def run(first: int, second: int) -> list[tuple[float, str]]:
+        dense = [row(ids[first])]
+        lexical = [row(ids[second])]
+        fused = _rrf(dense, lexical, 100, 42)
         return [(float(item["score"]), str(item["chunk_id"])) for item in fused]
 
-    assert run([2, 0, 1]) == run([1, 2, 0]) == [(0.02, cid) for cid in sorted(ids)]
+    tie = 1.0 / (42 + 1)
+    assert run(2, 0) == run(0, 2) == [(tie, cid) for cid in sorted([ids[0], ids[2]])]
 
 
 def test_rrf_pure_twin_matches_the_sql_fusion_port() -> None:
-    """retrieval_duckdb.rrf_pure (the DuckDB fusion twin) must track the
+    """retrieval_duckdb.rrf_pure (the fusion twin name) must track the
     exact port of corpus.rrf_fusion: same order, same scores, and the same
-    arm-metadata re-attachment retrieval._rrf does after the SQL call."""
+    arm-metadata re-attachment retrieval._rrf applies (the shared W3-f
+    implementation)."""
     from corpus_kb.research.retrieval_duckdb import rrf_pure
 
     ids = [_det_uuid(f"pure-{i}") for i in range(4)]
@@ -256,7 +244,7 @@ def test_rrf_pure_twin_matches_the_sql_fusion_port() -> None:
         (str(row["chunk_id"]), float(row["score"])) for row in fused
     ]
     # The dense-only row (ids[3]) carries its arm metadata into the fusion,
-    # exactly as retrieval._rrf re-attaches it after the SQL fusion call.
+    # exactly as retrieval._rrf re-attaches it in its one metadata pass.
     hit = next(row for row in fused if row["chunk_id"] == ids[3])
     for name, value in meta.items():
         assert hit[name] == value
@@ -419,23 +407,28 @@ def test_migration_024_pins_fusion_tie_order() -> None:
 # ============================================================================
 
 
-def test_missing_rrf_fusion_error_is_shared_and_chained() -> None:
-    cause = ValueError("undefined function")
-    err = missing_rrf_fusion_error(cause)
-    assert isinstance(err, MigrationMissingError)
-    assert err.__cause__ is cause
-    assert "corpus.rrf_fusion() is not installed" in str(err)
-    assert "scripts/migrate.py" not in str(err)
-    assert "corpus-kb setup" in err.remediation
-    # Single source: the one remaining SQL fusion call site delegates and
-    # never restates the message. The query handler fuses in Python
-    # (handlers/query_fusion.py) — it has no fusion SQL left to fail, and
-    # its source must not carry the helper (dead import) either.
+def test_no_fusion_sql_remains_and_the_migration_missing_row_stays_mapped() -> None:
+    """W3-f state: no code path can fail on a missing corpus.rrf_fusion.
+
+    research/retrieval fuses in-process (the pure port), so the old
+    missing-rrf_fusion helper is gone from search_settings — a dead error
+    path must not survive (zero-drift hygiene). The migration_missing
+    taxonomy row itself stays in errors.py: the type serves future
+    migration-gated features and the HTTP/socket/CLI mapping is keyed on
+    the string, not on a raiser.
+    """
+    from corpus_kb.research import search_settings
+
+    assert not hasattr(search_settings, "missing_rrf_fusion_error")
     source = (ROOT / "src/corpus_kb/research/retrieval.py").read_text(encoding="utf-8")
-    assert "missing_rrf_fusion_error(exc)" in source
-    assert "is not installed" not in source
+    assert "missing_rrf_fusion_error" not in source
+    assert "FROM corpus.rrf_fusion" not in source
     handler_source = (ROOT / "src/corpus_kb/handlers/query_handler.py").read_text(encoding="utf-8")
     assert "missing_rrf_fusion_error" not in handler_source
-    # No fusion SQL is issued from the handler anymore (the docstring may
-    # still NAME the migration it mirrors).
     assert "FROM corpus.rrf_fusion" not in handler_source
+    # The taxonomy vocabulary survives: typed, mapped, remediation-capable.
+    err = MigrationMissingError("migration X is not installed", remediation="run corpus-kb setup")
+    assert err.error_type == "migration_missing"
+    assert (err.http_status, err.socket_code, err.cli_exit) == (503, -32004, 3)
+    assert err.__cause__ is None
+    assert "corpus-kb setup" in err.remediation

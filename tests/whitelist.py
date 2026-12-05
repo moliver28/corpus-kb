@@ -721,3 +721,9 @@ LID_WEIGHTS_KEY
 # has test callers only — it must stay importable for the tool that next
 # writes an ontology file.
 invalidate_ontology_cache
+
+# Perf program W3-f: the fusion twin name. Both engines share
+# retrieval._rrf (the in-process RRF port) since the SQL round-trip
+# pushdown, so this DuckDB-path name has test callers only — it stays
+# importable for its twin pin and any caller that wants the named twin.
+rrf_pure

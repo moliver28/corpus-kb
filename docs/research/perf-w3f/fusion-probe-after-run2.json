@@ -1,0 +1,37 @@
+{
+  "summary": {
+    "prod_50pct": 4.6657,
+    "tie_heavy": 6.8689,
+    "disjoint": 3.5952,
+    "empty_lex": 4.1824
+  },
+  "runs": [
+    {
+      "run": 1,
+      "chain_p50_ms_by_fixture": {
+        "prod_50pct": 2.6428,
+        "tie_heavy": 3.2955,
+        "disjoint": 1.8818,
+        "empty_lex": 2.2985
+      }
+    },
+    {
+      "run": 2,
+      "chain_p50_ms_by_fixture": {
+        "prod_50pct": 4.6657,
+        "tie_heavy": 7.4709,
+        "disjoint": 4.2845,
+        "empty_lex": 5.135
+      }
+    },
+    {
+      "run": 3,
+      "chain_p50_ms_by_fixture": {
+        "prod_50pct": 5.8716,
+        "tie_heavy": 6.8689,
+        "disjoint": 3.5952,
+        "empty_lex": 4.1824
+      }
+    }
+  ]
+}
