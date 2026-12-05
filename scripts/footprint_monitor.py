@@ -41,6 +41,7 @@ class StageMonitor(threading.Thread):
         self.max_tree_size = 0
         self.pip_invocations = 0
         self.corpus_processes = 0
+        self.corpus_matches: list[str] = []
         self.outbound: dict[str, dict[str, int]] = {}
 
     def _sample_once(self) -> None:
@@ -54,6 +55,8 @@ class StageMonitor(threading.Thread):
                 pip += 1
             if is_corpus_process(cmdline):
                 corpus += 1
+                if len(self.corpus_matches) < 5:
+                    self.corpus_matches.append(" ".join(cmdline)[:160])
             for conn in tree_outbound_requests([proc.pid]):
                 self.outbound[f"{conn['ip']}:{conn['port']}"] = conn
         self.pip_invocations = max(self.pip_invocations, pip)

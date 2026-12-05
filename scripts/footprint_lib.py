@@ -86,14 +86,14 @@ def _safe_cmdline(proc: psutil.Process) -> list[str]:
 
 
 def is_corpus_process(cmdline: list[str]) -> bool:
-    """True when a command line RUNS corpus-kb (binary or module).
-
-    A pip install of the wheel is not a corpus-kb process, even though
-    the wheel file name carries the signal string.
-    """
+    """True when a command line RUNS corpus-kb: a pip install of the
+    wheel is not one, and neither is a command that merely NAMES the
+    wheel file (the file name carries the signal string)."""
     if is_pip_install(cmdline):
         return False
     joined = " ".join(cmdline)
+    if ".whl" in joined:
+        return False
     return any(signal in joined for signal in CORPUS_SIGNALS)
 
 
