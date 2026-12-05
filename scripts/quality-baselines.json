@@ -118,7 +118,7 @@
     "schema_path": "tests/fixtures/persona_meter/schema.v1.json"
   },
   "bench_ops_route_register_load_p50_ms": 0.1,
-  "bench_ops_duckdb_chunk_write_p50_ms": 257.6,
+  "bench_ops_duckdb_chunk_write_p50_ms": 312.4,
   "bench_ops_duckdb_entrel_write_p50_ms": 1072.6,
   "bench_ops_graph_batch_p50_ms": 974.8,
   "bench_ops_embed_cache_decode_p50_ms": 0.76,
