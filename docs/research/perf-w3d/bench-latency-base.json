@@ -1,0 +1,1 @@
+{"bench_cold_start_ready_p50_s": 3.2525012999831233, "bench_first_query_p50_s": 2.1241944000066724, "bench_ingest_doc_p50_ms": 4848.825649998616, "bench_matrix_op_p50_s": 29.325385100004496, "bench_route_p50_ms": 2.5529999984428287}
