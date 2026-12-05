@@ -109,7 +109,7 @@ def install_wheel_stage(ctx: LegContext, wheel: Path, extras: str, proxy_url: st
     ]
     run, monitor = run_leg_stage(ctx, "install", cmd, proxy_url)
     if run.exit_code != 0:
-        raise SystemExit(f"{ctx.name} install stage failed:\n{run.stderr_tail}")
+        raise SystemExit(f"{ctx.name} install stage failed (exit {run.exit_code}):\nstdout:\n{run.stdout_tail}\nstderr:\n{run.stderr_tail}")
     if monitor is not None:
         ctx.row(f"{ctx.name}_install_processes_started", monitor.corpus_processes)
 
@@ -139,7 +139,7 @@ def setup_stage(ctx: LegContext, proxy: RecordingProxy, proxy_url: str) -> None:
     cmd = [str(flib.venv_corpus_kb(ctx.venv_dir)), "setup", "--backend", "duckdb"]
     run, monitor = run_leg_stage(ctx, "setup", cmd, proxy_url, confirm_stdin=True)
     if run.exit_code != 0:
-        raise SystemExit(f"{ctx.name} setup stage failed:\n{run.stderr_tail}")
+        raise SystemExit(f"{ctx.name} setup stage failed (exit {run.exit_code}):\nstdout:\n{run.stdout_tail}\nstderr:\n{run.stderr_tail}")
     ctx.row(f"{ctx.name}_setup_model_bytes", fscan.model_bytes(ctx.home_dir) - before)
     if monitor is not None:
         ctx.row(f"{ctx.name}_setup_pip_invocations_max", monitor.pip_invocations)
