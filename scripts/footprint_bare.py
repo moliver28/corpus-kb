@@ -22,6 +22,7 @@ import footprint_server as fsrv
 from footprint_lib import declared_ips, foreign_tree_requests
 from footprint_legs import (
     INGEST_ALLOWED,
+    ingest_gate,
     INSTALL_EXTRAS,
     LegContext,
     corpus_count,
@@ -30,7 +31,6 @@ from footprint_legs import (
     extra_children,
     install_wheel_stage,
     run_leg_stage,
-    setup_stage,
     start_server_stage,
     stop_stale_server,
     windows_magic_fixup,
@@ -131,8 +131,16 @@ def _bare_ingest(
     before_sp = fscan.dir_bytes(site_packages)
     cmd = [str(flib.venv_corpus_kb(ctx.venv_dir)), "ingest", str(doc)]
     run, monitor = run_leg_stage(ctx, "ingest", cmd, proxy_url)
-    if run.exit_code != 0:
-        raise SystemExit(f"BARE ingest stage failed (exit {run.exit_code}):\nstdout:\n{run.stdout_tail}\nstderr:\n{run.stderr_tail}")
+    # The stored-or-degraded contract (docker-smoke semantics): exit 0
+    # or the honest partial 1 — both fine when the chunks stored. Zero
+    # vectors (fake ollama refuses) make the envelope read partial.
+    chunks = chunks_stored(run.stdout_tail)
+    if run.exit_code not in (0, 1) or chunks < 1:
+        raise SystemExit(
+            f"BARE ingest stage failed (exit {run.exit_code}, chunks {chunks}):\n"
+            f"stdout:\n{run.stdout_tail}\nstderr:\n{run.stderr_tail}"
+        )
+    ctx.row("bare_ingest_chunks_stored", chunks)
     ctx.row("bare_ingest_tree_children", extra_children(monitor))
     ctx.row("bare_ingest_pip_invocations", monitor.pip_invocations if monitor else 0)
     ctx.row(
@@ -141,6 +149,36 @@ def _bare_ingest(
     )
     ctx.row("bare_ingest_site_packages_bytes_max", fscan.dir_bytes(site_packages) - before_sp)
     ctx.row("bare_ingest_seconds_max", _stage_seconds(ctx, "ingest"))
+
+
+def chunks_stored(stdout: str) -> int:
+    """The chunks= figure from an ingest envelope tail (0 when absent)."""
+    for token in stdout.split():
+        if token.startswith("chunks="):
+            try:
+                return int(token.removeprefix("chunks="))
+            except ValueError:
+                return 0
+    return 0
+
+
+def setup_stage(ctx: LegContext, proxy: RecordingProxy, proxy_url: str) -> None:
+    """ with model-byte accounting."""
+    before = fscan.model_bytes(ctx.home_dir)
+    hosts_seen = set(proxy.recorder.seen)
+    cmd = [str(flib.venv_corpus_kb(ctx.venv_dir)), 'setup', '--backend', 'duckdb']
+    run, monitor = run_leg_stage(ctx, 'setup', cmd, proxy_url, confirm_stdin=True)
+    if run.exit_code != 0:
+        raise SystemExit(
+            f'{ctx.name} setup stage failed (exit {run.exit_code}):' + chr(92) + 'n'
+            f'stdout:' + chr(92) + 'n{run.stdout_tail}' + chr(92) + 'nstderr:' + chr(92) + 'n{run.stderr_tail}'
+        )
+    ctx.row(f'{ctx.name}_setup_model_bytes', fscan.model_bytes(ctx.home_dir) - before)
+    if monitor is not None:
+        ctx.row(f'{ctx.name}_setup_pip_invocations_max', monitor.pip_invocations)
+    ctx.row(f'{ctx.name}_setup_foreign_hosts',
+            foreign_host_count(proxy, SETUP_ALLOWED, hosts_seen))
+    ctx.row(f'{ctx.name}_setup_seconds_max', round(run.seconds, 1))
 
 
 def _bare_search(ctx: LegContext) -> None:

@@ -133,20 +133,6 @@ def windows_magic_fixup(ctx: LegContext) -> None:
     ctx.note(f"windows magic fixup exit {run.exit_code} (declared bootstrap)")
 
 
-def setup_stage(ctx: LegContext, proxy: RecordingProxy, proxy_url: str) -> None:
-    """`corpus-kb setup --backend duckdb` with model-byte accounting."""
-    before = fscan.model_bytes(ctx.home_dir)
-    cmd = [str(flib.venv_corpus_kb(ctx.venv_dir)), "setup", "--backend", "duckdb"]
-    run, monitor = run_leg_stage(ctx, "setup", cmd, proxy_url, confirm_stdin=True)
-    if run.exit_code != 0:
-        raise SystemExit(f"{ctx.name} setup stage failed (exit {run.exit_code}):\nstdout:\n{run.stdout_tail}\nstderr:\n{run.stderr_tail}")
-    ctx.row(f"{ctx.name}_setup_model_bytes", fscan.model_bytes(ctx.home_dir) - before)
-    if monitor is not None:
-        ctx.row(f"{ctx.name}_setup_pip_invocations_max", monitor.pip_invocations)
-    ctx.row(f"{ctx.name}_setup_foreign_hosts", foreign_host_count(proxy, SETUP_ALLOWED))
-    ctx.row(f"{ctx.name}_setup_seconds_max", round(run.seconds, 1))
-
-
 def foreign_host_count(
     proxy: RecordingProxy, allowed: set[str], baseline: set[str] | None = None
 ) -> int:
@@ -194,6 +180,32 @@ def expected_ports(ctx: LegContext) -> set[int]:
     return ports
 
 
+def chunks_stored(stdout: str) -> int:
+    """The chunks= figure from an ingest envelope tail (0 when absent)."""
+    for token in stdout.split():
+        if token.startswith('chunks='):
+            try:
+                return int(token.removeprefix('chunks='))
+            except ValueError:
+                return 0
+    return 0
+
+
+def ingest_gate(ctx: 'LegContext', run: StageRun) -> int:
+    """The stored-or-degraded contract (docker-smoke semantics): exit
+    0 or the honest partial 1 both pass when the chunks stored — zero
+    vectors (the fake ollama refuses) read partial by design. Returns
+    the chunk count and records it as a row."""
+    chunks = chunks_stored(run.stdout_tail)
+    if run.exit_code not in (0, 1) or chunks < 1:
+        raise SystemExit(
+            f'{ctx.name} ingest stage failed (exit {run.exit_code}, '
+            f'chunks {chunks}):' + chr(92) + 'n' + run.stdout_tail
+        )
+    ctx.row(f'{ctx.name}_ingest_chunks_stored', chunks)
+    return chunks
+
+
 def extra_children(monitor: StageMonitor | None) -> int:
     """Tree members beyond the launcher-to-interpreter command chain.
 
@@ -228,17 +240,8 @@ def stop_stale_server(ctx: LegContext) -> None:
 
 
 __all__ = [
-    "INSTALL_EXTRAS",
-    "LegContext",
-    "corpus_count",
-    "dir_bytes",
-    "expected_ports",
-    "extra_children",
-    "foreign_host_count",
-    "install_wheel_stage",
-    "run_leg_stage",
-    "setup_stage",
-    "start_server_stage",
-    "stop_stale_server",
-    "windows_magic_fixup",
+    "INSTALL_EXTRAS", "LegContext", "chunks_stored", "corpus_count",
+    "declared_ips", "expected_ports", "extra_children", "foreign_host_count",
+    "ingest_gate", "install_wheel_stage", "run_leg_stage", "setup_stage",
+    "start_server_stage", "stop_stale_server", "windows_magic_fixup",
 ]
