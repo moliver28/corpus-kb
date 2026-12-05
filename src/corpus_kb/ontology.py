@@ -153,6 +153,11 @@ def _extract_graph_flags(raw: object) -> dict[str, bool]:
 def load_ontology(path: str | Path) -> Ontology:
     """Load and validate an ontology from a YAML file.
 
+    Results are mtime-keyed cached (perf program W3-d): one parse per
+    file state, keyed ``(resolved path, mtime_ns, size)``; the same file
+    state returns the same validated instance. A rewritten file gets a
+    new key; ``invalidate_ontology_cache`` is the writer seam.
+
     Args:
         path: Path to the YAML ontology file.
 
@@ -165,6 +170,11 @@ def load_ontology(path: str | Path) -> Ontology:
     file_path = Path(path)
     if not file_path.exists():
         raise ValueError(f"Ontology file not found: {path}")
+
+    key = _ontology_cache_key(file_path)
+    cached = _ONTOLOGY_CACHE.get(key)
+    if cached is not None:
+        return cached
 
     with file_path.open() as f:
         raw: object = yaml.safe_load(f) or {}
@@ -183,6 +193,25 @@ def load_ontology(path: str | Path) -> Ontology:
     data.setdefault("relation_descriptions", relation_descriptions)
     try:
         data.setdefault("relation_graph_eligible", _extract_graph_flags(raw_relations))
-        return Ontology.model_validate(data)
+        ontology = Ontology.model_validate(data)
     except Exception as exc:
         raise ValueError(f"Malformed ontology file {path}: {exc}") from exc
+    _ONTOLOGY_CACHE[key] = ontology
+    return ontology
+
+
+# One entry per loaded ontology file state (perf program W3-d): the parse
+# ran inside per-document ingest chains, and the vocabulary of a fixed file
+# never changes between calls.
+_ONTOLOGY_CACHE: dict[tuple[str, int, int], Ontology] = {}
+
+
+def invalidate_ontology_cache() -> None:
+    """Drop every cached ``load_ontology`` result (the ontology-writer seam)."""
+    _ONTOLOGY_CACHE.clear()
+
+
+def _ontology_cache_key(file_path: Path) -> tuple[str, int, int]:
+    """(resolved path, mtime_ns, size): same key = same file state."""
+    stat = file_path.stat()
+    return (str(file_path.resolve()), stat.st_mtime_ns, stat.st_size)

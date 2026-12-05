@@ -42,7 +42,14 @@ from corpus_kb.backend_gates import (
 from corpus_kb.backend_gates import (
     backend_key_errors,
 )
+from corpus_kb.config_aliases import (
+    apply_extraction_backend_alias as apply_extraction_backend_alias,
+)
 from corpus_kb.config_aliases import apply_legacy_aliases
+from corpus_kb.config_cache import config_cache_get, config_cache_put
+from corpus_kb.config_cache import (
+    invalidate_config_cache as invalidate_config_cache,
+)
 from corpus_kb.config_defaults import DEFAULT_CONFIG
 from corpus_kb.config_defaults_features import (
     SPA_MAX_UPLOAD_MB_DEFAULT,
@@ -222,7 +229,14 @@ def load_config(path: str | None = None) -> dict[str, Any]:
     Overlays (issue #348): every ``CORPUS_KB_CONFIG_OVERLAY`` path
     (``os.pathsep``-split) deep-merges after the main file, before the env
     layer. A missing overlay file is an error, never a silent skip.
+
+    Results are mtime-keyed cached (perf program W3-d): an unchanged input
+    set returns a detached copy of one parse; every caller still owns its
+    tree. ``invalidate_config_cache`` is the writer seam.
     """
+    cached = config_cache_get(path)
+    if cached is not None:
+        return cached
     config = get_default_config()
 
     # Discovery order: the explicit path (or CORPUS_KB_CONFIG), then
@@ -286,7 +300,7 @@ def load_config(path: str | None = None) -> dict[str, Any]:
     if typed_error is not None:
         raise ValueError(typed_error)
 
-    return config
+    return config_cache_put(path, config)
 
 
 def _typed_gate_errors(config: dict[str, object]) -> str | None:
@@ -318,36 +332,6 @@ def _typed_gate_errors(config: dict[str, object]) -> str | None:
         if error is not None:
             return error
     return None
-
-
-def apply_extraction_backend_alias(config: dict[str, object]) -> None:
-    """Sync ``graph.extractor`` with the preferred ``extraction.backend`` key.
-
-    The extraction backend used to live at ``graph.extractor`` — the wrong
-    section (embedding uses ``embedding.provider``, the graph store uses
-    ``graph.backend``). ``extraction.backend`` is the preferred key now;
-    ``graph.extractor`` keeps working forever as the accepted alias.
-
-    Precedence: a non-empty ``extraction.backend`` string WINS and is
-    mirrored into ``graph.extractor``, so every consumer that still reads
-    the alias (ingest_extract's fallback chain) sees the effective value.
-    When only ``graph.extractor`` is set, it stays authoritative — old
-    configs and hand-built dicts never silently lose their backend.
-    Mutates ``config`` in place; safe on any dict shape.
-    """
-    extraction = config.get("extraction")
-    backend: object | None = None
-    if isinstance(extraction, dict):
-        raw = extraction.get("backend")
-        if isinstance(raw, str) and raw:
-            backend = raw
-    if backend is None:
-        return
-    graph = config.get("graph")
-    if not isinstance(graph, dict):
-        graph = {}
-        config["graph"] = graph
-    graph["extractor"] = backend
 
 
 # Every CORPUS_KB_* variable the code reads: every value of _ENV_OVERRIDES
