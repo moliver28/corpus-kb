@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any, cast
 
+from ...resource_paths import resolve_templates_dir
 from ...statements.atomize import MAX_STATEMENTS_PER_CHUNK
 from ...utils.models import Chunk, Entity
 from .sinks import IngestSink
@@ -51,9 +52,7 @@ async def _stage_atomize(
             template_histogram,
         )
 
-        catalogue = load_templates(
-            cast("str", cfg.get("templates_dir") or "config/claim_templates")
-        )
+        catalogue = load_templates(resolve_templates_dir(cfg.get("templates_dir")))
         max_per_chunk = _stage_max_per_chunk(cfg)
         atoms = [
             atom

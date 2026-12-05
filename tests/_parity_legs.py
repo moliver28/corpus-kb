@@ -446,8 +446,7 @@ async def _shared_analysis_select_method(ctx: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-# The route leg stacks four phrases of method 29; both modes answer the
-# same guaranteed key set, so the leg is stable everywhere.
+# Route leg stacks four phrases of method 29; the key set is stable.
 _ROUTE_QUESTION = (
     "Find duplicate or paraphrased records before analysis. "
     "Which records say nearly the same thing? "
@@ -603,8 +602,7 @@ async def _shared_queue_cancel(ctx: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-# -- Track C: the per-project raw-table ops (the stub pool answers
-#    provision's already-provisioned shape, empty list, one drop row).
+# -- Track C: per-project raw-table ops (the stub pool answers them). --
 
 
 async def _shared_project_provision(ctx: dict[str, Any]) -> dict[str, Any]:
@@ -1135,10 +1133,11 @@ LEGS: dict[str, _Leg] = {
         _sock("ingest_url", {"url": _URL, "visibility": "internal"}),
         _mcp({"url": _URL, "visibility": "internal"}),
     ),
-    # Multipart upload (ruling 4a): HTTP only; missing legs DECLARED-EXEMPT.
+    # Multipart upload (ruling 4a): F3b adds the socket leg (a path travels).
     "ingest_upload": _Leg(
         _shared_ingest_upload,
         _post_multipart("/api/ingest/upload", "parity.txt", TEXT_BODY),
+        lambda ctx: ("ingest_upload", {"file_path": str(ctx[_FILE_PATH])}),
     ),
     "ingest_status": _Leg(
         _shared_ingest_status,
@@ -1292,9 +1291,8 @@ LEGS: dict[str, _Leg] = {
         _sock("statements_timeline", {}),
         _mcp({}),
     ),
-    # Claim ops (athena gate): saturation, merge (dry-run), logic. The
-    # logic leg pins the contradiction operator: it needs no statement
-    # inputs, so the stubbed world answers the honest empty envelope.
+    # Claim ops (athena gate): saturation, merge (dry-run), logic; the
+    # logic leg pins the operator with no statement inputs (empty envelope).
     "statements_saturation": _Leg(
         _shared_statements_saturation,
         _post("/api/statements/saturation", {}),
@@ -1827,26 +1825,28 @@ LEGS: dict[str, _Leg] = {
         _sock("research_demo", {}),
         mcp=_mcp({}),
     ),
-    # Lifecycle UI op (momus F8): cli+mcp+http only; no socket is declared.
     "demo_load": _Leg(
         _shared_demo_load,
         _post("/api/demo/load", {}),
+        _sock("demo_load", {}),
         mcp=_mcp({}),
     ),
-    # -- models family (perf program W1-d): cli+mcp+http; no socket ------
     "models_pull": _Leg(
         _shared_models_pull,
         _post("/api/models/pull", {"target": ""}),
+        _sock("models_pull", {"target": ""}),
         mcp=_mcp({"target": ""}),
     ),
     "models_list": _Leg(
         _shared_models_list,
         _get("/api/models", {"limit": 100}),
+        _sock("models_list", {"limit": 100}),
         mcp=_mcp({}),
     ),
     "models_use": _Leg(
         _shared_models_use,
         _post("/api/models/use", {"target": ""}),
+        _sock("models_use", {"target": ""}),
         mcp=_mcp({"target": ""}),
     ),
     # -- Issue #350: the chunk-coding ops + the event-store health read ----

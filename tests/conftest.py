@@ -12,6 +12,12 @@ from urllib.parse import urlparse
 
 import pytest
 
+# The F3b differential leg (tests/test_f3b_live_leg.py) reuses the
+# flagship gate's stub world. Re-export the fixture HERE so that module
+# sees it by bare name without importing a fixture as a value (ruff
+# F401/F811 cannot see pytest's fixture resolution).
+from test_surface_parity_deep import parity_env as parity_env
+
 # Pin ``tests`` to this directory BEFORE any test module imports.
 #
 # The repo's tests/ has no __init__.py on purpose (pytest collects modules

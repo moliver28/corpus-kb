@@ -8,7 +8,7 @@
   "routing_regret_mean": 0.0,
   "bench_cold_start_ready_p50_s": 1.61,
   "bench_first_query_p50_s": 0.1,
-  "bench_ingest_doc_p50_ms": 244.1,
+  "bench_ingest_doc_p50_ms": 146.7,
   "bench_matrix_op_p50_s": 12.5,
   "bench_route_p50_ms": 1.8,
   "max_file_lines": {
@@ -95,7 +95,7 @@
     "src/corpus_kb/storage/duckdb_support.py": 297,
     "src/corpus_kb/storage/graph_store.py": 581,
     "src/corpus_kb/surface_registry.py": 908,
-    "src/corpus_kb/tools/ingest_common.py": 419,
+    "src/corpus_kb/tools/ingest_common.py": 416,
     "src/corpus_kb/tools/ingest_embed.py": 312,
     "src/corpus_kb/tools/ingest_store.py": 442,
     "src/corpus_kb/tools/ingest_tools.py": 294,
@@ -118,7 +118,7 @@
     "schema_path": "tests/fixtures/persona_meter/schema.v1.json"
   },
   "bench_ops_route_register_load_p50_ms": 0.1,
-  "bench_ops_duckdb_chunk_write_p50_ms": 396.0,
+  "bench_ops_duckdb_chunk_write_p50_ms": 235.1,
   "bench_ops_duckdb_entrel_write_p50_ms": 637.0,
   "bench_ops_graph_batch_p50_ms": 5400.0,
   "bench_ops_embed_cache_decode_p50_ms": 0.76,
