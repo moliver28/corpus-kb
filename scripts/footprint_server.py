@@ -60,9 +60,8 @@ def child_env(
     ui_open_zero: bool,
     home_dir: Path | None = None,
 ) -> dict[str, str]:
-    """One leg command's environment; `home_dir` redirects the user
-    profile into the leg scratch (a fresh machine's home; the real
-    profile is never touched)."""
+    """One leg command's environment. `home_dir` redirects the user
+    profile into the leg scratch (the real profile is never touched)."""
     env = os.environ.copy()
     if home_dir is not None:
         home_str = str(home_dir)
@@ -147,8 +146,7 @@ def _port_of(config_path: Path) -> int:
 
     data = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
     server = data.get("server") if isinstance(data, dict) else {}
-    port = server.get("port") if isinstance(server, dict) else 0
-    return int(port) if port else 0
+    return int(server.get("port") or 0)
 
 
 def read_identity(
@@ -200,25 +198,15 @@ def _spawn_with_logs(
 
 
 def start_server(
-    venv_dir: Path,
-    config_path: Path,
-    env: dict[str, str],
-    work_dir: Path,
-    port: int,
+    venv_dir: Path, config_path: Path, env: dict[str, str], work_dir: Path, port: int
 ) -> tuple[subprocess.Popen[bytes], StageRun]:
     """Spawn `corpus-kb start` without waiting; (proc, run stub).
 
     The port is explicit: --port's default (8010) overrides the config
     file, so config and server must name the same port.
     """
-    cmd = [
-        str(venv_corpus_kb(venv_dir)),
-        "start",
-        "--transport",
-        "http",
-        "--port",
-        str(port),
-    ]
+    cmd = [str(venv_corpus_kb(venv_dir)), "start",
+           "--transport", "http", "--port", str(port)]
     proc = _spawn_with_logs(cmd, env=env, cwd=work_dir)
     stub = StageRun("start", 0.0, 0, "", "", proc.pid)
     return proc, stub

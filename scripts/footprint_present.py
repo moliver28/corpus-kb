@@ -4,12 +4,11 @@
 A stub Ollama answers /api/tags and /api/embed; the fake `ollama`
 binary is the pull counter (its log must hold no `pull`); the weight
 cache is pre-filled (marker dirs + the spaCy model the leg's own
-unstructured pins — the real capability rows land with F1); a named,
-conflict-free extra set ([duckdb,ui,semchunk]; [docling] and [semchunk]
-cannot share one env) is installed. The same stages must record
-0 pulls / 0 installs / 0 downloads; the DuckDB extension cache is
-bootstrapped first so `INSTALL fts` stays a cache hit, not a download.
-"""
+unstructured pins — the real rows land with F1); a conflict-free
+extra set ([duckdb,ui,semchunk]; [docling] and [semchunk] cannot
+share one env) is installed. The same stages must record 0 pulls /
+0 installs / 0 downloads; the DuckDB extension cache is bootstrapped
+first so `INSTALL fts` stays a cache hit, not a download."""
 
 from __future__ import annotations
 
@@ -42,11 +41,10 @@ WEIGHT_MARKERS = ("fastino/gliner2-large-v1", "knowledgator/gliner-relex-large-v
 def present_leg(scratch: Path, port: int, wheel: Path) -> LegContext:
     """The PRESENT leg end to end; returns the filled context."""
     ctx = LegContext("present", scratch, port + 1)
-    stub = OllamaStub(str(ctx.leg_dir / "ollama-stub.log"),
-                      fsrv.DEFAULT_EMBED_MODEL, fsrv.DEFAULT_EMBED_DIMS)
-    # The stub's socket binds at construction; serve_forever must RUN,
-    # or /api/embed hangs to the embed timeout and shutdown() waits on
-    # an event only serve_forever would set.
+    log = str(ctx.leg_dir / "ollama-stub.log")
+    stub = OllamaStub(log, fsrv.DEFAULT_EMBED_MODEL, fsrv.DEFAULT_EMBED_DIMS)
+    # The stub must SERVE, or /api/embed hangs to the embed timeout
+    # and shutdown() waits on an event only serve_forever would set.
     threading.Thread(target=stub.serve, name="ollama-stub", daemon=True).start()
     fsrv.write_leg_config(
         ctx.work_dir, ctx.port, ctx.work_dir / "corpus.duckdb", stub_port=stub.port
@@ -95,9 +93,8 @@ def _present_stages(ctx: LegContext, wheel: Path, proxy: RecordingProxy, proxy_u
 
 
 def _bootstrap_caches(ctx: LegContext) -> None:
-    """Pre-leg cache fills, recorded as bootstrap (not a gated stage):
-    the DuckDB extension cache (INSTALL fts/vss once), the weight
-    cache markers for the pinned extraction weight ids, and the spaCy
+    """Pre-leg cache fills, recorded as bootstrap (not gated stages):
+    the DuckDB extension cache, the weight-cache markers, and the spaCy
     model the first partition would otherwise download (the design's
     'weight cache is pre-filled', applied to the section-5 row)."""
     cmd = [
@@ -117,7 +114,7 @@ def _bootstrap_caches(ctx: LegContext) -> None:
 def _weight_cache_markers(home: Path) -> list[str]:
     """Create the marker snapshot dirs; returns the created names."""
     hub = fscan.weight_cache_dir(home)
-    made: list[str] = []
+    made = []
     for weight_id in WEIGHT_MARKERS:
         marker = hub / ("models--" + weight_id.replace("/", "--"))
         marker.mkdir(parents=True, exist_ok=True)
@@ -128,17 +125,14 @@ def _weight_cache_markers(home: Path) -> list[str]:
 def _prefill_spacy_model(ctx: LegContext) -> int:
     """Pre-install the spaCy model the leg's own unstructured pins,
     into the leg venv, before the gate window opens."""
-    probe = [
-        str(flib.venv_python(ctx.venv_dir)),
-        "-c",
-        "from unstructured.nlp.tokenize import _SPACY_MODEL_URL as u; print(u)",
-    ]
+    probe = [str(flib.venv_python(ctx.venv_dir)), "-c",
+             "from unstructured.nlp.tokenize import _SPACY_MODEL_URL as u; print(u)"]
     run, _monitor = run_leg_stage(ctx, "spacy-url", probe, None)
     url = run.stdout_tail.strip().splitlines()[-1] if run.stdout_tail else ""
     if not url.startswith("http"):
         return 1
-    from urllib.parse import urlsplit
     import urllib.request
+    from urllib.parse import urlsplit
 
     wheel = ctx.leg_dir / Path(urlsplit(url).path).name
     urllib.request.urlretrieve(url, wheel)
@@ -166,8 +160,8 @@ def fscan_weight_cache_markers() -> list[str]:
 
 
 def _download_surface_bytes(home: Path) -> int:
-    """Bytes under the three download surfaces the 0-gate watches:
-    the HF weight cache, the DuckDB extension dir, the Ollama blobs."""
+    """Bytes under the download surfaces the 0-gate watches: the HF
+    weight cache, the DuckDB extension dir, the Ollama blobs."""
     roots = [fscan.weight_cache_dir(home).parent, fscan.duckdb_extension_dir(home)]
     roots.extend(fscan.model_dir_paths(home))
     total = 0
