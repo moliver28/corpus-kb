@@ -25,7 +25,7 @@ from footprint_legs import (
     stop_stale_server,
     windows_magic_fixup,
 )
-from footprint_proxy import spawn_proxy
+from footprint_proxy import RecordingProxy, spawn_proxy
 
 
 IDLE_SECONDS = 60
@@ -42,7 +42,7 @@ def idle_leg(scratch: Path, port: int, wheel: Path) -> LegContext:
     )
     proxy_url = f"http://127.0.0.1:{proxy.port}"
     try:
-        _idle_stages(ctx, wheel, proxy_url)
+        _idle_stages(ctx, wheel, proxy, proxy_url)
     finally:
         stop_stale_server(ctx)
         try:
@@ -57,7 +57,9 @@ def idle_leg(scratch: Path, port: int, wheel: Path) -> LegContext:
     return ctx
 
 
-def _idle_stages(ctx: LegContext, wheel: Path, proxy_url: str) -> None:
+def _idle_stages(
+    ctx: LegContext, wheel: Path, proxy: RecordingProxy, proxy_url: str
+) -> None:
     """Bootstrap install + setup, then the gated silence window."""
     install_wheel_stage(ctx, wheel, INSTALL_EXTRAS, proxy_url)
     windows_magic_fixup(ctx)
