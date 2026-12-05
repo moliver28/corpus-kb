@@ -22,11 +22,10 @@ from corpus_kb.tools import centroid_tools, neighbor_tools
 
 def _space(rows: dict[str, list[float]]) -> vectors.VectorSpace:
     ids = sorted(rows)
-    return vectors.VectorSpace(
-        ids=ids,
-        matrix=np.asarray([rows[i] for i in ids], dtype=np.float64),
-        excluded_zero_count=0,
-    )
+    matrix = np.asarray([rows[i] for i in ids], dtype=np.float32)
+    # Stand-in dtype pin: production hands float32 at the seam (W2-b).
+    assert matrix.dtype == np.float32
+    return vectors.VectorSpace(ids=ids, matrix=matrix, excluded_zero_count=0)
 
 
 def _labels(pairs: list[tuple[str, str]]) -> list[dict[str, object]]:
