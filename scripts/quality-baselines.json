@@ -8,8 +8,8 @@
   "routing_regret_mean": 0.0,
   "bench_cold_start_ready_p50_s": 1.61,
   "bench_first_query_p50_s": 0.1,
-  "bench_ingest_doc_p50_ms": 146.7,
-  "bench_matrix_op_p50_s": 12.5,
+  "bench_ingest_doc_p50_ms": 171.9,
+  "bench_matrix_op_p50_s": 15.7,
   "bench_route_p50_ms": 1.8,
   "max_file_lines": {
     "plugins/corpus-rag/cli_spec.py": 344,
@@ -118,8 +118,8 @@
     "schema_path": "tests/fixtures/persona_meter/schema.v1.json"
   },
   "bench_ops_route_register_load_p50_ms": 0.1,
-  "bench_ops_duckdb_chunk_write_p50_ms": 235.1,
-  "bench_ops_duckdb_entrel_write_p50_ms": 637.0,
+  "bench_ops_duckdb_chunk_write_p50_ms": 312.4,
+  "bench_ops_duckdb_entrel_write_p50_ms": 1072.6,
   "bench_ops_graph_batch_p50_ms": 974.8,
   "bench_ops_embed_cache_decode_p50_ms": 0.70,
   "bench_ops_embed_cache_encode_p50_ms": 1.14,
