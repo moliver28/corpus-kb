@@ -82,7 +82,10 @@ dependencies = [
     "fastapi>=0.115",
     # opentelemetry-api ONLY: no-op tracers when the [otel] extra is absent
     # (Apache-2.0, one transitive). SDK + OTLP exporter live in the extra.
-    "opentelemetry-api>=1.45",
+    # Capped below 1.46: 1.46 made _logs.get_logger keyword-only after the
+    # name, and fastapi's native telemetry still passes positionals, so
+    # every HTTP route answers a 500. Raise with the matching fastapi.
+    "opentelemetry-api>=1.45,<1.46",
     "psutil>=6.0",
     # The four llama-index packages moved to the [llamaindex] extra
     # (install fast-path W2.5 S2): the only consumer is the optional
@@ -222,8 +225,8 @@ ui = [
 # span-attribute vocabulary (zero deps, Apache-2.0; official OTel GenAI
 # semconv are still experimental). CI NEVER installs this extra.
 otel = [
-    "opentelemetry-sdk>=1.45",
-    "opentelemetry-exporter-otlp-proto-http>=1.45",
+    "opentelemetry-sdk>=1.45,<1.46",
+    "opentelemetry-exporter-otlp-proto-http>=1.45,<1.46",
     "openinference-semantic-conventions>=0.1.41",
 ]
 # Offline evaluation (UX program W5): DeepEval is Apache-2.0 with an
