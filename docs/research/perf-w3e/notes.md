@@ -122,7 +122,7 @@ times the standard 1.19, with the local median-of-3 well under the pin.
 `embedder_cache.py` was exactly at the 250-line soft limit, and the
 rewrite plus import grew it past the limit. Following the W3-d/W3-b
 "size split, not ceiling-raise" precedent, the codec pair moved to
-`embedder_cache_codec.py` (36 lines); `embedder_cache.py` re-exports
+`embedder_cache_codec.py` (37 lines); `embedder_cache.py` re-exports
 both names, so `scripts/_bench_ops_probes.py` and every test keep
 importing them from `corpus_kb.rag.embedder_cache` unchanged. The batch
 constant (`LOOKUP_CHUNK`) and both SQL statements are untouched.

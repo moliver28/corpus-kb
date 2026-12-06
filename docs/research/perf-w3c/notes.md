@@ -3,10 +3,10 @@
 Wave 3 PR (hot path #6): `PostgresGraphStore.batch_add_entities`/
 `batch_add_relations` and `DuckDbGraphStore.batch_add_*` become set-based
 (one unnest INSERT per batch call); the ABC base defaults stay per-item
-(MCP graph tools call the interface). AGE work is maintenance-only: the
-loaded-extension session state (probe + `LOAD 'age'` + search_path) is
-cached per physical pooled connection per store instance; the tenant GUC
-still runs per acquisition and still resets on release.
+(MCP graph tools call the interface). AGE work is maintenance-only: a
+per-acquisition `search_path` sentinel carries the loaded-extension
+session state (steady state 3 → 1 round trips per call); the tenant GUC
+still resets on release.
 
 ## Files
 
@@ -26,10 +26,12 @@ still runs per acquisition and still resets on release.
 - `graph_store.py` / `duckdb_store.py`: the two overrides bind as
   methods (the files sit at their ceilings; docstring room was made in
   the same edit).
-- `age_graph_store.py`: per-connection setup cache (weak-valued identity
-  map). A dead pooled connection fails its first statement and is
-  pool-replaced; the fresh identity re-runs the setup — same failure
-  profile as before the change.
+- `age_graph_store.py`: a per-acquisition `search_path` sentinel. One
+  probe statement reads `search_path` (ag_catalog persists per physical
+  connection across releases) and sets the tenant GUC in the same round
+  trip; a set-up session skips `LOAD 'age'` + search_path entirely
+  (steady state 3 → 1 round trips per call). The tenant GUC still resets
+  on release (pinned lifecycle test green unmodified).
 
 ## Loop semantics preserved (measured, both engines)
 
