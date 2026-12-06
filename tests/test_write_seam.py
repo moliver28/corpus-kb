@@ -107,6 +107,59 @@ def test_save_overrides_the_seam_with_the_wake() -> None:
     assert "notify_write" in source, "the save override lost the write wake"
 
 
+class _RecorderBridgePool:
+    """Pool-shaped fake for the postgres mock engine.
+
+    ``fetch`` bridges to the real SQLite recorder and answers with
+    asyncpg-shaped row mappings, so the legacy pool SELECT path decodes
+    through the real Mapper exactly as the Postgres engine would.
+    """
+
+    def __init__(self, recorder: Any) -> None:
+        self._recorder = recorder
+
+    async def fetch(self, sql: str, *args: Any) -> list[Any]:
+        await asyncio.sleep(0)
+        start = int(args[0]) if args else 0
+        limit = int(args[1]) if len(args) > 1 else 500
+        notifications = self._recorder.select_notifications(
+            start=start, limit=limit, inclusive_of_start=False
+        )
+        return [
+            {
+                "notification_id": n.id,
+                "originator_id": n.originator_id,
+                "originator_version": n.originator_version,
+                "topic": n.topic,
+                "state": n.state,
+            }
+            for n in notifications
+        ]
+
+    async def fetchrow(self, sql: str, *args: Any) -> Any:
+        return None
+
+    async def fetchval(self, sql: str, *args: Any) -> Any:
+        return None
+
+    async def execute(self, sql: str, *args: Any) -> str:
+        return "INSERT 0 1"
+
+
+def _reader_for_engine(engine: str, app: Any) -> Any:
+    """The real EventReader per engine over one real CorpusApplication.
+
+    The events are always WRITTEN through the real recorder; the engine
+    switch only changes the READ side: duckdb reads the recorder
+    directly, postgres reads the pool SELECT path through the bridge.
+    """
+    if engine == "postgres":
+        return EventReader(
+            pool=_RecorderBridgePool(app.recorder), mapper=app.mapper, events_table="stub"
+        )
+    return EventReader(pool=None, mapper=app.mapper, events_table="stub", recorder=app.recorder)
+
+
 async def test_save_sets_the_write_wake(tmp_path: Path, reset_wake: None) -> None:
     """One save releases one waiter before save returns."""
     app = _sqlite_app(tmp_path)
@@ -119,7 +172,10 @@ async def test_save_sets_the_write_wake(tmp_path: Path, reset_wake: None) -> Non
     assert fired, "a successful event append did not set the write wake"
 
 
-async def test_write_to_projection_lag_under_100ms(tmp_path: Path, reset_wake: None) -> None:
+@pytest.mark.parametrize("engine", ["postgres", "duckdb"])
+async def test_write_to_projection_lag_under_100ms(
+    engine: str, tmp_path: Path, reset_wake: None
+) -> None:
     """An in-process write is projected in under 100 ms (design F4)."""
     app = _sqlite_app(tmp_path)
     gateway = _CountingGateway()
@@ -129,7 +185,7 @@ async def test_write_to_projection_lag_under_100ms(tmp_path: Path, reset_wake: N
         dlq=DLQHandler(gateway=gateway),
         gateway=gateway,
     )
-    reader = EventReader(pool=None, mapper=app.mapper, events_table="stub", recorder=app.recorder)
+    reader = _reader_for_engine(engine, app)
     task = asyncio.create_task(projection.run(TENANT, reader))
     while gateway.fetchrow_calls < 1:
         await asyncio.sleep(0.001)

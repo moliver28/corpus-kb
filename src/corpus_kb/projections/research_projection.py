@@ -198,7 +198,14 @@ class ResearchProjection:
                 await asyncio.sleep(5.0)
 
     def stop(self) -> None:
+        """Stop the subscription loop.
+
+        The wake releases a loop parked on its idle wait right away, so
+        ``stop`` lands within one tick instead of one idle period; the
+        spurious wake costs one empty read.
+        """
         self._running = False
+        get_write_wake().notify()
 
     async def _fail(self, notification: Any, tenant_id: Any, exc: Exception) -> None:
         await self._dlq.record_failure(

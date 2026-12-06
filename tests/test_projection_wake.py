@@ -34,9 +34,11 @@ from corpus_kb.projections.dlq import DLQHandler
 from corpus_kb.projections.documents_projection import DocumentsProjection
 from corpus_kb.projections.embed_projection import EmbedChunksProjection
 from corpus_kb.projections.event_reader import DomainNotification, EventReader
+from corpus_kb.projections.research_projection import ResearchProjection
 from corpus_kb.projections.wake import (
     IDLE_WAIT_SECONDS,
     WriteWake,
+    get_write_wake,
     notify_write,
     reset_write_wake,
 )
@@ -141,10 +143,13 @@ class _CountingReader:
 
 
 class _StoreReader:
-    """In-memory notification store the N-writes test appends to."""
+    """In-memory notification store the N-writes test appends to.
 
-    def __init__(self) -> None:
-        self.items: list[DomainNotification] = []
+    Two loops share one store by passing the same ``items`` list.
+    """
+
+    def __init__(self, items: list[DomainNotification] | None = None) -> None:
+        self.items: list[DomainNotification] = items if items is not None else []
         self.read_since_calls = 0
 
     def append(self, notification: DomainNotification) -> None:
@@ -335,6 +340,177 @@ async def test_documents_loop_survives_a_reader_error(
 
     assert alive, "the documents loop died on a reader error"
     assert reader.calls >= 3, "the loop kept reading after the error"
+
+
+class _GatedReader:
+    """Store reader that holds ONE chosen read behind a gate.
+
+    The gated read computes its result FIRST, then parks before
+    returning — the mid-pass hold: the result is pre-write, while the
+    save lands during the hold.
+    """
+
+    def __init__(self, store: _StoreReader, gate: asyncio.Event, gate_on_read: int) -> None:
+        self._store = store
+        self._gate = gate
+        self._gate_on_read = gate_on_read
+        self.calls = 0
+        self.gate_hit = False
+
+    def append(self, notification: DomainNotification) -> None:
+        self._store.append(notification)
+
+    async def read_since(self, last_sequence: int, limit: int = 200) -> list[Any]:
+        self.calls += 1
+        await asyncio.sleep(0)
+        rows = [n for n in self._store.items if n.notification_id > last_sequence][:limit]
+        if self.calls == self._gate_on_read and not self.gate_hit:
+            self.gate_hit = True
+            await self._gate.wait()
+        return rows
+
+
+async def test_write_reaches_a_parked_loop_and_a_mid_pass_loop(reset_wake: None) -> None:
+    """The round-2 P1 pin: one save reaches BOTH loops, no 30 s stall.
+
+    Deterministic reproduction of the starvation interleaving. Both
+    loops park once, so both register their wake slots. Warm-up write
+    W0 then leaves A parked again while B dispatches into its THIRD
+    read, which the gate holds AFTER it computed its (pre-write) empty
+    result — B is mid-pass with an unobserved wake slot. The real write
+    W1 lands and ``notify`` fires while B is held; loop A wakes and
+    consumes its own slot. When B is released it parks — and its own
+    slot must still carry the wake. The old shared-event shape failed
+    here: A's consume cleared the shared event, so B stalled a full
+    idle period (30 s) while the old poll bounded the same staleness at
+    1 s. Store-level fakes are engine-blind on purpose: the wake path
+    under test never touches the reader plumbing, and both engines'
+    readers are pinned by the idle tests above.
+    """
+    gateway_a = _CountingGateway()
+    gateway_b = _CountingGateway()
+    store = _StoreReader()
+    gate = asyncio.Event()
+    reader_a = _StoreReader(store.items)
+    reader_b = _GatedReader(store, gate, gate_on_read=3)
+
+    task_a = asyncio.create_task(_documents_projection(gateway_a).run(TENANT, reader_a))
+    task_b = asyncio.create_task(_documents_projection(gateway_b).run(TENANT, reader_b))
+
+    def inserts(gateway: _CountingGateway) -> int:
+        return sum("INSERT INTO documents" in sql for sql in gateway.executed)
+
+    # Settle: both loops complete their first pass and park on the wake,
+    # which registers each loop's slot.
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
+        if reader_a.read_since_calls >= 1 and reader_b.calls >= 1:
+            break
+        await asyncio.sleep(0.001)
+    await asyncio.sleep(0.05)
+
+    # Warm-up write W0: A projects it and re-parks; B dispatches into
+    # its gated third read.
+    store.append(_notification(1))
+    notify_write()
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
+        if inserts(gateway_a) >= 1 and inserts(gateway_b) >= 1:
+            break
+        await asyncio.sleep(0.001)
+    assert inserts(gateway_a) >= 1 and inserts(gateway_b) >= 1, "warm-up write projected"
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
+        if reader_a.read_since_calls >= 2 and reader_b.gate_hit:
+            break
+        await asyncio.sleep(0.001)
+    assert reader_b.gate_hit, "loop B never reached its gated mid-pass read"
+
+    started = time.monotonic()
+    store.append(_notification(2))
+    notify_write()
+    await asyncio.sleep(0.05)  # loop A wakes, consumes its own slot, projects W1
+    gate.set()  # release B: its held read returns the pre-write empty result
+
+    deadline = time.monotonic() + 10.0
+    while time.monotonic() < deadline:
+        if inserts(gateway_a) >= 2 and inserts(gateway_b) >= 2:
+            break
+        await asyncio.sleep(0.001)
+    elapsed = time.monotonic() - started
+    task_a.cancel()
+    task_b.cancel()
+    await asyncio.gather(task_a, task_b, return_exceptions=True)
+
+    assert inserts(gateway_a) >= 2, "the parked loop missed W1"
+    assert inserts(gateway_b) >= 2, "the mid-pass loop stalled on W1"
+    assert elapsed < 10.0, f"both loops took {elapsed:.2f} s — must be well under one idle period"
+
+
+async def test_one_waiters_consume_does_not_blind_another(reset_wake: None) -> None:
+    """Unit pin: every registered waiter observes every notify.
+
+    One waiter's ``consume`` clears only its own slot, so a concurrent
+    waiter on the SAME notify still fires, and later notifies still
+    reach both slots.
+    """
+    results: list[int] = []
+
+    async def waiter(idx: int) -> None:
+        wake = get_write_wake()
+        if await wake.wait(timeout=2.0):
+            wake.consume()
+            results.append(idx)
+
+    first_pair = [asyncio.create_task(waiter(1)), asyncio.create_task(waiter(2))]
+    await asyncio.sleep(0)
+    notify_write()
+    await asyncio.gather(*first_pair)
+    assert sorted(results) == [1, 2], "one notify must reach every registered waiter"
+
+    second_pair = [asyncio.create_task(waiter(3)), asyncio.create_task(waiter(4))]
+    await asyncio.sleep(0)
+    notify_write()
+    await asyncio.gather(*second_pair)
+    assert sorted(results) == [1, 2, 3, 4], "a consume must never blind another waiter"
+
+
+async def test_embed_stop_wakes_the_parked_loop(reset_wake: None) -> None:
+    """``stop()`` ends a parked embed loop within one tick, not one idle period."""
+    gateway = _CountingGateway()
+    reader = _reader_for_engine("duckdb", _PostgresPool(), _FakeRecorder())
+    projection = _embed_projection(gateway)
+    task = asyncio.create_task(projection.run(TENANT, reader))
+    while reader.read_since_calls < 1:
+        await asyncio.sleep(0.001)
+    await asyncio.sleep(0.01)  # parked on the real 30 s wait
+
+    started = time.monotonic()
+    projection.stop()
+    await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), 5.0)
+    assert time.monotonic() - started < 5.0, "stop() left the parked loop waiting"
+
+
+async def test_research_stop_wakes_the_parked_loop(reset_wake: None) -> None:
+    """``stop()`` ends a parked research loop within one tick, not one idle period."""
+    gateway = _CountingGateway()
+    reader = _reader_for_engine("duckdb", _PostgresPool(), _FakeRecorder())
+    projection = ResearchProjection(
+        pool=None,
+        checkpoint=CheckpointManager(gateway=gateway),
+        dlq=DLQHandler(gateway=gateway),
+        embedder=_FakeEmbedder(),
+        gateway=gateway,
+    )
+    task = asyncio.create_task(projection.run(reader))
+    while reader.read_since_calls < 1:
+        await asyncio.sleep(0.001)
+    await asyncio.sleep(0.01)  # parked on the real 30 s wait
+
+    started = time.monotonic()
+    projection.stop()
+    await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), 5.0)
+    assert time.monotonic() - started < 5.0, "stop() left the parked loop waiting"
 
 
 def test_idle_period_is_thirty_seconds_module_constant() -> None:

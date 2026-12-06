@@ -186,11 +186,10 @@ class EmbedChunksProjection:
         """Main loop: wait on the write wake, then read the event sequence.
 
         ``reader`` is an EventReader bound to the eventsourcing Mapper.
-        Events belonging to other tenants advance the shared checkpoint
-        position without being projected. The loop waits on the write
-        wake with a timeout instead of a fixed poll (design F4): an
-        in-process write is seen within milliseconds, a quiet minute
-        costs one pass.
+        Foreign-tenant events advance the shared checkpoint without
+        being projected. The loop waits on the write wake with a timeout
+        instead of a fixed poll (design F4): an in-process write is seen
+        within milliseconds, a quiet minute costs one pass.
         """
         self._running = True
         logger.info("EmbedChunksProjection started for tenant %s", tenant_id)
@@ -221,8 +220,9 @@ class EmbedChunksProjection:
                 await asyncio.sleep(5.0)
 
     def stop(self) -> None:
-        """Stop the projection loop."""
+        """Stop the loop; the wake releases a parked wait within one tick."""
         self._running = False
+        get_write_wake().notify()
         logger.info("EmbedChunksProjection stopping")
 
 
