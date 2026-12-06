@@ -139,14 +139,73 @@ def test_writeback_calls_the_seam(tmp_path, monkeypatch):
     assert load_config()["embedding"]["model"] == "model-z"
 
 
-def test_ontology_warm_load_returns_same_instance(tmp_path):
-    """The parsed ontology is computed once per file state."""
+def test_write_atomic_calls_the_seam(tmp_path, monkeypatch):
+    """The calibrate writer clears the cache after every successful write."""
+    import corpus_kb.tools.config_edit as config_edit
+
+    calls: list[str] = []
+    real_invalidate = config_edit.invalidate_config_cache
+
+    def spy() -> None:
+        calls.append("called")
+        real_invalidate()
+
+    monkeypatch.setattr(config_edit, "invalidate_config_cache", spy)
+    config_file = _config_with_model(tmp_path / "config.yaml", "model-a")
+    assert load_config()["embedding"]["model"] == "model-a"
+    pinned = _mtime_ns(config_file)
+
+    config_edit.write_atomic(config_file, "embedding:\n  model: model-z\n")
+    os.utime(config_file, ns=(pinned, pinned))  # simulate a fast-write collision
+    assert calls, "write_atomic must call invalidate_config_cache()"
+    assert load_config()["embedding"]["model"] == "model-z"
+
+
+def test_setup_user_config_writer_calls_the_seam(tmp_path, monkeypatch):
+    """The setup user-config writer clears the cache after every write."""
+    import corpus_kb._setup.setup_steps as setup_steps
+
+    calls: list[str] = []
+    real_invalidate = setup_steps.invalidate_config_cache
+
+    def spy() -> None:
+        calls.append("called")
+        real_invalidate()
+
+    monkeypatch.setattr(setup_steps, "invalidate_config_cache", spy)
+    monkeypatch.setattr(setup_steps, "DEFAULT_CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(setup_steps, "DEFAULT_CONFIG_PATH", tmp_path / "config.yaml")
+
+    config = {"embedding": {"model": "model-a"}}
+    assert setup_steps.setup_update_config(config, "cpu", apply=True) == 0
+    assert calls, "setup_update_config must call invalidate_config_cache()"
+    assert (tmp_path / "config.yaml").exists()
+
+
+def test_ontology_warm_load_returns_a_detached_copy(tmp_path):
+    """One parse per file state; every caller gets its own validated copy."""
     ontology_file = tmp_path / "ontology.yaml"
     ontology_file.write_text(_MIN_ONTOLOGY_V1, encoding="utf-8")
 
     first = load_ontology(ontology_file)
-    assert load_ontology(ontology_file) is first
+    second = load_ontology(ontology_file)
+    assert first == second
+    assert first is not second
     assert first.entity_types == ["Person"]
+
+
+def test_ontology_caller_mutation_cannot_poison_the_cache(tmp_path):
+    """Mutating a loaded ontology touches only that copy; the cache stays clean."""
+    ontology_file = tmp_path / "ontology.yaml"
+    ontology_file.write_text(_MIN_ONTOLOGY_V1, encoding="utf-8")
+
+    first = load_ontology(ontology_file)
+    first.entity_types.append("HACK")
+    first.version = "poison"
+
+    second = load_ontology(ontology_file)
+    assert second.entity_types == ["Person"]
+    assert second.version is None
 
 
 def test_ontology_edit_invalidates(tmp_path):

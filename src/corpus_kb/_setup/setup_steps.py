@@ -27,6 +27,7 @@ import yaml
 from corpus_kb._setup.install_state import DEFAULT_CONFIG_DIR, DEFAULT_CONFIG_PATH
 from corpus_kb._setup.profiles import load_installer_profiles
 from corpus_kb._setup.setup_common import install_surface
+from corpus_kb.config import invalidate_config_cache
 from corpus_kb.install_layout import extra_install_command
 from corpus_kb.storage.sql_ident import sql_identifier
 
@@ -206,8 +207,7 @@ async def install_database(conn_str: str, apply: bool) -> int:
         conn = await asyncpg.connect(maintenance_dsn, timeout=5)
         exists = await conn.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", dbname)
         if not exists:
-            statements = {"create_db": "CREATE DATABASE " + sql_identifier(dbname)}
-            await conn.execute(statements["create_db"])
+            await conn.execute("CREATE DATABASE " + sql_identifier(dbname))
             print(f"  Created database {dbname}")
         else:
             print(f"  Database {dbname} already exists")
@@ -300,6 +300,7 @@ def write_config(profile: str, config: dict[str, Any], force: bool) -> int:
 
     DEFAULT_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     DEFAULT_CONFIG_PATH.write_text(yaml.safe_dump(output, sort_keys=False), encoding="utf-8")
+    invalidate_config_cache()
     print(f"  Wrote {DEFAULT_CONFIG_PATH}")
     return 0
 
@@ -325,13 +326,12 @@ def setup_update_config(config: dict[str, Any], profile: str, apply: bool) -> in
         existing = yaml.safe_load(DEFAULT_CONFIG_PATH.read_text(encoding="utf-8")) or {}
         if isinstance(existing, dict):
             # Preserve user values; only backfill missing top-level sections.
-            for key, value in output.items():
-                if key not in existing:
-                    existing[key] = value
+            existing.update({k: v for k, v in output.items() if k not in existing})
             output = existing
 
     DEFAULT_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     DEFAULT_CONFIG_PATH.write_text(yaml.safe_dump(output, sort_keys=False), encoding="utf-8")
+    invalidate_config_cache()
     print(f"  Wrote {DEFAULT_CONFIG_PATH}")
     return 0
 
