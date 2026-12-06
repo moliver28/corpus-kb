@@ -49,7 +49,7 @@ def test_load_marimo_missing_extra_is_typed_error(monkeypatch: pytest.MonkeyPatc
 def test_mount_reports_false_without_the_extra(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    monkeypatch.setattr(console, "_import_module", _missing_import)
+    monkeypatch.setattr(console, "_find_spec", lambda name: None)
     with caplog.at_level("INFO"):
         assert mount_notebooks(SimpleNamespace(), "notebooks") is False
     assert "corpus-kb[notebook]" in caplog.text
@@ -59,52 +59,91 @@ def test_mount_reports_false_when_directory_missing() -> None:
     assert mount_notebooks(SimpleNamespace(), "no/such/directory") is False
 
 
-def test_mount_reports_false_when_marimo_is_broken(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_a_broken_marimo_answers_503_on_first_use_and_never_raises(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """F5(c): a broken extra defers to first use; the server never dies."""
+    monkeypatch.setattr(console, "_find_spec", lambda name: object())
+
     def broken_builder() -> object:
         raise RuntimeError("marimo exploded")
 
     monkeypatch.setattr(
         console, "_import_module", lambda name: SimpleNamespace(create_asgi_app=broken_builder)
     )
-    assert mount_notebooks(SimpleNamespace(), "notebooks") is False
+    mounted: list[object] = []
+    app = SimpleNamespace(mount=lambda path, asgi: mounted.append(asgi))
+    with caplog.at_level("WARNING"):
+        assert mount_notebooks(app, "notebooks") is True
+    assert len(mounted) == 1
+    sent: list[dict[str, object]] = []
+
+    async def send(message: dict[str, object]) -> None:
+        sent.append(message)
+
+    async def receive() -> dict[str, str]:
+        return {"type": "http.request"}
+
+    await mounted[0]({"type": "http", "path": "/notebooks/"}, receive, send)
+    assert sent[0]["status"] == 503
+
+    sent2: list[dict[str, object]] = []
+
+    async def send2(message: dict[str, object]) -> None:
+        sent2.append(message)
+
+    await mounted[0]({"type": "http", "path": "/notebooks/"}, receive, send2)
+    assert sent2[0]["status"] == 503, "the second request retries the build, stays honest"
+    assert "marimo exploded" in caplog.text
 
 
 def test_mount_never_kills_the_server_when_app_rejects(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def build() -> object:
-        return object()
-
-    def fake_with_dynamic_directory(*, path: str, directory: str) -> SimpleNamespace:
-        assert path == NOTEBOOKS_MOUNT_PATH
-        return SimpleNamespace(build=build)
-
-    builder = SimpleNamespace(with_dynamic_directory=fake_with_dynamic_directory)
-    monkeypatch.setattr(
-        console, "_import_module", lambda name: SimpleNamespace(create_asgi_app=lambda: builder)
-    )
+    monkeypatch.setattr(console, "_find_spec", lambda name: object())
     app = SimpleNamespace(mount=lambda _p, _a: (_ for _ in ()).throw(RuntimeError("no mount")))
     assert mount_notebooks(app, "notebooks") is False
 
 
-def test_mount_success_path_mounts_the_marimo_app(monkeypatch: pytest.MonkeyPatch) -> None:
-    mounted: list[tuple[str, object]] = []
-    marimo_app = object()
+async def test_mount_builds_the_marimo_app_once_on_first_use(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """F5(c) call-count pin: N requests, exactly ONE marimo build."""
+    monkeypatch.setattr(console, "_find_spec", lambda name: object())
+    builds: list[int] = []
+    served: list[str] = []
+
+    async def fake_asgi(scope: object, receive: object, send: object) -> None:
+        served.append(str(scope))
 
     def build() -> object:
-        return marimo_app
+        builds.append(1)
+        return fake_asgi
 
     def fake_with_dynamic_directory(*, path: str, directory: str) -> SimpleNamespace:
         assert path == NOTEBOOKS_MOUNT_PATH
+        assert directory == "notebooks"
         return SimpleNamespace(build=build)
 
     builder = SimpleNamespace(with_dynamic_directory=fake_with_dynamic_directory)
     monkeypatch.setattr(
         console, "_import_module", lambda name: SimpleNamespace(create_asgi_app=lambda: builder)
     )
-    app = SimpleNamespace(mount=lambda path, asgi: mounted.append((path, asgi)))
+    mounted: list[object] = []
+    app = SimpleNamespace(mount=lambda path, asgi: mounted.append(asgi))
     assert mount_notebooks(app, "notebooks") is True
-    assert mounted == [(NOTEBOOKS_MOUNT_PATH, marimo_app)]
+    assert builds == []  # F5(c): nothing imported or built at start
+
+    async def receive() -> dict[str, str]:
+        return {"type": "http.request"}
+
+    async def send(message: dict[str, object]) -> None:
+        return None
+
+    for _ in range(3):
+        await mounted[0]({"type": "http", "path": "/notebooks/x"}, receive, send)
+    assert builds == [1], f"three requests rebuilt the app: {len(builds)}"
+    assert len(served) == 3
 
 
 # ---------------------------------------------------------------------------

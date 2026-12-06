@@ -41,13 +41,16 @@ def _generate(
     ``temperature`` defaults to the greedy 0 — the U35 judgment-distribution
     sampling path is the only caller that raises it. ``seed`` rides the
     options only when given (T1 ``coding.judgment_seed``).
+
+    The client comes from the F5(a) process pool: N calls reuse one client
+    per base URL instead of building one per call.
     """
-    from ollama import Client
+    from corpus_kb.ollama_pool import client_for
 
     options: dict[str, Any] = {"temperature": temperature}
     if seed is not None:
         options["seed"] = seed
-    response = Client(host=base_url, timeout=CODER_GENERATE_TIMEOUT_SECONDS).generate(
+    response = client_for(base_url, CODER_GENERATE_TIMEOUT_SECONDS).generate(
         model=model,
         prompt=window,
         stream=False,

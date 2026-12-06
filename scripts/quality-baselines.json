@@ -157,7 +157,7 @@
     "present_setup_pip_invocations_max": 0,
     "present_foreign_hosts": 0,
     "idle_sql_reads_delta_max": 30,
-    "idle_tree_rss_bytes_max": 250000000,
+    "idle_tree_rss_bytes_max": 200000000,
     "present_setup_seconds_max": 300,
     "present_ingest_seconds_max": 600,
     "present_search_seconds_max": 60

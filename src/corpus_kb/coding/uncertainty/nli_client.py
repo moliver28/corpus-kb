@@ -78,10 +78,11 @@ def _generate(prompt: str, model: str, base_url: str) -> str:
 
     The explicit timeout is load-bearing: without it a server that accepts
     the connection but never responds blocks the worker thread forever.
+    The client comes from the F5(a) process pool (one per base URL).
     """
-    from ollama import Client
+    from corpus_kb.ollama_pool import client_for
 
-    response = Client(host=base_url, timeout=NLI_TIMEOUT_SECONDS).generate(
+    response = client_for(base_url, NLI_TIMEOUT_SECONDS).generate(
         model=model,
         prompt=prompt,
         stream=False,
