@@ -78,14 +78,14 @@ def isolated_apps(monkeypatch):
 
 
 def test_postgres_env_is_byte_identical_to_snapshot():
-    from corpus_kb.domain.application import _eventsourcing_env
+    from corpus_kb.domain.events_tables import _eventsourcing_env
 
     for dsn, expected in PG_ENV_SNAPSHOTS.items():
         assert _eventsourcing_env("postgres", dsn) == expected
 
 
 def test_duckdb_env_uses_sqlite_module_and_sidecar_path(tmp_path):
-    from corpus_kb.domain.application import _eventsourcing_env
+    from corpus_kb.domain.events_tables import _eventsourcing_env
 
     target = tmp_path / "kb.duckdb"
     env = _eventsourcing_env("duckdb", f"duckdb:///{target.as_posix()}")
@@ -96,7 +96,7 @@ def test_duckdb_env_uses_sqlite_module_and_sidecar_path(tmp_path):
 
 
 def test_unknown_backend_raises_config_error():
-    from corpus_kb.domain.application import _eventsourcing_env
+    from corpus_kb.domain.events_tables import _eventsourcing_env
 
     with pytest.raises(ConfigError) as exc:
         _eventsourcing_env("oracle", "oracle://x/y")
@@ -123,7 +123,7 @@ def test_unknown_backend_raises_config_error():
 )
 def test_sqlite_path_from_conn_str(conn_str, expected):
     """Every input form lands on the sidecar beside the analytics file."""
-    from corpus_kb.domain.application import _eventsourcing_env
+    from corpus_kb.domain.events_tables import _eventsourcing_env
 
     env = _eventsourcing_env("duckdb", conn_str)
     assert env["SQLITE_DBNAME"] == expected

@@ -6,14 +6,17 @@ The backend picks the eventsourcing persistence module:
 
 The eventsourcing library owns event_store + snapshot_store tables.
 Our custom projection tables (documents, chunks, vectors, etc.) are
-updated by async projections that subscribe to events.
+updated by async projections that subscribe to events. The bootstrap
+env builders live beside the tables probe in ``events_tables``; this
+module owns the app lifecycle and the ONE write seam (``save``, the
+wake that moves the projection loops, design F4).
 
 Usage:
     from corpus_kb.domain.application import get_app
     app = get_app()                          # postgres, DSN from config/env
     app = get_app(dsn, backend="duckdb")     # sqlite sidecar beside the .duckdb
     doc = Document(tenant_id=..., source='test.py', source_type='code')
-    app.save(doc)  # persists events to the store
+    app.save(doc)  # persists events to the store, then wakes the projections
 """
 
 from __future__ import annotations
@@ -22,62 +25,16 @@ import logging
 import os
 import threading
 from typing import Any
-from urllib.parse import urlparse
 
 from eventsourcing.application import Application
+from eventsourcing.domain import DomainEventProtocol, MutableOrImmutableAggregate
+from eventsourcing.persistence import Recording
 
-from corpus_kb.errors import ConfigError
+from corpus_kb.domain.events_tables import _eventsourcing_env, events_create_table_flag
 
 logger = logging.getLogger(__name__)
 
 AppKey = tuple[str, str]
-
-
-def _postgres_env(conn_str: str) -> dict[str, str]:
-    """Parse a Postgres connection string into env vars for eventsourcing.
-
-    Args:
-        conn_str: e.g. postgresql://corpus_user:corpus_pass@localhost:5432/corpus_kb
-
-    Returns:
-        Dict of eventsourcing env vars (POSTGRES_HOST, POSTGRES_PORT, etc.)
-    """
-    parsed = urlparse(conn_str)
-    return {
-        "PERSISTENCE_MODULE": "eventsourcing.postgres",
-        "POSTGRES_DBNAME": parsed.path.lstrip("/"),
-        "POSTGRES_HOST": parsed.hostname or "localhost",
-        "POSTGRES_PORT": str(parsed.port or 5432),
-        "POSTGRES_USER": parsed.username or "corpus_user",
-        "POSTGRES_PASSWORD": parsed.password or "",
-        "POSTGRES_SCHEMA": "public",
-    }
-
-
-def _sqlite_env(conn_str: str) -> dict[str, str]:
-    """Build the env for the eventsourcing.sqlite module.
-
-    SQLITE_DBNAME is the sidecar file BESIDE the analytics .duckdb —
-    ``storage.duckdb_support.events_sidecar_path`` owns the name, the
-    same helper the migrate-data legs write to. One derivation: a
-    verified migrate plus a backend flip reopens the SAME store, never
-    the locked DuckDB file itself.
-    """
-    from corpus_kb.storage.duckdb_support import events_sidecar_path
-
-    return {
-        "PERSISTENCE_MODULE": "eventsourcing.sqlite",
-        "SQLITE_DBNAME": events_sidecar_path(conn_str),
-    }
-
-
-def _eventsourcing_env(backend: str, conn_str: str) -> dict[str, str]:
-    """Build the eventsourcing env for one backend ('postgres' | 'duckdb')."""
-    if backend == "postgres":
-        return _postgres_env(conn_str)
-    if backend == "duckdb":
-        return _sqlite_env(conn_str)
-    raise ConfigError(f"Unknown event-store backend {backend!r}. Use 'postgres' or 'duckdb'.")
 
 
 class CorpusApplication(Application):
@@ -101,8 +58,6 @@ class CorpusApplication(Application):
         env = _eventsourcing_env(backend, connection_string)
         # F-10: the flag is probed, not static — the library's DDL runs
         # only when a probed event table is actually missing.
-        from corpus_kb.domain.events_tables import events_create_table_flag
-
         env["CREATE_TABLE"] = events_create_table_flag(connection_string, backend)
         # Auto-snapshot the Document aggregate (todo-11 STEP 0, item (h)).
         # The interval is read from env AT CONSTRUCTION and bound to THIS
@@ -121,6 +76,24 @@ class CorpusApplication(Application):
             self.snapshotting_intervals = {Document: interval}
             env["IS_SNAPSHOTTING_ENABLED"] = "y"
         super().__init__(env=env)
+
+    def save(
+        self,
+        *objs: MutableOrImmutableAggregate[Any] | DomainEventProtocol[Any] | None,
+        **kwargs: Any,
+    ) -> list[Recording[Any]]:
+        """Persist aggregates, then wake the projection loops (design F4).
+
+        This is the ONE seam every event-producing write crosses: the
+        wake fires only after a successful append, so a failed save
+        never wakes the loops, and the loops re-check the store within
+        milliseconds instead of a full poll second.
+        """
+        recordings = super().save(*objs, **kwargs)
+        from corpus_kb.projections.wake import notify_write
+
+        notify_write()
+        return recordings
 
 
 _apps: dict[AppKey, CorpusApplication] = {}
