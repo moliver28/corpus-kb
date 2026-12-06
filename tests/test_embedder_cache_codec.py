@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from corpus_kb.rag.embedder_cache import SCHEMA_EMBEDDING_WIDTH, _vector_of, _vector_value
 
 _DIM = SCHEMA_EMBEDDING_WIDTH
@@ -127,3 +129,20 @@ def test_narrow_row_is_never_served() -> None:
     cache = EmbeddingCache(NarrowGateway(), "qwen3-embedding:4b", _DIM)
     found = asyncio.run(cache.lookup(["k1"]))
     assert found == {}
+
+
+def test_malformed_text_raises_value_error() -> None:
+    """Malformed halfvec text raises ``ValueError`` (the shipped behavior).
+
+    The text branch maps ``float`` over the comma parts, so a part that
+    is not float text raises. The cache treats the raise as a miss with
+    a logged warning; these pins hold the raise at the codec itself.
+    """
+    for raw in ("1e,", "abc"):
+        with pytest.raises(ValueError):
+            _vector_of({"vector": raw})
+
+
+def test_single_element_text_stays_green() -> None:
+    """The one-element edge decodes: strip eats both brackets."""
+    assert _vector_of({"vector": "[1.5]"}) == [1.5]

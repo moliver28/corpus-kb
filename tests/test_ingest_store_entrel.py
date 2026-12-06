@@ -1,12 +1,13 @@
 """DuckDB entity/relation batch writes keep the loop's row semantics (W3-b).
 
 The per-row loop in ``PostgresIngestStore.store_entities``/``store_relations``
-became one probe SELECT + one ``executemany`` (``ingest_store_entrel``).
+became ONE ``INSERT .. SELECT unnest .. RETURNING`` statement per write
+(``ingest_store_entrel``).
 These tests pin the contract on a real migrated DuckDB file: first-stored
 row wins per key, a known entity row is fetched and never rewritten (the
 FK wall), relation conflicts insert-only with an honest landed count, and
 NULL ``chunk_id`` keys stay distinct so they insert every time. One
-statement-order double pins probe-before-insert under one transaction.
+statement-count double pins one INSERT per write under one transaction.
 """
 
 from __future__ import annotations

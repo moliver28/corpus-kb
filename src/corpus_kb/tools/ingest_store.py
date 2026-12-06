@@ -411,8 +411,8 @@ class PostgresIngestStore:
         if not self._sql.is_duckdb:
             async with self._gateway.transaction(self._tenant_id) as tx:
                 return await ingest_batch.upsert_entities(tx, self._tenant_id, entities)
-        # DuckDB batch arm (W3-b): one conflict probe, one executemany.
-        # The known row is FETCHED, never rewritten (the FK wall above).
+        # DuckDB batch arm (W3-b): ONE INSERT..SELECT unnest..RETURNING,
+        # DO NOTHING. A skipped key is FETCHED, never rewritten (FK wall).
         return await store_entities_duckdb(self._gateway, self._tenant_id, entities)
 
     async def store_relations(
@@ -435,8 +435,8 @@ class PostgresIngestStore:
                 return await ingest_batch.insert_relations(
                     tx, self._tenant_id, relations, model_version, prompt_version
                 )
-        # DuckDB batch arm (W3-b): one conflict probe, one executemany;
-        # insert-only, so the count is the rows that landed.
+        # DuckDB batch arm (W3-b): ONE INSERT..SELECT unnest..RETURNING,
+        # DO NOTHING; insert-only, so the count is the rows that landed.
         return await store_relations_duckdb(
             self._gateway, self._tenant_id, relations, model_version, prompt_version
         )

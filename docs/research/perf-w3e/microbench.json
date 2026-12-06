@@ -1,0 +1,15 @@
+{
+  "title": "W3-e numpy-candidate microbench (recorded numbers)",
+  "provenance": "Transcribed exactly from the microbench table in notes.md. The original probe output was not persisted.",
+  "conditions": "1000 ops, best of 3 repeats, per-op ms; one machine, one session (Windows 11, Python 3.11.15, numpy 2.4.6); see notes.md",
+  "decode_per_op_ms": {
+    "current_base_list_comp_float_split": 0.4442,
+    "np_array_split_float64_tolist": 0.4645,
+    "np_fromstring_sep_comma_float64_tolist": 1.1069,
+    "json_loads": 0.8731
+  },
+  "encode_per_op_ms": {
+    "current_base_repr_join": 1.6484,
+    "np_asarray_tolist_map_repr_join": 1.6571
+  }
+}
