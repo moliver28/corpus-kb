@@ -321,6 +321,11 @@ class _FakeDuckDbGateway:
         del sql, args
         return []
 
+    async def fetchval(self, sql: str, *args: object) -> object:
+        """The FTS stamp read; None = no stamp, so the rebuild still runs."""
+        del sql, args
+        return None
+
 
 async def test_duckdb_startup_mounts_the_spa_through_the_same_seam(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
