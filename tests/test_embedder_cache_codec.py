@@ -144,5 +144,5 @@ def test_malformed_text_raises_value_error() -> None:
 
 
 def test_single_element_text_stays_green() -> None:
-    """The one-element edge decodes: strip eats both brackets."""
+    """The one-element edge decodes: strip removes both brackets."""
     assert _vector_of({"vector": "[1.5]"}) == [1.5]

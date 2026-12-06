@@ -315,10 +315,11 @@ Do not set one from a single sample at ×1.15.
 Ms-scale probe ceilings (W3 application record): W3 set the ms-scale
 `bench_ops_*` rows from observed CI samples of the shipped code. The
 applied formula: slower of the observed CI samples × 1.19, rounded UP
-to one decimal, and never below any observed CI sample. A later slower
-sample re-seats the row (W3-a: the 173.6 pin failed at 197.5434, so
-the row moved to 235.1). W3-b, W3-c, and W3-e applied the same rule to
-their rows. The seat policy — how many samples set a row — stays open,
+at the row's own decimal convention (one decimal on the ms-scale
+rows), and never below any observed CI sample. A later slower sample
+re-seats the row (W3-a: the 173.6 pin failed at 197.5434, so the row
+moved to 235.1). W3-b, W3-c, and W3-e applied the same rule to their
+rows. The seat policy — how many samples set a row — stays open,
 pending an owner ruling. This paragraph records the formula as
 applied; it does not set a sample-count policy.
 

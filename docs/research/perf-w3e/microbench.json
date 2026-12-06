@@ -6,10 +6,12 @@
     "current_base_list_comp_float_split": 0.4442,
     "np_array_split_float64_tolist": 0.4645,
     "np_fromstring_sep_comma_float64_tolist": 1.1069,
-    "json_loads": 0.8731
+    "json_loads": 0.8731,
+    "shipped_winner_list_map_float_split": 0.4148
   },
   "encode_per_op_ms": {
     "current_base_repr_join": 1.6484,
-    "np_asarray_tolist_map_repr_join": 1.6571
+    "np_asarray_tolist_map_repr_join": 1.6571,
+    "shipped_winner_json_dumps_compact_separators": 1.4219
   }
 }
