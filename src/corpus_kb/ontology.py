@@ -154,9 +154,10 @@ def load_ontology(path: str | Path) -> Ontology:
     """Load and validate an ontology from a YAML file.
 
     Results are mtime-keyed cached (perf program W3-d): one parse per
-    file state, keyed ``(resolved path, mtime_ns, size)``; the same file
-    state returns the same validated instance. A rewritten file gets a
-    new key; ``invalidate_ontology_cache`` is the writer seam.
+    file state, keyed ``(resolved path, mtime_ns, size)``. The same file
+    state returns a validated copy of that one parse, on a hit and on a
+    miss, so a caller can never mutate the cached instance. A rewritten
+    file gets a new key; ``invalidate_ontology_cache`` is the writer seam.
 
     Args:
         path: Path to the YAML ontology file.
@@ -174,7 +175,7 @@ def load_ontology(path: str | Path) -> Ontology:
     key = _ontology_cache_key(file_path)
     cached = _ONTOLOGY_CACHE.get(key)
     if cached is not None:
-        return cached
+        return cached.model_copy(deep=True)
 
     with file_path.open() as f:
         raw: object = yaml.safe_load(f) or {}
@@ -197,7 +198,7 @@ def load_ontology(path: str | Path) -> Ontology:
     except Exception as exc:
         raise ValueError(f"Malformed ontology file {path}: {exc}") from exc
     _ONTOLOGY_CACHE[key] = ontology
-    return ontology
+    return ontology.model_copy(deep=True)
 
 
 # One entry per loaded ontology file state (perf program W3-d): the parse
