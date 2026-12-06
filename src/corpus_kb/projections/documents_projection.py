@@ -30,6 +30,7 @@ from corpus_kb.projections._gateway import resolve_gateway
 from corpus_kb.projections.checkpoint import CheckpointManager
 from corpus_kb.projections.dlq import DLQHandler
 from corpus_kb.projections.ids import deterministic_chunk_id
+from corpus_kb.projections.wake import get_write_wake
 from corpus_kb.storage.dialect import DUCKDB, POSTGRES, Dialect
 from corpus_kb.storage.duckdb_gateway import DuckDbGateway
 from corpus_kb.storage.gateway import SqlGateway
@@ -37,6 +38,11 @@ from corpus_kb.storage.gateway import SqlGateway
 logger = logging.getLogger(__name__)
 
 PROJECTION_NAME = "DocumentsProjection"
+
+#: Seconds between retries after a loop error. A module constant like the
+#: wake's idle period: a config leaf costs a lockstep row for a path that
+#: only runs when the store is failing (design F4; tests shrink it).
+ERROR_BACKOFF_SECONDS = 5.0
 
 
 class DocumentsProjection:
@@ -102,25 +108,35 @@ class DocumentsProjection:
         """Catch-up loop over the global notification_id sequence.
 
         Other tenants' events still advance the shared checkpoint, so no
-        event is ever revisited or skipped.
+        event is ever revisited or skipped. The loop waits on the write
+        wake with a timeout instead of a fixed poll (design F4): an
+        in-process write is seen within milliseconds, a quiet minute
+        costs one pass, and a reader error backs off instead of ending
+        the loop.
         """
         logger.info("DocumentsProjection started for tenant %s", tenant_id)
+        wake = get_write_wake()
         while True:
-            cp = await self._checkpoint.get_checkpoint(PROJECTION_NAME, tenant_id)
-            last_sequence = int(cp["last_sequence"]) if cp and cp["last_sequence"] else 0
-            notifications = await reader.read_since(last_sequence, limit=200)
-            if not notifications:
-                await asyncio.sleep(1.0)
-                continue
-            for notification in notifications:
-                await dispatch_notification(
-                    notification,
-                    tenant_id,
-                    self._checkpoint,
-                    PROJECTION_NAME,
-                    self.process_event,
-                    resolve_owner=legacy_owner_resolver(reader),
-                )
+            try:
+                cp = await self._checkpoint.get_checkpoint(PROJECTION_NAME, tenant_id)
+                last_sequence = int(cp["last_sequence"]) if cp and cp["last_sequence"] else 0
+                notifications = await reader.read_since(last_sequence, limit=200)
+                if not notifications:
+                    if await wake.wait():
+                        wake.consume()
+                    continue
+                for notification in notifications:
+                    await dispatch_notification(
+                        notification,
+                        tenant_id,
+                        self._checkpoint,
+                        PROJECTION_NAME,
+                        self.process_event,
+                        resolve_owner=legacy_owner_resolver(reader),
+                    )
+            except Exception as exc:
+                logger.error("DocumentsProjection loop error: %s", exc)
+                await asyncio.sleep(ERROR_BACKOFF_SECONDS)
 
     async def _project_document(self, tenant_id: UUID, payload: dict[str, Any]) -> None:
         """Upsert into the documents table (title column, issue #222).
