@@ -14,7 +14,7 @@ a follow-up dead-code wave. No entry may be added without the same
 verification. The file is NEVER imported: it only parses for vulture.
 """
 
-# singleton getter/resetter seams (tests and wiring reach them by attribute): 19 name(s)
+# singleton getter/resetter seams (tests and wiring reach them by attribute): 21 name(s)
 set_research_pool
 reset_socket_server
 reset_coding_handler
@@ -34,6 +34,8 @@ get_documents_projection
 reset_documents_projection
 get_embed_projection
 reset_embed_projection
+cache_size
+reset_extractor_cache
 
 # Typer CLI commands (registered via decorator, dispatched by name): 17 name(s)
 _root
