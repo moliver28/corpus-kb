@@ -54,10 +54,13 @@ def _clean(raw: object) -> str:
 
 
 def _generate(prompt: str, model: str, base_url: str, seed: int) -> str:
-    """Blocking Ollama generate with one seed (worker thread)."""
-    from ollama import Client
+    """Blocking Ollama generate with one seed (worker thread).
 
-    response = Client(host=base_url, timeout=RESAMPLE_TIMEOUT_SECONDS).generate(
+    The client comes from the F5(a) process pool (one per base URL).
+    """
+    from corpus_kb.ollama_pool import client_for
+
+    response = client_for(base_url, RESAMPLE_TIMEOUT_SECONDS).generate(
         model=model,
         prompt=prompt,
         stream=False,
