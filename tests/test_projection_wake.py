@@ -553,4 +553,59 @@ def test_write_wake_wait_times_out_and_reports_idle() -> None:
 def reset_wake() -> Any:
     reset_write_wake()
     yield None
+
+
+# ---------------------------------------------------------------------------
+# Design F5(i): the warm pass runs beside the loops; the F4 idle budget
+# must still hold WITH the pass present. The pass itself must cost zero
+# SQL reads — everything it touches is HTTP, imports, and subprocesses.
+# ---------------------------------------------------------------------------
+
+
+def _patch_warm_pass_stubs(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
+    """Stub every warm-pass external; count seam touches."""
+    import corpus_kb.warm_pass as warm_pass
+
+    counts = {"probes": 0}
+
+    async def _probes() -> set[str]:
+        counts["probes"] += 1
+        return set()
+
+    monkeypatch.setattr(warm_pass, "_installed_ids", _probes)
+    monkeypatch.setattr(warm_pass, "_new_client", lambda url: None)
+    return counts
+
+
+@pytest.mark.parametrize("engine", ["postgres", "duckdb"])
+async def test_warm_pass_costs_zero_reads_and_idle_budget_holds(
+    engine: str, monkeypatch: pytest.MonkeyPatch, reset_wake: None
+) -> None:
+    """With the warm pass present, 60 idle seconds still cost at most 8 reads."""
+    import corpus_kb.warm_pass as warm_pass
+
+    _patch_warm_pass_stubs(monkeypatch)
+    gateway = _CountingGateway()
+    reader = _reader_for_engine(engine, _PostgresPool(), _FakeRecorder())
+
+    base = gateway.reads + reader.read_since_calls
+    report = await warm_pass.run_warm_pass(
+        {"embedding": {"base_url": "http://localhost:11434", "model": "m"}}
+    )
+    warm_reads = gateway.reads + reader.read_since_calls - base
+    assert warm_reads == 0, f"the warm pass made {warm_reads} SQL reads"
+    assert report.errors == []
+
+    docs_wake = _PacedWake()
+    embed_wake = _PacedWake()
+    monkeypatch.setattr(documents_projection, "get_write_wake", lambda: docs_wake)
+    monkeypatch.setattr(embed_projection, "get_write_wake", lambda: embed_wake)
+    docs_reads = await _drive_idle_window(
+        _documents_projection(gateway).run, docs_wake, gateway, reader
+    )
+    embed_reads = await _drive_idle_window(
+        _embed_projection(gateway).run, embed_wake, gateway, reader
+    )
+    assert docs_reads <= 4 and embed_reads <= 4
+    assert docs_reads + embed_reads <= 8, "the idle budget broke with the pass present"
     reset_write_wake()

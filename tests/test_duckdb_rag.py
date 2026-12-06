@@ -146,6 +146,76 @@ async def test_reingest_replaces_source_rows(backend: DuckDbRagBackend) -> None:
     assert [h.text for h in hits] == ["alpha new"]
 
 
+# ---------------------------------------------------------------------------
+# Design F5(g): the FTS index survives a close + reopen on DuckDB 1.5.6
+# (measured: bm25 answers after reopen without recreating; rebuild costs
+# 0.14 s at 10k rows and 1.13 s at 100k). So initialize() skips the
+# rebuild while a stamp matches the live row count, and rebuilds when
+# the table changed.
+# ---------------------------------------------------------------------------
+
+
+def _count_rebuilds(backend: DuckDbRagBackend) -> list[int]:
+    calls: list[int] = []
+    original = backend._rebuild_fts
+
+    async def counted() -> None:
+        calls.append(1)
+        await original()
+
+    backend._rebuild_fts = counted
+    return calls
+
+
+async def test_initialize_rebuilds_once_then_skips_when_unchanged(tmp_path: Path) -> None:
+    gw = await DuckDbGateway.connect(duckdb_path_to_conn_string(str(tmp_path / "fresh2.duckdb")))
+    try:
+        backend = DuckDbRagBackend(gw, StubEmbedder(), dimensions=DIM)
+        calls = _count_rebuilds(backend)
+        await backend.initialize()
+        assert len(calls) == 1, "a fresh store must build its index once"
+        await backend.initialize()
+        assert len(calls) == 1, "an unchanged table must skip the rebuild"
+    finally:
+        await gw.close()
+
+
+async def test_initialize_rebuilds_after_the_table_changed(
+    backend: DuckDbRagBackend,
+) -> None:
+    calls = _count_rebuilds(backend)
+    await backend.initialize()
+    assert len(calls) == 0, "the unchanged empty table skips"
+    source, _ids = await _seed(backend)
+    assert len(calls) == 1, "ingest rebuilds and restamps"
+    await backend.delete_source(source)
+    await backend.initialize()
+    assert len(calls) == 2, "a delete changes the count, so start rebuilds"
+
+
+async def test_reopen_skips_the_rebuild_and_lexical_still_works(tmp_path: Path) -> None:
+    """The F5(g) survival pin: reopen, skip, and the macro still answers."""
+    db = str(tmp_path / "reopen.duckdb")
+    gw1 = await DuckDbGateway.connect(duckdb_path_to_conn_string(db))
+    first = DuckDbRagBackend(gw1, StubEmbedder(), dimensions=DIM)
+    calls1 = _count_rebuilds(first)
+    await first.initialize()
+    _source, ids = await _seed(first)
+    assert len(calls1) == 2  # fresh build + the ingest rebuild
+    await gw1.close()
+
+    gw2 = await DuckDbGateway.connect(duckdb_path_to_conn_string(db))
+    try:
+        second = DuckDbRagBackend(gw2, StubEmbedder(), dimensions=DIM)
+        calls2 = _count_rebuilds(second)
+        await second.initialize()
+        assert len(calls2) == 0, "an unchanged table must skip the rebuild after reopen"
+        hits = await second.retrieve_lexical("alpha", top_k=10)
+        assert ids[0] in [h.node_id for h in hits]
+    finally:
+        await gw2.close()
+
+
 async def test_uninitialized_backend_fails_honest(tmp_path: Path) -> None:
     gw = await DuckDbGateway.connect(duckdb_path_to_conn_string(str(tmp_path / "fresh.duckdb")))
     try:

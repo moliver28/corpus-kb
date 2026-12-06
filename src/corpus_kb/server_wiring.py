@@ -398,6 +398,7 @@ async def run_all(services: dict[str, Any]) -> None:
     import uvicorn
 
     from corpus_kb.server_port import coerce_server_port
+    from corpus_kb.warm_pass import start_warm_pass, stop_warm_pass
 
     http_app = services["http_app"]
     socket_server = services["socket_server"]
@@ -418,15 +419,14 @@ async def run_all(services: dict[str, Any]) -> None:
     default_tenant = UUID(DEFAULT_TENANT_ID)
     projection_task = asyncio.create_task(embed_projection.run(default_tenant, event_reader))
     docs_projection_task = asyncio.create_task(docs_projection.run(default_tenant, event_reader))
+    warm_task = start_warm_pass(config)  # F5(i): one bounded background pass, once
 
-    # Browser auto-open (UX program Wave 3): fires ONLY when the [ui]
-    # extra mounted and CORPUS_KB_UI_OPEN is not "0" (lazy import, beside the SPA mount).
+    # Browser auto-open (UX Wave 3): only when the [ui] extra mounted and CORPUS_KB_UI_OPEN != "0".
     from corpus_kb.ui.browser_open import schedule_browser_open
 
     browser_task = schedule_browser_open(services, str(host), port)
 
-    # Queue autorun (textbook program Wave 3): ONE background drain task when
-    # queue.autorun is true; a typed refusal logs one line and the server continues.
+    # Queue autorun (textbook Wave 3): one background drain task when queue.autorun is true.
     from corpus_kb.queue.autorun import start_queue_autorun
 
     queue_autorun = start_queue_autorun(services["pool"] or services.get("gateway"), config)
@@ -449,7 +449,7 @@ async def run_all(services: dict[str, Any]) -> None:
             browser_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await browser_task
-        await socket_server.stop()
+        await asyncio.gather(socket_server.stop(), stop_warm_pass(warm_task))
         projection_task.cancel()
         docs_projection_task.cancel()
         await _await_cancelled(projection_task, docs_projection_task)

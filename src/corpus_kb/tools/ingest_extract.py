@@ -182,7 +182,7 @@ async def extract_with_fallback(
     Returns:
         (entities, relations, extractor_id, stats).
     """
-    extractor_name = _extractor_name(config)
+    extractor_name = extraction_backend_name(config)
     failures: list[str] = []
 
     # Reject unknown extractor names explicitly so we never silently fall back

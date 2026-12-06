@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, cast
 if TYPE_CHECKING:
     import asyncpg
 
+from .build_cache import cached_extractor
 from .ensemble import EnsembleExtractor
 from .gliner_backend import DEFAULT_GLINER_REVISION, GlinerExtractor
 from .langextract_backend import LangExtractExtractor
@@ -52,13 +53,17 @@ def create_extractor(
 ) -> Extractor:
     """Create an extractor from the configuration dictionary.
 
+    The build is cached per configuration (design F5b): N calls build
+    once, and the weights unload after the idle window
+    (``extraction.build_cache``).
+
     Args:
         config: Application configuration. Reads ``extraction.backend``
             (preferred) with ``graph.extractor`` as the accepted legacy
             alias, defaulting to ``"ml"``. The ``"gliner"`` backend
             additionally reads ``extraction.gliner`` (``model``,
             ``revision``, ``types``) and requires
-            ``extraction.gliner.enabled: true``.
+            ``extraction.gliner.enabled``: true.
         pool: Optional asyncpg pool for database-backed extractors
             (currently ``pgml``).
 
@@ -82,6 +87,26 @@ def create_extractor(
         if isinstance(raw_live_fallback, bool):
             live_fallback = raw_live_fallback
 
+    return cached_extractor(
+        extractor_name,
+        config,
+        pool,
+        extra_examples,
+        lambda: _build_extractor(
+            extractor_name, config, pool, fixture_dir, live_fallback, extra_examples
+        ),
+    )
+
+
+def _build_extractor(
+    extractor_name: str,
+    config: dict[str, Any],
+    pool: asyncpg.Pool | None,
+    fixture_dir: str | None,
+    live_fallback: bool,
+    extra_examples: list[dict[str, Any]] | None,
+) -> Extractor:
+    """Construct the configured extractor (the F5(b) cache miss path)."""
     match extractor_name:
         case "regex":
             extractor: Extractor = RegexExtractor()
