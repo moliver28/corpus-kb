@@ -34,11 +34,15 @@ async def ensure_fts_index(
     gateway: SqlGateway,
     table: str,
     rebuild: Callable[[], Awaitable[None]],
+    force: bool = False,
 ) -> None:
-    """Rebuild the FTS index only when the stamp says the table changed.
+    """Rebuild the FTS index when the stamp says the table changed.
 
     The ``rebuild`` callable is the backend's own ``_rebuild_fts`` (LOAD
-    plus ``PRAGMA create_fts_index(..., overwrite=1)``).
+    plus ``PRAGMA create_fts_index(..., overwrite=1)``). ``force=True``
+    skips the stamp check. The ingest path passes it: a replacement with
+    the same chunk count must still rebuild, or the static index keeps
+    the old text's terms.
     """
     await gateway.execute("LOAD fts")
     await gateway.execute(
@@ -46,7 +50,7 @@ async def ensure_fts_index(
         " (table_name VARCHAR PRIMARY KEY, row_count BIGINT NOT NULL,"
         " rebuilt_at TIMESTAMPTZ NOT NULL DEFAULT now())"
     )
-    if await _stamp_matches(gateway, table):
+    if not force and await _stamp_matches(gateway, table):
         logger.info("FTS index for %s is current; rebuild skipped.", table)
         return
     await rebuild()

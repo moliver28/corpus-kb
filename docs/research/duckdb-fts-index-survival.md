@@ -14,8 +14,9 @@ database file; a reopened connection answers bm25 queries without
 recreating anything. The rebuild therefore moves behind a stamp:
 `initialize` skips it while the stored row count matches the live count
 (`storage/rag_fts_stamp.py`, `ensure_fts_index`), and rebuilds plus
-restamps whenever the count changed (every `ingest`, and a start after
-a `delete_source`).
+restamps whenever the count changed (a start after a `delete_source`).
+`ingest` skips the stamp check: it rebuilds and restamps on every call,
+so a same-count replacement cannot keep stale index terms.
 
 ## Numbers
 
@@ -44,12 +45,13 @@ scratch file per size, synthetic keyword rows:
 - The stamp is one runtime table (`rag_fts_stamp`), created lazily, one
   row per rag table (row count + rebuilt_at). The rag table is
   backend-private and the store is single-writer, so a count match means
-  unchanged. `delete_source` changes the count without rebuilding, so
-  the next start rebuilds — this also repairs the stale-index gap for
-  rows deleted before a restart.
+  unchanged at start. A delete changes the row count, so the next start
+  rebuilds. `ingest` skips the stamp check: it rebuilds and restamps on
+  every call, so a same-count replacement rewrites the index terms.
 - Start-path savings at the shipped default (0.14 s at 10k) are real
   but small; the win grows with corpus size (1.13 s at 100k) and with
   every unnecessary overwrite rebuild removed from the user's start.
 
 Test pins: `tests/test_duckdb_rag.py` (skip-when-unchanged,
-rebuild-when-changed, reopen-skips-and-lexical-works).
+rebuild-when-changed, same-count-reingest-rebuilds,
+reopen-skips-and-lexical-works).

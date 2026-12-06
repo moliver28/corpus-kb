@@ -126,7 +126,7 @@ class DuckDbRagBackend:
         """Index chunks under ``source_id``, replacing its previous rows.
 
         The FTS index is static in DuckDB, so it is rebuilt after the
-        inserts — newly indexed text must be searchable.
+        inserts — forced, so a same-count replacement cannot keep stale terms.
         """
         self._require_ready()
         await self.delete_source(source_id)
@@ -145,7 +145,7 @@ class DuckDbRagBackend:
                 vector_literal(list(embedding)),
                 json.dumps(dict(chunk.get("metadata") or {}), default=str),
             )
-        await ensure_fts_index(self._gw, self._table, self._rebuild_fts)
+        await ensure_fts_index(self._gw, self._table, self._rebuild_fts, force=True)
         logger.info("Indexed %d rag nodes for source %s", len(chunks), source_id)
 
     async def retrieve(

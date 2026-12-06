@@ -140,10 +140,16 @@ async def test_ingest_embeds_when_embedding_missing(backend: DuckDbRagBackend) -
 
 
 async def test_reingest_replaces_source_rows(backend: DuckDbRagBackend) -> None:
-    await backend.ingest("src4", [{"text": "alpha old", "embedding": [1.0, 0.0, 0.0, 0.0]}])
-    await backend.ingest("src4", [{"text": "alpha new", "embedding": [1.0, 0.0, 0.0, 0.0]}])
+    await backend.ingest("src4", [{"text": "alpha walnut", "embedding": [1.0, 0.0, 0.0, 0.0]}])
+    await backend.ingest("src4", [{"text": "alpha pecan", "embedding": [1.0, 0.0, 0.0, 0.0]}])
     hits = await backend.retrieve("alpha", top_k=5)
-    assert [h.text for h in hits] == ["alpha new"]
+    assert [h.text for h in hits] == ["alpha pecan"]
+    # Same chunk count, new text: the ingest path must rebuild the
+    # static FTS index even when the count matches the stamp, or the
+    # lexical arm keeps the deleted term and misses the new one.
+    lex = await backend.retrieve_lexical("pecan", top_k=5)
+    assert [h.text for h in lex] == ["alpha pecan"]
+    assert await backend.retrieve_lexical("walnut", top_k=5) == []
 
 
 # ---------------------------------------------------------------------------
