@@ -214,8 +214,8 @@ async def _ollama_model_check(base_url: str, model: str) -> ResearchCheck:
                 "stage degrades to the fused RRF order"
             ),
             fix=(
-                "run llama-server for true cross-encoder scores, then "
-                "corpus-kb models use reranker (recipe in docs/ADMIN.md)"
+                "the shipped default tag is not on the Ollama registry. Set reranking.model to "
+                "a pulled chat model, or run llama-server, then corpus-kb models use reranker"
             ),
             doc=DOC_ADMIN,
         )

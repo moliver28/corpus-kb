@@ -469,6 +469,8 @@ Score-based rerankers over-retrieve `over_retrieve_n` fused results,
 score each `(query, text)` pair, apply `calibration` (currently min-max),
 filter below `score_floor`, and return the top `k`. On any backend failure
 reranking falls back to the pre-rerank RRF order so search never breaks.
+The shipped default `model` tag is not on the Ollama registry. The fallback
+log names the working options.
 
 - **File**: `src/corpus_kb/rag/reranker.py`
 - **Config**: the `reranking` block; the legacy `search.reranker` and
@@ -1033,9 +1035,9 @@ cleanly.
 | `retrieval.hnsw.iterative_scan` | `strict_order` | Transaction-local pgvector iterative scan mode (off/relaxed_order/strict_order; needs pgvector >= 0.8) |
 | `retrieval.hnsw.ef_search` | `200` | Transaction-local HNSW `ef_search` (SET LOCAL per retrieval transaction) |
 | `retrieval.hnsw.max_scan_tuples` | `20000` | Transaction-local HNSW `max_scan_tuples` cap |
-| `reranking.enabled` | `true` | Enable the score-based reranker pipeline |
+| `reranking.enabled` | `false` | Opt-in gate for the score-based reranker pipeline |
 | `reranking.backend` | (none) | Score-based backend; `fake` for CI |
-| `reranking.model` | `qwen3-reranker:4b` | Ollama reranker model |
+| `reranking.model` | `qwen3-reranker:4b` | Rerank model. Not on the Ollama registry; use a pulled chat model or backend `llamacpp` |
 | `reranking.base_url` | `http://localhost:11434` | Ollama API URL for reranking |
 | `reranking.over_retrieve_n` | `60` | Number of fused results to rerank |
 | `reranking.candidates` | `100` | Cap on results entering the reranker |

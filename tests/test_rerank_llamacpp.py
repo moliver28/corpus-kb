@@ -419,6 +419,9 @@ async def test_doctor_generative_model_missing_warns(stub_server) -> None:
     check = await reranker_backend_check(config)
     assert check.status == STATUS_WARN
     assert "not found in Ollama" in check.detail
+    # Finding 11 (#638): the fix names the registry truth, never a bare pull.
+    assert "not on the Ollama registry" in check.fix
+    assert "pulled chat model" in check.fix
 
 
 @pytest.mark.asyncio
