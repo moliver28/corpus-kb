@@ -239,3 +239,53 @@ async def test_present_required_row_leaves_the_missing_list_empty() -> None:
     lists = await classify(_ctx())
     assert lists.missing == ()
     assert "embedding" in [row.id for row in lists.reused]
+
+
+# ---------------------------------------------------------------------------
+# Diff-coverage close-outs (fix round 2): the package's lazy-provision
+# seam, the row-cache reset seam, and the wrapped provision contracts.
+# ---------------------------------------------------------------------------
+
+
+def test_lazy_provision_names_load_through_getattr() -> None:
+    """PEP 562: the moved setup helpers load on first attribute use."""
+    import corpus_kb.registry.capabilities as package
+
+    assert callable(package.quickstart_pull_model)
+    assert callable(package.ensure_duckdb_extra)
+    assert callable(package.setup_compose_pull)
+
+
+def test_unknown_lazy_name_raises() -> None:
+    import corpus_kb.registry.capabilities as package
+
+    with pytest.raises(AttributeError):
+        getattr(package, "definitely_not_a_provision_name")  # noqa: B009
+
+
+def test_reset_rows_cache_drops_the_built_tuple() -> None:
+    from corpus_kb.registry.capabilities import reset_rows_cache
+    from corpus_kb.registry.capabilities import rows as rows_module
+
+    first = rows_module.capability_rows()
+    assert first
+    reset_rows_cache()
+    assert rows_module._ROWS is None
+    second = rows_module.capability_rows()
+    assert [row.id for row in second] == [row.id for row in first]
+    assert len(second) == len(first)
+
+
+async def test_wrapped_provisions_answer() -> None:
+    from corpus_kb.registry.capabilities.base import (
+        note_provision,
+        note_result,
+        to_thread_provision,
+    )
+
+    result = await to_thread_provision(lambda: note_result("ran in a thread"))(_ctx())
+    assert result.ok is False
+    assert result.note == "ran in a thread"
+    noted = await note_provision("run: corpus-kb setup")(_ctx())
+    assert noted.ok is False
+    assert noted.note == "run: corpus-kb setup"

@@ -427,3 +427,13 @@ def test_dry_run_prints_layout_correct_command(
     assert rc == 0
     assert 'pip install "corpus-kb[duckdb]"' in out.getvalue()
     assert "-e" not in out.getvalue()
+
+
+def test_setup_duckdb_extensions_reexports_the_moved_names() -> None:
+    """The rule-7 split shim re-exports the moved provision names (F1)."""
+    from corpus_kb._setup import setup_duckdb_extensions
+    from corpus_kb.registry.capabilities import provisions_duckdb
+
+    assert setup_duckdb_extensions.preinstall_extensions is provisions_duckdb.preinstall_extensions
+    assert setup_duckdb_extensions.EXTENSION_SQL == provisions_duckdb.EXTENSION_SQL
+    assert setup_duckdb_extensions.INSTALL_EXTENSIONS == provisions_duckdb.INSTALL_EXTENSIONS
