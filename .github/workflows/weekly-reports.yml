@@ -60,6 +60,10 @@ jobs:
         # --write prints the measured P1-P4 p50s as one JSON line and
         # exits 0; the ceiling comparison stays a local
         # `poe bench-latency` run against scripts/quality-baselines.json.
+        # shell: bash = -eo pipefail: a probe crash fails the step
+        # instead of teeing green over a partial artifact; --check
+        # stays absent, so no ceiling gate returns.
+        shell: bash
         run: python scripts/bench_latency.py --write | tee bench-latency-report.json
 
       - name: Upload the report artifact
@@ -92,6 +96,10 @@ jobs:
         # ci.yml ubuntu leg enforced through `poe bench-ops` (--check);
         # that gate left the PR path with the 2026-12-06 ruling, and
         # the windows/macos advisory legs retired with it.
+        # shell: bash = -eo pipefail: a probe crash fails the step
+        # instead of teeing green over a partial artifact; --check
+        # stays absent, so no ceiling gate returns.
+        shell: bash
         run: python scripts/bench_ops.py --write | tee bench-ops-report.json
 
       - name: Upload the report artifact
@@ -123,6 +131,10 @@ jobs:
         # Without --check the probe prints the BARE/PRESENT/IDLE table
         # with per-row verdicts and exits 0 even where a ceiling is
         # over; the per-leg report JSONs land under footprint-reports/.
+        # shell: bash = -eo pipefail: a probe crash fails the step
+        # instead of teeing green over a partial artifact; --check
+        # stays absent, so no ceiling gate returns.
+        shell: bash
         run: python scripts/footprint_probe.py | tee footprint-report.txt
 
       - name: Upload the report artifact
