@@ -32,11 +32,15 @@ def _ollama_installed() -> bool:
     return shutil.which("ollama") is not None
 
 
+def start_ollama_steps(models: list[str]) -> tuple[str, ...]:
+    """The E9 two steps as lines: start Ollama, then one pull command per model."""
+    return ("Start Ollama.", *(f"Then run: corpus-kb models pull {model}" for model in models))
+
+
 def _print_start_ollama_steps(models: list[str]) -> None:
-    """The E9 two steps: start Ollama, then one pull command per model."""
-    print("  Start Ollama.")
-    for model in models:
-        print(f"  Then run: corpus-kb models pull {model}")
+    """Print the E9 two steps (the lines :func:`start_ollama_steps` builds)."""
+    for line in start_ollama_steps(models):
+        print(f"  {line}")
 
 
 def setup_compose_pull(compose_cmd: str, apply: bool, agreed: bool | None = None) -> int:
@@ -213,4 +217,5 @@ __all__ = [
     "quickstart_pull_model",
     "setup_compose_pull",
     "setup_pull_models",
+    "start_ollama_steps",
 ]
