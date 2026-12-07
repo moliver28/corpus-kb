@@ -7,11 +7,14 @@ was renamed from ``search.rerank.*`` in the config-v2 wave; the loader's
 alias layer copies legacy values in, so this reader only ever sees the
 canonical ``reranking.*`` keys.
 
-The shipped default is ON (the committed upgrade-program posture: the qwen3
-rerank stage is enabled but degrades honestly to the un-reranked RRF order
-whenever the model or the endpoint is unavailable — reranking must never
-become a hard dependency of search, rag/reranker.py degrade contract).
-``enabled: false`` opts out entirely.
+The shipped default is OFF (the honest-disabled posture, perf W1-d): the
+shipped ``model`` tag is NOT on the Ollama registry — no official reranker
+tag exists — so a default install would only ever degrade. ``enabled: true``
+turns the stage on; it then degrades honestly to the un-reranked RRF order
+whenever the model or the endpoint is unavailable (reranking must never
+become a hard dependency of search, rag/reranker.py degrade contract), and
+the not-pulled warning names the fix: a pulled chat model for generative
+judging, or ``reranking.backend: llamacpp`` for true scores.
 """
 
 from __future__ import annotations

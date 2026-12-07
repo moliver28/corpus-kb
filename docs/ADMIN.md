@@ -77,9 +77,9 @@ All tunable values live in `config.yaml` at the project root. Environment variab
 
 | Key | Default | Description |
 |-----|---------|-------------|
-| `enabled` | `true` | Score-based rerank stage (degrades honestly to the fused order) |
+| `enabled` | `false` | Opt-in score-based rerank stage (degrades honestly to the fused order) |
 | `backend` | `null` | `null`/`generative` = qwen3 judgment scorer; `llamacpp` = true cross-encoder via llama-server; `fake` = test double |
-| `model` | `qwen3-reranker:4b` | Rerank model |
+| `model` | `qwen3-reranker:4b` | Rerank model. Not on the Ollama registry; use a pulled chat model or backend `llamacpp` |
 | `llamacpp_url` | `http://localhost:8080` | `/v1/rerank` endpoint for backend `llamacpp` (llama-server default port) |
 | `allow_remote_urls` | `false` | Opt-in for remote rerank endpoints; localhost and private hosts are always allowed |
 | `over_retrieve_n` | `60` | Rerank pre-fetch width for the fused candidates |
