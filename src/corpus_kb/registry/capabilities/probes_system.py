@@ -14,15 +14,21 @@ import subprocess
 from pathlib import Path
 from typing import cast
 
-from corpus_kb.capabilities.base import MISSING, PRESENT, ProbeContext
-from corpus_kb.capabilities.probes import (
+from corpus_kb.registry.capabilities.base import MISSING, PRESENT, ProbeContext
+from corpus_kb.registry.capabilities.probes import (
     EXEC_PROBE_TIMEOUT_S,
     POSTGRES_IMAGE,
 )
 
 
 async def probe_duckdb_file(ctx: ProbeContext) -> str:
-    """The DuckDB store row: the configured analytics file exists."""
+    """The DuckDB store row: the configured file holds the schema.
+
+    Presence means the file exists AND one read-only query finds its
+    ``schema_migrations`` marker table. A crashed half ``setup`` run
+    leaves a schema-less file; it classifies as missing, never as
+    reused, so the row's hint sends the user back to setup.
+    """
     database = ctx.config.get("database")
     dsn = str(database.get("connection_string") or "") if isinstance(database, dict) else ""
     if not dsn:
@@ -33,7 +39,23 @@ async def probe_duckdb_file(ctx: ProbeContext) -> str:
         path = duckdb_conn_string_to_path(dsn)
     except Exception:
         return MISSING
-    return PRESENT if Path(path).exists() else MISSING
+    file = Path(path)
+    if not file.exists():
+        return MISSING
+    try:
+        import duckdb
+
+        con = duckdb.connect(str(file), read_only=True)
+        try:
+            rows = con.execute(
+                "SELECT 1 FROM information_schema.tables"
+                " WHERE table_name = 'schema_migrations' LIMIT 1"
+            ).fetchall()
+        finally:
+            con.close()
+    except Exception:
+        return MISSING
+    return PRESENT if rows else MISSING
 
 
 async def probe_duckdb_extension(ctx: ProbeContext, name: str) -> str:

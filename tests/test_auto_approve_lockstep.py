@@ -16,7 +16,7 @@ import json
 from pathlib import Path
 
 from corpus_kb.contracts import OPERATIONS
-from corpus_kb.surface_registry import (
+from corpus_kb.registry.surfaces import (
     AUTO_APPROVE_WRITE_TOOLS,
     SERVER_AUTO_APPROVE,
     SURFACES,

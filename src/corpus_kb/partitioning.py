@@ -102,7 +102,7 @@ def partition(path: Path | str, strategy: str = "auto") -> list[ElementProxy]:
 def _ensure_spacy_model_quietly() -> None:
     """The first-use honesty hook; a failure never blocks the partition."""
     try:
-        from corpus_kb.capabilities.row_provisions import ensure_spacy_model_sync
+        from corpus_kb.registry.capabilities.row_provisions import ensure_spacy_model_sync
 
         ensure_spacy_model_sync()
     except Exception as exc:  # probe or download trouble: one honest line

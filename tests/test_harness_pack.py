@@ -13,10 +13,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-REGISTRY_PATH = ROOT / "src" / "corpus_kb" / "surface_registry.py"
+REGISTRY_PATH = ROOT / "src" / "corpus_kb" / "registry/surfaces.py"
 GEN_PATH = ROOT / "scripts" / "gen_harness_pack.py"
 
-_spec = importlib.util.spec_from_file_location("surface_registry_test", REGISTRY_PATH)
+_spec = importlib.util.spec_from_file_location("registry.surfaces_test", REGISTRY_PATH)
 assert _spec is not None and _spec.loader is not None
 reg = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(reg)
@@ -174,9 +174,9 @@ def test_mutation_hand_edited_wrapper_fails_check(tmp_path: Path) -> None:
     (project / "mcp-configs").mkdir(parents=True)
     (project / "src" / "corpus_kb").mkdir(parents=True)
     (project / "scripts").mkdir(parents=True)
-    (project / REGISTRY_PATH.relative_to(ROOT)).write_text(
-        REGISTRY_PATH.read_text(encoding="utf-8"), encoding="utf-8"
-    )
+    registry_target = project / REGISTRY_PATH.relative_to(ROOT)
+    registry_target.parent.mkdir(parents=True, exist_ok=True)
+    registry_target.write_text(REGISTRY_PATH.read_text(encoding="utf-8"), encoding="utf-8")
     # The registry loads its stdlib-only companions by path; the copy needs them.
     for companion in ("amr_cards.py", "surface_wrappers.py"):
         cards = ROOT / "src" / "corpus_kb" / companion

@@ -34,7 +34,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Protocol
 
-REGISTRY_REL = Path("src") / "corpus_kb" / "surface_registry.py"
+REGISTRY_REL = Path("src") / "corpus_kb" / "registry/surfaces.py"
 CLAUDE_CMDS_REL = Path(".claude") / "commands"
 OPENCODE_CMDS_REL = Path(".opencode") / "command"
 CODEX_JSON_REL = Path("mcp-configs") / "codex.json"
@@ -42,7 +42,7 @@ CLAUDEMD_REL = Path(".claude") / "CLAUDE.md"
 
 
 def load_registry(project_root: Path) -> ModuleType:
-    """Load surface_registry.py by path — never imports the corpus_kb package."""
+    """Load registry/surfaces.py by path — never imports the corpus_kb package."""
     path = project_root / REGISTRY_REL
     if not path.exists():
         raise SystemExit(f"surface registry not found: {path}")
@@ -159,7 +159,7 @@ def run_harness_check(project_root: Path) -> list[str]:
             errors.append(f"{rel_path}: generated file missing (run gen_harness_pack.py)")
         elif _normalize(path.read_text(encoding="utf-8")) != _normalize(expected):
             errors.append(
-                f"{rel_path}: drifted from surface_registry.py "
+                f"{rel_path}: drifted from registry/surfaces.py "
                 "(hand-edited wrapper — regenerate or update the registry)"
             )
     # Extra wrapper files the registry does not define.
@@ -172,7 +172,7 @@ def run_harness_check(project_root: Path) -> list[str]:
         for path in sorted(directory.glob("corpus-*.md")):
             if path.name not in expected_names:
                 errors.append(
-                    f"{cmds_dir / path.name}: not defined in surface_registry.py "
+                    f"{cmds_dir / path.name}: not defined in registry/surfaces.py "
                     "(remove it or add a Wrapper row)"
                 )
     return errors
@@ -199,7 +199,7 @@ def main(argv: list[str] | None = None) -> int:
             for error in errors:
                 print(f"  - {error}", file=sys.stderr)
             return 1
-        print("Harness pack in sync with surface_registry.py.")
+        print("Harness pack in sync with registry/surfaces.py.")
         return 0
     generate(args.project_root)
     return 0

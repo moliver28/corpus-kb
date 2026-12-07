@@ -9,8 +9,8 @@ rows (W1-d) and do not repeat here.
 
 from __future__ import annotations
 
-from corpus_kb.capabilities import probes
-from corpus_kb.capabilities.base import (
+from corpus_kb.registry.capabilities import probes
+from corpus_kb.registry.capabilities.base import (
     KIND_PYTHON_EXTRA,
     AppliesFn,
     ProbeContext,
@@ -18,7 +18,7 @@ from corpus_kb.capabilities.base import (
     Row,
     on_backend,
 )
-from corpus_kb.capabilities.row_provisions import extra_install_result
+from corpus_kb.registry.capabilities.row_provisions import extra_install_result
 
 #: extra id -> (marker module, description, required on its backend).
 EXTRA_MARKERS: dict[str, tuple[str, str, bool]] = {

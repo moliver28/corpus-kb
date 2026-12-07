@@ -42,7 +42,8 @@ Single source tree; all new code goes in `src/corpus_kb/`.
     ├── server_wiring.py           # Async startup: HTTP, socket, MCP, projections
     ├── config.py + config.yaml    # Config loader, env overrides, packaged defaults
     ├── contracts/                 # Operation catalogue shared by every surface
-    ├── surface_registry.py        # CLI↔MCP surface map (parity catalogue rows)
+    ├── registry/                  # The register: surfaces.py (CLI↔MCP map),
+    │                            #   capabilities/ (machine table), discovery.py
     ├── mcp_server.py + mcp_tools.py # stdio server and the MCP tool registry
     ├── tools/                     # MCP tools; ingest_common.py = pipeline orchestrator
     ├── handlers/                  # Command/query/graph/coding handlers

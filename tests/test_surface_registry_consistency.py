@@ -1,4 +1,4 @@
-"""MECE consistency checks for surface_registry.SURFACES.
+"""MECE consistency checks for registry.surfaces.SURFACES.
 
 Internal-consistency contract: every surface declares at least one
 transport, each row's declared surface set matches the fields it sets,
@@ -17,7 +17,7 @@ import re
 
 import pytest
 
-from corpus_kb import surface_registry as reg
+from corpus_kb.registry import surfaces as reg
 from corpus_kb.surface_registry_parity import (
     TRANSPORT_ALLOWLIST,
     SurfaceParityError,

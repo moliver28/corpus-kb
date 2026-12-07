@@ -104,8 +104,8 @@ def surface_parity_check() -> ResearchCheck:
     one was added incompletely). Never flips the doctor exit code (doctor
     contract).
     """
-    from corpus_kb import surface_registry as registry
     from corpus_kb import surface_registry_parity as parity
+    from corpus_kb.registry import surfaces as registry
 
     gaps = parity.surface_coverage_gaps(registry.SURFACES, parity.TRANSPORT_ALLOWLIST)
     release_ops = sorted(

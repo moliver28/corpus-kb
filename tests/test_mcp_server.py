@@ -4,7 +4,7 @@ The gate proves four things, all offline (stub pool, no Ollama, no
 subprocess, no stdio):
 
   1. The server builds, and every catalogue MCP surface plus every
-     ``surface_registry`` MCP row is a registered tool — the EXCLUDE set
+     ``registry.surfaces`` MCP row is a registered tool — the EXCLUDE set
      stays empty or carries a reason.
   2. The advertised parameter schema comes from the shared function's
      real signature (catalogue ParamSpec names, honest defaults).
@@ -36,7 +36,7 @@ from corpus_kb.contracts import OPERATIONS
 from corpus_kb.contracts.model import MCP, surfaces_of
 from corpus_kb.mcp_server import build_mcp_server, run_stdio_server
 from corpus_kb.mcp_tools import EXCLUDED_TOOLS, build_wrapper, resolve_function
-from corpus_kb.surface_registry import SURFACES
+from corpus_kb.registry.surfaces import SURFACES
 
 CV = "11111111-1111-1111-1111-111111111111"
 PROJECT_ID = "44444444-4444-4444-4444-444444444444"

@@ -3,7 +3,7 @@
 Routes on the storage backend (explicit DSN/env/config, else one
 confirm prompt defaulting to DuckDB), provisions the store, checks
 Ollama models, and runs doctor. Lifecycle command (not in
-``surface_registry``). Postgres modules load lazily inside
+``registry.surfaces``). Postgres modules load lazily inside
 ``build_deps`` so the DuckDB route stays free of asyncpg.
 
 Exit codes: ``0`` ready, ``1`` step failed, ``3`` config error.
@@ -55,7 +55,7 @@ async def _ollama_get(base_url: str, path: str) -> tuple[int, dict[str, object]]
 
 def _pull_model(model: str) -> int:
     """Run ``ollama pull`` in the foreground (the F1 table owns the body)."""
-    from corpus_kb.capabilities.provisions import quickstart_pull_model
+    from corpus_kb.registry.capabilities.provisions import quickstart_pull_model
 
     return quickstart_pull_model(model)
 

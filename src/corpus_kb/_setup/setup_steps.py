@@ -245,7 +245,7 @@ async def install_database(conn_str: str, apply: bool) -> int:
 
 def install_extraction_weights(apply: bool) -> int:
     """Pre-pull GLiNER2 + GLiNER-Relex weights if confirmed (F1 move)."""
-    from corpus_kb.capabilities.provisions import install_extraction_weights as _moved
+    from corpus_kb.registry.capabilities.provisions import install_extraction_weights as _moved
 
     return _moved(apply)
 

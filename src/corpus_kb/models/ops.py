@@ -89,11 +89,11 @@ async def installed_ids() -> set[str]:
 
 
 async def _pull_ollama(target: str) -> tuple[str, str]:
-    # Law 3 (moving-parts F1): a pull never auto-starts the app; the
-    # probe that refuses it lives with the capability table.
-    from corpus_kb.capabilities.probes import ollama_pull_blocked
+    # Law 3 (F1): no auto-start; the refusal probe reads the caller's config.
+    from corpus_kb.config import load_config
+    from corpus_kb.registry.capabilities.probes import ollama_pull_blocked
 
-    blocked, blocked_note = await ollama_pull_blocked(target)
+    blocked, blocked_note = await ollama_pull_blocked(target, load_config())
     if blocked:
         return "offline", blocked_note
 

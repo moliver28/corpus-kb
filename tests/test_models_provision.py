@@ -56,7 +56,7 @@ async def test_pull_refuses_when_no_server_answers_and_binary_sits_on_path(
 
     monkeypatch.setattr("corpus_kb._setup.setup_common.ollama_present_models", lambda _url: None)
     monkeypatch.setattr(
-        "corpus_kb.capabilities.probes.shutil.which", lambda _name: "/usr/bin/ollama"
+        "corpus_kb.registry.capabilities.probes.shutil.which", lambda _name: "/usr/bin/ollama"
     )
 
     def fake_run(cmd: list[str], **_k: object) -> object:

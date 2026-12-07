@@ -1,6 +1,6 @@
 """Release lifecycle service (v6 §6 operations) — the logic the P5 command
 surfaces (CLI/MCP/HTTP) will call. Domain + service only: NO surface
-registration here (the orchestrator owns surface_registry/cli wiring).
+registration here (the orchestrator owns registry.surfaces/cli wiring).
 
 ENFORCEMENT SEMANTICS on ``release`` (v8 ground rule 6, default ``warn``):
   * off      — gate evidence never blocks; the approver is still required;

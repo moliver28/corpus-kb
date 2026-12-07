@@ -8,8 +8,8 @@ start (Law 3, L8).
 
 from __future__ import annotations
 
-from corpus_kb.capabilities import probes, probes_system
-from corpus_kb.capabilities.base import (
+from corpus_kb.registry.capabilities import probes, probes_system
+from corpus_kb.registry.capabilities.base import (
     KIND_EXTENSION,
     KIND_NATIVE_LIB,
     KIND_SERVICE,
@@ -17,7 +17,7 @@ from corpus_kb.capabilities.base import (
     note_provision,
     to_thread_provision,
 )
-from corpus_kb.capabilities.row_provisions import torch_install_result
+from corpus_kb.registry.capabilities.row_provisions import torch_install_result
 
 
 def build_rows() -> tuple[Row, ...]:

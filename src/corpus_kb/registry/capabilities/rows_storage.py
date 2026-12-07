@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import asyncio
 
-from corpus_kb.capabilities import probes, probes_system
-from corpus_kb.capabilities.base import (
+from corpus_kb.registry.capabilities import probes, probes_system
+from corpus_kb.registry.capabilities.base import (
     KIND_EXTENSION,
     KIND_FILE,
     KIND_IMAGE,
@@ -25,7 +25,7 @@ from corpus_kb.capabilities.base import (
     on_backend,
     to_thread_provision,
 )
-from corpus_kb.capabilities.row_provisions import (
+from corpus_kb.registry.capabilities.row_provisions import (
     SPACY_MODEL_SHA256,
     SPACY_MODEL_VERSION,
     ensure_spacy_model_sync,
@@ -34,7 +34,7 @@ from corpus_kb.capabilities.row_provisions import (
 
 async def _install_fts_via_preinstall(_ctx: ProbeContext) -> ProvisionResult:
     """The fts provision rides the moved H8 helper (one INSTALL path)."""
-    from corpus_kb.capabilities.provisions_duckdb import preinstall_extensions
+    from corpus_kb.registry.capabilities.provisions_duckdb import preinstall_extensions
 
     code = await asyncio.to_thread(preinstall_extensions)
     if code == 0:
@@ -44,7 +44,7 @@ async def _install_fts_via_preinstall(_ctx: ProbeContext) -> ProvisionResult:
 
 async def _install_vss_via_preinstall(_ctx: ProbeContext) -> ProvisionResult:
     """The vss provision rides the same helper (vss is best-effort)."""
-    from corpus_kb.capabilities.provisions_duckdb import preinstall_extensions
+    from corpus_kb.registry.capabilities.provisions_duckdb import preinstall_extensions
 
     await asyncio.to_thread(preinstall_extensions)
     return ProvisionResult(ok=True, note="the vss install ran (best-effort).")
@@ -52,7 +52,7 @@ async def _install_vss_via_preinstall(_ctx: ProbeContext) -> ProvisionResult:
 
 async def _compose_pull_provision(_ctx: ProbeContext) -> ProvisionResult:
     """The image provision rides the moved H5 helper (one compose pull)."""
-    from corpus_kb.capabilities.provisions import setup_compose_pull
+    from corpus_kb.registry.capabilities.provisions import setup_compose_pull
 
     code = await asyncio.to_thread(setup_compose_pull, "docker compose", True, True)
     if code == 0:

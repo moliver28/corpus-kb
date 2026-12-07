@@ -1,4 +1,4 @@
-"""The capability table (moving-parts design F1, ``src/corpus_kb/capabilities/``).
+"""The capability table (moving-parts design F1, ``src/corpus_kb/registry/capabilities/``).
 
 One row per machine capability, with a read-only probe and a row-
 contract provision. The doctor reads the table and prints the reused,
@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from corpus_kb.capabilities.base import (
+from corpus_kb.registry.capabilities.base import (
     INCOMPATIBLE,
     MISSING,
     PRESENT,
@@ -24,7 +24,7 @@ from corpus_kb.capabilities.base import (
     ProvisionResult,
     Row,
 )
-from corpus_kb.capabilities.row_provisions import (
+from corpus_kb.registry.capabilities.row_provisions import (
     SPACY_MODEL_NAME,
     SPACY_MODEL_SHA256,
     SPACY_MODEL_URL,
@@ -32,8 +32,8 @@ from corpus_kb.capabilities.row_provisions import (
     ensure_spacy_model_sync,
     reset_spacy_attempt,
 )
-from corpus_kb.capabilities.rows import capability_rows, reset_rows_cache
-from corpus_kb.capabilities.table import (
+from corpus_kb.registry.capabilities.rows import capability_rows, reset_rows_cache
+from corpus_kb.registry.capabilities.table import (
     CapabilityLists,
     all_rows,
     classify,
@@ -44,7 +44,7 @@ from corpus_kb.capabilities.table import (
 )
 
 if TYPE_CHECKING:
-    from corpus_kb.capabilities.provisions import (
+    from corpus_kb.registry.capabilities.provisions import (
         install_extraction_weights,
         install_ollama_model,
         pull_models_consents,
@@ -52,7 +52,7 @@ if TYPE_CHECKING:
         setup_compose_pull,
         setup_pull_models,
     )
-    from corpus_kb.capabilities.provisions_duckdb import (
+    from corpus_kb.registry.capabilities.provisions_duckdb import (
         ensure_duckdb_extra,
         preinstall_extensions,
     )
@@ -72,7 +72,7 @@ _LAZY_NAMES = {
 def __getattr__(name: str) -> object:
     """The moved setup helpers load on first use (the installer stack)."""
     if name in _LAZY_NAMES:
-        from corpus_kb.capabilities import provisions, provisions_duckdb
+        from corpus_kb.registry.capabilities import provisions, provisions_duckdb
 
         for module in (provisions, provisions_duckdb):
             if hasattr(module, name):

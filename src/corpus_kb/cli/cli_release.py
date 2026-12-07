@@ -3,7 +3,7 @@
 Thin surface over ``handlers/release_handlers.py`` (the ONE shared layer —
 this module parses flags and maps outcomes to honest exit codes;
 it holds ZERO lifecycle logic). Registered in ``cli.py`` as the ``release``
-group; the surface registry (``surface_registry.SURFACES``) and the
+group; the surface registry (``registry.surfaces.SURFACES``) and the
 generated harness pack (``scripts/gen_harness_pack.py``) both point at
 these commands.
 

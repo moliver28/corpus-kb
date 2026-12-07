@@ -13,7 +13,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from corpus_kb.capabilities.base import (
+from corpus_kb.models.registry import REGISTRY, ModelSpec
+from corpus_kb.registry.capabilities.base import (
     KIND_MODEL,
     KIND_PYTHON_EXTRA,
     MISSING,
@@ -24,8 +25,7 @@ from corpus_kb.capabilities.base import (
     ProvisionResult,
     Row,
 )
-from corpus_kb.capabilities.rows import capability_rows
-from corpus_kb.models.registry import REGISTRY, ModelSpec
+from corpus_kb.registry.capabilities.rows import capability_rows
 
 #: The W1-d model-family kinds and their section-5 kind.
 _SECTION5_KIND: dict[str, str] = {
@@ -52,7 +52,7 @@ _REUSE_BY_PROVIDER: dict[str, str] = {
 
 def _model_probe(spec: ModelSpec) -> ProbeFn:
     """The probe for one registry row, per provider (call-time imports)."""
-    from corpus_kb.capabilities import probes
+    from corpus_kb.registry.capabilities import probes
 
     async def _probe(ctx: ProbeContext) -> str:
         if spec.provider == "ollama":

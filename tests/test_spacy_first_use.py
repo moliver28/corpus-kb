@@ -15,8 +15,8 @@ from typing import Any
 
 import pytest
 
-from corpus_kb.capabilities import row_provisions
-from corpus_kb.capabilities.probes import module_present
+from corpus_kb.registry.capabilities import row_provisions
+from corpus_kb.registry.capabilities.probes import module_present
 
 
 def _pin_digest(payload: bytes) -> str:
@@ -31,7 +31,9 @@ def _fresh_attempt() -> Any:
 
 
 def _patch_probe(monkeypatch: pytest.MonkeyPatch, present: bool) -> None:
-    monkeypatch.setattr("corpus_kb.capabilities.probes.probe_spacy_present_sync", lambda: present)
+    monkeypatch.setattr(
+        "corpus_kb.registry.capabilities.probes.probe_spacy_present_sync", lambda: present
+    )
 
 
 def test_missing_model_downloads_visibly(
@@ -175,7 +177,7 @@ def test_partition_hook_runs_before_unstructured(
         raise RuntimeError("probe trouble")
 
     monkeypatch.setattr(
-        "corpus_kb.capabilities.row_provisions.ensure_spacy_model_sync", failing_hook
+        "corpus_kb.registry.capabilities.row_provisions.ensure_spacy_model_sync", failing_hook
     )
     docx = tmp_path / "doc.txt"
     docx.write_text("one small line of text.", encoding="utf-8")
