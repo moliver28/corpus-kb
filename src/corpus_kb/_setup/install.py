@@ -41,6 +41,7 @@ from typing import Any
 
 import psutil
 
+from corpus_kb._setup import setup_steps
 from corpus_kb._setup.deps_install import install_python_deps
 from corpus_kb._setup.doctor_report import print_doctor_report
 
@@ -80,7 +81,6 @@ from corpus_kb._setup.setup_stack import (
     setup_start_compose,
     setup_verify_extensions,
 )
-from corpus_kb._setup import setup_steps
 from corpus_kb._setup.setup_steps import (
     EXTENSION_REMEDIATION,
     EXTENSIONS,
