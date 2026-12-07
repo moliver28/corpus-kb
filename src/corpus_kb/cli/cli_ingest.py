@@ -2,14 +2,11 @@
 
 Top-level commands registered on the main app (see ``register``):
 
-  * ``corpus-kb ingest`` — file/dir ingest; ``--watch`` poll loop (routes
-    over the socket beside a live same-store server, F3a).
-  * ``ingest-status``, ``ingest-reembed``, ``ingest-reingest``,
-    ``ingest-url`` — the read/repair/replay/web front doors.
+  * ``corpus-kb ingest`` — file/dir ingest; ``--watch`` poll loop (F3a routing).
+  * ``ingest-status``/``-reembed``/``-reingest``/``-url`` — the other front doors.
 
-HONEST EXIT CODES (stable for scripting, in each command's help): ``0`` ok,
-``1`` partial success, ``2`` total failure, ``3`` configuration error. Every
-outcome is PRINTED or emitted as ``--json`` — no silent successes, ever.
+HONEST EXIT CODES (stable for scripting, each command's help): ``0`` ok,
+``1`` partial, ``2`` total failure, ``3`` configuration error — no silent successes.
 """
 
 from __future__ import annotations
@@ -81,9 +78,8 @@ def _run_sync(coro: Callable[[], Coroutine[Any, Any, int]]) -> int:
         print("Fix: check the service is running, or run corpus-kb quickstart.")
         raise typer.Exit(code=INGEST_EXIT_CONFIG) from None
     except pg_error_types() as exc:
-        # Bad DSN / wrong password / unknown database surface as
-        # asyncpg.PostgresError subclasses, not OSError — same honest
-        # config/connection bucket, exit 3.
+        # Bad DSN and auth failures surface as asyncpg.PostgresError
+        # subclasses, not OSError — same honest config bucket, exit 3.
         print(f"ERROR: cannot reach the database (check DSN/credentials): {exc}")
         print("Fix: check the DSN in config.yaml, or run corpus-kb quickstart.")
         raise typer.Exit(code=INGEST_EXIT_CONFIG) from None
@@ -124,6 +120,17 @@ def _resolve_files(path: Path) -> list[Path]:
     return []
 
 
+def _unsupported_files(path: Path) -> list[Path]:
+    """Files under a directory tree whose extension nothing supports."""
+    from corpus_kb.ingest_watch import WATCH_SUFFIXES
+
+    if not path.is_dir():
+        return []
+    return sorted(
+        p for p in path.rglob("*") if p.is_file() and p.suffix.lower() not in WATCH_SUFFIXES
+    )
+
+
 def _ingest_exit_code(results: list[dict[str, object]]) -> int:
     statuses = [str(r.get("status", "error")) for r in results]
     if statuses and all(s == "error" for s in statuses):
@@ -136,8 +143,7 @@ def _ingest_exit_code(results: list[dict[str, object]]) -> int:
 async def _open_pool(cfg: dict[str, object]) -> asyncpg.Pool:
     """The configured store, typed for the pipeline signatures.
 
-    One opener for both engines (issue #330): a duckdb backend yields the
-    gateway the server wiring uses; the seam refuses beside a live server.
+    One opener for both engines (issue #330); refuses beside a live server.
     """
     from corpus_kb.socket_client import refuse_if_routed
     from corpus_kb.storage.connect import config_conn_str, open_pool_typed_store
@@ -177,6 +183,7 @@ async def _ingest_files(
         return await ingest_files_routed(route, path, source_type, json_output, validate)
     pool = await _open_pool(cfg)
     results: list[dict[str, object]] = []
+    skipped = _unsupported_files(path)
     try:
         files = _resolve_files(path)
         if not files and not path.exists():
@@ -192,10 +199,14 @@ async def _ingest_files(
             results.append(result)
             if not json_output:
                 print_ingest_result(result)
+        if not json_output:
+            for file in skipped:
+                print(f"skipped: {file} (unsupported extension)")
     finally:
         await pool.close()
     if json_output:
-        print(json.dumps({"results": results}, indent=2, default=str))
+        names = [f"{file} (unsupported extension)" for file in skipped]
+        print(json.dumps({"results": results, "skipped": names}, indent=2, default=str))
     return _ingest_exit_code(results)
 
 
@@ -306,11 +317,7 @@ async def _ingest_url_flow(
         print(f"ERROR: {aggregate.get('message', 'fetch failed')}")
         return INGEST_EXIT_FAILED
     raw_pages = aggregate.get("pages", [])
-    pages = (
-        [page for page in raw_pages if isinstance(page, dict)]
-        if isinstance(raw_pages, list)
-        else []
-    )
+    pages = [p for p in raw_pages if isinstance(p, dict)] if isinstance(raw_pages, list) else []
     if json_output:
         print(json.dumps(aggregate, indent=2, default=str))
     else:
@@ -339,8 +346,7 @@ def ingest_url_command(
 ) -> int:
     """Fetch a website and ingest its HTML pages (web_structure strategy).
 
-    Exit codes: 0 ok, 1 partial, 2 total failure, 3 config error. Typer
-    rejects an unknown --validate value with exit 2.
+    Exit codes: 0 ok, 1 partial, 2 total failure, 3 config error; unknown --validate exits 2.
     """
     return _run_sync(
         lambda: _ingest_url_flow(
@@ -421,14 +427,11 @@ def ingest(
 ) -> int:
     """Ingest files/directories, watch a drop folder, or re-embed degraded chunks.
 
-    Exit codes: 0 everything ok, 1 partial success (some files failed),
-    2 total failure, 3 configuration error. Ctrl-C in --watch exits 0.
+    Exit codes: 0 ok, 1 partial, 2 total failure, 3 config error.
+    Ctrl-C in --watch exits 0.
     """
-    if source_type is not None:
-        from corpus_kb.ingestion.registry import strategy_names
-
-        if source_type not in strategy_names():
-            _unknown_strategy_exit(source_type)
+    if source_type is not None and source_type not in _strategy_names():
+        _unknown_strategy_exit(source_type)
     if reembed:
         return _run_sync(lambda: _reembed_flow(limit, doc_id, json_output))
     if path is None:
@@ -455,8 +458,8 @@ def ingest_status(
 ) -> int:
     """Read the ingest run ledger: recent runs, degraded counts, incomplete runs.
 
-    Exit codes: 0 ok, 3 configuration error (ledger absent / bad --project-id /
-    database down).
+    Exit codes: 0 ok, 3 configuration error (ledger absent, bad
+    --project-id, database down).
     """
     return _run_sync(lambda: _status_flow(limit, json_output, project_id))
 
@@ -468,8 +471,8 @@ def ingest_reembed(
 ) -> int:
     """Re-embed degraded (zero-vector) chunks once the provider is back.
 
-    Exit codes: 0 ok (or nothing to do), 1 partial (some chunks failed),
-    3 configuration error (migration missing, bad --doc-id, database down).
+    Exit codes: 0 ok (or nothing to do), 1 partial, 3 config error
+    (migration missing, bad --doc-id, database down).
     """
     return _run_sync(lambda: _reembed_flow(limit, doc_id, json_output))
 
@@ -489,13 +492,10 @@ def ingest_reingest(
 ) -> int:
     """Re-embed stored chunks after an embedding-model change.
 
-    Skips re-partition and re-extract: reads the stored chunks, embeds
-    them with the CURRENT config, and upserts the vectors. A re-run
-    skips chunks this model already wrote (resume). Start with --dry-run
-    to size the job.
+    Skips re-partition and re-extract: reads the stored chunks, embeds them
+    with the CURRENT config; a re-run resumes. Start with --dry-run.
 
-    Exit codes: 0 ok (or nothing to do), 1 partial (some chunks failed),
-    3 configuration error (width mismatch, migration missing, database
-    down, bad --project-id).
+    Exit codes: 0 ok (or nothing to do), 1 partial, 3 configuration
+    error (width mismatch, migration missing, bad --project-id).
     """
     return _run_sync(lambda: _reingest_flow(project_id, dry_run, batch_size, json_output))
