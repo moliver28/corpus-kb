@@ -863,6 +863,18 @@ help = "sqlglot schema parity across both migration sets (issue #127, rule 10)"
 # enabled flag in get_default_config() + the packaged config.yaml must
 # resolve to a servable backend — enabled: true + backend: null with
 # silent degradation fails the PR (the reranking state this kills).
+[tool.poe.tasks.capability-gate]
+# Law 2 gate (moving-parts F1, rule 10: poe target + ci.yml
+# capability-gate job + enforcement-map row + the AGENTS.md rule-10
+# line - all four artifacts in one PR). scripts/capability_gate.py
+# reads the AST and counts provision CALL SITES of the design's 12
+# section-5 patterns OUTSIDE src/corpus_kb/capabilities/; the count is
+# a ratchet whose ceiling lives in scripts/quality-baselines.json
+# (capability_gate.call_sites_max), recorded at F1 landing, 0 at the
+# end of the program. Stdlib only; no network, no extras.
+cmd = "python scripts/capability_gate.py"
+help = "Law 2 provision call-site ratchet (design section 5, Law 2)"
+
 [tool.poe.tasks.default-features]
 cmd = 'python -m pytest tests/test_default_features_honesty.py -q --tb=short'
 help = 'No feature silently dead at the default config (W1-d)'
