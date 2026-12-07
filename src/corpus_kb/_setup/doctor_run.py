@@ -66,10 +66,7 @@ async def doctor_cmd(config: dict[str, Any], json_output: bool = False) -> int:
     # (importlib, the setup_common seam pattern): the test seams stay on
     # install.* and the static import graph gains no install edge here
     # (tests/test_setup_import_cycles.py pins the cycle-free graph).
-    install = cast(
-        "_InstallModule",
-        importlib.import_module("corpus_kb._setup.install"),
-    )
+    install = cast(_InstallModule, importlib.import_module("corpus_kb._setup.install"))
     check_extensions = install.check_extensions
     check_ollama = install.check_ollama
     check_postgres = install.check_postgres
