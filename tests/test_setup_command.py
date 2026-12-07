@@ -339,3 +339,29 @@ def test_yes_flag_answers_the_duckdb_prompt_without_input(
     con.close()
     assert applied > 0
     assert "Stopped" not in stdout_capture.getvalue()
+
+
+def test_typer_setup_command_forwards_the_yes_flag(monkeypatch: pytest.MonkeyPatch) -> None:
+    """SIB1 momus pin (rider): the Typer --yes option reaches the engine argv.
+
+    Every other --yes pin drives the argparse engine directly, so a
+    regression that deletes the Typer option would fail no test. This
+    one drives the Typer command and captures the argv it hands over.
+    """
+    from typer.testing import CliRunner
+
+    from corpus_kb._setup import install as install_pkg
+    from corpus_kb.cli import app
+
+    captured: list[list[str]] = []
+
+    def _fake_main(argv: list[str]) -> int:
+        captured.append(list(argv))
+        return 0
+
+    monkeypatch.setattr(install_pkg, "main", _fake_main)
+    result = CliRunner().invoke(app, ["setup", "--backend", "duckdb", "--dry-run", "--yes"])
+    assert result.exit_code == 0
+    assert captured, "the Typer setup command never reached the engine main()"
+    assert "--yes" in captured[0]
+    assert "--backend" in captured[0]
