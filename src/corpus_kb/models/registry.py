@@ -21,7 +21,7 @@ class ModelSpec:
     """One known model: what it is, where it comes from, what it costs."""
 
     id: str
-    kind: str  # embedding | llm | reranker | extraction | extra
+    kind: str  # embedding | llm | reranker | extraction | extra | model
     provider: str  # ollama | hf | extra
     target: str  # the provider's pull target (tag, repo id, or extra name)
     native_dims: int | None
@@ -126,6 +126,32 @@ REGISTRY: tuple[ModelSpec, ...] = (
             "The [latechunk] extra plus the configured embedding model's"
             " HuggingFace twin (the 4B shipped default: 4k-token windows,"
             " one 16.5 GB encoder instance resident, 10 GB disk)."
+        ),
+    ),
+    ModelSpec(
+        id="setfit",
+        kind="model",
+        provider="hf",
+        target="BAAI/bge-small-en-v1.5",
+        native_dims=None,
+        ram_gb=0.5,
+        disk_gb=0.15,
+        description=(
+            "The SetFit tier-B classifier weights (loaded at the first"
+            " tier-B classification with [setfit])."
+        ),
+    ),
+    ModelSpec(
+        id="labse",
+        kind="model",
+        provider="hf",
+        target="sentence-transformers/LaBSE",
+        native_dims=None,
+        ram_gb=2.0,
+        disk_gb=1.9,
+        description=(
+            "The LaBSE translation-quality weights (loaded at the first"
+            " quality scoring with [quality])."
         ),
     ),
 )

@@ -384,14 +384,19 @@ def test_ensure_duckdb_extra_runs_layout_args(monkeypatch: pytest.MonkeyPatch) -
         seen["cwd"] = cwd
         return type("R", (), {"returncode": 0})()
 
-    monkeypatch.setattr("corpus_kb._setup.setup_duckdb.duckdb_extra_needed", lambda: True)
-    monkeypatch.setattr("corpus_kb._setup.setup_duckdb.subprocess.run", _fake_run)
     monkeypatch.setattr(
-        "corpus_kb._setup.setup_duckdb.extra_install_args", lambda extra: ["pip-argv", extra]
+        "corpus_kb.capabilities.provisions_duckdb.duckdb_extra_needed", lambda: True
     )
-    monkeypatch.setattr("corpus_kb._setup.setup_duckdb.extra_install_cwd", lambda: "/checkout")
+    monkeypatch.setattr("corpus_kb.capabilities.provisions_duckdb.subprocess.run", _fake_run)
     monkeypatch.setattr(
-        "corpus_kb._setup.setup_duckdb.extra_install_command",
+        "corpus_kb.capabilities.provisions_duckdb.extra_install_args",
+        lambda extra: ["pip-argv", extra],
+    )
+    monkeypatch.setattr(
+        "corpus_kb.capabilities.provisions_duckdb.extra_install_cwd", lambda: "/checkout"
+    )
+    monkeypatch.setattr(
+        "corpus_kb.capabilities.provisions_duckdb.extra_install_command",
         lambda extra: f"pip install corpus-kb[{extra}]",
     )
     out = StringIO()

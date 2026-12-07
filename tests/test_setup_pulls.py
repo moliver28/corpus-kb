@@ -14,7 +14,6 @@ from pathlib import Path
 import pytest
 
 from corpus_kb._setup import setup_assets, setup_common, setup_stack
-from corpus_kb._setup import setup_pulls as setup_pulls_module
 from corpus_kb._setup.setup_pulls import (
     collect_model_consents,
     install_ollama_model,
@@ -23,6 +22,10 @@ from corpus_kb._setup.setup_pulls import (
     setup_pull_models,
 )
 from corpus_kb._setup.setup_steps import SETUP_REQUIRED_MODELS
+
+# The helper bodies moved into the capability table (moving-parts F1);
+# the patch module follows them so these seams stay the one place.
+from corpus_kb.capabilities import provisions as setup_pulls_module
 
 
 def _write_compose(tmp_path: Path) -> Path:

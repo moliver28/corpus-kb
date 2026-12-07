@@ -97,6 +97,12 @@ async def doctor_cmd(config: dict[str, Any], json_output: bool = False) -> int:
     journey = await journey_checks(config, conn_str, reachable, bool(info["ollama_ok"]))
     master = await master_section(config, conn_str)
 
+    # Capability table (F1): informational lists; the exit code only
+    # reads ``reachable``. The machine --json report gains no key (F-4).
+    from corpus_kb._setup.doctor_capabilities import capability_lists
+
+    capability_lists = await capability_lists(config, conn_str, bool(info["ollama_ok"]))
+
     if json_output:
         report = doctor_json_report(
             info, env_check, research, storage, config, conn_str, journey, master
@@ -104,6 +110,12 @@ async def doctor_cmd(config: dict[str, Any], json_output: bool = False) -> int:
         print(json.dumps(report, indent=2))
     else:
         print_doctor_report(
-            info, research, env_check=env_check, storage=storage, journey=journey, master=master
+            info,
+            research,
+            env_check=env_check,
+            storage=storage,
+            journey=journey,
+            master=master,
+            capabilities=capability_lists,
         )
     return 0 if reachable else 3

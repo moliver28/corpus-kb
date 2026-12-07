@@ -48,6 +48,53 @@ async def test_pull_offline_degrades_honestly(monkeypatch: pytest.MonkeyPatch) -
     assert "resumes" in str(result["notes"])
 
 
+async def test_pull_refuses_when_no_server_answers_and_binary_sits_on_path(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Law 3 (worked case Ollama): a pull never auto-starts the app."""
+    pulls: list[list[str]] = []
+
+    monkeypatch.setattr("corpus_kb._setup.setup_common.ollama_present_models", lambda _url: None)
+    monkeypatch.setattr(
+        "corpus_kb.capabilities.probes.shutil.which", lambda _name: "/usr/bin/ollama"
+    )
+
+    def fake_run(cmd: list[str], **_k: object) -> object:
+        pulls.append(list(cmd))
+        raise AssertionError("the pull subprocess must never run")
+
+    monkeypatch.setattr(models_ops.subprocess, "run", fake_run)
+    status, note = await models_ops._pull_ollama("qwen3-embedding:4b")
+    assert status == "offline"
+    assert "Start Ollama" in note
+    assert "corpus-kb models pull qwen3-embedding:4b" in note
+    assert pulls == []
+
+
+async def test_pull_runs_when_the_tags_probe_answers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A present server means the pull path is unchanged."""
+    pulls: list[list[str]] = []
+
+    monkeypatch.setattr(
+        "corpus_kb._setup.setup_common.ollama_present_models", lambda _url: {"qwen3-embedding:4b"}
+    )
+
+    class FakeResult:
+        returncode = 0
+
+    def fake_run(cmd: list[str], **_k: object) -> object:
+        pulls.append(list(cmd))
+        return FakeResult()
+
+    monkeypatch.setattr(models_ops.subprocess, "run", fake_run)
+    status, note = await models_ops._pull_ollama("qwen3-embedding:4b")
+    assert status == "success"
+    assert pulls == [["ollama", "pull", "qwen3-embedding:4b"]]
+    assert "pulled" in note
+
+
 async def test_pull_latechunk_installs_extra_then_configured_weights(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

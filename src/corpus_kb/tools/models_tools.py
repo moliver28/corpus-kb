@@ -37,7 +37,7 @@ async def models_pull(pool: Any, config: dict[str, Any], target: str = "") -> di
             "notes": (
                 "Name a target to pull (corpus-kb models list shows the ids:"
                 " embedding, llm, minimal-llm, reranker, gliner, relex, ml,"
-                " latechunk). Nothing was downloaded."
+                " latechunk, setfit, labse). Nothing was downloaded."
             ),
         }
     hf_repo: str | None = None
