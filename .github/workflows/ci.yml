@@ -1220,7 +1220,7 @@ jobs:
       CORPUS_KB_DATABASE_URL: postgresql://corpus_user:corpus_pass@localhost:5433/corpus_kb
     strategy:
       matrix:
-        os: [windows-latest, macos-15-intel]
+        os: [windows-latest, macos-latest]
       fail-fast: false
 
     steps:
