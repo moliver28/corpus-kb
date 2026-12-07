@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import subprocess
 import sys
+import types
 from pathlib import Path
 from typing import Any
 
@@ -200,7 +201,7 @@ async def test_duckdb_file_probe(tmp_path: Path, monkeypatch: Any) -> None:
         await probe_duckdb_file(_ctx({"database": {"connection_string": "postgres://x"}}))
         == MISSING
     )
-    duckdb: Any = pytest.importorskip("duckdb")
+    duckdb: types.ModuleType = pytest.importorskip("duckdb")
     junk = tmp_path / "junk.duckdb"
     junk.write_bytes(b"not-a-database")
     junk_dsn = "duckdb:///junk.duckdb"

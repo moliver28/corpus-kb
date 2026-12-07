@@ -131,6 +131,14 @@ async def test_installed_ids_sees_the_latechunk_extra(
 
 
 async def test_pull_ollama_success_note(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Hermetic on armed and bare machines: the Law 3 probe reads faked
+    # seams (the tags HTTP call and the binary lookup), never the host.
+    monkeypatch.setattr(
+        "corpus_kb._setup.setup_common.ollama_present_models", lambda _url: {"qwen3-embedding:4b"}
+    )
+    monkeypatch.setattr(
+        "corpus_kb.registry.capabilities.probes.shutil.which", lambda _name: "/usr/bin/ollama"
+    )
     _fake_run(monkeypatch, returncode=0)
     status, note = await models_ops._pull_ollama("qwen3-embedding:4b")
     assert status == "success"
@@ -139,6 +147,10 @@ async def test_pull_ollama_success_note(monkeypatch: pytest.MonkeyPatch) -> None
 
 
 async def test_pull_ollama_offline_note(monkeypatch: pytest.MonkeyPatch) -> None:
+    # No server answers AND no binary on PATH: the Law 3 fail-safe does
+    # not fire, the pull runs, and the honest offline note comes back.
+    monkeypatch.setattr("corpus_kb._setup.setup_common.ollama_present_models", lambda _url: None)
+    monkeypatch.setattr("corpus_kb.registry.capabilities.probes.shutil.which", lambda _name: None)
     _fake_run(monkeypatch, raise_oserror=True)
     status, note = await models_ops._pull_ollama("qwen3-embedding:4b")
     assert status == "offline"
