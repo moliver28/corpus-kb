@@ -12,9 +12,44 @@ are informational and the machine ``--json`` report gains no key
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
-from typing import Any
+from collections.abc import Awaitable
+from typing import Any, Protocol, cast
+
+
+class _InstallModule(Protocol):
+    """The install-module members the doctor resolves at call time.
+
+    The Protocol exists so the dynamic resolver keeps a real type: the
+    seams stay patchable on ``install.*`` and the import graph stays
+    free of a static ``doctor_run -> install`` edge.
+    """
+
+    DEFAULT_OLLAMA_URL: str
+
+    def check_extensions(
+        self, connection_string: str
+    ) -> Awaitable[dict[str, tuple[bool, str]] | None]:
+        """Probe the Postgres extensions migrations 004/005 need."""
+        ...
+
+    def check_ollama(self, base_url: str) -> Awaitable[tuple[bool, str]]:
+        """Probe the Ollama tags endpoint."""
+        ...
+
+    def check_postgres(self, connection_string: str) -> Awaitable[tuple[bool, str]]:
+        """Probe the Postgres DSN with a bounded wait."""
+        ...
+
+    def detect_profile(self) -> dict[str, Any]:
+        """Detect the machine profile (OS, Python, RAM, VRAM)."""
+        ...
+
+    def load_installer_profiles(self, config: dict[str, Any]) -> dict[str, Any]:
+        """Load the installer profile table for one config."""
+        ...
 
 
 async def doctor_cmd(config: dict[str, Any], json_output: bool = False) -> int:
@@ -26,14 +61,21 @@ async def doctor_cmd(config: dict[str, Any], json_output: bool = False) -> int:
     """
     from corpus_kb._setup.doctor_engine import resolved_backend
     from corpus_kb._setup.doctor_report import doctor_json_report, print_doctor_report
-    from corpus_kb._setup.install import (
-        DEFAULT_OLLAMA_URL,
-        check_extensions,
-        check_ollama,
-        check_postgres,
-        detect_profile,
-        load_installer_profiles,
+
+    # The collaborators resolve through the install module at CALL time
+    # (importlib, the setup_common seam pattern): the test seams stay on
+    # install.* and the static import graph gains no install edge here
+    # (tests/test_setup_import_cycles.py pins the cycle-free graph).
+    install = cast(
+        "_InstallModule",
+        importlib.import_module("corpus_kb._setup.install"),
     )
+    check_extensions = install.check_extensions
+    check_ollama = install.check_ollama
+    check_postgres = install.check_postgres
+    detect_profile = install.detect_profile
+    load_installer_profiles = install.load_installer_profiles
+    default_ollama_url = install.DEFAULT_OLLAMA_URL
 
     info = detect_profile()
     profiles = load_installer_profiles(config)
@@ -72,7 +114,7 @@ async def doctor_cmd(config: dict[str, Any], json_output: bool = False) -> int:
     info["extensions"] = await check_extensions(conn_str) if info["postgres_ok"] else None
 
     emb_cfg = config.get("embedding", {})
-    ollama_url = str(emb_cfg.get("base_url", DEFAULT_OLLAMA_URL))
+    ollama_url = str(emb_cfg.get("base_url", default_ollama_url))
     info["ollama_ok"], info["ollama_msg"] = await check_ollama(ollama_url)
 
     # Research checks: read-only, guarded on postgres_ok; never flips exit.
