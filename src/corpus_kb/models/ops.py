@@ -2,13 +2,9 @@
 
 One implementation for every surface (zero-drift rule 1):
 ``installed_ids`` answers "what is here", ``pull_model`` provisions one
-target (Ollama tag, HuggingFace weights, or a pip extra through the
-layout-aware installer), and ``use_model`` flips the configured model
-through the ONE config write-back seam after the dimension guard.
-Downloads resume through the provider's own cache (Ollama blob store /
-the HuggingFace hub cache); integrity is the provider's digest check.
-Everything degrades honestly offline: a failed download is a status
-string and a note, never a crash.
+target, and ``use_model`` flips the configured model through the ONE
+config write-back seam after the dimension guard. Downloads resume
+through the provider cache; offline is a status string and a note.
 """
 
 from __future__ import annotations
@@ -93,6 +89,14 @@ async def installed_ids() -> set[str]:
 
 
 async def _pull_ollama(target: str) -> tuple[str, str]:
+    # Law 3 (moving-parts F1): a pull never auto-starts the app; the
+    # probe that refuses it lives with the capability table.
+    from corpus_kb.capabilities.probes import ollama_pull_blocked
+
+    blocked, blocked_note = await ollama_pull_blocked(target)
+    if blocked:
+        return "offline", blocked_note
+
     def _run() -> int:
         try:
             result = subprocess.run(
@@ -109,8 +113,7 @@ async def _pull_ollama(target: str) -> tuple[str, str]:
         return "success", f"pulled {target} through Ollama (digest-verified, resumable)."
     return "offline", (
         f"Ollama could not pull {target}. Check the network and the"
-        " Ollama daemon, then re-run the same command (the download"
-        " resumes from its cache)."
+        " daemon, then re-run (the download resumes from its cache)."
     )
 
 
@@ -196,12 +199,9 @@ def dimension_guard(spec: ModelSpec, configured_dims: int) -> tuple[bool, str]:
 async def use_model(target: str, config_path: Path) -> tuple[str, str, str]:
     """Flip the configured model through the config write-back seam.
 
-    Returns (status, model, note): ``success`` with the applied summary,
-    ``refused`` with the dimension-guard reason, ``unknown_target``, or
-    ``error`` when the write-back fails (the note names the manual fix).
-    ``embedding`` targets set embedding.model, ``llm`` targets set
-    judge.model, ``reranker`` targets set reranking.model (with the
-    llama-server note, because Ollama cannot serve rerankers).
+    Returns (status, model, note): ``success``, ``refused`` (the
+    dimension-guard reason), ``unknown_target``, or ``error`` (the note
+    names the manual edit). The reranker note names llama-server.
     """
     from corpus_kb._setup.config_writeback import write_model_key
     from corpus_kb.config import load_config

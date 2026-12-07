@@ -17,7 +17,6 @@ import io
 import json
 import os
 import shutil
-import subprocess
 import sys
 from typing import TYPE_CHECKING
 
@@ -55,9 +54,10 @@ async def _ollama_get(base_url: str, path: str) -> tuple[int, dict[str, object]]
 
 
 def _pull_model(model: str) -> int:
-    """Run ``ollama pull`` in the foreground (output streams to the user)."""
-    result = subprocess.run(["ollama", "pull", model], check=False)
-    return result.returncode
+    """Run ``ollama pull`` in the foreground (the F1 table owns the body)."""
+    from corpus_kb.capabilities.provisions import quickstart_pull_model
+
+    return quickstart_pull_model(model)
 
 
 async def _run_doctor(config: dict[str, object]) -> int:

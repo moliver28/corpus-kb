@@ -332,6 +332,22 @@ jobs:
       - name: Default-feature honesty gate
         run: poe default-features
 
+  capability-gate:
+    name: "capability-gate (Law 2 provision ratchet)"
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      # Stdlib only: the gate reads the AST and needs no project install.
+      - name: Law 2 provision call-site ratchet
+        run: python scripts/capability_gate.py
+
   validation-gate:
     name: "validation-gate"
     runs-on: ubuntu-latest

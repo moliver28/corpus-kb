@@ -32,8 +32,8 @@
     "scripts/run_ner_promotion.py": 295,
     "src/corpus_kb/_setup/doctor_env.py": 282,
     "src/corpus_kb/_setup/doctor_research.py": 771,
-    "src/corpus_kb/_setup/install.py": 642,
-    "src/corpus_kb/_setup/setup_steps.py": 345,
+    "src/corpus_kb/_setup/install.py": 565,
+    "src/corpus_kb/_setup/setup_steps.py": 316,
     "src/corpus_kb/analysis/meta_build.py": 260,
     "src/corpus_kb/analysis/settings.py": 412,
     "src/corpus_kb/api/_socket_rows.py": 287,
@@ -110,7 +110,6 @@
     "tests/test_surface_parity_deep.py": 1311,
     "src/corpus_kb/surface_wrappers.py": 950,
     "tests/_parity_legs.py": 1940,
-    "src/corpus_kb/_setup/doctor_report.py": 256,
     "src/corpus_kb/config_defaults_features.py": 252
   },
   "persona_meter": {
@@ -161,5 +160,9 @@
     "present_setup_seconds_max": 300,
     "present_ingest_seconds_max": 600,
     "present_search_seconds_max": 60
+  },
+  "capability_gate": {
+    "_note": "Law 2 ratchet (moving-parts F1). scripts/capability_gate.py counts provision CALL SITES (AST, the design's 12 section-5 patterns) outside src/corpus_kb/capabilities/. The ceiling moves DOWN only: recorded at F1 landing (19 sites: from_pretrained loaders, the plugin engine git clone + uv sync, the layout pip argv forms, the W1-d pull site, one INSTALL sql, one apt-get), 0 at the end of the program. Never raise to make a failing PR pass.",
+    "call_sites_max": 19
   }
 }

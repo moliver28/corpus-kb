@@ -16,22 +16,20 @@ surgical config edit), unlike the per-phase Postgres confirmations.
 
 from __future__ import annotations
 
-import importlib.util
 import sqlite3
-import subprocess
 from contextlib import closing
 from pathlib import Path
 from typing import Any
 
 from corpus_kb._setup.config_writeback import config_write_target, write_database_pair
-from corpus_kb._setup.deps_install import package_install_args, package_install_command
+from corpus_kb._setup.deps_install import package_install_command
 from corpus_kb._setup.setup_common import install_surface
-from corpus_kb._setup.setup_duckdb_extensions import preinstall_extensions
-from corpus_kb.install_layout import (
-    extra_install_args,
-    extra_install_command,
-    extra_install_cwd,
+from corpus_kb.capabilities.provisions_duckdb import (
+    duckdb_extra_needed,
+    ensure_duckdb_extra,
+    preinstall_extensions,
 )
+from corpus_kb.install_layout import extra_install_command
 from corpus_kb.storage.duckdb_support import duckdb_path_to_conn_string, events_sidecar_path
 
 #: The default analytics file, relative to the working directory.
@@ -55,34 +53,6 @@ def resolve_duckdb_dsn(config: dict[str, Any], dsn_arg: str) -> str:
     if configured.startswith("duckdb:"):
         return configured
     return duckdb_path_to_conn_string(str(Path(DEFAULT_DUCKDB_FILE).resolve()))
-
-
-def duckdb_extra_needed() -> bool:
-    """True when the duckdb python package is missing from this environment."""
-    return importlib.util.find_spec("duckdb") is None
-
-
-def ensure_duckdb_extra(with_dev: bool = False) -> int:
-    """Ensure the Python side: the dev install with ``--with-dev``, then
-    the ``[duckdb]`` extra when missing (layout-aware, W1-a item 1)."""
-    if with_dev:
-        print(f"[Step 1/5] Installing Python dependencies: {package_install_command(True)}")
-        result = subprocess.run(package_install_args(True), cwd=extra_install_cwd(), check=False)
-        if result.returncode:
-            print("  ERROR: the dev install failed. Read the pip output above.")
-            return result.returncode
-    if not duckdb_extra_needed():
-        print("[Step 1/5] duckdb python package: already installed")
-        return 0
-    print(f"[Step 1/5] Installing the duckdb python package: {extra_install_command('duckdb')}")
-    result = subprocess.run(
-        extra_install_args("duckdb"),
-        cwd=extra_install_cwd(),
-        check=False,
-    )
-    if result.returncode:
-        print("  ERROR: the duckdb package did not install. Read the pip output above.")
-    return result.returncode
 
 
 async def provision_analytics(dsn: str) -> int:
