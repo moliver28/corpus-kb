@@ -141,7 +141,7 @@ async def install_cmd(config: dict[str, Any], apply: bool, force: bool) -> int:
     else:
         print("\n[Step 2/5] No database connection string; skipping database setup.")
     exit_code |= install_ollama_model(model, apply)
-    exit_code |= write_config(info["profile"], config, force)
+    exit_code |= write_config(info["profile"], config, force, dsn=conn_str)
     print_next_steps()
     return exit_code
 
@@ -299,8 +299,8 @@ def _setup_phase_steps(
         ),
         (
             "config",
-            "\n[Step 6/6] User config already written; skipping.",
-            lambda: setup_update_config(config, profile, apply=True),
+            "\n[Step 6/6] Local config already written; skipping.",
+            lambda: setup_update_config(config, profile, apply=True, dsn=conn_str),
         ),
     ]
 
@@ -438,7 +438,7 @@ def main(argv: list[str] | None = None) -> int:
     install_parser.add_argument(
         "--force",
         action="store_true",
-        help="Overwrite existing ~/.corpus-kb/config.yaml",
+        help="Kept for older scripts; no step uses this flag today",
     )
 
     setup_parser = subparsers.add_parser(

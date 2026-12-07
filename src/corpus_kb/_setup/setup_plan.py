@@ -11,8 +11,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from corpus_kb._setup.config_writeback import config_write_target
 from corpus_kb._setup.deps_install import package_install_command
-from corpus_kb._setup.install_state import DEFAULT_CONFIG_PATH, INSTALL_PHASES
+from corpus_kb._setup.install_state import INSTALL_PHASES
 from corpus_kb._setup.setup_steps import SETUP_REQUIRED_MODELS
 
 
@@ -160,9 +161,9 @@ def _print_phase_steps(
     _step(
         8,
         total,
-        "Write/update user config file",
+        "Write the local config file",
         False,
-        f"write {DEFAULT_CONFIG_PATH} (profile: {profile})",
+        f"write {config_write_target()}",
     )
     if "config" in completed:
         print("  status: already completed; will be skipped")

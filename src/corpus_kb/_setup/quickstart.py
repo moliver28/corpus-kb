@@ -110,7 +110,15 @@ class QuickstartRunner:
         answer = await self._deps.ollama_get(base_url, "/api/tags")
         if answer is None or answer[0] != 200:
             detail = "Ollama did not answer /api/tags" if answer is None else f"HTTP {answer[0]}"
-            self._add("models", STATE_FAIL, f"{detail}; cannot check the models")
+            # Law 3 (F2c): no tags answer, no pull. Name the fix instead.
+            from corpus_kb.registry.capabilities.provisions import start_ollama_steps
+
+            self._add(
+                "models",
+                STATE_FAIL,
+                f"{detail}; cannot check the models",
+                start_ollama_steps(self._wanted_models()),
+            )
             return
         listed = answer[1].get("models")
         present = {
