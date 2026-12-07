@@ -42,9 +42,16 @@ jobs:
           # conventional messages.
           BULLET_RE='^[-*] '
           PREFIX_RE='^(feat|fix|docs|chore|test|refactor|perf)(\(.+\))?!?:\ .{1,}'
+          # GitHub squash merges generate the subject from the PR title and
+          # append ` (#<number>)`. That subject is not an authored
+          # conventional message; the same rationale exempts bodies and
+          # bullet lines above.
+          SQUASH_RE=' \(#[0-9]+\)$'
           git log --no-merges --format=%s ${BASE}..${HEAD} | while read -r subject; do
             # Skip generated squash bullet lines if one ever lands as a subject.
             if [[ "$subject" =~ $BULLET_RE ]]; then continue; fi
+            # Skip generated squash-merge subjects (PR title + ` (#<number>)`).
+            if [[ "$subject" =~ $SQUASH_RE ]]; then continue; fi
             if [[ ! $subject =~ $PREFIX_RE ]]; then
               echo "FAIL: Commit subject '$subject' does not follow Conventional Commits"
               echo "   Expected: feat(scope): message or fix: message"
