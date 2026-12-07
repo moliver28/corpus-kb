@@ -778,8 +778,9 @@ cmd = "python scripts/docker_smoke.py"
 help = "Docker compose app-stack smoke: default-stack contract, build, boot, doctor, ingest/search, clean teardown"
 
 [tool.poe.tasks.pypi-smoke]
-# Published-wheel smoke (zero-drift rule 10: poe target + ci.yml
-# `pypi-smoke` job + enforcement-map row). Stdlib only. A throwaway venv
+# Published-wheel smoke (zero-drift rule 10: poe target + the
+# weekly-reports.yml `pypi-smoke` weekly report-only job + the
+# enforcement-map row). Stdlib only. A throwaway venv
 # gets the UNPINNED wheel from PyPI — whatever is latest at run time, no
 # branch code involved — then proves the installed CLI boots: --help
 # (exit 0, "Usage" marker), doctor (exit 0 or 3; 3 is the honest
@@ -804,7 +805,8 @@ cmd = "python scripts/bench_latency.py --check"
 help = "Latency ceilings P1-P4 (bench_latency.py). Reference runner only: Ollama down. A local machine with Ollama up runs red by design; an offline machine skips the P1 cold-start path with a typed SKIP line."
 
 # Per-op probe harness (perf-program W0, zero-drift rule 10: poe target +
-# ci.yml bench-ops job + enforcement-map row). ENFORCING since W0-b: the
+# the weekly-reports.yml bench-ops weekly report-only job + the
+# enforcement-map row). ENFORCING since W0-b: the
 # seven probes (route-register load, DuckDB chunk write, DuckDB
 # entity/relation write, graph batch add, embed-cache decode/encode, config
 # load, late-chunk pool) print one JSON line of p50s and --check compares
@@ -814,7 +816,8 @@ cmd = "python scripts/bench_ops.py --check"
 help = "Per-op p50 ceilings (bench_ops.py): route-register load, DuckDB chunk write, DuckDB entity/relation write, graph batch add, embed-cache decode/encode, config load, late-chunk pool. Reference runner only (ubuntu-latest): Ollama down is the designed degraded path; other machines report advisory numbers and may run red."
 
 # Footprint probe (moving-parts design F0, zero-drift rule 10: poe target +
-# ci.yml `footprint` job + enforcement-map row). The measuring instrument for
+# the weekly-reports.yml `footprint` weekly report-only job + the
+# enforcement-map row). The measuring instrument for
 # the end-user-laziness program: three legs (BARE / PRESENT / IDLE), each in a
 # fresh venv with the built wheel, recording processes, ports, file deltas,
 # bytes, seconds, and outbound hosts per stage. --check compares the gated

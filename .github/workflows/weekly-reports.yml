@@ -1,0 +1,171 @@
+# Weekly perf and wheel reports (report-only; CI value cut, owner
+# ruling 2026-12-06).
+#
+# The PR-time bench-latency, bench-ops, footprint, and pypi-smoke jobs
+# left ci.yml with that ruling: their reds were runner-contention and
+# seat artifacts (three rerun-to-green rounds in two days; seats raised
+# 21-69% in one day to stop the noise), not defect catches. The
+# measurements keep their value, so ONE weekly cron re-runs all four
+# here. REPORT-ONLY: the bench and footprint jobs run the measurement
+# scripts WITHOUT --check — artifacts get written, the run exits 0, and
+# nothing here gates a merge. A red weekly run is a review signal, like
+# deps-canary. pypi-smoke keeps its exact former body (it has no
+# --check mode to drop; a red run means the published wheel broke).
+# Local enforcement stays available through the untouched poe targets:
+# `poe bench-latency`, `poe bench-ops`, `poe footprint` (all --check on
+# the reference runner), and `poe pypi-smoke`. Scheduled runs execute
+# the copy on the default branch; workflow_dispatch is the manual
+# escape hatch. The former bench-ops windows/macos legs and the
+# footprint windows leg retired with the same ruling (ubuntu-latest
+# stays the reference platform; macOS was already excluded from the
+# footprint probe by the design brief).
+name: Weekly perf and wheel reports (report-only)
+
+on:
+  schedule:
+    # Sundays 06:00 UTC — off-peak for the repo's US/EU owners, on a
+    # different day than the dependency-audit cron to spread load.
+    - cron: "0 6 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.11"
+
+jobs:
+  bench-latency:
+    name: "bench-latency (weekly report-only)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install project deps
+        # Same extras the former ci.yml leg installed. No Ollama here:
+        # the reference runner has it down by design, and the script
+        # pins the dead host itself.
+        run: pip install -e ".[dev,duckdb,postgres]"
+
+      - name: Latency p50 report (no --check)
+        # --write prints the measured P1-P4 p50s as one JSON line and
+        # exits 0; the ceiling comparison stays a local
+        # `poe bench-latency` run against scripts/quality-baselines.json.
+        # shell: bash = -eo pipefail: a probe crash fails the step
+        # instead of teeing green over a partial artifact; --check
+        # stays absent, so no ceiling gate returns.
+        shell: bash
+        run: python scripts/bench_latency.py --write | tee bench-latency-report.json
+
+      - name: Upload the report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-latency-report
+          path: bench-latency-report.json
+
+  bench-ops:
+    name: "bench-ops (weekly report-only, ubuntu reference)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install project deps
+        run: pip install -e ".[dev,duckdb,postgres]"
+
+      - name: Per-op probes report (one JSON line, no --check)
+        # --write prints the seven per-op p50s and exits 0. The former
+        # ci.yml ubuntu leg enforced through `poe bench-ops` (--check);
+        # that gate left the PR path with the 2026-12-06 ruling, and
+        # the windows/macos advisory legs retired with it.
+        # shell: bash = -eo pipefail: a probe crash fails the step
+        # instead of teeing green over a partial artifact; --check
+        # stays absent, so no ceiling gate returns.
+        shell: bash
+        run: python scripts/bench_ops.py --write | tee bench-ops-report.json
+
+      - name: Upload the report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-ops-report
+          path: bench-ops-report.json
+
+  footprint:
+    name: "footprint (weekly report-only, ubuntu reference)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install project deps
+        run: pip install -e ".[dev,duckdb,postgres]"
+
+      - name: Footprint legs report (one table, no --check)
+        # Without --check the probe prints the BARE/PRESENT/IDLE table
+        # with per-row verdicts and exits 0 even where a ceiling is
+        # over; the per-leg report JSONs land under footprint-reports/.
+        # shell: bash = -eo pipefail: a probe crash fails the step
+        # instead of teeing green over a partial artifact; --check
+        # stays absent, so no ceiling gate returns.
+        shell: bash
+        run: python scripts/footprint_probe.py | tee footprint-report.txt
+
+      - name: Upload the report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: footprint-report
+          path: |
+            footprint-report.txt
+            footprint-reports/
+
+  pypi-smoke:
+    name: "pypi-smoke (${{ matrix.os }})"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+      fail-fast: false
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install poethepoet
+        run: pip install poethepoet
+
+      - name: PyPI wheel smoke
+        run: poe pypi-smoke

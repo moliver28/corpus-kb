@@ -211,9 +211,9 @@ reranking:
   # (llama-server; see docs/ADMIN.md), generative = the null alias,
   # fake = the test double.
   backend: null
-  # Committed upgrade-program default: qwen3-reranker 4B. Not yet pullable
-  # from the Ollama registry — until it exists locally the stage degrades
-  # to the un-reranked RRF order with a logged warning.
+  # Committed upgrade-program default: qwen3-reranker 4B. No official tag
+  # exists on the Ollama registry; when enabled, the stage degrades to the
+  # un-reranked RRF order and the warning names the fix (chat model or llamacpp).
   model: qwen3-reranker:4b
   base_url: http://localhost:11434
   # /v1/rerank endpoint for backend: llamacpp (llama-server's default port).

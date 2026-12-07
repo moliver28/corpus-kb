@@ -363,3 +363,61 @@ def test_rerank_settings_reject_bad_timeout_and_urls() -> None:
         load_rerank_settings({"reranking": {"timeout_seconds": 0}})
     with pytest.raises(ValidationError, match="must be an http or https URL"):
         load_rerank_settings({"reranking": {"base_url": "ftp://x"}})
+
+
+def test_score_model_not_found_logs_the_fix(monkeypatch, caplog) -> None:
+    """The not-pulled fallback names the fix: pull the tag when the registry
+    lists it, point reranking.model at a pulled chat model, or use the
+    llamacpp backend (the shipped default tag is not on the registry)."""
+    from ollama import ResponseError
+
+    class _MissingModelClient:
+        @staticmethod
+        def generate(**kwargs: object) -> object:
+            raise ResponseError("model 'qwen3-reranker:4b' not found")
+
+    reranker = _reranker_with_client(monkeypatch, _MissingModelClient())
+    with caplog.at_level("WARNING"):
+        scores = reranker.score("q", ["doc"])
+    assert scores is None  # pass-through un-reranked, never raised
+    assert "Model qwen3-reranker:4b is not pulled" in caplog.text
+    assert "ollama pull qwen3-reranker:4b" in caplog.text
+    assert "llamacpp" in caplog.text
+
+
+def test_score_transport_failure_skips_the_pull_fix(monkeypatch, caplog) -> None:
+    """A transport failure keeps the generic degrade line only."""
+
+    class _WedgedClient:
+        @staticmethod
+        def generate(**kwargs: object) -> object:
+            raise httpx.TimeoutException("timed out")
+
+    reranker = _reranker_with_client(monkeypatch, _WedgedClient())
+    with caplog.at_level("WARNING"):
+        assert reranker.score("q", ["doc"]) is None
+    assert "ollama pull" not in caplog.text
+
+
+async def test_one_reranker_build_serves_every_search(monkeypatch) -> None:
+    """F5(d) done-when: the handler resolves the reranker ONCE at
+    construction and that one build serves every search (no per-query
+    rebuild on the score path)."""
+    from corpus_kb.handlers import query_pipeline
+
+    calls = {"builds": 0}
+    real_build = query_pipeline.build_reranker
+
+    def counting_build(config):
+        calls["builds"] += 1
+        return real_build(config)
+
+    monkeypatch.setattr(query_pipeline, "build_reranker", counting_build)
+    pool = MagicMock()
+    pool.acquire = MagicMock(return_value=transaction_cm())
+    handler = _handler({"reranking": {"enabled": True, "backend": "fake"}}, pool)
+    assert calls["builds"] == 1
+    assert handler._reranker is not None
+    out = await handler._post_fuse([], "q", 2, 60, "tenant")
+    assert out == []
+    assert calls["builds"] == 1  # the search stages reuse the one build
