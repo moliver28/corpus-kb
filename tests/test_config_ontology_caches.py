@@ -162,24 +162,27 @@ def test_write_atomic_calls_the_seam(tmp_path, monkeypatch):
 
 
 def test_setup_user_config_writer_calls_the_seam(tmp_path, monkeypatch):
-    """The setup user-config writer clears the cache after every write."""
+    """The setup config writer clears the cache after every write (F2d)."""
+    import corpus_kb._setup.config_writeback as config_writeback
     import corpus_kb._setup.setup_steps as setup_steps
 
     calls: list[str] = []
-    real_invalidate = setup_steps.invalidate_config_cache
+    real_invalidate = config_writeback.invalidate_config_cache
 
     def spy() -> None:
         calls.append("called")
         real_invalidate()
 
-    monkeypatch.setattr(setup_steps, "invalidate_config_cache", spy)
-    monkeypatch.setattr(setup_steps, "DEFAULT_CONFIG_DIR", tmp_path)
-    monkeypatch.setattr(setup_steps, "DEFAULT_CONFIG_PATH", tmp_path / "config.yaml")
+    monkeypatch.setattr(config_writeback, "invalidate_config_cache", spy)
+    monkeypatch.setattr(setup_steps, "DEFAULT_CONFIG_PATH", tmp_path / "absent-home.yaml")
+    target = tmp_path / "config.yaml"
+    monkeypatch.setenv("CORPUS_KB_CONFIG", str(target))
 
+    dsn = "postgresql://corpus_user:corpus_pass@localhost:5433/corpus_kb"
     config = {"embedding": {"model": "model-a"}}
-    assert setup_steps.setup_update_config(config, "cpu", apply=True) == 0
+    assert setup_steps.setup_update_config(config, "cpu", apply=True, dsn=dsn) == 0
     assert calls, "setup_update_config must call invalidate_config_cache()"
-    assert (tmp_path / "config.yaml").exists()
+    assert target.exists()
 
 
 def test_ontology_warm_load_returns_a_detached_copy(tmp_path):

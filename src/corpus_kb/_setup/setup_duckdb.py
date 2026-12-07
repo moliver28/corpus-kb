@@ -24,6 +24,7 @@ from typing import Any
 from corpus_kb._setup.config_writeback import config_write_target, write_database_pair
 from corpus_kb._setup.deps_install import package_install_command
 from corpus_kb._setup.setup_common import install_surface
+from corpus_kb._setup.setup_steps import note_home_config
 from corpus_kb.install_layout import extra_install_command
 from corpus_kb.registry.capabilities.provisions_duckdb import (
     duckdb_extra_needed,
@@ -163,6 +164,7 @@ async def setup_duckdb_cmd(
     print(f"Analytics file: {dsn}")
     print(f"Event store:    {sidecar}")
     print(f"Config file:    {config_path}")
+    note_home_config(config_path)
     if dry_run:
         print_duckdb_plan(dsn, sidecar, config_path, duckdb_extra_needed(), with_dev)
         return 0
