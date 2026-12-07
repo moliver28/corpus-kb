@@ -272,7 +272,7 @@ The MCP stdio server ships with the package: `corpus-kb --transport stdio`
 serves the tools below over stdin/stdout (`src/corpus_kb/mcp_server.py`). The tool
 list is GENERATED from the same registry the CLI and HTTP surfaces use.
 That registry is the parity catalogue (`src/corpus_kb/contracts/`) plus
-the research/coding rows in `src/corpus_kb/surface_registry.py`. A new
+the research/coding rows in `src/corpus_kb/registry/surfaces.py`. A new
 catalogue row gains an MCP tool automatically. The parity gate
 (`tests/test_surface_parity_deep.py`) holds every surface to the same
 envelope.
@@ -325,7 +325,7 @@ Honest caveats:
 | Topics | `topics_list` | List built topics with sizes, labels, and keywords |
 
 The HTTP equivalents are listed in [API.md](API.md); the CLI command
-paths live in the surface registry (`src/corpus_kb/surface_registry.py`),
+paths live in the surface registry (`src/corpus_kb/registry/surfaces.py`),
 the authoritative CLI↔MCP-name mapping. Each tool takes the same
 parameters as its HTTP route; every tool returns the shared envelope its
 catalogue row declares.

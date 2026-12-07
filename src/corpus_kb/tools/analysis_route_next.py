@@ -8,7 +8,7 @@ break by method id; the cap matches the suggestions chips. Each item is
 verbatim, one plain sentence over the ladder edge and the target's
 difficulty, and the ``corpus-kb`` command.
 
-The command derives from ``surface_registry``'s ``cli_path`` — the one
+The command derives from ``registry.surfaces``'s ``cli_path`` — the one
 source the doctor journey pins its own map against. The registry lists
 no row for ``ingest_text``, so one fallback entry bridges that gap
 (mirroring the doctor branch's ``OP_CLI``; reconcile on merge). A
@@ -22,10 +22,11 @@ silently dropped key.
 
 from __future__ import annotations
 
+from corpus_kb.registry.surfaces import SURFACES
+
 from ..analysis.method_register import MethodRecord, MethodRegister
 from ..analysis.method_register_dataflow import ladder_next
 from ..analysis.method_register_progression import DIFFICULTY_LEVELS
-from ..surface_registry import SURFACES
 
 __all__ = ["_NEXT_CAP", "attach_next_methods", "cli_run_hint", "next_methods_for"]
 

@@ -25,7 +25,7 @@ from corpus_kb._setup.setup_steps import SETUP_REQUIRED_MODELS
 
 # The helper bodies moved into the capability table (moving-parts F1);
 # the patch module follows them so these seams stay the one place.
-from corpus_kb.capabilities import provisions as setup_pulls_module
+from corpus_kb.registry.capabilities import provisions as setup_pulls_module
 
 
 def _write_compose(tmp_path: Path) -> Path:

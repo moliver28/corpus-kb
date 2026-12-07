@@ -8,11 +8,11 @@ rows join the table in ``table`` — this module holds only the F1 rows.
 
 from __future__ import annotations
 
-from corpus_kb.capabilities.base import Row
-from corpus_kb.capabilities.rows_extras import EXTRA_MARKERS
-from corpus_kb.capabilities.rows_extras import build_rows as build_extras
-from corpus_kb.capabilities.rows_services import build_rows as build_services
-from corpus_kb.capabilities.rows_storage import build_rows as build_storage
+from corpus_kb.registry.capabilities.base import Row
+from corpus_kb.registry.capabilities.rows_extras import EXTRA_MARKERS
+from corpus_kb.registry.capabilities.rows_extras import build_rows as build_extras
+from corpus_kb.registry.capabilities.rows_services import build_rows as build_services
+from corpus_kb.registry.capabilities.rows_storage import build_rows as build_storage
 
 _ROWS: tuple[Row, ...] | None = None
 

@@ -625,7 +625,7 @@ multi_label
 # state with the keyword. Vulture sees no name read.
 dated_documents
 
-# Novice-UX W3c (surface_registry): AUTO_APPROVE_WRITE_TOOLS names the
+# Novice-UX W3c (registry.surfaces): AUTO_APPROVE_WRITE_TOOLS names the
 # write rows of the autoApprove derivation. tests/test_auto_approve_lockstep.py
 # imports and diffs it; the vulture gate scans src/ only, so the use is
 # outside its reach.

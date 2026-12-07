@@ -385,18 +385,20 @@ def test_ensure_duckdb_extra_runs_layout_args(monkeypatch: pytest.MonkeyPatch) -
         return type("R", (), {"returncode": 0})()
 
     monkeypatch.setattr(
-        "corpus_kb.capabilities.provisions_duckdb.duckdb_extra_needed", lambda: True
+        "corpus_kb.registry.capabilities.provisions_duckdb.duckdb_extra_needed", lambda: True
     )
-    monkeypatch.setattr("corpus_kb.capabilities.provisions_duckdb.subprocess.run", _fake_run)
     monkeypatch.setattr(
-        "corpus_kb.capabilities.provisions_duckdb.extra_install_args",
+        "corpus_kb.registry.capabilities.provisions_duckdb.subprocess.run", _fake_run
+    )
+    monkeypatch.setattr(
+        "corpus_kb.registry.capabilities.provisions_duckdb.extra_install_args",
         lambda extra: ["pip-argv", extra],
     )
     monkeypatch.setattr(
-        "corpus_kb.capabilities.provisions_duckdb.extra_install_cwd", lambda: "/checkout"
+        "corpus_kb.registry.capabilities.provisions_duckdb.extra_install_cwd", lambda: "/checkout"
     )
     monkeypatch.setattr(
-        "corpus_kb.capabilities.provisions_duckdb.extra_install_command",
+        "corpus_kb.registry.capabilities.provisions_duckdb.extra_install_command",
         lambda extra: f"pip install corpus-kb[{extra}]",
     )
     out = StringIO()
@@ -425,3 +427,13 @@ def test_dry_run_prints_layout_correct_command(
     assert rc == 0
     assert 'pip install "corpus-kb[duckdb]"' in out.getvalue()
     assert "-e" not in out.getvalue()
+
+
+def test_setup_duckdb_extensions_reexports_the_moved_names() -> None:
+    """The rule-7 split shim re-exports the moved provision names (F1)."""
+    from corpus_kb._setup import setup_duckdb_extensions
+    from corpus_kb.registry.capabilities import provisions_duckdb
+
+    assert setup_duckdb_extensions.preinstall_extensions is provisions_duckdb.preinstall_extensions
+    assert setup_duckdb_extensions.EXTENSION_SQL == provisions_duckdb.EXTENSION_SQL
+    assert setup_duckdb_extensions.INSTALL_EXTENSIONS == provisions_duckdb.INSTALL_EXTENSIONS

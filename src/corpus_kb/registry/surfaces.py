@@ -1,4 +1,4 @@
-"""Corpus research/coding surface registry — the ONE source of truth (todo 18).
+"""The research/coding surface register — the ONE source of truth (seam R1).
 
 Every research/coding surface gets one row: its CLI subcommand path, its MCP
 tool name, the HTTP route where one exists, a one-line description. The
@@ -722,7 +722,7 @@ SURFACES: tuple[Surface, ...] = (
 # rule here stays true.
 
 _wrappers_spec = importlib.util.spec_from_file_location(
-    "corpus_kb._surface_wrappers", _Path(__file__).with_name("surface_wrappers.py")
+    "corpus_kb._surface_wrappers", _Path(__file__).parents[1] / "surface_wrappers.py"
 )
 assert _wrappers_spec is not None and _wrappers_spec.loader is not None
 _wrappers_mod = importlib.util.module_from_spec(_wrappers_spec)
@@ -883,7 +883,7 @@ def claudemd_section() -> str:
         CLAUDEMD_START,
         "## Research command pack (generated — do not edit)",
         "",
-        "Every research/coding surface, generated from `src/corpus_kb/surface_registry.py`",
+        "Every research/coding surface, generated from `src/corpus_kb/registry/surfaces.py`",
         "by `scripts/gen_harness_pack.py`. Bodies live in `.claude/commands/` and",
         "`.opencode/command/`; editing a wrapper without a registry change fails",
         "`scripts/gen_harness_pack.py --check`.",

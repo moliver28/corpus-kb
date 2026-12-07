@@ -104,3 +104,9 @@ def test_postgres_extra_warns_when_backend_needs_it(
     assert check.status == "warn"
     assert "asyncpg is missing" in check.detail
     assert "pip install" in check.fix
+
+
+def test_file_warnings_returns_empty_for_a_non_mapping_yaml(tmp_path):
+    doc = tmp_path / "overlay.yaml"
+    doc.write_text("- just\n- a\n- list\n", encoding="utf-8")
+    assert doctor_config_keys._file_warnings(doc, "test") == []

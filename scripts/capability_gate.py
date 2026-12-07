@@ -3,7 +3,7 @@
 The design's Law 2: no provision call runs outside the capability
 table. Text matching alone hits fix-line strings that must stay, so
 this gate reads the syntax tree: it counts CALL SITES of the section-5
-verbs outside ``src/corpus_kb/capabilities/``. The count is a ratchet:
+verbs outside ``src/corpus_kb/registry/capabilities/``. The count is a ratchet:
 its ceiling lives in ``scripts/quality-baselines.json``
 (``capability_gate.call_sites_max``) and moves DOWN only — recorded
 when F1 lands, 0 at the end.
@@ -19,7 +19,7 @@ subprocess argv form and its Python-API form, which is the design's
 - SQL: a string literal starting with ``INSTALL`` passed to ``execute``
 
 Scope: the shipped runtime Python — ``src/corpus_kb/`` (minus
-``capabilities/``) plus ``plugins/corpus-rag/``. Tests and the
+``registry/capabilities/``) plus ``plugins/corpus-rag/``. Tests and the
 measuring scripts are not shipped behavior; their fakes and probes
 never provision on a user machine.
 
@@ -61,6 +61,8 @@ SCAN_ROOTS: tuple[Path, ...] = (
     REPO_ROOT / "plugins" / "corpus-rag",
 )
 # "tests": the plugin test tree (fakes that never run on a user machine).
+# "capabilities": the capability table by dir name — it covers
+# src/corpus_kb/registry/capabilities/ after the R1 registry seam move.
 EXCLUDED_DIRS: frozenset[str] = frozenset({"capabilities", "__pycache__", "ui_dist", "tests"})
 
 
@@ -217,7 +219,7 @@ def main(argv: list[str] | None = None) -> int:
     total = sum(total_counts.values())
     baseline = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
     ceiling = int(baseline.get("capability_gate", {}).get("call_sites_max", 0))
-    print(f"capability-gate: {total} provision call site(s) outside capabilities/")
+    print(f"capability-gate: {total} provision call site(s) outside registry/capabilities/")
     for pattern in sorted(total_counts):
         print(f"  {pattern}: {total_counts[pattern]}")
     for file_name in sorted(per_file):
@@ -227,7 +229,7 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"capability-gate: FAIL - {total} call site(s) exceed the"
             f" ceiling {ceiling}. Route the provision through"
-            " src/corpus_kb/capabilities/, or lower the ceiling in the"
+            " src/corpus_kb/registry/capabilities/, or lower the ceiling in the"
             " PR that shrinks the code."
         )
         return 1

@@ -351,8 +351,8 @@ def test_cycle_constants_reference_real_docs() -> None:
 
 
 def test_cycle_surface_registered_and_tool_name_valid() -> None:
-    from corpus_kb import surface_registry as reg
     from corpus_kb._setup import validate_configs
+    from corpus_kb.registry import surfaces as reg
 
     surfaces = {s.name: s for s in reg.SURFACES}
     cycle_surface = surfaces["research-cycle"]

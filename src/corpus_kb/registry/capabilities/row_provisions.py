@@ -17,7 +17,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from corpus_kb.capabilities.base import ProvisionResult
+from corpus_kb.registry.capabilities.base import ProvisionResult
 
 #: Bounded wait for one pip invocation (extras and single wheels).
 PIP_TIMEOUT_S = 900
@@ -118,7 +118,7 @@ def ensure_spacy_model_sync() -> ProvisionResult:
     gains its visible, checked path.
     """
     global _spacy_attempted
-    from corpus_kb.capabilities.probes import probe_spacy_present_sync
+    from corpus_kb.registry.capabilities.probes import probe_spacy_present_sync
 
     if probe_spacy_present_sync():
         return ProvisionResult(ok=True, note="present")

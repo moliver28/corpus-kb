@@ -11,11 +11,10 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
-import os
 import shutil
 from pathlib import Path
 
-from corpus_kb.capabilities.base import MISSING, PRESENT, ProbeContext
+from corpus_kb.registry.capabilities.base import MISSING, PRESENT, ProbeContext
 
 #: One bounded wait for a docker/cosign executable probe.
 EXEC_PROBE_TIMEOUT_S = 5.0
@@ -69,34 +68,34 @@ def hub_weights_present(repo_id: str) -> bool:
     return any(_HUB_CACHE.glob(f"models--{repo_id.replace('/', '--')}*"))
 
 
-async def ollama_pull_blocked(target: str) -> tuple[bool, str]:
+async def ollama_pull_blocked(
+    target: str, config: dict[str, object] | None = None
+) -> tuple[bool, str]:
     """Law 3's worked case: may ``ollama pull <target>`` run right now?
 
     The pull command auto-starts the Ollama app on macOS and Windows,
-    so it must never run while no server answers. Returns (blocked,
-    note); the note names the two steps.
+    so it must never run while no server answers. ``config`` is the
+    caller's runtime config; the probe reads the configured
+    ``embedding.base_url`` from it (None loads the runtime config, so
+    the env overrides and the shipped default apply — the same
+    resolution the doctor uses). Returns (blocked, note); the note
+    names the two steps.
     """
     import shutil
 
     from corpus_kb._setup.setup_common import ollama_present_models
 
-    present = await asyncio.to_thread(ollama_present_models, _embedding_base_url(_config()))
+    if config is None:
+        from corpus_kb.config import load_config
+
+        config = load_config()
+    present = await asyncio.to_thread(ollama_present_models, _embedding_base_url(config))
     if present is None and shutil.which("ollama") is not None:
         return True, (
             "Ollama is installed but no server answered. Start Ollama, then"
             f" run: corpus-kb models pull {target}"
         )
     return False, ""
-
-
-def _config() -> dict[str, object]:
-    """The runtime config the pull probe reads (embedding.base_url)."""
-
-    env = os.environ.get("OLLAMA_HOST", "").strip()
-    if env:
-        base = env if "://" in env else f"http://{env}"
-        return {"embedding": {"base_url": base}}
-    return {}
 
 
 def probe_spacy_present_sync() -> bool:

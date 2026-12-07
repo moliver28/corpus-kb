@@ -3,7 +3,7 @@
 ``docker compose pull`` and the Ollama model pulls are the two slow
 network steps of ``corpus-kb setup``, so the installer runs them side by
 side. The bodies moved into the capability table (moving-parts F1):
-``corpus_kb.capabilities.provisions`` owns them now, and this module
+``corpus_kb.registry.capabilities.provisions`` owns them now, and this module
 re-exports the names so the historical ``setup_pulls.<name>`` imports
 and the ``install`` patch surfaces keep working.
 
@@ -21,7 +21,7 @@ auto-starts the Ollama app on macOS and Windows (Law 3, L8).
 
 from __future__ import annotations
 
-from corpus_kb.capabilities.provisions import (
+from corpus_kb.registry.capabilities.provisions import (
     IMAGE_PULL_TIMEOUT,
     collect_model_consents,
     install_ollama_model,

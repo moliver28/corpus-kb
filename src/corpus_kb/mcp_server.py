@@ -1,7 +1,7 @@
 """The MCP stdio server: the editor-facing surface, registry-generated.
 
 ``build_mcp_server`` turns the parity catalogue (``corpus_kb.contracts``)
-and ``surface_registry`` into one live MCP server. The catalogue is the
+and ``registry.surfaces`` into one live MCP server. The catalogue is the
 single source: a new row with ``SurfaceSpec(MCP, ...)`` automatically
 gains an MCP tool — description, parameter schema, and envelope come from
 the row and the shared function it names, never from a hand-written
@@ -56,14 +56,14 @@ def build_mcp_server(
     """Build the MCP server over one shared pool (or one socket route).
 
     Every catalogue operation with an MCP surface, plus every
-    ``surface_registry`` research/coding row, becomes a tool. Registration
+    ``registry.surfaces`` research/coding row, becomes a tool. Registration
     fails loudly on registry drift (a row without a function, a catalogue
     parameter the shared function does not take). ``route`` (F3b) set:
     the pool stays ``None`` and every tool call forwards over the socket
     (``mcp_route``) — no second open of the store the server holds.
     """
     from corpus_kb.mcp_tools import register_catalogue_tools, register_registry_tools
-    from corpus_kb.surface_registry import SERVER_DESCRIPTION, SERVER_NAME
+    from corpus_kb.registry.surfaces import SERVER_DESCRIPTION, SERVER_NAME
 
     # The route invariant: a routed session forwards over the socket and
     # must not hold a pool (the unrouted registration-only stub callers

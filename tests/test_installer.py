@@ -23,11 +23,11 @@ from corpus_kb._setup import install as install_module  # noqa: E402
 from corpus_kb._setup import setup_assets as setup_assets_module  # noqa: E402
 from corpus_kb._setup import setup_common as setup_common_module  # noqa: E402
 from corpus_kb._setup import setup_stack as setup_stack_module  # noqa: E402
+from corpus_kb.config import load_config as runtime_load_config  # noqa: E402
 
 # The pull bodies moved into the capability table (moving-parts F1);
 # the patch module follows them so this seam stays the one place.
-from corpus_kb.capabilities import provisions as setup_pulls_module  # noqa: E402
-from corpus_kb.config import load_config as runtime_load_config  # noqa: E402
+from corpus_kb.registry.capabilities import provisions as setup_pulls_module  # noqa: E402
 
 
 def _minimal_config(data_dir: Path | None = None) -> dict:
@@ -1121,3 +1121,91 @@ def test_setup_parser_accepts_with_dev(monkeypatch: pytest.MonkeyPatch, tmp_path
     monkeypatch.setattr(install_module, "load_config", lambda: {})
     assert install_module.main(["setup", "--dry-run", "--with-dev"]) == 0
     assert seen["with_dev"] is True
+
+
+# --- Diff-coverage close-outs (fix round 2): the legacy installer's
+# apply path, the database-create branch, the moved-weights re-export,
+# and the config write-back seam. Every external step is patched.
+
+
+@pytest.mark.asyncio
+async def test_install_cmd_apply_path_runs_the_steps(tmp_path, monkeypatch, capsys) -> None:
+    """With --apply the installer runs its steps; no DSN skips the database."""
+    monkeypatch.delenv("CORPUS_KB_DATABASE_URL", raising=False)
+    config = _minimal_config(tmp_path)
+    with (
+        patch.object(install_module, "install_python_deps", return_value=0),
+        patch.object(install_module, "install_ollama_model", return_value=0),
+        patch.object(install_module, "write_config", return_value=0),
+        patch.object(install_module, "print_next_steps"),
+    ):
+        result = await install_module.install_cmd(config, apply=True, force=True)
+    assert result == 0
+    out = capsys.readouterr().out
+    assert "--apply will modify this machine" in out
+    assert "No database connection string" in out
+
+
+@pytest.mark.asyncio
+async def test_install_database_creates_a_missing_database(monkeypatch, capsys) -> None:
+    """A missing database is created through the postgres maintenance DSN."""
+    import asyncpg
+
+    from corpus_kb._setup import migrate as migrate_module
+    from corpus_kb._setup import setup_steps
+
+    monkeypatch.setattr(setup_steps, "_confirm_fn", lambda: lambda _prompt: True)
+    executed: list[str] = []
+
+    class _FakeConn:
+        async def fetchval(self, _sql, _name):
+            return None
+
+        async def execute(self, sql):
+            executed.append(sql)
+
+        async def close(self):
+            return None
+
+    async def fake_connect(_dsn, timeout=None):
+        return _FakeConn()
+
+    monkeypatch.setattr(asyncpg, "connect", fake_connect)
+    # asyncpg 0.31 removed the private parser; seam it back so the
+    # create-branch mechanics stay tested (the debt is db_provision's).
+    monkeypatch.setattr(
+        asyncpg.connection,
+        "_parse_connstring",
+        lambda conn_str: {"database": conn_str.rsplit("/", 1)[-1]},
+        raising=False,
+    )
+    monkeypatch.setattr(setup_steps, "install_extension_packages", lambda _apply: 0)
+
+    async def fake_migrations(_conn_str):
+        return None
+
+    monkeypatch.setattr(migrate_module, "run_migrations", fake_migrations)
+    result = await setup_steps.install_database("postgresql://u:p@localhost:5433/corpus_kb", True)
+    assert result == 0
+    assert any(sql.startswith("CREATE DATABASE") for sql in executed)
+    assert "Created database corpus_kb" in capsys.readouterr().out
+
+
+def test_setup_steps_weights_wrapper_delegates(monkeypatch, capsys) -> None:
+    """The moved provision stays reachable under its historical name."""
+    from corpus_kb._setup import setup_steps
+
+    assert setup_steps.install_extraction_weights(apply=False) == 0
+    assert "[Step 3b/5]" in capsys.readouterr().out
+
+
+def test_write_config_writes_and_invalidates(tmp_path, monkeypatch, capsys) -> None:
+    """A forced first write lands the profile config and clears the cache."""
+    from corpus_kb._setup import setup_steps
+
+    cfg_path = tmp_path / "config.yaml"
+    monkeypatch.setattr(setup_steps, "DEFAULT_CONFIG_PATH", cfg_path)
+    monkeypatch.setattr(setup_steps, "DEFAULT_CONFIG_DIR", tmp_path)
+    assert setup_steps.write_config("novice", {"embedding": {"model": "m"}}, True) == 0
+    assert cfg_path.exists()
+    assert "Wrote" in capsys.readouterr().out

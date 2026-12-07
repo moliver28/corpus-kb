@@ -374,6 +374,6 @@ RESEARCH_OPERATIONS: tuple[Operation, ...] = (
 # Full surface parity: nothing is skipped. The tuple stays as the
 # inventory's schema (empty list) so consumers never special-case absence.
 # The demo-kb and doctor lifecycle commands gained their MCP legs and
-# surface_registry rows in Task 5b (issue #176); they are registry rows,
+# registry.surfaces rows in Task 5b (issue #176); they are registry rows,
 # not catalogue rows — the catalogue stays the research/coding inventory.
 SKIPPED_OPERATIONS: tuple[SkippedOperation, ...] = ()

@@ -63,7 +63,7 @@ footnotes. They have no register rows and no ops.
    envelopes. Then add the catalogue row in
    `src/corpus_kb/contracts/catalogue_analysis.py`. Add the parity leg
    in `tests/test_surface_parity_deep.py`. Add the registry row and
-   card in `src/corpus_kb/surface_registry.py`. Finish with the thin
+   card in `src/corpus_kb/registry/surfaces.py`. Finish with the thin
    CLI, HTTP, and socket adapters. Run `poe gen`. The gates refuse a
    partial wiring.
 4. Run `poe gen` again; this page's table updates from the YAML.
