@@ -39,6 +39,7 @@ _DIRECTORY_ENVELOPE_KEYS = {
     "total_documents",
     "total_entities",
     "results",
+    "skipped",
 }
 
 _OFFLINE_CONFIG: dict[str, Any] = {
@@ -216,6 +217,8 @@ async def test_ingest_directory_walks_only_supported_files(
         str(nested / "guide.txt"),
         str(tmp_path / "notes.txt"),
     ]
+    # The .bin file is named in the summary with its reason (issue #638).
+    assert result["skipped"] == [f"{tmp_path / 'skipme.bin'} (unsupported extension)"]
 
 
 async def test_ingest_directory_nonrecursive_skips_nested(

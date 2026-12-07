@@ -19,7 +19,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from corpus_kb.cli._plumbing import EXIT_FAILED, EXIT_OK, ValidateMode, validate_kwargs
-from corpus_kb.cli.cli_ingest import INGEST_EXIT_CONFIG, _ingest_exit_code, _resolve_files
+from corpus_kb.cli.cli_ingest import (
+    INGEST_EXIT_CONFIG,
+    _ingest_exit_code,
+    _resolve_files,
+    _unsupported_files,
+)
 from corpus_kb.cli.cli_ingest_views import print_ingest_result
 from corpus_kb.errors import CorpusError
 
@@ -81,6 +86,7 @@ async def ingest_files_routed(
     from corpus_kb.socket_client import send_request
 
     files = _resolve_files(path)
+    skipped = _unsupported_files(path)
     if not files and not path.exists():
         print(f"ERROR: path not found: {path}")
         return INGEST_EXIT_CONFIG
@@ -100,10 +106,14 @@ async def ingest_files_routed(
             results.append(result)
             if not json_output:
                 print_ingest_result(result)
+        if not json_output:
+            for file in skipped:
+                print(f"skipped: {file} (unsupported extension)")
     except CorpusError as exc:
         return _refused(exc)
     if json_output:
-        print(json.dumps({"results": results}, indent=2, default=str))
+        names = [f"{file} (unsupported extension)" for file in skipped]
+        print(json.dumps({"results": results, "skipped": names}, indent=2, default=str))
     return _ingest_exit_code(results)
 
 

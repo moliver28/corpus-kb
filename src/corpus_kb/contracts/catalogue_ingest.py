@@ -114,6 +114,7 @@ INGEST_OPERATIONS: tuple[Operation, ...] = (
             "total_documents",
             "total_entities",
             "results",
+            "skipped",
         ),
         surfaces=(
             SurfaceSpec(MCP, "ingest_directory"),
