@@ -34,8 +34,12 @@ class _Mem:
 
 
 @pytest.mark.asyncio
-async def test_setup_dry_run_lists_all_steps() -> None:
+async def test_setup_dry_run_lists_all_steps(monkeypatch: pytest.MonkeyPatch) -> None:
     """`setup --dry-run` prints every step and exits 0 without side effects."""
+    from corpus_kb._setup.config_writeback import config_write_target
+    from corpus_kb._setup.install_state import DEFAULT_CONFIG_PATH
+
+    monkeypatch.delenv("CORPUS_KB_CONFIG", raising=False)
     stdout_capture = StringIO()
     config = {
         "installer": {
@@ -69,7 +73,10 @@ async def test_setup_dry_run_lists_all_steps() -> None:
     assert "AGE + pgml" in output
     assert "ollama pull qwen3-embedding:4b" in output
     assert "qwen3:4b" in output
-    assert "write" in output.lower() and "config.yaml" in output
+    # The plan names the file the runtime reads, never the home file (F2d).
+    assert f"write {config_write_target()}" in output
+    assert "(profile:" not in output
+    assert str(DEFAULT_CONFIG_PATH) not in output
     assert "This was a dry run" in output
 
 

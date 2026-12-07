@@ -438,7 +438,7 @@ def main(argv: list[str] | None = None) -> int:
     install_parser.add_argument(
         "--force",
         action="store_true",
-        help="Overwrite existing ~/.corpus-kb/config.yaml",
+        help="Kept for older scripts; no step uses this flag today",
     )
 
     setup_parser = subparsers.add_parser(
