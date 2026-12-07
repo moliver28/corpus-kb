@@ -3,7 +3,7 @@
 The derived ladder is the only source: the envelope copies register
 names verbatim, orders targets by ascending difficulty then id, caps at
 three, and hands the novice a ``corpus-kb`` command per target. The CLI
-hints derive from ``surface_registry`` (the same source the doctor
+hints derive from the register (the same source the doctor
 journey pins), so the guard test fails when a register op gains no
 hint. Degraded and ambiguous answers carry ``[]`` — the key is always
 present, and an empty list never pretends a next step exists.
@@ -12,10 +12,12 @@ present, and an empty list never pretends a next step exists.
 from __future__ import annotations
 
 import json
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
-import asyncpg
 import pytest
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.analysis.method_register_loader import load_method_register
 from corpus_kb.tools.analysis_route_next import (
@@ -120,7 +122,7 @@ def test_unrated_targets_sort_last() -> None:
 # -- The CLI hint source ----------------------------------------------------
 
 
-def test_cli_hint_derives_from_the_surface_registry() -> None:
+def test_cli_hint_derives_from_the_surface_register() -> None:
     """The hint is the registry's cli_path under the corpus-kb prefix."""
     assert cli_run_hint("clusters_inspect") == "corpus-kb clusters-inspect"
     assert cli_run_hint("duplicates_screen") == "corpus-kb duplicates-screen"
@@ -181,13 +183,13 @@ async def _run(
 
 
 async def test_resolved_degraded_envelope_holds_an_empty_list() -> None:
-    """The live fixture route is degraded; an empty list stays honest.
+    """The fast-path answer resolves; an empty chain stays honest.
 
-    Method 29 has no ladder followers, so even a resolved run would
-    hold []; the degraded status holds [] regardless of the ladder.
+    Method 29 has no ladder followers, so the resolved run holds [];
+    the empty list rides the resolved status, not the degraded one.
     """
     result = await _run()
-    assert result["status"] == "degraded"
+    assert result["status"] == "resolved"
     assert result["next_methods"] == []
 
 

@@ -10,11 +10,14 @@ from __future__ import annotations
 import copy
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
-import asyncpg
 import pytest
 from research_db import TEST_TENANT
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.errors import ConflictError
 from corpus_kb.handlers.research_handler import get_research_handler

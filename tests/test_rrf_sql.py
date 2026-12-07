@@ -3,10 +3,15 @@ fusion in pure SQL.
 
 Live tests run against PG16 on localhost:5432 via the explicit-DSN pattern
 from tests/test_migrations.py (service-gated skip when unreachable). They
-prove the SQL function produces byte-identical chunk_id ordering and
-float-equal fused scores versus the pure Python port of it
-(handlers/query_fusion.py). The query handler fuses with that port; the
-research path still calls the SQL function.
+prove the SQL function (with migration 006's body applied) produces the
+same chunk_id ordering and 1e-12-close fused scores versus the verbatim
+port of the PRE-REFACTOR handler loop (``_python_rrf_reference``, commit
+21ea364). That pair is history: since W3-f no code path calls the SQL
+function — the query handler and the research path both fuse with the
+in-process port (handlers/query_fusion.py), whose bit-exact identity
+against migration 024's live body is pinned by
+``test_rrf_fusion_024_matches_the_shipped_port_bit_identically`` below
+and (offline, recorded fixture) by tests/test_query_determinism.py.
 """
 
 from __future__ import annotations
@@ -14,16 +19,18 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4, uuid5
 
-import asyncpg
 import pytest
 
 from corpus_kb.domain.models import SearchQuery
 from corpus_kb.handlers.query_handler import QueryHandler
 from tests.mock_pg import transaction_cm
+
+if TYPE_CHECKING:
+    import asyncpg
 
 DSN = "postgresql://corpus_user:corpus_pass@localhost:5432/corpus_kb"
 CONNECT_TIMEOUT = 3
@@ -136,8 +143,32 @@ async def live_conn():
     Reachability is the requires_postgres marker's job (conftest TCP probe);
     the connect itself stays bare.
     """
+    import asyncpg
+
     conn = await asyncio.wait_for(asyncpg.connect(DSN), timeout=CONNECT_TIMEOUT)
     await conn.execute(MIGRATION.read_text(encoding="utf-8"))
+    yield conn
+    await conn.close()
+
+
+@pytest.fixture
+async def live_conn_024():
+    """Same server with migration 024's body applied (idempotent).
+
+    The 006-fixture tests re-apply 006 on setup, so each test always sees
+    the body it names — CREATE OR REPLACE makes the flips clean.
+    """
+    import asyncpg
+
+    conn = await asyncio.wait_for(asyncpg.connect(DSN), timeout=CONNECT_TIMEOUT)
+    migration_024 = (
+        Path(__file__).resolve().parent.parent
+        / "src"
+        / "corpus_kb"
+        / "migrations"
+        / "024_rrf_fusion_tiebreak.sql"
+    )
+    await conn.execute(migration_024.read_text(encoding="utf-8"))
     yield conn
     await conn.close()
 
@@ -146,6 +177,8 @@ async def live_conn():
 @pytest.mark.requires_postgres
 async def test_migration_006_double_apply_is_noop() -> None:
     """CREATE OR REPLACE makes re-applying 006 clean on a live server."""
+    import asyncpg
+
     conn = await asyncio.wait_for(asyncpg.connect(DSN), timeout=CONNECT_TIMEOUT)
     try:
         sql = MIGRATION.read_text(encoding="utf-8")
@@ -287,6 +320,47 @@ async def test_rrf_fusion_respects_k_limit(live_conn) -> None:
     py_rows = _python_rrf_reference(vector_rows, fts_rows, k=2)
     _assert_identical(sql_rows, py_rows)
     assert len(sql_rows) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.requires_postgres
+async def test_rrf_fusion_024_matches_the_shipped_port_bit_identically(live_conn_024) -> None:
+    """The STRONGER W3-f pin: the SHIPPED port (handlers/query_fusion.rrf_fuse)
+    versus corpus.rrf_fusion with migration 024's body installed — EXACT
+    equality, no tolerance: same row order, identical strings, and scores
+    bit-equal via IEEE-754 bytes. The 006-fixture tests above pin the
+    historical SQL(006) == pre-refactor-loop pair; this one pins the pair
+    W3-f actually ships."""
+    import struct
+
+    from corpus_kb.handlers.query_fusion import rrf_fuse
+
+    namespace = uuid5(uuid5(UUID("6f6f6f6f-6f6f-6f6f-6f6f-6f6f6f6f6f6f"), "ns"), "w3f-pin")
+
+    def _cid(name: str) -> str:
+        return str(uuid5(namespace, name))
+
+    def _row(name: str, score: float, source: str) -> dict[str, Any]:
+        return {
+            "chunk_id": _cid(name),
+            "text": f"w3f 024 pin row {name}",
+            "source": source,
+            "doc_id": _cid("doc"),
+            "score": score,
+        }
+
+    vector_rows = [_row("v0", 0.9, "vec"), _row("v1", 0.4, "vec"), _row("t2", 0.1, "vec")]
+    fts_rows = [_row("f0", 0.7, "fts"), _row("v0", 0.3, "fts"), _row("t1", 0.2, "fts")]
+
+    sql_rows = await _sql_rrf(live_conn_024, vector_rows, fts_rows, k=10)
+    port = rrf_fuse(fts_rows, vector_rows, k=10, rrf_k=60)
+
+    assert [r.chunk_id for r in port] == [UUID(r[0]) for r in sql_rows]
+    for fused, sql_row in zip(port, sql_rows, strict=True):
+        assert fused.text == sql_row[1]
+        assert fused.source == sql_row[2]
+        assert str(fused.doc_id) == sql_row[3]
+        assert struct.pack(">d", fused.score) == struct.pack(">d", sql_row[4])
 
 
 @pytest.mark.asyncio

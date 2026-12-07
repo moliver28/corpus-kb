@@ -14,7 +14,6 @@ import os
 import re
 from pathlib import Path
 
-import asyncpg
 import pytest
 
 REPO = Path(__file__).resolve().parent.parent
@@ -77,6 +76,8 @@ SUPER_DSN = f"{BASE_DSN}/postgres"
 
 
 async def _create_db() -> str:
+    import asyncpg
+
     admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
     try:
         statements = {
@@ -110,6 +111,8 @@ async def _create_db() -> str:
 
 
 async def _drop_db() -> None:
+    import asyncpg
+
     admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
     try:
         statements = {"drop": f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)'}
@@ -120,6 +123,8 @@ async def _drop_db() -> None:
 
 @pytest.fixture(scope="module")
 def m023_dsn() -> str:
+    import asyncpg
+
     try:
         return asyncio.run(_create_db())
     except (OSError, asyncpg.PostgresError) as exc:
@@ -128,6 +133,8 @@ def m023_dsn() -> str:
 
 @pytest.mark.requires_postgres
 async def test_023_apply_twice_idempotent_then_opt_in_fts_then_rollback(m023_dsn: str) -> None:
+    import asyncpg
+
     conn = await asyncpg.connect(DSN)
     try:
         await conn.execute(MIGRATION_TEXT)

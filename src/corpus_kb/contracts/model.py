@@ -117,6 +117,35 @@ def surfaces_of(op: Operation, kind: str) -> tuple[SurfaceSpec, ...]:
     return tuple(s for s in op.surfaces if s.kind == kind)
 
 
+def socket_method_for_op(op_name: str) -> str | None:
+    """The socket method one catalogue op answers, or None (no surface).
+
+    The routed callers (F3b: the CLI ``flow`` runner, the MCP wrapper)
+    read the method from the catalogue row — the SAME source the socket
+    server dispatches — so a routed request can never name a method the
+    server does not serve.
+    """
+    from corpus_kb.contracts import OPERATIONS
+
+    for op in OPERATIONS:
+        if op.name == op_name:
+            socket = surfaces_of(op, SOCKET)
+            return socket[0].route if socket else None
+    return None
+
+
+def socket_method_for_mcp_tool(tool_name: str) -> str | None:
+    """The socket method behind one MCP tool name, or None (no route)."""
+    from corpus_kb.contracts import OPERATIONS
+
+    for op in OPERATIONS:
+        mcp = surfaces_of(op, MCP)
+        if mcp and mcp[0].route == tool_name:
+            socket = surfaces_of(op, SOCKET)
+            return socket[0].route if socket else None
+    return None
+
+
 # The tenant ParamSpec + the two prediction envelopes shared by the
 # analysis catalogue modules (one definition each, per the single-source
 # rule).

@@ -61,9 +61,9 @@ def no_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 class TestDefaults:
-    def test_default_backend_is_postgres(self):
+    def test_default_backend_is_duckdb(self):
         database = cast(dict[str, object], get_default_config()["database"])
-        assert database["backend"] == "postgres"
+        assert database["backend"] == "duckdb"
 
     def test_default_max_hops_is_five(self):
         graph = cast(dict[str, object], get_default_config()["graph"])
@@ -77,7 +77,8 @@ class TestDefaults:
         cfg = cast(dict[str, object], yaml.safe_load((ROOT / name).read_text(encoding="utf-8")))
         database = cast(dict[str, object], cfg["database"])
         graph = cast(dict[str, object], cfg["graph"])
-        assert database["backend"] == "postgres"
+        assert database["backend"] == "duckdb"
+        assert graph["backend"] == "duckdb"
         assert graph["max_hops"] == 5
 
 
@@ -103,6 +104,30 @@ class TestEnvOverride:
             config = load_config(str(path))
         database = cast(dict[str, object], config["database"])
         assert database["backend"] == "postgres"
+
+    @pytest.mark.parametrize(
+        ("raw_value", "expected"),
+        [(" DuckDB ", "duckdb"), ("POSTGRES", "postgres"), ("\tDuckDB\n", "duckdb")],
+    )
+    def test_env_var_normalizes_whitespace_and_case(
+        self, tmp_path: Path, raw_value: str, expected: str
+    ) -> None:
+        from corpus_kb._setup.doctor_engine import resolved_backend
+        from corpus_kb._setup.quickstart_types import choose_backend
+
+        payload = {
+            "database": {"backend": "postgres"},
+            "extraction": {"backend": "regex"},
+        }
+        path = tmp_path / "config.yaml"
+        path.write_text(yaml.safe_dump(payload), encoding="utf-8")
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setenv("CORPUS_KB_DATABASE_BACKEND", raw_value)
+            config = load_config(str(path))
+            assert choose_backend(config, lambda: "duckdb") == expected
+            assert resolved_backend(config) == expected
+        database = cast(dict[str, object], config["database"])
+        assert database["backend"] == expected
 
 
 # ---------------------------------------------------------------------------

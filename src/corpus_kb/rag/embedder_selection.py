@@ -23,15 +23,20 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
+
+    from corpus_kb.storage.gateway import SqlGateway
 
 from corpus_kb.install_layout import extra_install_command
 from corpus_kb.rag.embedder import DEFAULT_EMBEDDING_DIMENSIONS, DEFAULT_EMBEDDING_MODEL, Embedder
+from corpus_kb.rag.embedder_cache import EmbeddingCache
 from corpus_kb.rag.embedder_factory import create_embedder
 from corpus_kb.rag.embedders import is_latechunk_installed
 from corpus_kb.rag.embedders.late_chunk import LateChunkEmbedder, LateChunkSpan
+from corpus_kb.rag.embedders.late_chunk_models import late_chunk_dimensions
 
 LATE_CHUNKING_MODE = "late-chunking"
 POOLED_MODE = "pooled"
@@ -73,24 +78,71 @@ def late_chunking_requested(config: dict[str, Any]) -> bool:
     return bool(embedding.get("late_chunking", True))
 
 
-def _construct_late_chunk_embedder() -> LateChunkEmbedder:
+def _construct_late_chunk_embedder(
+    embedding: dict[str, Any] | None = None,
+    store: asyncpg.Pool | SqlGateway | None = None,
+) -> LateChunkEmbedder:
     """Constructor seam — tests stub this instead of loading the HF stack.
 
-    The HF stack load (AutoTokenizer + AutoModel + SentenceTransformer) is
+    The late-chunk model IS ``embedding.model`` (one source of truth): the
+    profile resolver derives the HF twin and the per-model window plan from
+    it (W2-c). The HF stack load (AutoTokenizer + AutoModel) is
     seconds-to-minutes of work, so the built-in constructor memoizes ONE
-    instance for the process: directory ingest calls select_ingest_embedder
-    per document, and reloading per document would make the flagship batch
-    workload the slowest path in the repo. Keyed on the constructor
-    defaults; a different model/window/stride needs a distinct embedder and
-    should extend the key with those values.
+    instance per (model, width, STORE SEAM) for the process: directory
+    ingest calls select_ingest_embedder per document, and reloading per
+    document would make the flagship batch workload the slowest path in
+    the repo. The store seam rides the key by identity (``id(store)``), so
+    a cache-less first selection never leaks into later live-pool
+    selections and vice versa. The SQL embedding cache attaches in the
+    late-chunking variant namespace when a SQL seam is available, so an
+    unchanged document re-ingests from cache instead of re-running the
+    forwards.
     """
-    global _late_embedder_singleton
-    if _late_embedder_singleton is None:
-        _late_embedder_singleton = LateChunkEmbedder()
-    return _late_embedder_singleton
+    embedding = embedding or {}
+    model = str(embedding.get("model", DEFAULT_EMBEDDING_MODEL))
+    dims = int(embedding.get("dimensions", DEFAULT_EMBEDDING_DIMENSIONS) or 0)
+    key = (model, dims, id(store))
+    global _late_embedder_singletons
+    embedder = _late_embedder_singletons.get(key)
+    if embedder is None:
+        cache = _late_chunk_cache(embedding, store)
+        embedder = LateChunkEmbedder(model, cache=cache)
+        _late_embedder_singletons[key] = embedder
+    return embedder
 
 
-_late_embedder_singleton: LateChunkEmbedder | None = None
+def _late_chunk_cache(
+    embedding: dict[str, Any], store: asyncpg.Pool | SqlGateway | None
+) -> EmbeddingCache | None:
+    """The late-chunking-variant SQL cache, or None without a SQL seam.
+
+    Mirrors ``create_embedder``'s store handling: an asyncpg pool is wrapped
+    into a gateway, a gateway passes through, and a missing seam disables
+    the tier. The variant namespace keeps late-chunking rows disjoint from
+    pooled rows (different vector spaces over the same texts).
+    """
+    if store is None:
+        return None
+    from corpus_kb.storage.gateway import as_gateway, is_gateway
+
+    gateway = store if is_gateway(store) else as_gateway(store)
+    model = str(embedding.get("model", DEFAULT_EMBEDDING_MODEL))
+    dims = int(embedding.get("dimensions", DEFAULT_EMBEDDING_DIMENSIONS) or 0)
+    return EmbeddingCache(gateway, model, dims, variant=LATE_CHUNKING_MODE)
+
+
+_late_embedder_singletons: dict[tuple[str, int, int], LateChunkEmbedder] = {}
+
+
+def _configured_width(embedding: dict[str, Any]) -> int:
+    """The configured ``embedding.dimensions``, or -1 when mistyped.
+
+    One coercion for BOTH width gates (the pre-construction prediction and
+    the post-construction real-width check) so they cannot drift; -1 skips
+    the gates for a non-int width (the mistyped-value contract).
+    """
+    raw = embedding.get("dimensions", DEFAULT_EMBEDDING_DIMENSIONS)
+    return raw if isinstance(raw, int) and not isinstance(raw, bool) else -1
 
 
 def _pooled_plan(
@@ -142,8 +194,27 @@ def select_ingest_embedder(
             ),
         )
     factory = (
-        late_chunk_factory if late_chunk_factory is not None else _construct_late_chunk_embedder
+        late_chunk_factory
+        if late_chunk_factory is not None
+        else (lambda: _construct_late_chunk_embedder(embedding, pool))
     )
+    # Dimension gate BEFORE the constructor (F5(e), owner E5): the profile
+    # table predicts the HF twin's output width, so a mismatched
+    # embedding.dimensions refuses before the minutes-long weights download
+    # — the old order loaded the model and then dropped it.
+    configured_dims = _configured_width(embedding)
+    predicted = late_chunk_dimensions(model)
+    if predicted is not None and configured_dims > 0 and predicted != configured_dims:
+        return _pooled_plan(
+            config,
+            pool,
+            note=(
+                f"late_chunking requested but model {model} outputs "
+                f"{predicted}-dim vectors while embedding.dimensions is "
+                f"{configured_dims}; pooled fallback (set embedding.dimensions to "
+                f"{predicted} to activate late chunking)"
+            ),
+        )
     try:
         embedder = factory()
     except Exception as exc:
@@ -159,12 +230,7 @@ def select_ingest_embedder(
     # match embedding.dimensions — the configured value is what lands in the
     # vector store and the search corpus. A mismatch means ingest would write
     # wrong-width (or mislabeled) vectors; refuse with the remedy instead.
-    configured_dims_raw = embedding.get("dimensions", DEFAULT_EMBEDDING_DIMENSIONS)
-    configured_dims = (
-        configured_dims_raw
-        if isinstance(configured_dims_raw, int) and not isinstance(configured_dims_raw, bool)
-        else -1
-    )
+    configured_dims = _configured_width(embedding)
     if configured_dims > 0 and embedder.dimensions != configured_dims:
         return _pooled_plan(
             config,

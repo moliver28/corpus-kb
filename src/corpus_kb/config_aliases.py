@@ -5,16 +5,20 @@ The canonical namespaces are ``storage.*``, ``ingest.chunking.*``,
 pre-v2 namespaces (``search.*``, ``ingest.hierarchy.*``, ``contextual.*``)
 stay readable as aliases so existing user configs keep working.
 
-Precedence (locked decision 3 of the config-alignment program):
+Precedence (locked decision 3 of the config-alignment program, loader
+wiring fixed by issue #500):
 
-* canonical key present -> the legacy key is ignored silently;
-* canonical key absent -> the legacy value is copied in and ONE
-  deprecation warning names both keys.
+* canonical key in the same user tree -> the legacy key is ignored
+  silently;
+* canonical key absent from that tree -> the legacy value is copied in
+  and ONE deprecation warning names both keys.
 
-:func:`apply_legacy_aliases` runs inside ``config.load_config`` right
-after the YAML merge, BEFORE the typed readers and the cross-field gates
-read the config, so every consumer only ever sees canonical keys.
-Mutates ``config`` in place; safe on any dict shape.
+:func:`apply_legacy_aliases` runs inside ``config.load_config`` on each
+user-authored tree (the main file and every overlay) BEFORE the defaults
+merge, so a legacy key beats its defaulted canonical twin (issue #500).
+It runs BEFORE the typed readers and the cross-field gates read the
+config, so every consumer only ever sees canonical keys. Mutates
+``config`` in place; safe on any dict shape.
 """
 
 from __future__ import annotations
@@ -50,6 +54,10 @@ _ALIAS_RENAMES: tuple[tuple[str, str], ...] = (
     ("contextual.temperature", "ingest.contextualize.temperature"),
     ("contextual.fixture_dir", "ingest.contextualize.fixture_dir"),
     ("contextual.live_fallback", "ingest.contextualize.live_fallback"),
+    # graph.extractor -> extraction.backend (issue #500): the extraction
+    # backend's accepted legacy alias; the canonical key always holds a
+    # default, so the copy only wins from a user-authored tree pre-merge.
+    ("graph.extractor", "extraction.backend"),
 )
 
 # Whole-block renames: (section, legacy block name, canonical block path).
@@ -100,9 +108,12 @@ def _warn(legacy: str, canonical: str) -> None:
 def apply_legacy_aliases(config: dict[str, object]) -> None:
     """Copy legacy namespace values into canonical keys when canonical is absent.
 
-    Canonical present -> legacy ignored silently. Canonical absent and
-    legacy present -> value copied + one deprecation warning naming both
-    keys. Mutates ``config`` in place.
+    Canonical present in the same tree -> legacy ignored silently.
+    Canonical absent and legacy present -> value copied + one deprecation
+    warning naming both keys. Call this on each user-authored tree BEFORE
+    the defaults merge (issue #500); on an already-merged tree the
+    canonical-present branch hides every defaulted twin. Mutates
+    ``config`` in place.
     """
     for legacy, canonical in _ALIAS_RENAMES:
         legacy_value = _node(config, legacy)
@@ -160,4 +171,56 @@ def used_legacy_keys(config: dict[str, object]) -> list[str]:
     return present
 
 
-__all__ = ["apply_legacy_aliases", "used_legacy_keys"]
+def canonical_block_for(legacy_block: str) -> str:
+    """The canonical block path a legacy block rename maps onto ("" = none).
+
+    ``"search.hnsw"`` answers ``"retrieval.hnsw"``; leaf aliases answer
+    ``""``. The unknown-key WARN uses this to exempt a leaf under a
+    present legacy block only when its mapped canonical leaf is declared
+    (issue #592 item 5).
+    """
+    for section, legacy, canonical in _BLOCK_RENAMES:
+        if f"{section}.{legacy}" == legacy_block:
+            return canonical
+    return ""
+
+
+def apply_extraction_backend_alias(config: dict[str, object]) -> None:
+    """Sync ``graph.extractor`` with the preferred ``extraction.backend`` key.
+
+    The extraction backend used to live at ``graph.extractor`` — the wrong
+    section (embedding uses ``embedding.provider``, the graph store uses
+    ``graph.backend``). ``extraction.backend`` is the preferred key now;
+    ``graph.extractor`` keeps working forever as the accepted alias. The
+    function moved here from config.py in perf program W3-d (size split);
+    ``corpus_kb.config`` re-exports it, so every import surface keeps
+    working.
+
+    Precedence: a non-empty ``extraction.backend`` string WINS and is
+    mirrored into ``graph.extractor``, so every consumer that still reads
+    the alias (ingest_extract's fallback chain) sees the effective value.
+    When only ``graph.extractor`` is set, it stays authoritative — old
+    configs and hand-built dicts never silently lose their backend.
+    Mutates ``config`` in place; safe on any dict shape.
+    """
+    extraction = config.get("extraction")
+    backend: object | None = None
+    if isinstance(extraction, dict):
+        raw = extraction.get("backend")
+        if isinstance(raw, str) and raw:
+            backend = raw
+    if backend is None:
+        return
+    graph = config.get("graph")
+    if not isinstance(graph, dict):
+        graph = {}
+        config["graph"] = graph
+    graph["extractor"] = backend
+
+
+__all__ = [
+    "apply_extraction_backend_alias",
+    "apply_legacy_aliases",
+    "canonical_block_for",
+    "used_legacy_keys",
+]

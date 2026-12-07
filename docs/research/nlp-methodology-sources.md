@@ -119,7 +119,7 @@ Tool families used this sweep: built-in WebSearch · firecrawl research paper se
 
 | # | Source | Link | Grade | Tags | Use for |
 |---|--------|------|-------|------|---------|
-| E1 | Artstein & Poesio, "Inter-Coder Agreement for Computational Linguistics" (Computational Linguistics 34(4):555-596, 2008) | aclanthology.org/J08-4004.pdf · doi.org/10.1162/coli.08-034-R2 | A | irr, kappa, krippendorff-alpha, annotation | The canonical agreement-coefficient survey (Cohen/Fleiss kappa, Krippendorff's alpha, bias corrections); use for gold-set IRR reporting in the D13 benchmark layer. Closes the journal run-1 IRR gap. |
+| E1 | Artstein & Poesio, "Inter-Coder Agreement for Computational Linguistics" (Computational Linguistics 34(4):555-596, 2008) | aclanthology.org/J08-4004.pdf · doi.org/10.1162/coli.07-034-r2 | A | irr, kappa, krippendorff-alpha, annotation | The canonical agreement-coefficient survey (Cohen/Fleiss kappa, Krippendorff's alpha, bias corrections); use for gold-set IRR reporting in the D13 benchmark layer. Closes the journal run-1 IRR gap. DOI string corrected from 08-034-R2 (transcription typo) 2026-11-26; resolves at doi.org (Handle responseCode 1, MIT Press) and Crossref (athena AM-06). |
 | E2 | Baldwin & Lui, "Language Identification: The Long and the Short of the Matter" (NAACL HLT 2010) | via ACL Anthology citations (Q14-1003, W14-1303) | A | lid, short-text | Long-vs-short text LID accuracy; grounds the translate-stage detection caveat (head-chars slice). |
 | E3 | Jauhiainen et al., "Automatic language identification in texts: a survey" (JAIR 2019) | dl.acm.org/doi/10.1613/jair.1.11675 | A | lid, survey | Independent second source for LID method limits; pairs with E2. |
 | E4 | Rei et al., "COMET: A Neural Framework for MT Evaluation" (EMNLP 2020, arXiv 2009.09025) | arxiv.org/abs/2009.09025 | A | mt-eval, comet | Reference-based MT quality metric; the deferred translation-quality-eval note. |
@@ -128,9 +128,20 @@ Tool families used this sweep: built-in WebSearch · firecrawl research paper se
 | E7 | promptfoo, "Caching Configuration" (official docs, live 2026-11-25) | promptfoo.dev/docs/configuration/caching | B | eval-cache, implementation | Cache on by default, content-keyed, TTL 14 d, --no-cache for fresh runs; precedent for an extraction_eval predictions cache + the W6C-4 cache caveat. |
 | E8 | Lui & Baldwin, "Automatic Detection and Language Identification of Multilingual Documents" (TACL 2014, Q14-1003) | aclanthology.org/Q14-1003.pdf | A | lid, multilingual | Mixed/multilingual-document LID; third source for the translate-stage detection caveat. |
 | E9 | Papineni et al., "BLEU: a Method for Automatic Evaluation of Machine Translation" (ACL 2002, P02-1040) | aclanthology.org/P02-1040/ | A (citation-grade; not fetched this run) | mt-eval, canonical | The classical reference-based MT metric; cite alongside E4 for any future translation eval. |
-| E10 | Rei et al., "CometKiwi: IST-Unbabel 2022 Submission for the Quality Estimation Shared Task" (arXiv 2209.06243) | arxiv.org/abs/2209.06243 | B (preprint, WMT shared-task submission) | mt-qe, reference-free | Reference-free quality estimation — the shape a future translation-quality check would take without gold references; deferred, owner decision; adds a learned model dependency (~0.5-1b class) inside the ≤8b posture. |
+| E10 | Rei et al., "CometKiwi: IST-Unbabel 2022 Submission for the Quality Estimation Shared Task" (WMT 2022) | aclanthology.org/2022.wmt-1.60 · doi.org/10.18653/v1/2022.wmt-1.60 · arxiv.org/abs/2209.06243 | A (peer-reviewed, WMT 2022 proceedings; upgraded from B preprint 2026-11-26 per athena AM-06) | mt-qe, reference-free | Reference-free quality estimation — the shape a future translation-quality check would take without gold references; deferred, owner decision; adds a learned model dependency (~0.5-1b class) inside the ≤8b posture. HF artifact `wmt22-cometkiwi-da` is cc-by-nc-sa-4.0 — never a default (AM-05). |
 
 **Pillar caveat:** E4/E9 are reference-based; the translate stage stores originals with no references, so translation-quality eval is a deferred design question. E10 is reference-free but adds a learned neural dependency — a posture-compatible but real cost. UNKNOWN until the owner names target languages and a corpus.
+
+## P6 — T1 CODER MODELS (TAO T1; athena gate D-12, added 2026-11-27)
+
+The two model artifacts the T1 quality layer scores with, per AM-05. Both load only when the site installs the `[quality]` extra (R18) and provides its weights; absent extras or weights leave the signal `not_measured` — no crash, no default-path dependency.
+
+| # | Source | Link | Grade | Tags | Use for |
+|---|--------|------|-------|------|---------|
+| E11 | Feng et al., "Language-agnostic BERT Sentence Embedding" (ICML 2020) | arxiv.org/abs/2002.06767 · proceedings.mlr.press/v119/feng20b.html | A (peer-reviewed, ICML 2020) | sentence-embeddings, multilingual, translation-quality | LaBSE — the original-vs-translation cosine scorer in `coding/translation_quality.py`. HF weights `sentence-transformers/LaBSE` are Apache-2.0 (AM-05). Extras-only, lazy-imported, never on the default path (R18). |
+| E12 | Joulin et al., "Bag of Tricks for Efficient Text Classification" (EACL 2017) | aclanthology.org/E17-2276 · arxiv.org/abs/1607.01759 | A (peer-reviewed, EACL 2017) | lid, fasttext | The fastText classifier lineage behind `lid.176.bin` — the language-ID weights in `coding/translation_quality.py`. Weights are CC-BY-SA 3.0; the wheel (`fasttext-wheel`) is MIT. The 217-language HF re-upload is CC-BY-NC-4.0 — named and refused (AM-05). |
+
+**Pillar caveat:** neither model runs unless the site opts in; LaBSE is a BERT-class model (~0.5b class) and stays outside the default ≤8b posture through the extras gate.
 
 ## Honest gaps / UNKNOWN
 - No canonical NLP source exists for the Chao/iNEXT + Heaps saturation adaptation; the piece citations above are the strongest defensible base. Owner assumption statement required in any spec that cites it.

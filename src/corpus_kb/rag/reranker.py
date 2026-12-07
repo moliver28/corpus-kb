@@ -1,7 +1,7 @@
 """Rerankers for Corpus-KB.
 
 IdentityReranker (legacy ``search.reranker: none`` selector): pass-through —
-results are already fused by ``corpus.rrf_fusion()``.
+results are already fused by the in-process RRF port (``handlers/query_fusion.rrf_fuse``).
 PgmlReranker (legacy ``search.reranker: pgml`` selector): cross-encoder
 reranking via ``pgml.rank()`` inside PostgreSQL.
 OllamaReranker (``reranking.enabled: true``, the canonical gate; the
@@ -11,19 +11,14 @@ has NO rerank endpoint and NO float score output; it answers a yes/no
 relevance judgment.
 
 W3 live verification against Ollama 0.31.1 (2026-10-15, qwen3:4b): the
-transport path for token-logprob grading WORKS — ``Client.generate``
-sends ``logprobs`` (bool) and ``top_logprobs`` (int, 0-20) as TOP-LEVEL
-body fields and the server answers 200 with per-token alternatives (a
-numeric ``logprobs`` is what 400s). Grading is still unusable there: the
-qwen3 4B revision reasons before any verdict, so the judgment position
-carries no yes/no mass within a bounded ``num_predict``, while
-mid-reasoning echo words (the quoted instruction "yes or no") carry
-P ~ 1.0 mass that poisons a max-mass scan. The live mode is therefore
-``generative-binary``: one bounded generate per pair with ``think``
-disabled, the verdict parsed from the response text, and a binary score
-{yes: 1.0, no: 0.0} with a neutral 0.5 whenever no unambiguous verdict
-appears (both words, or neither). True cross-encoder grading returns when
-Ollama ships a rerank endpoint or stable logprobs.
+token-logprob transport works (``logprobs`` bool and ``top_logprobs`` int
+go as top-level fields; a numeric ``logprobs`` 400s), but grading is
+unusable — qwen3 4B reasons before any verdict, so the judgment position
+carries no yes/no mass, and echoed instruction words poison a max-mass
+scan. The live mode is ``generative-binary``: one bounded generate per
+pair with ``think`` disabled, the verdict parsed from the response text,
+{yes: 1.0, no: 0.0}, neutral 0.5 when no unambiguous verdict appears.
+True grading returns when Ollama ships a rerank endpoint or stable logprobs.
 FakeReranker: deterministic reranker for CI / degraded mode, mirroring
 FakeEmbedder in corpus_kb/rag/embedder.py.
 LlamaCppReranker (``reranking.backend: llamacpp``): true cross-encoder
@@ -47,11 +42,13 @@ import hashlib
 import logging
 import re
 from collections import OrderedDict
-from typing import Protocol, cast, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, cast, runtime_checkable
 
-import asyncpg
 import httpx
 from ollama import Client, ResponseError
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.errors import ConfigError
 
@@ -187,11 +184,11 @@ class OllamaReranker:
     is ``not_evaluable`` and scores a neutral 0.5.
 
     ``score`` returns None (``not_evaluable``) when the backend is
-    unavailable — connection refused, timed out, or the configured rerank
-    model is not pulled (``qwen3-reranker`` was NOT present on the registry
-    at implementation time; the default degrades to un-reranked RRF order
-    with a logged warning). ``rerank_mode`` reports
-    ``generative-binary`` so callers can label the coarser grading.
+    unavailable — connection refused, timed out, or the model is not
+    pulled. The shipped tag is NOT on the Ollama registry (no official
+    tag exists), so the not-found warning names the fix: a pulled chat
+    model for judging, or ``reranking.backend: llamacpp`` for true
+    scores. ``rerank_mode`` reports ``generative-binary``.
     """
 
     def __init__(self, config: dict[str, object] | None = None) -> None:
@@ -240,16 +237,23 @@ class OllamaReranker:
             httpx.TimeoutException,
             ResponseError,
         ) as exc:
-            # httpx.TimeoutException is a sibling of NetworkError under
-            # TransportError and needs its own entry: an expired client bound
-            # must degrade exactly like a refused connection. ResponseError
-            # covers "model not found" (qwen3-reranker not pulled).
+            # TimeoutException needs its own entry (TransportError sibling):
+            # an expired bound must degrade like a refused connection.
             logger.warning(
                 "Reranker unavailable at %s (model %s): %s; falling back to RRF order.",
                 self.base_url,
                 self.model,
                 exc,
             )
+            if "not found" in str(exc).lower():
+                logger.warning(
+                    "Model %s is not pulled. Run `ollama pull %s` when the "
+                    "registry lists it; the shipped default tag does not. "
+                    "Fix: set reranking.model to a pulled chat model, or use "
+                    'reranking.backend "llamacpp" for true rerank scores.',
+                    self.model,
+                    self.model,
+                )
             return None
 
     def _score_pair(self, query: str, text: str) -> float | None:
@@ -270,10 +274,8 @@ class OllamaReranker:
     def _generate(self, prompt: str) -> object:
         """One bounded judgment generate; ``think`` off for qwen3 verdicts.
 
-        qwen3 models otherwise spend the whole budget inside the thinking
-        channel (the response stays empty). A server or model that rejects
-        the ``think`` parameter gets ONE retry without it, so the generative
-        path also works where thinking is unsupported.
+        qwen3 otherwise spends the whole budget in the thinking channel. A
+        server that rejects ``think`` gets ONE retry without it.
         """
         options: dict[str, object] = {
             "temperature": 0,

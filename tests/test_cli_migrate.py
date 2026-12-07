@@ -14,7 +14,6 @@ import re
 from pathlib import Path
 from typing import Any
 
-import asyncpg
 import pytest
 from typer.testing import CliRunner
 
@@ -23,6 +22,8 @@ from corpus_kb._setup.migrate_report import EXTENSION_GATED_MIGRATIONS, MigrateR
 from corpus_kb._setup.store_width import substitute_dims
 from corpus_kb.cli import app
 from corpus_kb.errors import ConfigError
+
+asyncpg = pytest.importorskip("asyncpg")
 
 runner = CliRunner()
 
@@ -233,7 +234,7 @@ async def _run_postgres_with(
     async def fake_connect(_dsn: str) -> _FakeExtensionConn:
         return conn
 
-    monkeypatch.setattr(postgres_mod.asyncpg, "connect", fake_connect)
+    monkeypatch.setattr(asyncpg, "connect", fake_connect)
     return await postgres_mod.run_postgres_migrations("postgresql://double/test", **kwargs)
 
 
@@ -367,6 +368,8 @@ class _NoOldColumnConn:
         self.probes = 0
 
     async def fetchval(self, _sql: str) -> int:
+        import asyncpg
+
         self.probes += 1
         raise asyncpg.PostgresError('relation "chunks_vectors" does not exist')
 
@@ -484,7 +487,7 @@ async def _bootstrap_pre_043(db_name: str) -> str:
     """
     import asyncpg
 
-    from corpus_kb._setup.migrate import ensure_migrations_table
+    from corpus_kb._setup.migrate_postgres import ensure_migrations_table
     from corpus_kb._setup.schema_apply import EXTENSION_GATED_MIGRATIONS, packaged_schema_path
     from tests.research_db import BASE_DSN, drop_research_db, super_dsn_for
 
@@ -563,6 +566,9 @@ async def test_pre043_scratch_applies_037_to_044_once() -> None:
             "047_store_meta.sql",
             "048_master_membership.sql",
             "049_master_topology.sql",
+            "050_analysis_steps.sql",
+            "051_source_type_backfill.sql",
+            "052_coding_grade_columns.sql",
         ]
         assert first.applied_now == first.pending
         second = await run_migrations(app_dsn)

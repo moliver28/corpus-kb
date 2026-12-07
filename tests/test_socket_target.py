@@ -22,9 +22,9 @@ from typing import Any
 import pytest
 
 from corpus_kb.api.socket import JSONRPCServer
-from corpus_kb.api.socket_target import resolve_socket_target
 from corpus_kb.config import apply_env_overrides, get_default_config
-from corpus_kb.errors import ConflictError
+from corpus_kb.errors import ConfigError, ConflictError
+from corpus_kb.socket_target import resolve_socket_target
 
 IS_WIN = sys.platform == "win32"
 
@@ -63,8 +63,26 @@ class TestResolveSocketTarget:
         target = resolve_socket_target(_cfg(port=8020, socket_path="/x/study.sock"), "linux")
         assert target == "/x/study.sock"
 
-    def test_windows_default_port_is_8011(self) -> None:
-        assert resolve_socket_target(_cfg(port=8010), platform="win32") == 8011
+    def test_windows_default_port_derives_plus_1000(self) -> None:
+        """Issue #638: no 8010 special case — the socket port is port + 1000.
+
+        The old 8011 mapping made the first study's JSON-RPC port the
+        second study's HTTP port (the registry hands out 8011 next).
+        """
+        assert resolve_socket_target(_cfg(port=8010), platform="win32") == 9010
+
+    def test_windows_socket_ports_never_double_as_study_ports(self) -> None:
+        """The socket port sits outside the study HTTP port span (issue #638).
+
+        Study ports run 200 wide from the 8010 base (the plugin
+        registry's search limit). Every derived socket port in that span
+        must land outside it, so two studies never share one TCP port.
+        """
+        study_span = range(8010, 8010 + 200)
+        for port in study_span:
+            target = resolve_socket_target(_cfg(port=port), platform="win32")
+            assert isinstance(target, int)
+            assert target not in study_span
 
     def test_windows_other_port_is_plus_1000(self) -> None:
         assert resolve_socket_target(_cfg(port=8020), platform="win32") == 9020
@@ -78,6 +96,11 @@ class TestResolveSocketTarget:
     def test_missing_server_block_still_derives(self) -> None:
         assert resolve_socket_target({}, platform="linux") == "/tmp/corpus-kb.sock"
 
+    def test_bad_port_refuses_through_the_socket_path(self) -> None:
+        """A bad server.port refuses with the typed error (RVW-04, F-11)."""
+        with pytest.raises(ConfigError):
+            resolve_socket_target(_cfg(port="not-a-port"), platform="linux")
+
 
 def test_socket_path_env_override(monkeypatch: Any) -> None:
     monkeypatch.setenv("CORPUS_KB_SOCKET_PATH", "/tmp/study-a.sock")
@@ -87,19 +110,26 @@ def test_socket_path_env_override(monkeypatch: Any) -> None:
 
 
 def test_wire_http_uses_resolved_target(monkeypatch: Any) -> None:
-    """Both engines derive the endpoint from the config (issue #348)."""
+    """Both engines derive the endpoint from the config (issue #348).
+
+    F3a: the wiring hands the server a start token and the store
+    identity (``wired_socket_server``), so the fake accepts them and the
+    token write is patched (no file lands in the data home).
+    """
     import corpus_kb.api.http as http_mod
     import corpus_kb.api.socket as socket_mod
     import corpus_kb.server_wiring as wiring
+    import corpus_kb.socket_identity as socket_identity_mod
     import corpus_kb.ui.spa as spa_mod
 
     seen: dict[str, Any] = {}
 
-    def fake_get(target: str | int) -> Any:
+    def fake_get(target: str | int, **_kwargs: object) -> Any:
         seen["target"] = target
         return object()
 
     monkeypatch.setattr(socket_mod, "get_socket_server", fake_get)
+    monkeypatch.setattr(socket_identity_mod, "write_token", lambda cfg: "test-token")
     monkeypatch.setattr(http_mod, "create_http_app", lambda: object())
     monkeypatch.setattr(spa_mod, "mount_spa", lambda app, cfg: False)
     monkeypatch.setattr(wiring, "wire_notebooks", lambda app, cfg: False)

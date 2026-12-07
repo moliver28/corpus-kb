@@ -207,15 +207,17 @@ values. A fail-on-`FAIL` flag is still open work; do not script against it.
 | Port | What | Where it is set |
 |------|------|-----------------|
 | 8010 | HTTP API | `corpus-kb start --port` default, `server.port` in config, `CORPUS_KB_PORT` |
-| 8011 | JSON-RPC socket, TCP, Windows only | Fixed in `src/corpus_kb/api/socket.py` |
+| server port + 1000 (9010 at the default) | JSON-RPC socket, TCP, Windows only | Derived in `src/corpus_kb/api/socket_target.py`; `server.socket_port` overrides |
 | 5433 | Postgres, published by the compose stack | `compose.yaml` (`127.0.0.1:5433:5432`) |
 | 5432 | Postgres, native install default | Your own Postgres server |
 
 ### The socket, by platform
 
 On macOS and Linux the socket is a Unix domain socket at `/tmp/corpus-kb.sock`.
-On Windows the code uses TCP on `127.0.0.1:8011` as a fallback for named pipes.
-The port 8011 is fixed. It does not follow `--port` or `CORPUS_KB_PORT`.
+On Windows the code uses TCP on `127.0.0.1` at `server port + 1000` (9010 at the
+default port 8010). The derived port follows `--port` and `CORPUS_KB_PORT`; the
+`server.socket_port` config key overrides it. The port stays outside the study
+HTTP range, so two study servers never share one TCP port (issue #638).
 
 ### Postgres: 5433 (compose) vs 5432 (native)
 

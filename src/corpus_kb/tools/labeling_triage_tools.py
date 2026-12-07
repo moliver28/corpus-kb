@@ -33,8 +33,12 @@ envelope naming the thinnest class.
 
 from __future__ import annotations
 
-import asyncpg
+from typing import TYPE_CHECKING
+
 import numpy as np
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..analysis.vectors import VectorSpace
 from ..coding.label_triage import OK, label_triage, logistic_fold_predictor

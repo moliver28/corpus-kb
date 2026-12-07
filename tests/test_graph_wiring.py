@@ -25,7 +25,6 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-import asyncpg
 import pytest
 
 from corpus_kb.errors import ConfigError
@@ -498,6 +497,8 @@ class TestGraphWiringLiveFallback:
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
         """Given backend="age" on a PG16 server without AGE, fall back gracefully."""
+        import asyncpg
+
         from corpus_kb.server_wiring import create_graph_store
         from corpus_kb.storage.graph_store import PostgresGraphStore
 

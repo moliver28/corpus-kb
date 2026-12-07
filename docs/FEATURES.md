@@ -184,9 +184,13 @@ The `dimensions` value must match the model output exactly. pgvector enforces th
 
 Activation is capability-checked and honest — late chunking runs only when all of:
 
-- the `latechunk` extra is installed: `pip install -e ".[latechunk]"` (sentence-transformers + transformers + torch),
+- the `latechunk` extra and the model weights are installed. `corpus-kb models pull latechunk` installs both: the pip extra and the HuggingFace twin of the configured model,
 - `embedding.model` is a token-level family (`qwen3-embedding*` — Ollama's endpoint serves pooled vectors only, so token states come from the local HF stack),
-- `embedding.dimensions` matches the activated model's real output width (Qwen3-Embedding-0.6B = 1024).
+- `embedding.dimensions` matches the model's output width. The gate runs BEFORE the weights download, so a width mismatch costs nothing.
+
+The late-chunk model IS `embedding.model` (one source of truth). The shipped `qwen3-embedding:4b` resolves to the HF repo `Qwen/Qwen3-Embedding-4B`: 2560 dims, 4096-token windows, 512-token stride. Window plans scale per model. A 16k-token window only fits the 0.6B model on an 8-16GB machine. The plans: 0.6B takes 16k/2k, 4B takes 4k/0.5k, 8B takes 2k/0.25k. `corpus-kb models list` shows the RAM and disk cost per model. Pooling runs on the tensor, on the chosen device. The device order is CUDA, then MPS on Apple silicon, then CPU. Each chunk pays one small copy after its span mean.
+
+The SQL embed cache namespaces entries per mode. A cached vector from pooled runs never serves a late-chunking config, and the reverse holds too. An unchanged document re-ingests from cache and skips the forwards.
 
 Otherwise the run uses pooled embeddings and the ingest result says so. `embedding_mode` records `"late-chunking"` or `"pooled"` (shown on the CLI as `embedding:`). `embedding_note` names the exact condition that fell back. Some chunk vectors cannot be located in the document text, or lack source spans. Those vectors pool individually rather than silently pool an unrelated region.
 
@@ -268,7 +272,7 @@ The MCP stdio server ships with the package: `corpus-kb --transport stdio`
 serves the tools below over stdin/stdout (`src/corpus_kb/mcp_server.py`). The tool
 list is GENERATED from the same registry the CLI and HTTP surfaces use.
 That registry is the parity catalogue (`src/corpus_kb/contracts/`) plus
-the research/coding rows in `src/corpus_kb/surface_registry.py`. A new
+the research/coding rows in `src/corpus_kb/registry/surfaces.py`. A new
 catalogue row gains an MCP tool automatically. The parity gate
 (`tests/test_surface_parity_deep.py`) holds every surface to the same
 envelope.
@@ -321,7 +325,7 @@ Honest caveats:
 | Topics | `topics_list` | List built topics with sizes, labels, and keywords |
 
 The HTTP equivalents are listed in [API.md](API.md); the CLI command
-paths live in the surface registry (`src/corpus_kb/surface_registry.py`),
+paths live in the surface registry (`src/corpus_kb/registry/surfaces.py`),
 the authoritative CLI↔MCP-name mapping. Each tool takes the same
 parameters as its HTTP route; every tool returns the shared envelope its
 catalogue row declares.

@@ -1,9 +1,10 @@
 """Parent-child retrieval over the research read models (todo 12, v5 §6).
 
 Hybrid dense + lexical over retrieval CHILDREN (v5 §5.2: units of kind
-answer/question, exchanges of kind qa), fused with the house RRF function
-(``corpus.rrf_fusion``, k from ``search.rrf_k`` — default 60, migration 006
-precedent), optionally cross-encoder reranked, then mapped to PARENTS (the
+answer/question, exchanges of kind qa), fused with the house RRF (the pure
+``corpus.rrf_fusion`` port in ``handlers/query_fusion.py``; k from
+``retrieval.rrf_k``, default 60 — in-process on BOTH engines since W3-f),
+optionally cross-encoder reranked, then mapped to PARENTS (the
 exchange, or the sliding window for facilitator-less sources): search
 children, return the parent exchange with the question above and the answer
 highlighted.
@@ -25,17 +26,16 @@ The shared filter compiler, the grain specs, and the query model live in
 
 from __future__ import annotations
 
-import json
 import logging
+from collections.abc import Sequence
 from typing import Any, cast
 
-import asyncpg
-
 from corpus_kb.config import load_config
+from corpus_kb.handlers.query_fusion import RowLike, rrf_fuse
 from corpus_kb.projections.research._embed import ResearchEmbedder
 from corpus_kb.research.child_citations import _child_citations
 from corpus_kb.research.citations import Citation, _citations, _meeting_windows, _to_parents
-from corpus_kb.research.conn import SqlConn, Store, dialect_of, tenant_scope
+from corpus_kb.research.conn import Store, dialect_of, tenant_scope
 from corpus_kb.research.fts_duckdb import ensure_research_fts
 from corpus_kb.research.retrieval_arms import (
     _child_uuid,
@@ -60,7 +60,6 @@ from corpus_kb.research.search_settings import (
     SqlExecutor,
     apply_hnsw_settings,
     load_hnsw_settings,
-    missing_rrf_fusion_error,
     supports_iterative_scan,
 )
 
@@ -96,16 +95,17 @@ async def ranked_children(
 ) -> list[dict[str, Any]]:
     """Rank retrieval children; return the fused list BEFORE parent mapping.
 
-    This is the ONE rank seam: dense + FTS arms fused by the house RRF
-    inside one tenant-scoped transaction. The eval runner, the calibration
-    sweeps and :func:`research_search` all rank through it, so the numbers
-    they report are the same species by construction. ``retrieval_settings``
-    drives the fusion constant (``rrf_k``) and floors the per-arm candidate
-    depth (``vector_candidates`` / ``lexical_candidates``); ``reranker``
-    reranks the children when given and ``q.rerank`` is set. Rows carry
-    ``chunk_id``, ``score``, and fusion metadata; order is fused-score
-    DESC, chunk id ASC (zero-drift rule 9). No truncation: callers cut to
-    their own k AFTER any rerank.
+    This is the ONE rank seam: dense + FTS arms run inside one tenant-scoped
+    transaction, then the house RRF fuses them in-process (W3-f). The eval
+    runner, the calibration sweeps and :func:`research_search` all rank
+    through it, so the numbers they report are the same species by
+    construction.
+    ``retrieval_settings`` drives the fusion constant (``rrf_k``) and floors
+    the per-arm candidate depth (``vector_candidates`` /
+    ``lexical_candidates``); ``reranker`` reranks the children when given
+    and ``q.rerank`` is set. Rows carry ``chunk_id``, ``score``, and fusion
+    metadata; order is fused-score DESC, chunk id ASC (zero-drift rule 9).
+    No truncation: callers cut to their own k AFTER any rerank.
     """
     from corpus_kb.rag.embedder import instruct
 
@@ -141,9 +141,12 @@ async def ranked_children(
                 conn, query_vector, q, depth, r_settings.exact_filter_selectivity_threshold, duck
             )
 
-        units_fused = await _rrf(conn, dense_units, fts_units, depth, r_settings.rrf_k, duck)
-        exch_fused = await _rrf(conn, dense_ex, fts_ex, depth, r_settings.rrf_k, duck)
-        fused = await _rrf(conn, units_fused, exch_fused, depth, r_settings.rrf_k, duck)
+    # The fusion is pure compute on the fetched arms: it runs outside the
+    # tenant scope so the connection is released before it (W3-f pushdown;
+    # the SQL fusion used to hold the transaction through this stage).
+    units_fused = _rrf(dense_units, fts_units, depth, r_settings.rrf_k)
+    exch_fused = _rrf(dense_ex, fts_ex, depth, r_settings.rrf_k)
+    fused = _rrf(units_fused, exch_fused, depth, r_settings.rrf_k)
 
     if reranker is not None and q.rerank and fused:
         fused = await _rerank_children(q.query, fused, reranker)
@@ -168,8 +171,8 @@ async def research_search(
     unchanged. ``hnsw_settings`` (U20) defaults to the ``search.hnsw.*``
     config block; ``retrieval_settings`` (U45/U21) defaults to the
     ``retrieval.*`` block. DuckDB runs the exact-scan twins in
-    ``research/retrieval_duckdb.py`` (no pgvector, no SQL fusion; the
-    pure rrf_fuse port fuses instead).
+    ``research/retrieval_duckdb.py`` (no pgvector; the fusion is the same
+    engine-neutral in-process RRF on both engines since W3-f).
     """
     settings = (
         retrieval_settings
@@ -194,49 +197,54 @@ async def research_search(
     return citations[: q.k]
 
 
-async def _rrf(
-    conn: SqlConn,
+def _rrf(
     dense: list[dict[str, Any]],
     lexical: list[dict[str, Any]],
     depth: int,
     rrf_k: int,
-    duck: bool = False,
 ) -> list[dict[str, Any]]:
+    """Fuse two ranked legs — the ONE fusion, both engines (W3-f pushdown).
+
+    The house RRF used to run as ``corpus.rrf_fusion`` SQL on Postgres (JSONB
+    in, fuse, rows back, then a metadata re-attach). W3-f drops the round
+    trip: ``handlers/query_fusion.rrf_fuse`` — the exact migration-024 port
+    the handler path and the DuckDB twin already run — fuses in-process.
+    Byte-identity holds by construction: positional rank contributions
+    ``1.0 / (rrf_k + rank)`` in float8, dense leg first, the lexical side
+    wins attrs, and the output is the migration-024 total order (fscore
+    DESC, chunk id ASC, ``LIMIT depth``). The live-PG parity suite
+    (tests/test_rrf_sql.py) pins the SQL function and the port to equal
+    output. Golden rule 1: metadata re-attaches in ONE pass — one dict
+    copy of the winner, score overwritten, no per-row rebuild.
+    """
     if not dense and not lexical:
         return []
-    if duck:
-        from corpus_kb.research.retrieval_duckdb import rrf_pure
-
-        return rrf_pure(dense, lexical, depth, rrf_k)
-    try:
-        rows = await conn.fetch(
-            "SELECT chunk_id, text, source, doc_id, score "
-            "FROM corpus.rrf_fusion($1::jsonb, $2::jsonb, $3, $4)",
-            json.dumps(dense),
-            json.dumps(lexical),
-            depth,
-            rrf_k,
-        )
-    except asyncpg.UndefinedFunctionError as exc:
-        raise missing_rrf_fusion_error(exc) from exc
     by_uuid = {str(row["chunk_id"]): row for row in dense + lexical}
     fused: list[dict[str, Any]] = []
-    for row in rows:
-        item: dict[str, Any] = {
-            "chunk_id": str(row["chunk_id"]),
-            "text": row["text"],
-            "source": "",
-            "doc_id": str(row["doc_id"]),
-            "score": float(row["score"]),
-        }
-        meta = by_uuid.get(str(row["chunk_id"]))
-        if meta is not None:
-            for name in ("_key", "_kind", "_unit_id", "_exchange_id", "_seq", "_doc_id"):
-                if name in meta:
-                    item[name] = meta[name]
+    # The casts mirror handlers/query_stages.py and the DuckDB twin (dict
+    # satisfies RowLike at runtime; positional-only getitem is the gap).
+    lex_rows: Sequence[RowLike] = cast("Sequence[RowLike]", lexical)
+    dense_rows: Sequence[RowLike] = cast("Sequence[RowLike]", dense)
+    for row in rrf_fuse(lex_rows, dense_rows, k=depth, rrf_k=rrf_k):
+        cid = str(row.chunk_id)
+        meta = by_uuid.get(cid)
+        if meta is None:
+            item: dict[str, Any] = {
+                "chunk_id": cid,
+                "text": row.text,
+                "source": "",
+                "doc_id": str(row.doc_id),
+                "score": float(row.score),
+            }
+        else:
+            # The attrs winner IS this arm row (same text/source/doc_id the
+            # SQL fusion returned; the key order matches the payload shape),
+            # so one copy carries the metadata and only the score moves.
+            item = dict(meta)
+            item["score"] = float(row.score)
         fused.append(item)
     # Zero-drift determinism (rule 9): fused score DESC, then chunk id ASC.
-    # The SQL fusion returns this order (migration 024); the sort re-asserts
-    # it so tied rows cannot permute between runs.
+    # The sort re-asserts the total order so tied rows cannot permute
+    # between runs.
     fused.sort(key=lambda item: (-cast("float", item["score"]), str(item["chunk_id"])))
     return fused

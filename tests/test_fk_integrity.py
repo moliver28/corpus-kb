@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncpg
 import pytest
 
 from corpus_kb.storage.graph_store import PostgresGraphStore
@@ -36,6 +35,8 @@ async def test_add_entity_valid_succeeds(pg_pool) -> None:
 @pytest.mark.asyncio
 async def test_add_relation_nonexistent_entity_raises(pg_pool) -> None:
     """add_relation with nonexistent entity IDs — Postgres FK constraint should reject."""
+    asyncpg = pytest.importorskip("asyncpg")
+
     store = PostgresGraphStore(pg_pool)
     relation = Relation(
         source_entity_id="00000000-0000-0000-0000-000000000099",

@@ -12,6 +12,8 @@ import json
 from collections.abc import Callable
 from typing import Any, TypedDict
 
+from corpus_kb.coding.prompt_registry import render_prompt
+
 
 class CodebookError(ValueError):
     """Raised when codebook validation fails."""
@@ -37,29 +39,43 @@ MACQUEEN_FIELDS = {
 
 VALID_PARADIGMS = {"codebook", "reflexive"}
 
-THEORY_PROMPT = """You are a qualitative researcher. Given a code's definition
-and criteria, propose academic grounding for it.
+KEYWORD_KEYS = {"include", "exclude"}
 
-Return a JSON object with these fields. Return null (not "null" string, actual JSON null) for any
-field you cannot ground in the code's definition alone. Never invent a citation; never cite what
-the code's definition does not explicitly state.
+# TAO T1 (TD-03): the theory prompt lives in coding/prompts/theory.yaml (registry render).
+THEORY_PROMPT_ID = "theory"
 
-Fields:
-- tradition: the research tradition or theoretical framework
-  (e.g. "Grounded Theory", "Phenomenology")
-- construct: the core construct being measured or observed
-- citation: a full citation (author(s) year) if applicable, null otherwise
-- note: a brief explanatory note if helpful, null otherwise
 
-Worked null example:
-Input code definition: "the participant paused for more than 2 seconds"
-Output: {"tradition": null, "construct": null, "citation": null, "note": null}
+def _validate_keywords(code: dict[str, Any]) -> None:
+    """Validate one code's optional ``keywords`` block (TD-10).
 
-Code definition: {definition}
-Inclusion criteria: {inclusion}
-Exclusion criteria: {exclusion}
-
-Return only valid JSON, no markdown, no preamble."""
+    ``include`` and ``exclude`` are lists of non-empty strings; no other key
+    is allowed. One rule: an exclusion list needs an inclusion list or
+    exclusion_criteria text — an exclusion needs something to block.
+    """
+    label = code.get("code_id") or code.get("id") or "?"
+    keywords = code.get("keywords")
+    if keywords is None:
+        return
+    if not isinstance(keywords, dict):
+        raise CodebookError(f"Code {label} keywords must be an object")
+    unknown = set(keywords) - KEYWORD_KEYS
+    if unknown:
+        raise CodebookError(f"Code {label} keywords has unknown keys: {sorted(unknown)}")
+    for key in ("include", "exclude"):
+        terms = keywords.get(key)
+        if terms is None:
+            continue
+        if not isinstance(terms, list) or not all(
+            isinstance(term, str) and term.strip() for term in terms
+        ):
+            raise CodebookError(f"Code {label} keywords.{key} must be a list of strings")
+    has_include = bool(keywords.get("include"))
+    has_exclusion_text = bool(str(code.get("exclusion_criteria") or "").strip())
+    if keywords.get("exclude") and not has_include and not has_exclusion_text:
+        raise CodebookError(
+            f"Code {label} has exclusion keywords but no include list and no "
+            "exclusion_criteria text. An exclusion needs something to block."
+        )
 
 
 def validate_codebook(doc: dict[str, Any]) -> None:
@@ -101,6 +117,8 @@ def validate_codebook(doc: dict[str, Any]) -> None:
         # Validate theory field exists (may be null or {})
         if "theory" not in code:
             raise CodebookError(f"Code {code.get('id', i)} missing theory field")
+
+        _validate_keywords(code)
 
 
 def codebook_sha256(doc: dict[str, Any]) -> str:
@@ -145,13 +163,10 @@ async def propose_theory(
     inclusion = code.get("inclusion_criteria", "")
     exclusion = code.get("exclusion_criteria", "")
 
-    # .format would interpolate the prompt's literal JSON braces (KeyError '"tradition"');
-    # only these three slots are substitution targets.
-    prompt = (
-        THEORY_PROMPT.replace("{definition}", definition)
-        .replace("{inclusion}", inclusion)
-        .replace("{exclusion}", exclusion)
-    )
+    prompt = render_prompt(
+        THEORY_PROMPT_ID,
+        {"definition": definition, "inclusion": inclusion, "exclusion": exclusion},
+    ).rendered.rstrip("\n")
 
     response = await call_fn(prompt)
 

@@ -114,11 +114,12 @@ INGEST_OPERATIONS: tuple[Operation, ...] = (
             "total_documents",
             "total_entities",
             "results",
+            "skipped",
         ),
         surfaces=(
             SurfaceSpec(MCP, "ingest_directory"),
             # UI SPA Task 5a: the CLI route names the registered top-level
-            # command (lockstep with surface_registry.cli_path, which the
+            # command (lockstep with registry.surfaces.cli_path, which the
             # command resolver test checks against the live Typer app).
             SurfaceSpec(CLI, "ingest"),
             SurfaceSpec(HTTP, "/api/ingest/directory", "POST"),

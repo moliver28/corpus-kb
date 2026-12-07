@@ -15,7 +15,17 @@ import os
 import re
 from pathlib import Path
 
+from corpus_kb.config import invalidate_config_cache
+
 _TOP_LEVEL_RX = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*\s*:")
+
+
+def _commit(path: Path, text: str) -> None:
+    """One write seam: every successful write clears the load cache
+    (perf program W3-d), so the next ``load_config`` re-reads this file
+    even if its mtime bump would collide with the cached key."""
+    path.write_text(text, encoding="utf-8")
+    invalidate_config_cache()
 
 
 def config_write_target() -> Path:
@@ -51,12 +61,57 @@ def write_database_pair(path: Path, backend: str, dsn: str) -> str:
     return _write_database_keys(path, {"backend": backend, "connection_string": dsn})
 
 
+def write_model_key(path: Path, block: str, key: str, value: str) -> str:
+    """Set one model key (``embedding.model``, ``judge.model``, ...) in place.
+
+    The ``corpus-kb models use`` write-back (perf program W1-d): the
+    same surgical line replacement as the database writers, in the
+    named block. This is the ONE config writer for model flips — no
+    second writer anywhere.
+    """
+    return (
+        _write_database_keys(path, {key: value})
+        if block == "database"
+        else _write_block_key(path, block, key, value)
+    )
+
+
+def _write_block_key(path: Path, block: str, key: str, value: str) -> str:
+    """Replace one key inside one named top-level block (same machinery)."""
+    if not path.exists():
+        text = ""
+        lines: list[str] = []
+    else:
+        text = path.read_text(encoding="utf-8")
+        lines = text.splitlines(keepends=True)
+    pattern = re.compile(rf"^(\s*){re.escape(key)}\s*:")
+    in_block = False
+    hits = 0
+    out: list[str] = []
+    for line in lines:
+        if _TOP_LEVEL_RX.match(line):
+            in_block = line.startswith(f"{block}:")
+        match = pattern.match(line) if in_block else None
+        if match:
+            hits += 1
+            newline = "\n" if line.endswith("\n") else ""
+            out.append(f"{match.group(1)}{key}: {value}{newline}")
+        else:
+            out.append(line)
+    if hits == 1:
+        _commit(path, "".join(out))
+        return f"Wrote {path} ({block}.{key})"
+    if hits == 0:
+        raise ValueError(f"{path} has no {block}.{key} line to replace; set the key once by hand")
+    raise ValueError(f"{path} has {hits} {block}.{key} lines; edit it by hand")
+
+
 def _write_database_keys(path: Path, keys: dict[str, str]) -> str:
     """Replace or add each key inside the ``database:`` block of one file."""
     label = ", ".join(f"database.{key}" for key in keys)
     if not path.exists():
         block = "database:\n" + "".join(f"  {key}: {value}\n" for key, value in keys.items())
-        path.write_text(block, encoding="utf-8")
+        _commit(path, block)
         return f"Created {path} ({label})"
     text = path.read_text(encoding="utf-8")
     lines = text.splitlines(keepends=True)
@@ -67,14 +122,14 @@ def _write_database_keys(path: Path, keys: dict[str, str]) -> str:
         raise ValueError(f"{path} has {detail} inside database blocks; edit it by hand")
     written = {key for key, count in hits.items() if count == 1}
     if len(written) == len(keys):
-        path.write_text("".join(out), encoding="utf-8")
+        _commit(path, "".join(out))
         return f"Wrote {path} ({label})"
     if not written:
         merged = _append_database_block(text, keys)
-        path.write_text(merged, encoding="utf-8")
+        _commit(path, merged)
         return f"Wrote {path} ({label} appended)"
     merged = _insert_missing_keys(out, keys, written)
-    path.write_text("".join(merged), encoding="utf-8")
+    _commit(path, "".join(merged))
     return f"Wrote {path} ({label}; appended missing keys)"
 
 

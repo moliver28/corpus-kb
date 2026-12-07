@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 from uuid import UUID
 
-import asyncpg
 import pytest
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.tools.pipeline.calibrate_sweep_engine import ScratchTenantEngine, tenant_for
 from tests.live_embed import live_embed_dimensions, live_embed_model

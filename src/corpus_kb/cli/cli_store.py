@@ -55,9 +55,15 @@ async def wired_store(
     unparseable DSN raises ConfigError, an unreachable database raises
     DatabaseUnavailableError, and the gateway's typed lock error passes
     through unchanged.
-    """
-    import asyncpg
 
+    F3a routing seam: when a live server serves THIS store (identity
+    verified over the socket), this bootstrap refuses with a typed
+    ConflictError instead of opening the single-writer file a second
+    time. F3b routed the commands that can route generically (the
+    ``flow`` runner, the MCP session, the ingest front doors); the
+    commands still reaching this bootstrap refuse honestly — zero direct
+    opens survive beside a same-store server, routed or refused.
+    """
     from corpus_kb.config import load_config
     from corpus_kb.errors import (
         ConfigError,
@@ -65,13 +71,16 @@ async def wired_store(
         DatabaseUnavailableError,
         ValidationError,
     )
+    from corpus_kb.socket_client import refuse_if_routed
 
     if cfg is None:
         cfg = load_config()
+    await refuse_if_routed(cfg)
     # The reported DSN is the OPENED one: config_conn_str prefixes a bare
     # path when the backend is duckdb, so app/event-store resolution and
     # the handler DSNs follow the same file the store opened (issue #330).
     from corpus_kb.storage.connect import config_conn_str
+    from corpus_kb.utils.pg_driver import require_asyncpg
 
     conn_str = config_conn_str(cfg)
     if not conn_str:
@@ -108,8 +117,9 @@ async def wired_store(
                 "No database connection string is set."
                 " Set CORPUS_KB_DATABASE_URL or database.connection_string."
             )
+        pg_driver = require_asyncpg()
         try:
-            pool = await asyncpg.create_pool(conn_str)
+            pool: asyncpg.Pool = await pg_driver.create_pool(conn_str)
         except ValueError as exc:  # asyncpg's DSN parse failures are ValueErrors
             raise ConfigError(
                 f"Connection string {conn_str!r} is not a usable postgresql:// DSN."
@@ -119,16 +129,18 @@ async def wired_store(
                 "The Postgres database did not accept a connection."
             ) from exc
         store = pool
-    # One embedder seam for BOTH engines (the server pattern): the store
-    # hands the research embedder its SQL session — pool wrapper on
-    # Postgres, the gateway itself on DuckDB (pg_pool_of answers None, so
-    # the Ollama embedder serves; the config mix gate refuses pgml there).
-    if embedder:
-        from corpus_kb.projections.research._embed import ResearchEmbedder
-        from corpus_kb.rag import create_embedder
-
-        research_embedder = ResearchEmbedder(store, create_embedder(cfg, store))
     try:
+        # One embedder seam for BOTH engines (the server pattern): the store
+        # hands the research embedder its SQL session — pool wrapper on
+        # Postgres, the gateway itself on DuckDB (pg_pool_of answers None, so
+        # the Ollama embedder serves; the config mix gate refuses pgml there).
+        # The build sits inside the try so a construct failure closes the
+        # store, not leaks it (issue #523 P3-3).
+        if embedder:
+            from corpus_kb.projections.research._embed import ResearchEmbedder
+            from corpus_kb.rag import create_embedder
+
+            research_embedder = ResearchEmbedder(store, create_embedder(cfg, store))
         yield StoreWired(store=store, cfg=cfg, conn_str=conn_str, embedder=research_embedder)
     finally:
         await store.close()

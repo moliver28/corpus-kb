@@ -29,7 +29,6 @@ import asyncio
 from datetime import UTC, datetime
 from uuid import UUID
 
-import asyncpg
 import pytest
 
 pytestmark = [pytest.mark.requires_postgres, pytest.mark.ollama]
@@ -51,6 +50,9 @@ def _schema_width_env(monkeypatch: pytest.MonkeyPatch, research_dsn: str):
     AGREE at 2560.
     """
     monkeypatch.setenv("CORPUS_KB_DATABASE_URL", research_dsn)
+    # These e2e tests run the Postgres path (the shipped default is
+    # duckdb, W1-c) — pin the backend to match the throwaway database.
+    monkeypatch.setenv("CORPUS_KB_DATABASE_BACKEND", "postgres")
     monkeypatch.setenv("CORPUS_KB_EMBEDDING_DIMENSIONS", str(SCHEMA_WIDTH))
 
 
@@ -78,6 +80,8 @@ async def db_conn(research_dsn: str):
     A single connection keeps the session-scoped RLS tenant config stable
     across statements, which the RLS and verification reads rely on.
     """
+    import asyncpg
+
     try:
         conn = await asyncpg.connect(research_dsn)
     except (OSError, asyncpg.PostgresError):
@@ -94,6 +98,8 @@ async def db_pool(research_dsn: str):
     lock while the stage helpers acquire their own; two slots cover that
     shape without a self-deadlock.
     """
+    import asyncpg
+
     try:
         pool = await asyncpg.create_pool(research_dsn, min_size=1, max_size=2)
     except (OSError, asyncpg.PostgresError):

@@ -9,7 +9,10 @@ are notes, never silent zeros.
 
 from __future__ import annotations
 
-import asyncpg
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..errors import ValidationError
 from ..utils.config_sections import mapping_section

@@ -17,10 +17,11 @@ Bridges keyword_synthesis' pure math to the read models + event chain:
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.handlers.research_handler import ResearchHandler
 from corpus_kb.research.keyword_synthesis import (

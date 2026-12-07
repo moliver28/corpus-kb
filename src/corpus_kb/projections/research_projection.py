@@ -40,6 +40,7 @@ from corpus_kb.projections.research.assignment_projector import AssignmentProjec
 from corpus_kb.projections.research.code_projector import CodeProjector
 from corpus_kb.projections.research.exchange_projector import ExchangeProjector
 from corpus_kb.projections.research.project_projector import ProjectProjector
+from corpus_kb.projections.wake import get_write_wake
 from corpus_kb.research.conn import Store, resolve_store
 
 logger = logging.getLogger(__name__)
@@ -179,20 +180,32 @@ class ResearchProjection:
         return total
 
     async def run(self, reader: EventReader) -> None:
-        """Background subscription loop (server mode)."""
+        """Background subscription loop (server mode).
+
+        Waits on the write wake with a timeout instead of a fixed poll
+        (design F4), like the documents and embed loops.
+        """
         self._running = True
         logger.info("ResearchProjection started")
+        wake = get_write_wake()
         while self._running:
             try:
                 processed = await self.catch_up_once(reader)
-                if processed == 0:
-                    await asyncio.sleep(1.0)
+                if processed == 0 and await wake.wait():
+                    wake.consume()
             except Exception as exc:
                 logger.error("ResearchProjection loop error: %s", exc)
                 await asyncio.sleep(5.0)
 
     def stop(self) -> None:
+        """Stop the subscription loop.
+
+        The wake releases a loop parked on its idle wait right away, so
+        ``stop`` lands within one tick instead of one idle period; the
+        spurious wake costs one empty read.
+        """
         self._running = False
+        get_write_wake().notify()
 
     async def _fail(self, notification: Any, tenant_id: Any, exc: Exception) -> None:
         await self._dlq.record_failure(

@@ -71,7 +71,7 @@ def test_shim_imports_cleanly_without_extra():
 @pytest.mark.skipif(is_latechunk_installed(), reason="latechunk installed; guard unreachable")
 def test_import_guard_raises_informative_error():
     with pytest.raises(LateChunkDependencyError, match=r"pip install.*latechunk"):
-        LateChunkEmbedder()
+        LateChunkEmbedder("qwen3-embedding:0.6b")
 
 
 def test_shim_imports_raise_informatively(monkeypatch):

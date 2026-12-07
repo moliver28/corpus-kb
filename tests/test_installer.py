@@ -21,8 +21,13 @@ if str(_REPO_SRC) not in sys.path:
 
 from corpus_kb._setup import install as install_module  # noqa: E402
 from corpus_kb._setup import setup_assets as setup_assets_module  # noqa: E402
+from corpus_kb._setup import setup_common as setup_common_module  # noqa: E402
 from corpus_kb._setup import setup_stack as setup_stack_module  # noqa: E402
 from corpus_kb.config import load_config as runtime_load_config  # noqa: E402
+
+# The pull bodies moved into the capability table (moving-parts F1);
+# the patch module follows them so this seam stays the one place.
+from corpus_kb.registry.capabilities import provisions as setup_pulls_module  # noqa: E402
 
 
 def _minimal_config(data_dir: Path | None = None) -> dict:
@@ -55,7 +60,7 @@ async def test_doctor_cpu_only() -> None:
 
     output = stdout_capture.getvalue()
     assert "Profile:      minimal" in output
-    assert "ollama pull qwen3-embedding:4b" in output
+    assert "corpus-kb models pull embedding" in output
 
 
 def _host_has_gpu() -> bool:
@@ -131,7 +136,9 @@ async def test_doctor_reports_extensions_installed() -> None:
     patches = _doctor_patches(stdout_capture, {"age": (True, "1.5.0"), "pgml": (True, "2.10.0")})
     config = {
         "installer": {},
-        "database": {"connection_string": "postgresql://fake/db"},
+        # The AGE/pgml report needs the postgres backend explicitly
+        # (the shipped default is duckdb, W1-c).
+        "database": {"backend": "postgres", "connection_string": "postgresql://fake/db"},
     }
     with (
         patches[0],
@@ -157,7 +164,9 @@ async def test_doctor_reports_extensions_missing_with_remediation() -> None:
     patches = _doctor_patches(stdout_capture, {"age": (False, ""), "pgml": (False, "")})
     config = {
         "installer": {},
-        "database": {"connection_string": "postgresql://fake/db"},
+        # The AGE/pgml report needs the postgres backend explicitly
+        # (the shipped default is duckdb, W1-c).
+        "database": {"backend": "postgres", "connection_string": "postgresql://fake/db"},
     }
     with (
         patches[0],
@@ -266,7 +275,9 @@ async def test_setup_dry_run_does_not_write_state(tmp_path: Path) -> None:
         patch.object(install_module, "detect_profile", return_value=_minimal_profile()),
         patch.object(install_module, "_find_compose_command", return_value="docker compose"),
     ):
-        result = await install_module.setup_cmd(config, dry_run=True, fresh=False)
+        result = await install_module.setup_cmd(
+            config, dry_run=True, fresh=False, backend="postgres"
+        )
         assert result == 0
 
     assert not install_module._install_state_path(config).exists()
@@ -287,7 +298,9 @@ async def test_setup_fresh_resets_state_and_runs_all_phases(tmp_path: Path) -> N
         _phase_mocks(calls),
         patch.object(install_module, "_find_compose_command", return_value="docker compose"),
     ):
-        result = await install_module.setup_cmd(config, dry_run=False, fresh=True)
+        result = await install_module.setup_cmd(
+            config, dry_run=False, fresh=True, backend="postgres"
+        )
 
     assert result == 0
     assert install_module._install_state_path(config).exists()
@@ -313,7 +326,9 @@ async def test_setup_resume_skips_completed_phases(tmp_path: Path) -> None:
         _phase_mocks(calls),
         patch.object(install_module, "_find_compose_command", return_value="docker compose"),
     ):
-        result = await install_module.setup_cmd(config, dry_run=False, fresh=False)
+        result = await install_module.setup_cmd(
+            config, dry_run=False, fresh=False, backend="postgres"
+        )
 
     assert result == 0
     assert calls == ["models", "weights", "config"]
@@ -337,7 +352,9 @@ async def test_setup_resume_models_done_pulls_images(tmp_path: Path) -> None:
         _phase_mocks(calls),
         patch.object(install_module, "_find_compose_command", return_value="docker compose"),
     ):
-        result = await install_module.setup_cmd(config, dry_run=False, fresh=False)
+        result = await install_module.setup_cmd(
+            config, dry_run=False, fresh=False, backend="postgres"
+        )
 
     assert result == 0
     assert "pull" in calls
@@ -360,7 +377,9 @@ async def test_setup_dry_run_shows_resume_status(tmp_path: Path) -> None:
         patch.object(install_module, "detect_profile", return_value=_minimal_profile()),
         patch.object(install_module, "_find_compose_command", return_value="docker compose"),
     ):
-        result = await install_module.setup_cmd(config, dry_run=True, fresh=False)
+        result = await install_module.setup_cmd(
+            config, dry_run=True, fresh=False, backend="postgres"
+        )
         assert result == 0
 
     output = stdout_capture.getvalue()
@@ -487,8 +506,11 @@ async def test_setup_runs_compose_pull_and_ollama_pulls(tmp_path: Path) -> None:
         patch.object(install_module, "setup_update_config", return_value=0),
         patch.object(setup_assets_module, "resolve_setup_asset", return_value=compose_fixture),
         patch.object(setup_stack_module, "_run_cmd", side_effect=fake_run),
+        patch.object(setup_common_module, "ollama_present_models", return_value=set()),
     ):
-        result = await install_module.setup_cmd(config, dry_run=False, fresh=True)
+        result = await install_module.setup_cmd(
+            config, dry_run=False, fresh=True, backend="postgres"
+        )
 
     assert result == 0
     assert any(cmd[:2] == ["docker", "compose"] and cmd[-1] == "pull" for cmd in cmds)
@@ -528,7 +550,9 @@ async def test_setup_pull_section_reports_before_models(tmp_path: Path) -> None:
         patch.object(install_module, "setup_compose_pull", side_effect=slow_pull),
         patch.object(install_module, "setup_pull_models", side_effect=fast_models),
     ):
-        result = await install_module.setup_cmd(config, dry_run=False, fresh=True)
+        result = await install_module.setup_cmd(
+            config, dry_run=False, fresh=True, backend="postgres"
+        )
 
     assert result == 0
     output = stdout_capture.getvalue()
@@ -552,7 +576,9 @@ async def test_setup_without_docker_suggests_duckdb_backend(tmp_path: Path) -> N
         patch.object(install_module, "setup_update_config", return_value=0),
         patch.object(install_module, "setup_pull_models", return_value=0),
     ):
-        result = await install_module.setup_cmd(config, dry_run=False, fresh=True)
+        result = await install_module.setup_cmd(
+            config, dry_run=False, fresh=True, backend="postgres"
+        )
 
     assert result == 0
     output = stdout_capture.getvalue()
@@ -573,7 +599,9 @@ async def test_setup_build_local_skips_image_pull(tmp_path: Path) -> None:
         patch.object(sys, "stdout", stdout_capture),
         _phase_mocks(calls),
     ):
-        result = await install_module.setup_cmd(config, dry_run=False, fresh=True, build_local=True)
+        result = await install_module.setup_cmd(
+            config, dry_run=False, fresh=True, build_local=True, backend="postgres"
+        )
 
     assert result == 0
     assert "pull" not in calls
@@ -592,7 +620,9 @@ async def test_setup_pull_failure_is_not_fatal(tmp_path: Path) -> None:
         _phase_mocks(calls, pull_rc=1),
         patch.object(install_module, "_find_compose_command", return_value="docker compose"),
     ):
-        result = await install_module.setup_cmd(config, dry_run=False, fresh=True)
+        result = await install_module.setup_cmd(
+            config, dry_run=False, fresh=True, backend="postgres"
+        )
 
     assert result != 0
     assert "compose" in calls
@@ -626,7 +656,9 @@ async def test_setup_verifies_image_by_default(tmp_path: Path) -> None:
         patch.object(install_module.shutil, "which", return_value="/usr/bin/cosign"),
         patch.object(install_module.subprocess, "run", side_effect=_cosign_run_stub(cosign_calls)),
     ):
-        result = await install_module.setup_cmd(config, dry_run=False, fresh=True)
+        result = await install_module.setup_cmd(
+            config, dry_run=False, fresh=True, backend="postgres"
+        )
 
     assert result == 0
     assert any(
@@ -656,7 +688,9 @@ async def test_setup_skips_image_verify_via_config(tmp_path: Path) -> None:
         patch.object(install_module.shutil, "which", return_value="/usr/bin/cosign"),
         patch.object(install_module.subprocess, "run", side_effect=_cosign_run_stub(cosign_calls)),
     ):
-        result = await install_module.setup_cmd(config, dry_run=False, fresh=True)
+        result = await install_module.setup_cmd(
+            config, dry_run=False, fresh=True, backend="postgres"
+        )
 
     assert result == 0
     assert not cosign_calls
@@ -677,23 +711,11 @@ async def test_setup_skips_image_verify_via_cli_flag(tmp_path: Path) -> None:
         patch.object(install_module.subprocess, "run", side_effect=_cosign_run_stub(cosign_calls)),
     ):
         result = await install_module.setup_cmd(
-            config, dry_run=False, fresh=True, skip_image_verify=True
+            config, dry_run=False, fresh=True, skip_image_verify=True, backend="postgres"
         )
 
     assert result == 0
     assert not cosign_calls
-
-
-def test_verify_postgres_image_missing_cosign_errors_clearly() -> None:
-    """_verify_postgres_image raises a clear error when cosign is not installed."""
-    with (
-        patch.object(install_module.shutil, "which", return_value=None),
-        pytest.raises(RuntimeError, match="cosign is required"),
-    ):
-        install_module._verify_postgres_image(
-            "ghcr.io/moliver28/corpus-kb-postgres:0.1.0-pg17",
-            skip_verify=False,
-        )
 
 
 def test_verify_postgres_image_failed_verification_errors_clearly() -> None:
@@ -884,13 +906,35 @@ def test_pull_models_consents_skips_declined_models(
 
 def test_pull_models_consents_pulls_agreed_models() -> None:
     """An agreed model runs one bounded ollama pull."""
-    from corpus_kb._setup import setup_stack
+    from corpus_kb._setup import setup_common, setup_stack
     from corpus_kb._setup.setup_pulls import pull_models_consents
 
-    with patch.object(setup_stack, "_run_cmd", return_value=0) as run:
+    with (
+        patch.object(setup_common, "ollama_present_models", return_value=set()),
+        patch.object(setup_stack, "_run_cmd", return_value=0) as run,
+    ):
         rc = pull_models_consents([("model-x", True)])
     assert rc == 0
     run.assert_called_once_with(["ollama", "pull", "model-x"], timeout=600)
+
+
+def test_install_ollama_model_skips_present_model(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The re-exported install pull honors the tags gate (issue #634)."""
+    from corpus_kb._setup import setup_common
+
+    with (
+        patch.object(install_module, "confirm", return_value=True),
+        patch.object(setup_common, "embedding_base_url", return_value="http://localhost:11434"),
+        patch.object(setup_common, "ollama_present_models", return_value={"model-x"}),
+        patch.object(setup_pulls_module, "subprocess") as fake_subprocess,
+    ):
+        rc = install_module.install_ollama_model("model-x", True)
+
+    assert rc == 0
+    fake_subprocess.run.assert_not_called()
+    assert "  model-x already present — skipped." in capsys.readouterr().out
 
 
 def test_setup_start_compose_missing_compose_file_errors(
@@ -965,3 +1009,232 @@ def test_runtime_load_config_is_env_first(monkeypatch: Any, tmp_path: Path) -> N
     monkeypatch.setenv("CORPUS_KB_DATABASE_URL", "postgresql://from-env")
     config = runtime_load_config()
     assert config["database"]["connection_string"] == "postgresql://from-env"
+
+
+# ---------------------------------------------------------------------------
+# cosign auto-skip (perf program W1-a item 2)
+# ---------------------------------------------------------------------------
+
+
+def test_verify_postgres_image_warns_and_continues_without_cosign(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """cosign absent + verification on: one loud warning, then continue."""
+    monkeypatch.setattr(install_module.shutil, "which", lambda name: None)
+    runs: list[list[str]] = []
+    monkeypatch.setattr(
+        install_module.subprocess,
+        "run",
+        lambda cmd, **kw: runs.append(cmd) or subprocess.CompletedProcess(cmd, 0),
+    )
+    install_module._verify_postgres_image("ghcr.io/moliver28/corpus-kb-postgres:test", False)
+    text = capsys.readouterr().out
+    assert "WARNING" in text
+    assert "cosign not found" in text
+    assert "verify_image_signature" in text
+    assert not runs  # no cosign invocation was attempted
+
+
+# ---------------------------------------------------------------------------
+# Layout-aware dependency install (perf program W1-a item 3)
+# ---------------------------------------------------------------------------
+
+
+def _run_deps_capture(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    captured: dict[str, Any] = {}
+
+    def _fake_run(args: list[str], cwd: str | None = None) -> subprocess.CompletedProcess[str]:
+        captured["args"] = args
+        captured["cwd"] = cwd
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr("corpus_kb._setup.deps_install.subprocess.run", _fake_run)
+    return captured
+
+
+def test_install_python_deps_default_is_plain_package_in_clone(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Clone + no --with-dev: non-editable `pip install .` at the checkout root."""
+    from corpus_kb._setup.deps_install import install_python_deps
+
+    monkeypatch.setattr("corpus_kb.install_layout.is_clone_layout", lambda: True)
+    monkeypatch.setattr("corpus_kb.install_layout.extra_install_cwd", lambda: str(tmp_path))
+    captured = _run_deps_capture(monkeypatch)
+    assert install_python_deps() == 0
+    assert captured["args"] == [sys.executable, "-m", "pip", "install", "."]
+    assert captured["cwd"] == str(tmp_path)
+    out = capsys.readouterr().out
+    assert "[Step 2/6] Installing Python dependencies: pip install ." in out
+    assert "install ...." not in out
+
+
+def test_install_python_deps_with_dev_restores_editable(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Clone + --with-dev: the historical editable dev install."""
+    from corpus_kb._setup.deps_install import install_python_deps
+
+    monkeypatch.setattr("corpus_kb.install_layout.is_clone_layout", lambda: True)
+    monkeypatch.setattr("corpus_kb.install_layout.extra_install_cwd", lambda: str(tmp_path))
+    captured = _run_deps_capture(monkeypatch)
+    assert install_python_deps(with_dev=True) == 0
+    assert captured["args"] == [sys.executable, "-m", "pip", "install", "-e", ".[dev]"]
+    assert captured["cwd"] == str(tmp_path)
+    assert 'pip install -e ".[dev]"' in capsys.readouterr().out
+
+
+def test_install_python_deps_default_package_form_when_installed(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Installed layout: `pip install corpus-kb`, no working directory."""
+    from corpus_kb._setup.deps_install import install_python_deps
+
+    monkeypatch.setattr("corpus_kb.install_layout.is_clone_layout", lambda: False)
+    monkeypatch.setattr("corpus_kb.install_layout.extra_install_cwd", lambda: None)
+    captured = _run_deps_capture(monkeypatch)
+    assert install_python_deps() == 0
+    assert captured["args"] == [sys.executable, "-m", "pip", "install", "corpus-kb"]
+    assert captured["cwd"] is None
+    out = capsys.readouterr().out
+    assert "[Step 2/6] Installing Python dependencies: pip install corpus-kb" in out
+
+
+def test_setup_parser_accepts_with_dev(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """--with-dev reaches setup_cmd (argparse surface pins the flag name)."""
+    seen: dict[str, bool] = {}
+
+    async def _fake_setup_cmd(
+        config: Any,
+        dry_run: bool,
+        fresh: bool,
+        build_local: bool = False,
+        skip_image_verify: bool = False,
+        backend: str = "postgres",
+        dsn: str = "",
+        with_dev: bool = False,
+        assume_yes: bool = False,
+    ) -> int:
+        seen["with_dev"] = with_dev
+        return 0
+
+    monkeypatch.setattr(install_module, "setup_cmd", _fake_setup_cmd)
+    monkeypatch.setattr(install_module, "load_config", lambda: {})
+    assert install_module.main(["setup", "--dry-run", "--with-dev"]) == 0
+    assert seen["with_dev"] is True
+
+
+# --- Diff-coverage close-outs (fix round 2): the legacy installer's
+# apply path, the database-create branch, the moved-weights re-export,
+# and the config write-back seam. Every external step is patched.
+
+
+@pytest.mark.asyncio
+async def test_install_cmd_apply_path_runs_the_steps(tmp_path, monkeypatch, capsys) -> None:
+    """With --apply the installer runs its steps; no DSN skips the database."""
+    monkeypatch.delenv("CORPUS_KB_DATABASE_URL", raising=False)
+    config = _minimal_config(tmp_path)
+    with (
+        patch.object(install_module, "install_python_deps", return_value=0),
+        patch.object(install_module, "install_ollama_model", return_value=0),
+        patch.object(install_module, "write_config", return_value=0),
+        patch.object(install_module, "print_next_steps"),
+    ):
+        result = await install_module.install_cmd(config, apply=True, force=True)
+    assert result == 0
+    out = capsys.readouterr().out
+    assert "--apply will modify this machine" in out
+    assert "No database connection string" in out
+
+
+@pytest.mark.asyncio
+async def test_install_database_creates_a_missing_database(monkeypatch, capsys) -> None:
+    """A missing database is created through the postgres maintenance DSN."""
+    import asyncpg
+
+    from corpus_kb._setup import migrate as migrate_module
+    from corpus_kb._setup import setup_steps
+
+    monkeypatch.setattr(setup_steps, "_confirm_fn", lambda: lambda _prompt: True)
+    executed: list[str] = []
+
+    class _FakeConn:
+        async def fetchval(self, _sql, _name):
+            return None
+
+        async def execute(self, sql):
+            executed.append(sql)
+
+        async def close(self):
+            return None
+
+    async def fake_connect(_dsn, timeout=None):
+        return _FakeConn()
+
+    monkeypatch.setattr(asyncpg, "connect", fake_connect)
+    # asyncpg 0.31 removed the private parser; seam it back so the
+    # create-branch mechanics stay tested (the debt is db_provision's).
+    monkeypatch.setattr(
+        asyncpg.connection,
+        "_parse_connstring",
+        lambda conn_str: {"database": conn_str.rsplit("/", 1)[-1]},
+        raising=False,
+    )
+    monkeypatch.setattr(setup_steps, "install_extension_packages", lambda _apply: 0)
+
+    async def fake_migrations(_conn_str):
+        return None
+
+    monkeypatch.setattr(migrate_module, "run_migrations", fake_migrations)
+    result = await setup_steps.install_database("postgresql://u:p@localhost:5433/corpus_kb", True)
+    assert result == 0
+    assert any(sql.startswith("CREATE DATABASE") for sql in executed)
+    assert "Created database corpus_kb" in capsys.readouterr().out
+
+
+def test_setup_steps_weights_wrapper_delegates(monkeypatch, capsys) -> None:
+    """The moved provision stays reachable under its historical name."""
+    from corpus_kb._setup import setup_steps
+
+    assert setup_steps.install_extraction_weights(apply=False) == 0
+    assert "[Step 3b/5]" in capsys.readouterr().out
+
+
+def test_write_config_writes_local_target_and_invalidates(tmp_path, monkeypatch, capsys) -> None:
+    """F2(d): the install command's config step writes ./config.yaml, not home."""
+    from corpus_kb._setup import setup_steps
+
+    cfg_path = tmp_path / "config.yaml"
+    dsn = "postgresql://corpus_user:corpus_pass@localhost:5433/corpus_kb"
+    monkeypatch.setenv("CORPUS_KB_CONFIG", str(cfg_path))
+    monkeypatch.setattr(setup_steps, "DEFAULT_CONFIG_PATH", tmp_path / "absent-home.yaml")
+    assert setup_steps.write_config("novice", {"embedding": {"model": "m"}}, True, dsn=dsn) == 0
+    assert cfg_path.exists()
+    text = cfg_path.read_text(encoding="utf-8")
+    assert "backend: postgres" in text
+    out = capsys.readouterr().out
+    assert "Created" in out or "Wrote" in out
+
+
+def test_home_config_present_prints_one_line_and_is_never_written(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    """F2(d) pin: a present home config earns ONE line and zero writes to it."""
+    from corpus_kb._setup import setup_steps
+
+    home_cfg = tmp_path / "home.yaml"
+    home_cfg.write_text("embedding:\n  model: legacy\n", encoding="utf-8")
+    target = tmp_path / "local.yaml"
+    monkeypatch.setattr(setup_steps, "DEFAULT_CONFIG_PATH", home_cfg)
+    monkeypatch.setenv("CORPUS_KB_CONFIG", str(target))
+
+    dsn = "postgresql://corpus_user:corpus_pass@localhost:5433/corpus_kb"
+    assert setup_steps.setup_update_config({"database": {}}, "cpu", apply=True, dsn=dsn) == 0
+
+    out = capsys.readouterr().out
+    notice = [line for line in out.splitlines() if "does not read it" in line]
+    assert len(notice) == 1
+    assert "merge them into" in notice[0]
+    # The home file keeps its exact bytes; the local target carries the pair.
+    assert home_cfg.read_text(encoding="utf-8") == "embedding:\n  model: legacy\n"
+    assert "backend: postgres" in target.read_text(encoding="utf-8")

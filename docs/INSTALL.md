@@ -1,13 +1,13 @@
 # Install Corpus-KB
 
-This guide takes you from a clean machine to a running Corpus-KB server. The current release targets **Postgres 17** with **pgvector** and **Apache AGE**, **Python 3.11.5 or newer**, and **Ollama** for local embeddings. This page installs the Postgres engine. The no-Docker DuckDB path is shorter; see [STORAGE-BACKENDS.md](STORAGE-BACKENDS.md).
+This guide takes you from a clean machine to a running Corpus-KB server. The current release targets **Python 3.11.5 or newer** and **Ollama** for local embeddings. The shipped storage engine is **DuckDB** — one local file, no Docker. Postgres 17 with pgvector and Apache AGE stays an opt-in engine. This page carries the Postgres walk-through. The DuckDB quickstart lives in [STORAGE-BACKENDS.md](STORAGE-BACKENDS.md).
 
 ## The fast path: pipx
 
 Skip the clone. You need [pipx](https://pipx.pypa.io/), [Ollama](https://ollama.com/download), and Docker. Then run three commands:
 
 ```bash
-pipx install corpus-kb
+pipx install "corpus-kb[duckdb]"
 corpus-kb quickstart
 corpus-kb demo-kb
 ```
@@ -18,9 +18,10 @@ sample library and proves search works.
 
 The default models are `qwen3-embedding:4b` for vectors and `qwen3:4b`
 for answers. Each one downloads about 2.5 GB through Ollama. No Docker?
-Run `corpus-kb setup --backend duckdb` first, then re-run quickstart.
-A later `corpus-kb setup` can also pull the extraction weights
-(GLiNER2 and Relex, about 4 GB together).
+Answer yes when quickstart offers the local DuckDB file — it is the
+default. Or run `corpus-kb setup --backend duckdb` first, then re-run
+quickstart. A later `corpus-kb setup` can also pull the extraction
+weights (GLiNER2 and Relex, about 4 GB together).
 
 The rest of this page is the manual path from a clone.
 
@@ -80,6 +81,9 @@ The run does five things:
 - Writes the config pair into `config.yaml`.
 
 One confirmation covers the run. Re-running is safe.
+
+Scripts and CI can skip the prompt: add `--yes` to answer every
+confirmation. Interactive runs keep the prompt.
 
 Pick the file location with `--dsn` (a bare path or a `duckdb:///` DSN):
 
@@ -190,24 +194,30 @@ git clone https://github.com/moliver28/corpus-kb.git
 cd corpus-kb
 python -m venv .venv
 source .venv/bin/activate  # on Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
+pip install .
 ```
 
 All remaining commands in this guide run from the repo root.
 
-`[dev]` installs pytest and related tooling. If you want the optional GraphQLite graph backend, add `graphqlite`:
+This installs the plain package without dev tools. Contributors who want editable mode and pytest can install `[dev]`. `[postgres]` installs the Postgres stack for this engine: asyncpg, pgvector, psycopg, and the `eventsourcing[postgres]` event store. The DuckDB path does not need it.
 
 ```bash
-pip install -e ".[graphqlite,dev]"
+pip install -e ".[dev]"
+```
+
+If you want the optional GraphQLite graph backend, add `graphqlite`:
+
+```bash
+pip install ".[graphqlite]"
 ```
 
 The browser pages and the notebooks console are separate extras:
 
 ```bash
-pip install -e ".[ui,notebook,dev]"
+pip install ".[ui,notebook]"
 ```
 
-Without them the server runs headless and logs one line per missing extra.
+Without them, the server runs headless and logs one line per missing extra.
 
 ---
 
@@ -240,11 +250,17 @@ This creates the projection tables plus tenants, event-sourcing checkpoint, DLQ,
 You can also let the installer handle database creation and migrations:
 
 ```bash
-corpus-kb doctor      # read-only diagnostics
-corpus-kb setup       # guided setup with per-step confirmation
+corpus-kb doctor            # read-only diagnostics
+corpus-kb setup             # guided setup with plain package install
+corpus-kb setup --with-dev  # contributors: editable dev install (Postgres only)
 ```
 
-The installer detects your hardware profile and creates the database if needed. It runs migrations, pulls the recommended Ollama model, and writes its config file under `~/.corpus-kb`.
+The installer detects your hardware profile and installs the plain package by default. Add `--with-dev` for an editable dev install on the Postgres path. It creates the database if needed and runs migrations. It then pulls the recommended Ollama model and writes the adopted database pair into `config.yaml` in your working directory.
+
+Two honesty rules hold on every setup path:
+
+- **No pull with Ollama down.** Setup probes `http://localhost:11434/api/tags` first. When no server answers, it runs no `ollama pull` (a pull would auto-start the Ollama app). It prints the fix instead: start Ollama, then run `corpus-kb models pull <model>`.
+- **One config file.** Setup writes `config.yaml` where the runtime reads it (your working directory, or the file `CORPUS_KB_CONFIG` names). It never writes `~/.corpus-kb/config.yaml`. That legacy file is not read. When it exists, setup prints one line. Merge its values into `config.yaml` by hand.
 
 The root `scripts/install.py` file still exists as a deprecation shim: it warns and delegates to `corpus_kb._setup.install`.
 
@@ -520,7 +536,8 @@ The server starts without Ollama, but search falls back to full-text only until 
 
 ### Port already in use
 
-Change `--port` or set `CORPUS_KB_PORT`. The JSON-RPC socket uses port `8011` on Windows.
+Change `--port` or set `CORPUS_KB_PORT`. The JSON-RPC socket uses `port + 1000` on
+Windows (9010 when the HTTP port stays at the default 8010).
 
 ---
 

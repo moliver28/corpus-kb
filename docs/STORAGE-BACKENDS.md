@@ -1,6 +1,6 @@
 # Storage backends: Postgres and DuckDB
 
-Corpus-KB runs on two storage engines. Postgres is the default. DuckDB is the local single-user engine. One config key selects the engine. `corpus-kb migrate-data` moves a corpus between them. No re-ingest.
+Corpus-KB runs on two storage engines. DuckDB is the shipped default (one local file, no Docker). Postgres is opt-in for shared corpora and larger scale. One config key selects the engine. `corpus-kb migrate-data` moves a corpus between them. No re-ingest.
 
 ## Contents
 
@@ -39,12 +39,16 @@ corpus-kb setup --backend duckdb --dsn C:/data/kb.duckdb
 
 Re-running `setup` is safe. Preview the steps first with `--dry-run`.
 
-### Postgres: the default engine
+### Postgres: opt-in via the [postgres] extra
 
-Postgres suits shared corpora, larger scale, and high availability.
+Postgres suits shared corpora, larger scale, and high availability. The
+Postgres stack ships in the separate `[postgres]` extra. The extra holds
+asyncpg, pgvector, psycopg, and the `eventsourcing[postgres]` event
+store. A base install boots without it. Doctor names the exact install
+command when the backend needs it.
 
 ```bash
-pip install -e .
+pip install -e ".[postgres]"
 corpus-kb setup
 corpus-kb start
 ```

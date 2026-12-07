@@ -26,10 +26,11 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.dimensions import EMBEDDING_DIMENSIONS
 from corpus_kb.projections._drain import (
@@ -41,6 +42,7 @@ from corpus_kb.projections._gateway import resolve_gateway
 from corpus_kb.projections.checkpoint import CheckpointManager
 from corpus_kb.projections.dlq import DLQHandler
 from corpus_kb.projections.ids import deterministic_chunk_id
+from corpus_kb.projections.wake import get_write_wake
 from corpus_kb.rag.embedder import OllamaEmbedder, PgmlEmbedder
 from corpus_kb.rag.embedder_factory import aembed_batch
 from corpus_kb.storage.duckdb_gateway import DuckDbGateway
@@ -181,14 +183,17 @@ class EmbedChunksProjection:
         return await drain_sequence(reader, tenant_id, self._checkpoint, PROJECTION_NAME, handle)
 
     async def run(self, tenant_id: UUID, reader: Any) -> None:
-        """Main loop: poll the global notification_id sequence for events.
+        """Main loop: wait on the write wake, then read the event sequence.
 
         ``reader`` is an EventReader bound to the eventsourcing Mapper.
-        Events belonging to other tenants advance the shared checkpoint
-        position without being projected.
+        Foreign-tenant events advance the shared checkpoint without
+        being projected. The loop waits on the write wake with a timeout
+        instead of a fixed poll (design F4): an in-process write is seen
+        within milliseconds, a quiet minute costs one pass.
         """
         self._running = True
         logger.info("EmbedChunksProjection started for tenant %s", tenant_id)
+        wake = get_write_wake()
 
         while self._running:
             try:
@@ -197,7 +202,8 @@ class EmbedChunksProjection:
 
                 notifications = await reader.read_since(last_sequence, limit=100)
                 if not notifications:
-                    await asyncio.sleep(1.0)  # No events, wait
+                    if await wake.wait():
+                        wake.consume()
                     continue
 
                 for notification in notifications:
@@ -214,8 +220,9 @@ class EmbedChunksProjection:
                 await asyncio.sleep(5.0)
 
     def stop(self) -> None:
-        """Stop the projection loop."""
+        """Stop the loop; the wake releases a parked wait within one tick."""
         self._running = False
+        get_write_wake().notify()
         logger.info("EmbedChunksProjection stopping")
 
 

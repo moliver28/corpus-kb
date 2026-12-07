@@ -23,7 +23,9 @@ _CORE_CONFIG: dict[str, object] = {
         "socket_port": 0,
     },
     "graph": {
-        "backend": "age",
+        # duckdb is the shipped default (bound to database.backend:
+        # the backend-mix gate refuses AGE while duckdb is set).
+        "backend": "duckdb",
         # DuckDB graph traversal engine (graph.backend: duckdb only):
         # "cte" (recursive-CTE walker, deterministic) or "duckpgq" (the
         # DuckPGQ extension). Postgres ignores the key.
@@ -167,16 +169,20 @@ _CORE_CONFIG: dict[str, object] = {
         "matryoshka_dim": RESEARCH_EMBEDDING_DIMENSIONS,
     },
     "reranking": {
-        "enabled": True,
+        # Honest disabled default (owner amendment 5, perf program W1-d):
+        # enabled=True with backend=None silently degraded to un-reranked
+        # RRF. Serve the GGUF with llama-server, then run corpus-kb models
+        # use reranker to enable it.
+        "enabled": False,
         # backend selects the scorer: null = qwen3 judgment scorer via
         # Ollama, "llamacpp" = true cross-encoder client (POST /v1/rerank
         # on llamacpp_url), "generative" = the null alias, "fake" = the
         # test double (build_reranker).
         "backend": None,
-        # Committed upgrade-program default: qwen3-reranker 4B. That
-        # tag is not yet pullable from the Ollama registry — until a
-        # model with it exists locally, the rerank stage degrades to
-        # the un-reranked RRF order with a logged warning
+        # Committed upgrade-program default: qwen3-reranker 4B. No official
+        # tag exists on the Ollama registry, so an enabled stage degrades to
+        # the un-reranked RRF order with a warning that names the fix: a
+        # pulled chat model for judging, or backend llamacpp for true scores
         # (rag/rerank_settings.py contract).
         "model": "qwen3-reranker:4b",
         "base_url": "http://localhost:11434",

@@ -21,7 +21,6 @@ import uuid
 from pathlib import Path
 from typing import Any, ClassVar
 
-import asyncpg
 import pytest
 
 from corpus_kb._setup.store_width import substitute_dims
@@ -620,7 +619,7 @@ async def _apply_schema_and_migrations(conn: Any) -> None:
     # Issue #559: the primary-width DDL carries the __EMBEDDING_DIMS__
     # placeholder; replay it at the shipped 2560 like the runners do.
     await conn.execute(substitute_dims(SCHEMA_SQL.read_text(encoding="utf-8"), 2560))
-    from corpus_kb._setup.migrate import ensure_migrations_table
+    from corpus_kb._setup.migrate_postgres import ensure_migrations_table
 
     await ensure_migrations_table(conn)
     for path in sorted(MIGRATIONS.iterdir()):
@@ -1129,7 +1128,7 @@ async def _create_force_rls_db() -> str:
         )
         # The halfvec(2560) schema carries only LEGAL indexes.
         await owner.execute(substitute_dims(SCHEMA_SQL.read_text(encoding="utf-8"), 2560))
-        from corpus_kb._setup.migrate import ensure_migrations_table
+        from corpus_kb._setup.migrate_postgres import ensure_migrations_table
 
         await ensure_migrations_table(owner)
         for path in sorted(MIGRATIONS.iterdir()):
@@ -1157,6 +1156,8 @@ async def _create_force_rls_db() -> str:
 
 @pytest.fixture(scope="module")
 def ir075_dsn() -> str:
+    import asyncpg
+
     try:
         return asyncio.run(_create_force_rls_db())
     except (OSError, asyncpg.PostgresError, ImportError) as exc:

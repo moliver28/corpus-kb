@@ -182,6 +182,13 @@
         'pg_pool': 'POSITIONAL_OR_KEYWORD',
         'tenant_id': 'POSITIONAL_OR_KEYWORD',
       }),
+      'prompt_render': dict({
+        'config': 'POSITIONAL_OR_KEYWORD',
+        'pg_pool': 'POSITIONAL_OR_KEYWORD',
+        'prompt_id': 'POSITIONAL_OR_KEYWORD',
+        'tenant_id': 'POSITIONAL_OR_KEYWORD',
+        'variables': 'POSITIONAL_OR_KEYWORD',
+      }),
     }),
     'corpus_kb.tools.conflicts_tools': dict({
       'conflicts_list': dict({
@@ -523,6 +530,23 @@
         'tenant_id': 'POSITIONAL_OR_KEYWORD',
       }),
     }),
+    'corpus_kb.tools.models_tools': dict({
+      'models_list': dict({
+        'config': 'POSITIONAL_OR_KEYWORD',
+        'limit': 'POSITIONAL_OR_KEYWORD',
+        'pool': 'POSITIONAL_OR_KEYWORD',
+      }),
+      'models_pull': dict({
+        'config': 'POSITIONAL_OR_KEYWORD',
+        'pool': 'POSITIONAL_OR_KEYWORD',
+        'target': 'POSITIONAL_OR_KEYWORD',
+      }),
+      'models_use': dict({
+        'config': 'POSITIONAL_OR_KEYWORD',
+        'pool': 'POSITIONAL_OR_KEYWORD',
+        'target': 'POSITIONAL_OR_KEYWORD',
+      }),
+    }),
     'corpus_kb.tools.neighbor_tools': dict({
       'neighbors_classify': dict({
         'chunk_ids': 'POSITIONAL_OR_KEYWORD',
@@ -814,6 +838,29 @@
         'document_id': 'KEYWORD_ONLY',
         'limit': 'KEYWORD_ONLY',
         'pg_pool': 'POSITIONAL_OR_KEYWORD',
+        'template_id': 'KEYWORD_ONLY',
+        'tenant_id': 'POSITIONAL_OR_KEYWORD',
+      }),
+      'statements_logic': dict({
+        'config': 'POSITIONAL_OR_KEYWORD',
+        'operator': 'KEYWORD_ONLY',
+        'pg_pool': 'POSITIONAL_OR_KEYWORD',
+        'statement_a': 'KEYWORD_ONLY',
+        'statement_b': 'KEYWORD_ONLY',
+        'tenant_id': 'POSITIONAL_OR_KEYWORD',
+      }),
+      'statements_merge': dict({
+        'config': 'POSITIONAL_OR_KEYWORD',
+        'pg_pool': 'POSITIONAL_OR_KEYWORD',
+        'project_id': 'KEYWORD_ONLY',
+        'template_id': 'KEYWORD_ONLY',
+        'tenant_id': 'POSITIONAL_OR_KEYWORD',
+        'write': 'KEYWORD_ONLY',
+      }),
+      'statements_saturation': dict({
+        'config': 'POSITIONAL_OR_KEYWORD',
+        'pg_pool': 'POSITIONAL_OR_KEYWORD',
+        'project_id': 'KEYWORD_ONLY',
         'template_id': 'KEYWORD_ONLY',
         'tenant_id': 'POSITIONAL_OR_KEYWORD',
       }),

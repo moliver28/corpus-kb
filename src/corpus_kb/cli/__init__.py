@@ -54,9 +54,11 @@ register_operations(app)
 
 # Wave 4 topics front door: cli_topics imports corpus_kb.cli nowhere (it
 # reuses the cli_ingest plumbing), so this import stays acyclic.
+from corpus_kb.cli.cli_models import register as register_models_commands  # noqa: E402
 from corpus_kb.cli.cli_topics import register as register_topics_commands  # noqa: E402
 
 register_topics_commands(app)
+register_models_commands(app)
 
 # Corpus analysis program front doors (Wave 0 skeleton): cli_labeling /
 # cli_classification / cli_analysis mirror cli_topics (they reuse the
@@ -221,9 +223,7 @@ def _root(
     """
     if transport is not None:
         if transport != "stdio":
-            # The root --transport flag serves ONE purpose: the mcp-configs/
-            # editor configs launch `corpus-kb --transport stdio`. Anything
-            # else gets an honest pointer; the HTTP server is `start`.
+            # Root --transport serves mcp-configs/ stdio only; HTTP uses `start`.
             typer.echo(
                 f"Unknown transport '{transport}' for the root command. "
                 "Use `corpus-kb --transport stdio` (editor agents) or "
@@ -245,17 +245,13 @@ def setup(
     dry_run: bool = typer.Option(False, "--dry-run", help="Print steps without executing"),
     fresh: bool = typer.Option(False, "--fresh", help="Reset checkpoint and start from phase 1"),
     backend: str = typer.Option(
-        "postgres",
+        "duckdb",
         "--backend",
-        help=(
-            "Storage backend: postgres (docker compose stack, default) or "
-            "duckdb (one local file, no Docker)"
-        ),
+        help="Storage backend: duckdb (one local file, no Docker "
+        "-- the default) or postgres (docker compose stack, opt-in)",
     ),
     dsn: str = typer.Option(
-        "",
-        "--dsn",
-        help="DuckDB file path or duckdb:/// DSN (with --backend duckdb)",
+        "", "--dsn", help="DuckDB file path or duckdb:/// DSN (with --backend duckdb)"
     ),
     build_local: bool = typer.Option(
         False, "--build-local", help="Postgres only. Build the image from the repo Dockerfile."
@@ -263,6 +259,10 @@ def setup(
     skip_image_verify: bool = typer.Option(
         False, "--skip-image-verify", help="Postgres only. Skip image cosign verification."
     ),
+    with_dev: bool = typer.Option(
+        False, "--with-dev", help="Postgres only. Contributors: opt into the editable dev install."
+    ),
+    yes: bool = typer.Option(False, "--yes", help="Assume yes at every confirm prompt (scripts)"),
 ) -> int:
     """One-line setup: docker stack + database + migrations + models.
 
@@ -271,7 +271,9 @@ def setup(
     from corpus_kb.errors import ConfigError
 
     try:
-        refuse_flags(backend, build_local=build_local, skip_image_verify=skip_image_verify)
+        refuse_flags(
+            backend, build_local=build_local, skip_image_verify=skip_image_verify, with_dev=with_dev
+        )
     except ConfigError as exc:
         typer.echo(f"ERROR: {exc}. {exc.remediation}")
         raise typer.Exit(code=exc.cli_exit) from None
@@ -282,14 +284,18 @@ def setup(
         argv.append("--dry-run")
     if fresh:
         argv.append("--fresh")
-    if backend != "postgres":
-        argv.extend(["--backend", backend])
+    argv.extend(["--backend", backend])
     if dsn:
         argv.extend(["--dsn", dsn])
     if build_local:
         argv.append("--build-local")
     if skip_image_verify:
         argv.append("--skip-image-verify")
+    if with_dev:
+        argv.append("--with-dev")
+    # The --yes flag answers every confirm prompt for scripts and CI.
+    if yes:
+        argv.append("--yes")
     return install_main(argv)
 
 

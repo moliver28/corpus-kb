@@ -27,13 +27,13 @@ import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
-import asyncpg
-
 from corpus_kb.contracts.model import DEFAULT_TENANT_ID
 from corpus_kb.errors import ConfigError, CorpusError, DatabaseUnavailableError
 from corpus_kb.storage.graph_factory import create_graph_store
+from corpus_kb.utils.pg_driver import is_pg_pool, require_asyncpg
 
 if TYPE_CHECKING:
+    import asyncpg
     from fastapi import FastAPI
 
     from corpus_kb.api.socket import JSONRPCServer
@@ -70,6 +70,8 @@ def wire_notebooks(http_app: object, cfg: dict[str, Any]) -> bool:
 async def initialize_postgres_pool(connection_string: str) -> asyncpg.Pool:
     """Create and return an asyncpg connection pool."""
     from corpus_kb.storage import connect as _connect
+
+    asyncpg = require_asyncpg()
 
     try:
         pool = await asyncpg.create_pool(
@@ -171,6 +173,7 @@ async def _wire_aux_handlers(
     routing across vector/SQL/graph backends); the coding handler backs
     the deductive coding pipeline behind /api/coding/*.
     """
+    from corpus_kb.coding.model_tiers import resolve_coder_models
     from corpus_kb.handlers.coding_handler import CodingHandler, set_coding_handler
     from corpus_kb.handlers.graph_handler import GraphHandler, set_graph_handler
     from corpus_kb.handlers.router_handler import RouterHandler, set_router_handler
@@ -189,14 +192,8 @@ async def _wire_aux_handlers(
     set_router_handler(router_handler)
 
     coding_cfg = cast(dict[str, Any], cfg.get("coding", {}) or {})
-    set_coding_handler(
-        CodingHandler(
-            pool,
-            embedder,
-            coder=str(coding_cfg.get("coder", "qwen3:8b")),
-            model=str(coding_cfg.get("model", "qwen3:8b")),
-        )
-    )
+    coder, model = resolve_coder_models(coding_cfg, cfg)
+    set_coding_handler(CodingHandler(pool, embedder, coder=coder, model=model))
     return router_handler
 
 
@@ -304,16 +301,15 @@ def _wire_http(cfg: dict[str, Any]) -> HttpWiring:
     console (UX program Wave 6) mirrors that contract.
     """
     from corpus_kb.api.http import create_http_app
-    from corpus_kb.api.socket import get_socket_server
-    from corpus_kb.api.socket_target import resolve_socket_target
+    from corpus_kb.socket_server_wiring import wired_socket_server
     from corpus_kb.ui.spa import mount_spa
 
     http_app = create_http_app()
     ui_mounted = mount_spa(http_app, cfg)
     notebooks_mounted = wire_notebooks(http_app, cfg)
-    # Issue #348: one socket endpoint per server — derived from the port
-    # (or server.socket_path / CORPUS_KB_SOCKET_PATH), never the shared default.
-    socket_server = get_socket_server(resolve_socket_target(cfg))
+    # One socket endpoint per server (issue #348); F3a adds the start
+    # token and the store identity (see socket_server_wiring).
+    socket_server = wired_socket_server(cfg)
     return HttpWiring(
         http_app=http_app,
         socket_server=socket_server,
@@ -402,6 +398,7 @@ async def run_all(services: dict[str, Any]) -> None:
     import uvicorn
 
     from corpus_kb.server_port import coerce_server_port
+    from corpus_kb.warm_pass import start_warm_pass, stop_warm_pass
 
     http_app = services["http_app"]
     socket_server = services["socket_server"]
@@ -422,15 +419,14 @@ async def run_all(services: dict[str, Any]) -> None:
     default_tenant = UUID(DEFAULT_TENANT_ID)
     projection_task = asyncio.create_task(embed_projection.run(default_tenant, event_reader))
     docs_projection_task = asyncio.create_task(docs_projection.run(default_tenant, event_reader))
+    warm_task = start_warm_pass(config)  # F5(i): one bounded background pass, once
 
-    # Browser auto-open (UX program Wave 3): fires ONLY when the [ui]
-    # extra mounted and CORPUS_KB_UI_OPEN is not "0" (lazy import, beside the SPA mount).
+    # Browser auto-open (UX Wave 3): only when the [ui] extra mounted and CORPUS_KB_UI_OPEN != "0".
     from corpus_kb.ui.browser_open import schedule_browser_open
 
     browser_task = schedule_browser_open(services, str(host), port)
 
-    # Queue autorun (textbook program Wave 3): ONE background drain task when
-    # queue.autorun is true; a typed refusal logs one line and the server continues.
+    # Queue autorun (textbook Wave 3): one background drain task when queue.autorun is true.
     from corpus_kb.queue.autorun import start_queue_autorun
 
     queue_autorun = start_queue_autorun(services["pool"] or services.get("gateway"), config)
@@ -453,7 +449,7 @@ async def run_all(services: dict[str, Any]) -> None:
             browser_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await browser_task
-        await socket_server.stop()
+        await asyncio.gather(socket_server.stop(), stop_warm_pass(warm_task))
         projection_task.cancel()
         docs_projection_task.cancel()
         await _await_cancelled(projection_task, docs_projection_task)
@@ -463,7 +459,7 @@ async def run_all(services: dict[str, Any]) -> None:
 async def shutdown(services: dict[str, Any]) -> None:
     """Graceful shutdown: close pools, stop projections."""
     pool = services["pool"]
-    if isinstance(pool, asyncpg.Pool):
+    if is_pg_pool(pool):
         await pool.close()
     gateway = services.get("gateway")
     if gateway is not None:

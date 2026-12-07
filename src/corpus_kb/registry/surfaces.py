@@ -1,4 +1,4 @@
-"""Corpus research/coding surface registry — the ONE source of truth (todo 18).
+"""The research/coding surface register — the ONE source of truth (seam R1).
 
 Every research/coding surface gets one row: its CLI subcommand path, its MCP
 tool name, the HTTP route where one exists, a one-line description. The
@@ -30,8 +30,7 @@ class Surface(NamedTuple):
     mcp_tool: str
     description: str
     http_route: str | None = None  # set for every surface outside the parity allowlist
-    # Transports the op declares; default full parity (ruling 4a exempts
-    # HTTP-by-nature ops from the rest).
+    # Transports declared; default full parity (ruling 4a exempts upload).
     surfaces: tuple[str, ...] = ("cli", "mcp", "http")
 
 
@@ -54,10 +53,7 @@ SURFACES: tuple[Surface, ...] = (
         name="coding-run",
         cli_path="coding run",
         mcp_tool="coding_run",
-        description=(
-            "Deductive run: score text against a fixed codebook; "
-            "calibrated thresholds; claim sizes."
-        ),
+        description=("Deductive run: score text against a fixed codebook; calibrated thresholds."),
         http_route="/api/coding/run",
     ),
     Surface(
@@ -78,9 +74,7 @@ SURFACES: tuple[Surface, ...] = (
         name="research-report",
         cli_path="research report",
         mcp_tool="research_report",
-        description=(
-            "Governance report: coverage, coding overlap, agreement between coders, gate checks."
-        ),
+        description="Governance report: coverage, coding overlap, agreement between coders, gates.",
         http_route="/api/research/report",
     ),
     Surface(
@@ -130,8 +124,7 @@ SURFACES: tuple[Surface, ...] = (
         cli_path="research cycle",
         mcp_tool="research_cycle",
         description=(
-            "Research cycle: full pipeline with halt gates; long-running, "
-            "synchronous on every surface (promotion is human-gated)."
+            "Research cycle: the full pipeline with halt gates; promotion is human-gated."
         ),
         http_route="/api/research/cycle",
     ),
@@ -225,20 +218,18 @@ SURFACES: tuple[Surface, ...] = (
         description="Fetch (or crawl) a website and ingest its HTML pages.",
         http_route="/api/ingest/url",
     ),
-    # Multipart upload (owner ruling 4a, 2026-11-12): HTTP by nature. The
-    # browser posts multipart form data; the JSON side of the SAME pipeline
-    # stays ingest-file (CLI/MCP/socket), so this row declares an HTTP-only
-    # surface set instead of wrapping the pipeline in a JSON sibling.
+    # Multipart upload (ruling 4a): the HTTP wire shape stays multipart;
+    # F3b adds the socket method over the SAME ingest_upload handler.
     Surface(
         name="ingest-upload",
         cli_path="",
         mcp_tool="",
         description=(
-            "Upload one file by multipart form (field name file); the "
-            "receipt is the standard file-ingest envelope."
+            "Upload one file by multipart form (field name file); the receipt is the "
+            "standard file-ingest envelope."
         ),
         http_route="/api/ingest/upload",
-        surfaces=("http",),
+        surfaces=("http", "socket"),
     ),
     # -- lifecycle UI ops (UI SPA Task 5b, issue #176): demo load + doctor ---
     Surface(
@@ -247,6 +238,7 @@ SURFACES: tuple[Surface, ...] = (
         mcp_tool="demo_load",
         description="Load the bundled sample corpus through the standard ingest pipeline.",
         http_route="/api/demo/load",
+        surfaces=("cli", "mcp", "http", "socket"),
     ),
     Surface(
         name="doctor",
@@ -254,6 +246,31 @@ SURFACES: tuple[Surface, ...] = (
         mcp_tool="doctor",
         description="Read-only diagnostics: profile, Postgres, Ollama, env vars, checks.",
         http_route="/api/doctor",
+    ),
+    # -- models family (W1-d; F3b adds the socket method per row) ----------
+    Surface(
+        name="models-pull",
+        cli_path="models pull",
+        mcp_tool="models_pull",
+        description="Provision one model or extra; downloads resume; offline is a note.",
+        http_route="/api/models/pull",
+        surfaces=("cli", "mcp", "http", "socket"),
+    ),
+    Surface(
+        name="models-list",
+        cli_path="models list",
+        mcp_tool="models_list",
+        description="Known models with installed state, native width, RAM, disk.",
+        http_route="/api/models",
+        surfaces=("cli", "mcp", "http", "socket"),
+    ),
+    Surface(
+        name="models-use",
+        cli_path="models use",
+        mcp_tool="models_use",
+        description="Flip the configured model; refuses width mismatches.",
+        http_route="/api/models/use",
+        surfaces=("cli", "mcp", "http", "socket"),
     ),
     # -- lifecycle read lists (UI SPA Task 5b, spec B2): the GET rows -------
     Surface(
@@ -557,8 +574,7 @@ SURFACES: tuple[Surface, ...] = (
         description="List the claims for a doc or project slug.",
         http_route="/api/project/claim-list",
     ),
-    # -- UI manifest self-upgrade reads (issue #182): the Review and Ask
-    #    screens resolve these ids through getOp. ------------------------
+    # -- UI manifest self-upgrade reads (issue #182, getOp ids) ------------
     Surface(
         name="documents-list",
         cli_path="list-documents",
@@ -618,10 +634,8 @@ SURFACES: tuple[Surface, ...] = (
         http_route="/api/calibrate/apply",
     ),
     # -- chunk-coding ops (issue #350): the six routes the plugin reached
-    #    only by hard-coded HTTP posts, plus the two reads it built by
-    #    hand (status from four SQL queries, export from hand-written SQL).
-    #    The three embedding/pooling/batching rows are long ops (minutes
-    #    on a real corpus; the UI manifest pins the same ids). -----------
+    #    only by hard-coded HTTP posts, plus the two hand-built reads; the
+    #    embedding/pooling/batching rows are long ops (UI pins same ids).
     Surface(
         name="coding-embed-codebook",
         cli_path="coding embed-codebook",
@@ -678,6 +692,13 @@ SURFACES: tuple[Surface, ...] = (
         description="Accepted codes joined with chunk text and document source, as rows.",
         http_route="/api/coding/export",
     ),
+    Surface(
+        name="prompt-render",
+        cli_path="coding prompt-render",
+        mcp_tool="prompt_render",
+        description="Render one registry prompt; answers the text and its digest.",
+        http_route="/api/coding/prompt-render",
+    ),
     # -- event-store health (issue #350): one op replaces the plugin's four
     #    SQL queries and its direct read of the DuckDB events sidecar. ----
     Surface(
@@ -685,8 +706,8 @@ SURFACES: tuple[Surface, ...] = (
         cli_path="events",
         mcp_tool="events_summary",
         description=(
-            "Event counts by topic, latest notification id, checkpoints, "
-            "dead letters, recent ingest runs (read-only)."
+            "Event counts by topic, latest notification id, checkpoints, dead letters, "
+            "recent ingest runs (read-only)."
         ),
         http_route="/api/events/summary",
     ),
@@ -701,7 +722,7 @@ SURFACES: tuple[Surface, ...] = (
 # rule here stays true.
 
 _wrappers_spec = importlib.util.spec_from_file_location(
-    "corpus_kb._surface_wrappers", _Path(__file__).with_name("surface_wrappers.py")
+    "corpus_kb._surface_wrappers", _Path(__file__).parents[1] / "surface_wrappers.py"
 )
 assert _wrappers_spec is not None and _wrappers_spec.loader is not None
 _wrappers_mod = importlib.util.module_from_spec(_wrappers_spec)
@@ -772,6 +793,10 @@ AUTO_APPROVE_WRITE_TOOLS: frozenset[str] = frozenset(
         "release_request",
         "release_review",
         "release_execute",
+        # models family (perf program W1-d): a pull downloads and a
+        # use flips the config — side effects, never auto-approved.
+        "models_pull",
+        "models_use",
     }
 )
 
@@ -813,6 +838,7 @@ SERVER_AUTO_APPROVE: tuple[str, ...] = (
     "labeling_triage",
     "lexical_classify",
     "list_documents",
+    "models_list",
     "neighbors_classify",
     "nli_classify",
     "notebook_ask",
@@ -823,6 +849,7 @@ SERVER_AUTO_APPROVE: tuple[str, ...] = (
     "project_claim_list",
     "project_list",
     "projects_list",
+    "prompt_render",
     "query",
     "queue_status",
     "release_assess",
@@ -835,6 +862,9 @@ SERVER_AUTO_APPROVE: tuple[str, ...] = (
     "search_similar",
     "sentiment_screen",
     "statements_list",
+    "statements_logic",
+    "statements_merge",
+    "statements_saturation",
     "statements_timeline",
     "survey_openend_codes",
     "topics_list",
@@ -853,7 +883,7 @@ def claudemd_section() -> str:
         CLAUDEMD_START,
         "## Research command pack (generated — do not edit)",
         "",
-        "Every research/coding surface, generated from `src/corpus_kb/surface_registry.py`",
+        "Every research/coding surface, generated from `src/corpus_kb/registry/surfaces.py`",
         "by `scripts/gen_harness_pack.py`. Bodies live in `.claude/commands/` and",
         "`.opencode/command/`; editing a wrapper without a registry change fails",
         "`scripts/gen_harness_pack.py --check`.",

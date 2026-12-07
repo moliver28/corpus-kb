@@ -19,15 +19,22 @@ from types import TracebackType
 from typing import Protocol, cast, runtime_checkable
 
 from corpus_kb.errors import InternalError
+from corpus_kb.install_layout import extra_install_command
 
 
 class LateChunkDependencyError(InternalError):
     """Raised when the ``latechunk`` optional extra is not installed."""
 
 
+# Precomputed at import (the _inductive_types.py pattern): the error path
+# below must not resolve assets at runtime — setup_assets reads the package
+# through importlib.resources, which import_module serves; a patched or
+# broken import_module would crash the hint itself (CI leg failure, #526).
+_INSTALL_COMMAND = extra_install_command("latechunk")
+
 _INSTALL_HINT = (
     "the latechunk extra is not installed — run "
-    '`pip install -e ".[latechunk]"` (sentence-transformers + transformers + torch)'
+    f"`{_INSTALL_COMMAND}` (sentence-transformers + transformers + torch)"
 )
 
 
@@ -73,7 +80,18 @@ class AutoModelOutput(Protocol):
 class IntTensor2D(Protocol):
     """(batch, seq_len) integer ids/mask tensor."""
 
+    def to(self, device: str) -> IntTensor2D:
+        """Move the tensor to ``device`` (chainable, torch semantics)."""
+        return self
+
     def tolist(self) -> list[list[int]]: ...
+
+
+@runtime_checkable
+class OffsetMappingTensor(Protocol):
+    """(batch, seq, 2) offset-mapping tensor view (transformers 5.x shape)."""
+
+    def tolist(self) -> list[list[list[int]]]: ...
 
 
 @runtime_checkable
@@ -129,6 +147,10 @@ class AutoModelLike(Protocol):
         """Switch to eval mode when ``mode`` is false; return the model."""
         return self
 
+    def to(self, device: str) -> AutoModelLike:
+        """Move the model to ``device`` (chainable, nn.Module semantics)."""
+        return self
+
     def __call__(
         self, *, input_ids: IntTensor2D, attention_mask: IntTensor2D
     ) -> AutoModelOutput: ...
@@ -155,8 +177,6 @@ class STModelLike(Protocol):
     @property
     def max_seq_length(self) -> int: ...
 
-    def get_sentence_embedding_dimension(self) -> int | None: ...
-
 
 class TransformersModule(Protocol):
     """``transformers`` module surface used by late chunking."""
@@ -171,10 +191,32 @@ class SentenceTransformersModule(Protocol):
     def SentenceTransformer(self, name: str, **kwargs: object) -> STModelLike: ...  # noqa: N802
 
 
+class CudaModule(Protocol):
+    """``torch.cuda`` surface: accelerator availability."""
+
+    def is_available(self) -> bool: ...
+
+
+class MpsModule(Protocol):
+    """``torch.backends.mps`` surface: Apple GPU availability."""
+
+    def is_available(self) -> bool: ...
+
+
+class BackendsModule(Protocol):
+    """``torch.backends`` surface: per-backend flags."""
+
+    mps: MpsModule
+
+
 class TorchModule(Protocol):
     """``torch`` module surface used by late chunking."""
 
     def no_grad(self) -> AbstractNoGrad: ...
+
+    cuda: CudaModule
+
+    backends: BackendsModule
 
 
 class AbstractNoGrad(Protocol):

@@ -1,0 +1,93 @@
+{
+  "summary": {
+    "prod_50pct.baseline_p50_ms": 12.6661,
+    "prod_50pct.sql_onpass_p50_ms": 12.8315,
+    "prod_50pct.pure_p50_ms": 6.2828,
+    "tie_heavy.baseline_p50_ms": 18.6007,
+    "tie_heavy.sql_onpass_p50_ms": 16.7392,
+    "tie_heavy.pure_p50_ms": 6.7854,
+    "disjoint.baseline_p50_ms": 9.7253,
+    "disjoint.sql_onpass_p50_ms": 9.4267,
+    "disjoint.pure_p50_ms": 4.0214,
+    "empty_lex.baseline_p50_ms": 11.4945,
+    "empty_lex.sql_onpass_p50_ms": 11.6707,
+    "empty_lex.pure_p50_ms": 4.5553
+  },
+  "runs": [
+    {
+      "run": 1,
+      "p50_ms_by_fixture": {
+        "prod_50pct": {
+          "baseline": 9.975900000426918,
+          "sql_onpass": 12.914399994770065,
+          "pure": 6.369700015056878
+        },
+        "tie_heavy": {
+          "baseline": 18.600700015667826,
+          "sql_onpass": 16.73919998575002,
+          "pure": 6.015650025801733
+        },
+        "disjoint": {
+          "baseline": 9.227650036336854,
+          "sql_onpass": 9.00294998427853,
+          "pure": 3.7278000090736896
+        },
+        "empty_lex": {
+          "baseline": 10.838949994649738,
+          "sql_onpass": 10.60229999711737,
+          "pure": 4.353199998149648
+        }
+      }
+    },
+    {
+      "run": 2,
+      "p50_ms_by_fixture": {
+        "prod_50pct": {
+          "baseline": 12.66609999584034,
+          "sql_onpass": 11.885800020536408,
+          "pure": 4.941399995004758
+        },
+        "tie_heavy": {
+          "baseline": 18.140350002795458,
+          "sql_onpass": 16.62715000566095,
+          "pure": 6.7854000080842525
+        },
+        "disjoint": {
+          "baseline": 9.72529998398386,
+          "sql_onpass": 9.42665000911802,
+          "pure": 4.021400003693998
+        },
+        "empty_lex": {
+          "baseline": 11.494499980472028,
+          "sql_onpass": 11.926100007258356,
+          "pure": 5.571349989622831
+        }
+      }
+    },
+    {
+      "run": 3,
+      "p50_ms_by_fixture": {
+        "prod_50pct": {
+          "baseline": 12.900700006866828,
+          "sql_onpass": 12.831499974709004,
+          "pure": 6.2827999936416745
+        },
+        "tie_heavy": {
+          "baseline": 22.550299996510148,
+          "sql_onpass": 23.413949995301664,
+          "pure": 7.508350012358278
+        },
+        "disjoint": {
+          "baseline": 11.665299971355125,
+          "sql_onpass": 10.482600016985089,
+          "pure": 4.307300026994199
+        },
+        "empty_lex": {
+          "baseline": 11.595799995120615,
+          "sql_onpass": 11.670749983750284,
+          "pure": 4.55525002325885
+        }
+      }
+    }
+  ]
+}

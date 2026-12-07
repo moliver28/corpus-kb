@@ -51,6 +51,9 @@ def isolated(monkeypatch: Any, tmp_path: Path) -> dict[str, Any]:
     monkeypatch.setattr(doctor_storage, "storage_checks", fake_storage)
 
     config = get_default_config()
+    # The PG-unreachable scenario needs the postgres backend explicitly:
+    # the shipped default is duckdb (W1-c), which probes the local file.
+    config["database"]["backend"] = "postgres"
     config["database"]["connection_string"] = (
         "postgresql://corpus_user:corpus_pass@localhost:5433/corpus_kb"
     )

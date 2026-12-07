@@ -11,9 +11,10 @@ DuckDB forms instead:
 - LEXICAL: the ``fts_main_<table>.match_bm25`` scalar macro over the
   managed research FTS indexes (``research/fts_duckdb.py``); NULL-score
   rows drop, ties break on the stable id ASC.
-- FUSION: the pure Python ``rrf_fuse`` (handlers/query_fusion.py — the
-  exact port of migration 024's ``corpus.rrf_fusion``), since the gateway
-  rejects ``corpus.``-qualified SQL.
+- FUSION: the in-process house RRF shared with Postgres (``retrieval._rrf``
+  over the ``handlers/query_fusion.py`` port of migration 024 — the gateway
+  rejects ``corpus.``-qualified SQL, and since W3-f Postgres fuses the same
+  way in-process).
 
 Every ordering repeats the total order fscore/score DESC, id ASC
 (zero-drift rule 9).
@@ -21,14 +22,13 @@ Every ordering repeats the total order fscore/score DESC, id ASC
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from typing import Any, cast
+from typing import Any
 
 from corpus_kb.dimensions import RESEARCH_EMBEDDING_DIMENSIONS
-from corpus_kb.handlers.query_fusion import RowLike, rrf_fuse
 from corpus_kb.research.retrieval import (
     _exchange_filters,
     _exchange_payload,
+    _rrf,
     _Sql,
     _unit_filters,
     _unit_payload,
@@ -170,27 +170,11 @@ async def exchange_arms_duck(
 def rrf_pure(
     dense: list[dict[str, Any]], lexical: list[dict[str, Any]], depth: int, rrf_k: int
 ) -> list[dict[str, Any]]:
-    """The pure-Python fusion twin of retrieval._rrf (migration-024 order)."""
-    if not dense and not lexical:
-        return []
-    by_uuid = {str(row["chunk_id"]): row for row in dense + lexical}
-    fused: list[dict[str, Any]] = []
-    lex_rows: Sequence[RowLike] = cast("Sequence[RowLike]", lexical)
-    dense_rows: Sequence[RowLike] = cast("Sequence[RowLike]", dense)
-    for row in rrf_fuse(lex_rows, dense_rows, k=depth, rrf_k=rrf_k):
-        item: dict[str, Any] = {
-            "chunk_id": str(row.chunk_id),
-            "text": row.text,
-            "source": "",
-            "doc_id": str(row.doc_id),
-            "score": float(row.score),
-        }
-        meta = by_uuid.get(str(row.chunk_id))
-        if meta is not None:
-            for name in ("_key", "_kind", "_unit_id", "_exchange_id", "_seq", "_doc_id"):
-                if name in meta:
-                    item[name] = meta[name]
-        fused.append(item)
-    # Zero-drift determinism (rule 9): re-assert fscore DESC, chunk id ASC.
-    fused.sort(key=lambda item: (-float(item["score"]), str(item["chunk_id"])))
-    return fused
+    """The fusion twin name, kept for its callers and pins (migration-024 order).
+
+    Since W3-f both engines share ONE in-process fusion — ``retrieval._rrf``
+    (the pure ``handlers/query_fusion.rrf_fuse`` port with the one-pass
+    metadata re-attach). This twin delegates, so the DuckDB path and the
+    Postgres path cannot drift.
+    """
+    return _rrf(dense, lexical, depth, rrf_k)

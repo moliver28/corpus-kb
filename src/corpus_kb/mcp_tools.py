@@ -1,37 +1,32 @@
 """MCP tool registration mechanics (zero-drift Wave 4A).
 
 The registry-generated MCP surface needs, per operation: the shared
-function to call, the pool/config injection, and the exposed parameter
-list. This module owns those mechanics; ``mcp_server.py`` owns the server
+function to call, the pool/config injection, and the exposed parameters.
+This module owns those mechanics; ``mcp_server.py`` owns the server
 object and the stdio entry point.
 
-Two sources feed one generator:
+Two sources feed one generator: the parity catalogue (every row with
+an MCP surface gets a tool; handlers naming the DEEPER handler resolve
+through ``TOOL_LAYER_OVERRIDES``) and ``registry.surfaces.SURFACES``
+(``REGISTRY_TOOL_FUNCTIONS`` maps each MCP tool name to its tool-layer
+function; a row without one fails the build).
 
-  * The parity catalogue (``corpus_kb.contracts``): every row with an MCP
-    surface gets a tool; a new ``SurfaceSpec(MCP, ...)`` row gains a
-    surface automatically. Rows whose ``handler`` names the DEEPER handler
-    resolve through ``TOOL_LAYER_OVERRIDES`` to the tool layer the HTTP
-    surface routes through (``api/research_http.py``).
-  * ``surface_registry.SURFACES``: research/coding rows outside the
-    catalogue. ``REGISTRY_TOOL_FUNCTIONS`` maps each MCP tool name to its
-    tool-layer function; a row without a function fails the build.
-
-The wrapper exposes ONLY the catalogue's parameters (or, for registry
-tools, the function's own minus pool/config). Pool and config are
-injected, never advertised. The JSON schema comes from the shared
+The wrapper exposes ONLY the catalogue's parameters (registry tools:
+the function's own minus pool/config); pool and config are injected,
+never advertised. The JSON schema comes from the shared
 function's real signature, with catalogue defaults winning where the row
 pins the effective default (the W3 search/query ``k``), so the advertised
 tool cannot drift from the tested code or the catalogue.
 
-Tool modules load lazily (importlib inside the build): import cost is
-stdlib + mcp + contracts.
+F3b: ``build_wrapper`` takes a ``RouteTarget``; set, calls forward over
+the socket. Lazy imports (mcp only).
 """
 
 from __future__ import annotations
 
 import importlib
 import inspect
-from typing import Any, get_type_hints
+from typing import TYPE_CHECKING, Any
 
 from mcp.server.mcpserver import MCPServer
 
@@ -39,15 +34,15 @@ from corpus_kb.contracts import OPERATIONS
 from corpus_kb.contracts.model import MCP, Operation, surfaces_of
 from corpus_kb.telemetry import emit as _emit_event
 from corpus_kb.telemetry.attribution import METHOD_FOR_OP, method_id_for_op
+from corpus_kb.utils.type_hints import safe_type_hints
 
-# Ops that cannot run server-side as-is. EMPTY by design (program rule:
-# prefer zero exclusions). Every entry MUST carry an honest reason; the
-# tests fail when a reason is missing, and the skipped tool must stay
-# documented in docs/FEATURES.md.
+if TYPE_CHECKING:
+    from corpus_kb.socket_client import RouteTarget
+
+# Ops that cannot run server-side as-is. EMPTY; entries need real reasons.
 EXCLUDED_TOOLS: dict[str, str] = {}
 
-# Catalogue rows whose ``handler`` names the deeper handler, mapped to the
-# tool-layer function every surface routes through ("module:function").
+# Rows whose ``handler`` names the deeper handler (op -> tool function).
 TOOL_LAYER_OVERRIDES: dict[str, str] = {
     "release_assess": "corpus_kb.tools.release_tools:release_assess",
     "release_request": "corpus_kb.tools.release_tools:release_request",
@@ -63,7 +58,7 @@ TOOL_LAYER_OVERRIDES: dict[str, str] = {
     "add_relation": "corpus_kb.tools.graph_tools:add_relation",
 }
 
-# surface_registry MCP tool names OUTSIDE the catalogue, mapped to their
+# registry.surfaces MCP tool names OUTSIDE the catalogue, mapped to their
 # tool-layer functions (the catalogue-covered rows are absent).
 REGISTRY_TOOL_FUNCTIONS: dict[str, str] = {
     "research_ingest": "corpus_kb.tools.research_tools:research_ingest",
@@ -101,10 +96,8 @@ def resolve_function(spec: str) -> Any:
 
 def _pool_param(fn: Any) -> str | None:
     """The function's pool parameter name (``pg_pool``/``pool``), or None."""
-    for name in _POOL_PARAM_NAMES:
-        if name in inspect.signature(fn).parameters:
-            return name
-    return None
+    names = inspect.signature(fn).parameters
+    return next((name for name in _POOL_PARAM_NAMES if name in names), None)
 
 
 def _catalogue_exposed(op: Operation, fn: Any) -> tuple[str, ...]:
@@ -132,9 +125,7 @@ def _catalogue_exposed(op: Operation, fn: Any) -> tuple[str, ...]:
 
 def _function_exposed(fn: Any, pool_name: str | None) -> tuple[str, ...]:
     """The function's own parameters minus the injected pool and config."""
-    skip = {"config"}
-    if pool_name is not None:
-        skip.add(pool_name)
+    skip = {"config"} | ({pool_name} if pool_name else set())
     return tuple(name for name in inspect.signature(fn).parameters if name not in skip)
 
 
@@ -146,30 +137,29 @@ def build_wrapper(
     name: str,
     catalogue_defaults: dict[str, object] | None = None,
     method_id: str | None = None,
+    route: RouteTarget | None = None,
 ) -> Any:
     """Wrap one shared function into an MCP tool callable.
 
-    The wrapper's signature carries only the exposed parameters, with the
-    shared function's real annotations and defaults. Pool and config are
-    bound in the closure and never advertised. The result is a plain dict
-    (the envelope); ``structured_output=False`` keeps the wire shape a
-    JSON text block.
+    The wrapper's signature carries only the exposed parameters, with
+    the shared function's real annotations and defaults. Pool and config
+    are bound in the closure, never advertised. The result is a plain
+    dict; ``structured_output=False`` keeps the wire a JSON text block.
 
     ``catalogue_defaults`` (catalogue tools only) overrides a signature
     default for the ADVERTISED schema when the catalogue row carries the
-    effective default: the W3 ``search``/``query`` ``k`` resolves an
-    omitted value from ``reranking.return_top_k`` at runtime, so the
-    function signature is ``None`` while the catalogue pins 20. The
-    runtime behavior still comes from the shared function; only the
-    advertised default follows the catalogue.
+    effective default (the W3 ``search``/``query`` ``k`` resolves an
+    omitted value from ``reranking.return_top_k`` at runtime): the
+    advertised default follows the catalogue, the runtime the function.
 
     ``method_id`` (issue #442) pins the opt-in telemetry attribution; a
     ``None`` value resolves per call via the attribution discriminator
-    (F13), so an op outside the map emits nothing.
+    (F13), so an op outside the map emits nothing. ``route`` (F3b): set,
+    the call forwards over the socket, no pool opens.
     """
     signature = inspect.signature(fn)
     # get_type_hints resolves the tools' string annotations against fn's globals.
-    hints = get_type_hints(fn)
+    hints = safe_type_hints(fn)
     defaults = catalogue_defaults or {}
     parameters = []
     for param_name in exposed:
@@ -193,6 +183,10 @@ def build_wrapper(
     takes_config = "config" in signature.parameters
 
     async def _call(**kwargs: Any) -> dict[str, object]:
+        if route is not None:
+            from corpus_kb.mcp_route import forward_tool_call
+
+            return await forward_tool_call(name, route, kwargs)
         call_args: dict[str, Any] = dict(kwargs)
         if pool_name is not None:
             call_args[pool_name] = pool
@@ -217,7 +211,9 @@ def build_wrapper(
     return _call
 
 
-def register_catalogue_tools(server: MCPServer, pool: Any, config: Any) -> list[str]:
+def register_catalogue_tools(
+    server: MCPServer, pool: Any, config: Any, route: RouteTarget | None = None
+) -> list[str]:
     """Register one tool per catalogue operation with an MCP surface."""
     registered: list[str] = []
     for op in OPERATIONS:
@@ -244,6 +240,7 @@ def register_catalogue_tools(server: MCPServer, pool: Any, config: Any) -> list[
                 catalogue_defaults=defaults,
                 # Issue #442: None rows resolve per call in _call (F13).
                 method_id=METHOD_FOR_OP.get(op.name),
+                route=route,
             ),
             name=tool_name,
             description=op.description,
@@ -254,15 +251,19 @@ def register_catalogue_tools(server: MCPServer, pool: Any, config: Any) -> list[
 
 
 def register_registry_tools(
-    server: MCPServer, pool: Any, config: Any, already: tuple[str, ...] = ()
+    server: MCPServer,
+    pool: Any,
+    config: Any,
+    already: tuple[str, ...] = (),
+    route: RouteTarget | None = None,
 ) -> list[str]:
-    """Register the surface_registry MCP rows outside the catalogue.
+    """Register the registry.surfaces MCP rows outside the catalogue.
 
     A registry row with an MCP tool name but no function fails the build.
     """
     registered: list[str] = []
     seen = set(already) | set(EXCLUDED_TOOLS)
-    from corpus_kb.surface_registry import SURFACES
+    from corpus_kb.registry.surfaces import SURFACES
 
     for surface in SURFACES:
         if not surface.mcp_tool or surface.mcp_tool in seen:
@@ -270,13 +271,13 @@ def register_registry_tools(
         spec = REGISTRY_TOOL_FUNCTIONS.get(surface.mcp_tool)
         if spec is None:
             raise ValueError(
-                f"surface_registry tool {surface.mcp_tool!r} has no function "
+                f"registry.surfaces tool {surface.mcp_tool!r} has no function "
                 f"mapping in mcp_tools.REGISTRY_TOOL_FUNCTIONS"
             )
         fn = resolve_function(spec)
         exposed = _function_exposed(fn, _pool_param(fn))
         server.add_tool(
-            build_wrapper(fn, pool, config, exposed, surface.mcp_tool),
+            build_wrapper(fn, pool, config, exposed, surface.mcp_tool, route=route),
             name=surface.mcp_tool,
             description=surface.description,
             structured_output=False,

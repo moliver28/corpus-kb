@@ -1,7 +1,7 @@
 """The MCP tool-name allowlist lockstep gate (issue #416).
 
 ``VALID_TOOL_NAMES`` is not a hand list. It derives from the parity
-catalogue plus ``surface_registry.SURFACES``: every row that declares
+catalogue plus ``registry.surfaces.SURFACES``: every row that declares
 the MCP kind joins; CLI-only and HTTP-only ids stay out. These tests
 pin the set in both directions. An allowlist entry that names no live
 MCP tool fails. A live MCP tool missing from the allowlist fails with
@@ -18,7 +18,7 @@ from corpus_kb._setup.validate_configs_toolnames import (
 )
 from corpus_kb.contracts import OPERATIONS
 from corpus_kb.contracts.model import MCP
-from corpus_kb.surface_registry import (
+from corpus_kb.registry.surfaces import (
     AUTO_APPROVE_WRITE_TOOLS,
     SERVER_AUTO_APPROVE,
     SURFACES,

@@ -16,11 +16,13 @@ No Postgres, no AGE, no Ollama.
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
-import asyncpg
 import duckdb
 import pytest
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.errors import MigrationMissingError
 from corpus_kb.storage.duckdb_store import DuckDbGraphStore, _translate_error

@@ -7,8 +7,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from uuid import uuid4
 
-from unstructured.partition.auto import partition as _unstructured_partition
-
 
 @dataclass(frozen=True, slots=True)
 class ElementProxy:
@@ -74,7 +72,22 @@ def _to_proxy(element: object) -> ElementProxy:
 
 
 def partition(path: Path | str, strategy: str = "auto") -> list[ElementProxy]:
-    """Partition *path* with Unstructured and return typed element proxies."""
+    """Partition *path* with Unstructured and return typed element proxies.
+
+    The ``unstructured`` import stays inside this function. Its dependency
+    chain costs about one second of import time. A module-level import
+    would tax every CLI, MCP, and server start. Only real partition calls
+    pay it (mirrors the lazy Postgres driver imports; perf program W2-r).
+
+    Before that import runs, the spaCy model row is checked (moving-parts
+    F1, review R03): a missing model downloads once through the
+    capability table, on a visible line with a digest check — never
+    through unstructured's silent site-packages path.
+    """
+    from unstructured.partition.auto import partition as _unstructured_partition
+
+    _ensure_spacy_model_quietly()
+
     path_obj = Path(path)
     if not path_obj.exists():
         raise FileNotFoundError(path_obj)
@@ -84,6 +97,16 @@ def partition(path: Path | str, strategy: str = "auto") -> list[ElementProxy]:
         _unstructured_partition(str(path_obj), strategy=effective_strategy)
     )
     return [_to_proxy(element) for element in raw_elements]
+
+
+def _ensure_spacy_model_quietly() -> None:
+    """The first-use honesty hook; a failure never blocks the partition."""
+    try:
+        from corpus_kb.registry.capabilities.row_provisions import ensure_spacy_model_sync
+
+        ensure_spacy_model_sync()
+    except Exception as exc:  # probe or download trouble: one honest line
+        print(f"  spaCy model check skipped: {exc}")
 
 
 def _effective_strategy(strategy: str) -> str:

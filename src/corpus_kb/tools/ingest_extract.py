@@ -1,9 +1,6 @@
 """Extraction stage for the ingest pipeline (zero-drift Wave 3B split).
-
-Moved byte-identical from ``ingest_common``: the extractor fallback chain
-(``extract_with_fallback`` with its honest failure notes) and the config
-reads (``_extractor_name``, ``_extract_entities_flag``).
-``ingest_common`` re-exports the public names.
+The extractor fallback chain (``extract_with_fallback``) plus the config
+reads; ``ingest_common`` re-exports the public names.
 """
 
 from __future__ import annotations
@@ -174,9 +171,8 @@ async def extract_with_fallback(
     preferred, ``graph.extractor`` the accepted alias):
 
     - ``pgml``: PostgresML NER -> LangExtract -> RegexExtractor
-    - ``langextract``: LangExtract -> RegexExtractor
-    - ``gliner``: GLiNER2 NER -> RegexExtractor
-    - ``ml``: GLiNER2 + GLiNER-Relex (mode-gated) -> LangExtract -> RegexExtractor
+    - ``langextract`` / ``gliner``: NER -> RegexExtractor
+    - ``ml``: GLiNER2 + GLiNER-Relex (mode-gated) -> LangExtract -> Regex
     - ``regex``: RegexExtractor only
 
     The returned ``extractor_id`` always names the extractor that actually
@@ -186,7 +182,7 @@ async def extract_with_fallback(
     Returns:
         (entities, relations, extractor_id, stats).
     """
-    extractor_name = _extractor_name(config)
+    extractor_name = extraction_backend_name(config)
     failures: list[str] = []
 
     # Reject unknown extractor names explicitly so we never silently fall back
@@ -215,6 +211,12 @@ async def extract_with_fallback(
             if step.reraise_value_error and isinstance(exc, ValueError):
                 raise
             failures.append(f"{step.key}: {type(exc).__name__}: {exc}")
+            if isinstance(exc, ImportError) and ("gliner" in str(exc) or "huggingface" in str(exc)):
+                # Every surface ingests through this chain, so the once-per-process
+                # ml provision hook lives here; it honors installer.ml_pull.
+                from ..models.lazy import ml_provision_note
+
+                failures.append(await ml_provision_note(config))
             logger.warning(step.failure_warning, exc)
 
     from ..extraction import RegexExtractor

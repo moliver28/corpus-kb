@@ -42,7 +42,8 @@ Single source tree; all new code goes in `src/corpus_kb/`.
     ├── server_wiring.py           # Async startup: HTTP, socket, MCP, projections
     ├── config.py + config.yaml    # Config loader, env overrides, packaged defaults
     ├── contracts/                 # Operation catalogue shared by every surface
-    ├── surface_registry.py        # CLI↔MCP surface map (parity catalogue rows)
+    ├── registry/                  # The register: surfaces.py (CLI↔MCP map),
+    │                            #   capabilities/ (machine table), discovery.py
     ├── mcp_server.py + mcp_tools.py # stdio server and the MCP tool registry
     ├── tools/                     # MCP tools; ingest_common.py = pipeline orchestrator
     ├── handlers/                  # Command/query/graph/coding handlers
@@ -91,7 +92,7 @@ Run gates through poe (`pip install poethepoet`, then `poe <target>`). CI runs t
 | `poe validate-configs` | MCP config + runtime config consistency |
 | `poe validate-profiles` | Profile schema + strategy/template/seed cross-refs |
 | `poe validation-gate` | Ingest validators, modes, determinism (runs without optional extras) |
-| `poe ste` | ASD-STE100 plain-language gate over docs, error strings, tool docstrings |
+| `poe ste` | ASD-STE100 plain-language gate over docs and session-chat/UI strings |
 | `poe gen` | Regenerate/diff-check harness pack, method docs, UI manifest |
 | `poe ui-lint` / `ui-test` / `ui-build` / `ui-bundle` / `ui-e2e` / `ui-licenses` / `ui-manifest` | SPA gates; see [UI.md](UI.md) |
 | `poe hooks` | pre-commit over the whole tree |
@@ -268,7 +269,7 @@ Homebrew Postgres makes your OS user the superuser and has no `postgres` role. U
 - Prefer type hints. Avoid `Any` where a real type works. No `type: ignore` comments.
 - 250-line soft limit on source files; split modules that grow past it.
 - TDD for new features; tests mirror the `src/corpus_kb/` structure under `tests/`.
-- User-facing strings follow plain-language rules (ASD-STE100); `poe ste` gates them.
+- User-facing strings follow plain-language rules (ASD-STE100); `poe ste` gates docs and the session-chat/UI string tables.
 
 ## PR workflow
 

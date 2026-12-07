@@ -18,14 +18,22 @@ from pathlib import Path
 
 import yaml
 
+from corpus_kb.config import invalidate_config_cache
+
 __all__ = ["apply_keys_to_text", "apply_keys_tracked", "write_atomic"]
 
 
 def write_atomic(config_path: Path, text: str) -> None:
-    """Write through a tmp file, so a crash never leaves a half file."""
+    """Write through a tmp file, so a crash never leaves a half file.
+
+    A successful write clears the load cache (perf program W3-d), so the
+    next ``load_config`` re-reads this file even if its mtime bump would
+    collide with the cached key.
+    """
     tmp_path = config_path.with_suffix(config_path.suffix + ".tmp")
     tmp_path.write_text(text, encoding="utf-8")
     tmp_path.replace(config_path)
+    invalidate_config_cache()
 
 
 def apply_keys_to_text(text: str, updates: Mapping[str, object]) -> str:

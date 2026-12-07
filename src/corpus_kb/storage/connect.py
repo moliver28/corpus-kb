@@ -53,9 +53,31 @@ def config_conn_str(cfg: dict[str, Any] | None) -> str:
     db = cast("dict[str, Any]", (cfg or {}).get("database") or {})
     conn_str = str(db.get("connection_string") or "")
     backend = str(db.get("backend") or "postgres")
-    if backend == "duckdb" and conn_str and not is_duckdb_dsn(conn_str):
+    if (
+        backend == "duckdb"
+        and conn_str
+        and not is_duckdb_dsn(conn_str)
+        and "://" not in conn_str  # a foreign URL passes through: never re-scheme it
+    ):
         return DUCKDB_DSN_PREFIX + conn_str.replace("\\", "/")
     return conn_str
+
+
+def reject_postgres_dsn_for_duckdb(dsn: str | None) -> None:
+    """Refuse a Postgres URL under ``database.backend: duckdb``.
+
+    The backend opens the DuckDB file; a Postgres URL opens a server.
+    The mix means the two keys disagree, often a stale env override.
+    Fail before any connect, and name both keys in the remediation.
+    """
+    if dsn is not None and dsn.startswith(("postgresql://", "postgres://")):
+        raise ConfigError(
+            "database.backend is duckdb but the resolved connection string is a Postgres URL.",
+            remediation=(
+                "Set database.backend: postgres to match the DSN (or"
+                " drop the CORPUS_KB_DATABASE_URL override), then re-run."
+            ),
+        )
 
 
 async def open_store(conn_str: str) -> asyncpg.Pool | DuckDbGateway:
@@ -73,7 +95,9 @@ async def open_store(conn_str: str) -> asyncpg.Pool | DuckDbGateway:
                 "The DuckDB DSN names no file. Use the form duckdb:///C:/data/x.duckdb."
             )
         return await DuckDbGateway.connect(conn_str)
-    import asyncpg
+    from corpus_kb.utils.pg_driver import require_asyncpg
+
+    asyncpg = require_asyncpg()
 
     if not conn_str:
         raise ConfigError(

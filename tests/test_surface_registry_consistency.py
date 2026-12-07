@@ -1,4 +1,4 @@
-"""MECE consistency checks for surface_registry.SURFACES.
+"""MECE consistency checks for registry.surfaces.SURFACES.
 
 Internal-consistency contract: every surface declares at least one
 transport, each row's declared surface set matches the fields it sets,
@@ -8,7 +8,7 @@ are unique. SINCE P7 (U5) declared transport parity is ENFORCED against
 the live registry outside the documented
 ``surface_registry_parity.TRANSPORT_ALLOWLIST``: the default row declares
 cli+mcp+http, and the one reduced row is the multipart upload
-(``ingest-upload``, HTTP-only by nature — owner ruling 4a).
+(HTTP plus its F3b socket method — owner ruling 4a).
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import re
 
 import pytest
 
-from corpus_kb import surface_registry as reg
+from corpus_kb.registry import surfaces as reg
 from corpus_kb.surface_registry_parity import (
     TRANSPORT_ALLOWLIST,
     SurfaceParityError,
@@ -26,7 +26,7 @@ from corpus_kb.surface_registry_parity import (
     surface_coverage_gaps,
 )
 
-KNOWN_TRANSPORTS = {"cli", "mcp", "http"}
+KNOWN_TRANSPORTS = {"cli", "mcp", "http", "socket"}
 
 
 def _transports(surface: reg.Surface) -> set[str]:
@@ -37,6 +37,11 @@ def _transports(surface: reg.Surface) -> set[str]:
         declared.add("mcp")
     if surface.http_route:
         declared.add("http")
+    # Socket carries no per-row field: the dispatch table is its coverage
+    # truth (the F3b live leg pins zero ops without a socket arm), so the
+    # declaration in ``surfaces`` is the whole story.
+    if "socket" in surface.surfaces:
+        declared.add("socket")
     return declared
 
 
@@ -64,8 +69,10 @@ def test_surface_names_unique() -> None:
 
 def test_cli_paths_resolve_to_registered_commands() -> None:
     from corpus_kb import cli
+    from corpus_kb.cli import cli_models
 
     sub_apps = {
+        "models": cli_models.app,
         "research": cli.research_app,
         "coding": cli.coding_app,
         "codebook": cli.codebook_app,
@@ -196,13 +203,14 @@ def test_live_registry_full_transport_parity() -> None:
     assert_parity_outside_allowlist(reg.SURFACES)  # the documented path still runs
 
 
-def test_http_only_rows_are_declared_in_the_registry() -> None:
+def test_reduced_rows_are_declared_in_the_registry() -> None:
     """The one reduced surface set today is the multipart upload (ruling 4a).
 
-    Pinned here so a second reduced row (or a silent widening of this one)
-    is a conscious registry change, never drift.
+    Every row must serve the full cli/mcp/http trio; socket is additive.
+    The upload row serves HTTP plus its F3b socket method (same handler,
+    no CLI or MCP). Pinned here so a second reduced row (or a silent
+    widening of this one) is a conscious registry change, never drift.
     """
-    reduced = {
-        s.name: tuple(s.surfaces) for s in reg.SURFACES if set(s.surfaces) != KNOWN_TRANSPORTS
-    }
-    assert reduced == {"ingest-upload": ("http",)}
+    trio = {"cli", "mcp", "http"}
+    reduced = {s.name: tuple(s.surfaces) for s in reg.SURFACES if not trio <= set(s.surfaces)}
+    assert reduced == {"ingest-upload": ("http", "socket")}

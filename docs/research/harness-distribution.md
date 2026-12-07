@@ -2,7 +2,7 @@
 
 Corpus-KB ships its research/coding surfaces to AI-agent harnesses as a
 GENERATED command pack. The one source of truth is
-[`src/corpus_kb/surface_registry.py`](../../src/corpus_kb/surface_registry.py)
+[`src/corpus_kb/registry/surfaces.py`](../../src/corpus_kb/registry/surfaces.py)
 (strictly stdlib-only); `scripts/gen_harness_pack.py` emits everything from
 it. **Never hand-edit a generated wrapper** — `gen_harness_pack.py --check`
 (which `scripts/check_agent_configs.py` runs internally) fails the bar on
@@ -62,7 +62,7 @@ harness — there is no extra agent runtime.
 
 **This is documentation only — quiver-cli is NOT a dependency of
 Corpus-KB.** The wiring is trivial precisely because everything above is
-generated from `surface_registry.py`. A consumer catalog entry points at
+generated from `registry/surfaces.py`. A consumer catalog entry points at
 the same artifacts this repo already commits (r9 wiring note: no dependency
 added). `mcify` was evaluated and rejected as an alternative. It is a greenfield
 MCP framework that would REPLACE the existing FastMCP/Starlette stack
@@ -71,7 +71,7 @@ rather than sync it.
 ### Catalog entries a consumer adds
 
 The ten corpus commands plus the corpus MCP server — all shipped. Names
-sourced from `surface_registry.py` (`WRAPPERS` / `SURFACES`):
+sourced from `registry/surfaces.py` (`WRAPPERS` / `SURFACES`):
 
 | Catalog entry | Kind | Source surface(s) | Status |
 |---------------|------|-------------------|--------|

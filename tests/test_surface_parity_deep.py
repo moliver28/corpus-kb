@@ -18,7 +18,7 @@ present on the shared leg.
 
 Sync rules (program standard 2, registry-first): a catalogue row without
 legs (or legs without a row) fails ``test_catalogue_and_legs_agree``, and
-rows whose operation exists in ``surface_registry`` must byte-match its
+rows whose operation exists in ``registry.surfaces`` must byte-match its
 declared columns (CLI path, MCP tool name, HTTP route). Ops that cannot
 run hermetically live in the catalogue's ``SKIPPED_OPERATIONS`` with an
 honest reason. One declared exemption class exists: an operation whose
@@ -154,9 +154,8 @@ class _LockConn:
 
     def __getattr__(self, name: str) -> Callable[..., Any]:
         # House fake pattern (attribute routing, as in test_extraction_tune):
-        # execute is the tenant-GUC write (always OK); fetchrow routes the
-        # single-row probes (the beliefs posterior, and every ingest_queue
-        # statement, which answers the canned queue row below).
+        # execute is the tenant-GUC write; fetchrow routes the single-row
+        # probes (the beliefs posterior, every ingest_queue statement).
         if name == "execute":
             return self._ok
         if name == "fetchrow":
@@ -435,9 +434,8 @@ def parity_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
     """One stubbed world for all legs, torn down per test."""
     monkeypatch.setattr(ingest_common_module, "PostgresIngestStore", _StubStore)
 
-    # Partition seam: the file legs never exercise unstructured here (the
-    # pipeline's partition behavior is covered by the ingest tests). An
-    # empty element list keeps the walk hermetic on hosts without libmagic.
+    # Partition seam: the file legs never exercise unstructured (ingest
+    # tests cover partitioning); the empty list keeps the walk hermetic.
     import corpus_kb.ingestion.strategies.default as default_strategy_module
 
     monkeypatch.setattr(
@@ -689,7 +687,7 @@ def parity_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
     from corpus_kb.analysis.vectors import VectorSpace
     from corpus_kb.labeling.engine import StoredChunk
 
-    def _canned_space() -> VectorSpace:
+    def _canned_space() -> VectorSpace:  # float32 stand-in (W2-b production dtype)
         matrix = np.array(
             [
                 [1.0, 0.0],
@@ -699,7 +697,7 @@ def parity_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
                 [0.2, 0.8],
                 [0.8, 0.2],
             ],
-            dtype=np.float64,
+            dtype=np.float32,
         )
         return VectorSpace(
             ids=[f"chunk-{index}" for index in range(matrix.shape[0])],
@@ -870,8 +868,8 @@ def test_catalogue_and_legs_agree() -> None:
         assert "http" in kinds, f"{op.name} must declare the HTTP surface"
         if "socket" in kinds:
             assert LEGS[op.name].socket is not None, f"{op.name} needs a socket leg"
-        # Every catalogue MCP surface gets an MCP leg (and only those do) —
-        # the MCP server is generated from the same rows.
+        # Every catalogue MCP surface gets an MCP leg — the server is
+        # generated from the same rows.
         has_surface = bool(surfaces_of(op, "mcp"))
         has_leg = LEGS[op.name].mcp is not None
         assert has_surface == has_leg, (
@@ -901,15 +899,15 @@ async def test_demo_load_conditional_keys_stay_declared(
     assert set(result) <= {"ingested", "skipped", "chunk_counts"} | DEMO_KEYS
 
 
-def test_catalogue_matches_surface_registry() -> None:
-    """Rows whose op exists in surface_registry must byte-match its columns.
+def test_catalogue_matches_surface_register() -> None:
+    """Rows whose op exists in registry.surfaces must byte-match its columns.
 
     The comparison reads each registry row's DECLARED surface set: a
     declared transport byte-matches the catalogue surface; an undeclared
     transport must have NO catalogue surface (the multipart upload's
     HTTP-only row is the live example).
     """
-    from corpus_kb.surface_registry import SURFACES
+    from corpus_kb.registry.surfaces import SURFACES
 
     registry = {surface.name.replace("-", "_"): surface for surface in SURFACES}
     checked: list[str] = []
@@ -1002,6 +1000,8 @@ def test_catalogue_matches_surface_registry() -> None:
         "coding_saturation",
         "coding_status",
         "coding_export",
+        # TAO T1: the prompt-render row byte-matches its registry row.
+        "prompt_render",
         "events_summary",
         # Ruling 4a: the HTTP-only upload row byte-matches on its declared
         # surface (the empty cli/mcp registry fields are exempt).

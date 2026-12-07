@@ -32,6 +32,13 @@ class _RecordingTool:
 
 
 def _patch_pool(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The PG-path stub needs the CLI on the postgres engine explicitly
+    # (the shipped default is duckdb, W1-c).
+    monkeypatch.setenv("CORPUS_KB_DATABASE_BACKEND", "postgres")
+    monkeypatch.setenv(
+        "CORPUS_KB_DATABASE_URL", "postgresql://corpus_user:corpus_pass@localhost:5432/corpus_kb"
+    )
+
     class _FakePool:
         async def close(self) -> None:
             return None

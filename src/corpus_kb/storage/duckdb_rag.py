@@ -40,6 +40,7 @@ from corpus_kb.errors import InternalError, ValidationError
 from corpus_kb.storage.duckdb_support import vector_literal
 from corpus_kb.storage.gateway import Row, SqlGateway
 from corpus_kb.storage.rag_backend import RetrievalResult
+from corpus_kb.storage.rag_fts_stamp import ensure_fts_index
 
 logger = logging.getLogger(__name__)
 
@@ -118,14 +119,14 @@ class DuckDbRagBackend:
         await self._gw.execute(
             f"CREATE INDEX IF NOT EXISTS idx_rag_source ON {self._table}(source_id)"
         )
-        await self._rebuild_fts()
+        await ensure_fts_index(self._gw, self._table, self._rebuild_fts)
         self._ready = True
 
     async def ingest(self, source_id: str, chunks: list[dict]) -> None:
         """Index chunks under ``source_id``, replacing its previous rows.
 
         The FTS index is static in DuckDB, so it is rebuilt after the
-        inserts — newly indexed text must be searchable.
+        inserts — forced, so a same-count replacement cannot keep stale terms.
         """
         self._require_ready()
         await self.delete_source(source_id)
@@ -144,7 +145,7 @@ class DuckDbRagBackend:
                 vector_literal(list(embedding)),
                 json.dumps(dict(chunk.get("metadata") or {}), default=str),
             )
-        await self._rebuild_fts()
+        await ensure_fts_index(self._gw, self._table, self._rebuild_fts, force=True)
         logger.info("Indexed %d rag nodes for source %s", len(chunks), source_id)
 
     async def retrieve(

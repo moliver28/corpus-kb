@@ -50,7 +50,7 @@ _VOCAB_FIELDS: dict[str, tuple[str, ...]] = {
 class MethodRecord(BaseModel):
     """One registered method with its identity, ordinal, and descriptive axes."""
 
-    model_config = {"extra": "forbid"}
+    model_config = {"extra": "forbid", "frozen": True}
 
     id: str
     name: str
@@ -190,16 +190,20 @@ class MethodRecord(BaseModel):
 class SourceDocument(BaseModel):
     """The research document the register was transcribed from."""
 
-    model_config = {"extra": "forbid"}
+    model_config = {"extra": "forbid", "frozen": True}
 
     title: str
     path_note: str
 
 
 class MethodRegister(BaseModel):
-    """The register header plus the method rows (unique ids enforced here)."""
+    """The immutable register header plus method rows (unique ids enforced here).
 
-    model_config = {"extra": "forbid"}
+    Callers MUST treat returned instances and their nested lists as read-only:
+    ``load_method_register`` shares cached instances across the process.
+    """
+
+    model_config = {"extra": "forbid", "frozen": True}
 
     register_version: str
     source_document: SourceDocument

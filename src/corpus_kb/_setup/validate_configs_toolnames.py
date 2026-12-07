@@ -1,7 +1,7 @@
 """Master allowlist of MCP tool names valid in ``autoApprove`` lists.
 
 The set DERIVES from the one source of truth, not from a hand list: the
-parity catalogue (``corpus_kb.contracts``) plus ``surface_registry``'s
+parity catalogue (``corpus_kb.contracts``) plus ``registry.surfaces``'s
 ``SURFACES``. Every row that declares the MCP kind joins; CLI-only and
 HTTP-only ids stay out. The lockstep gate (``poe toolname-lockstep``,
 ci.yml / toolname-lockstep, issue #416) pins the set in both directions,
@@ -29,7 +29,7 @@ def _derive_valid_tool_names() -> frozenset[str]:
     """
     from corpus_kb.contracts import OPERATIONS
     from corpus_kb.contracts.model import MCP
-    from corpus_kb.surface_registry import SURFACES
+    from corpus_kb.registry.surfaces import SURFACES
 
     names = {spec.route for op in OPERATIONS for spec in op.surfaces if spec.kind == MCP}
     names |= {s.mcp_tool for s in SURFACES if "mcp" in s.surfaces and s.mcp_tool}
@@ -41,18 +41,18 @@ def _derive_in_script_context() -> frozenset[str]:
 
     The CI validate-configs job installs only PyYAML, and ``corpus_kb``
     stays UNIMPORTABLE there by design: the engine import chain needs
-    the full dependency set. ``surface_registry`` is stdlib-only, so
+    the full dependency set. ``registry.surfaces`` is stdlib-only, so
     this loads it by path (the ``agent_config_autoapprove`` pattern)
     and unions its two classified sets. The engine-side lockstep test
     pins that union to the full MCP tool universe, so the two paths can
     never disagree.
     """
     registry_path = (
-        Path(__file__).resolve().parents[3] / "src" / "corpus_kb" / "surface_registry.py"
+        Path(__file__).resolve().parents[3] / "src" / "corpus_kb" / "registry/surfaces.py"
     )
     spec = importlib.util.spec_from_file_location("corpus_surface_registry", registry_path)
     if spec is None or spec.loader is None:
-        raise ImportError(f"Cannot load surface_registry by path: {registry_path}")
+        raise ImportError(f"Cannot load registry.surfaces by path: {registry_path}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     try:

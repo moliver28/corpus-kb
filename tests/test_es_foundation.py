@@ -17,11 +17,14 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 from uuid import UUID
 
-import asyncpg
 import pytest
 from research_db import TEST_TENANT, superuser_conn
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.domain.aggregates import Document
 from corpus_kb.projections.checkpoint import CheckpointManager
@@ -403,6 +406,8 @@ async def test_migration_016_rollback_and_reapply(research_pool, research_dsn):
     LAST in this file (it drops tables other tests use)."""
     from pathlib import Path
 
+    import asyncpg
+
     migrations = Path(__file__).resolve().parent.parent / "src" / "corpus_kb" / "migrations"
 
     conn = await superuser_conn()
@@ -431,6 +436,13 @@ async def test_migration_016_rollback_and_reapply(research_pool, research_dsn):
     try:
         await conn.execute((migrations / "016_research_domain.sql").read_text(encoding="utf-8"))
         await conn.execute((migrations / "035_research_unit_spans.sql").read_text(encoding="utf-8"))
+        # 051 adds the grade pair to chunk_codes and research_assignments,
+        # tables 016 owns. Replay it here so the session DB keeps the head
+        # shape: the assignment projector writes grade on every Recorded
+        # event, so a stale replay breaks every later research consumer.
+        await conn.execute(
+            (migrations / "052_coding_grade_columns.sql").read_text(encoding="utf-8")
+        )
     finally:
         await conn.close()
 
@@ -446,6 +458,13 @@ async def test_migration_016_rollback_and_reapply(research_pool, research_dsn):
         )
         assert unguarded == [], (
             f"re-apply left research tables WITHOUT row-level security: {[r[0] for r in unguarded]}"
+        )
+        grade_cols = await conn.fetch(
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_name='research_assignments' AND column_name IN ('grade','grade_reason')"
+        )
+        assert len(grade_cols) == 2, (
+            "re-apply did not restore the assignment grade pair (migration 051)"
         )
         span_columns = await conn.fetch(
             "SELECT column_name FROM information_schema.columns "

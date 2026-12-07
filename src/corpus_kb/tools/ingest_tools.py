@@ -1,11 +1,8 @@
 """MCP ingest tools for Corpus-KB.
-
 All ingest functions are async and take the storage seam: an asyncpg.Pool
-(Postgres) or any ``SqlGateway`` (e.g. ``DuckDbGateway``) — one pipeline,
-both backends. ``source_type`` overrides on ingest_file/ingest_directory/
-ingest_url name a REGISTERED INGESTION STRATEGY (explicit resolution
-precedence); unknown names return a clear error listing the valid
-strategies.
+(Postgres) or any ``SqlGateway`` (e.g. ``DuckDbGateway``) — one pipeline, both
+backends. A ``source_type`` override names a REGISTERED INGESTION STRATEGY;
+unknown names return a clear error listing the valid strategies.
 
 ``ingest_url`` lives in ``ingest_url_tools.py`` (250-line soft limit; the
 registration helper there is private plumbing) and is re-exported here so the
@@ -15,10 +12,11 @@ registration helper there is private plumbing) and is re-exported here so the
 from __future__ import annotations
 
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 from uuid import UUID
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..ingest_watch import WATCH_SUFFIXES
 from ..ingestion.registry import strategy_names
@@ -131,6 +129,8 @@ async def ingest_directory(
     * ``total_documents``: files whose own ingest returned ``success``.
     * ``total_entities``: sum of ``entity_count`` over those successes.
     * ``results``: the per-file envelopes, in walk order.
+    * ``skipped``: files the walk saw but did not try; each entry names
+      the file and the reason (``unsupported extension``).
 
     ``source_type`` optionally pins the ingestion strategy for every file
     (validated once up front against the registry). ``validate`` is the
@@ -152,10 +152,11 @@ async def ingest_directory(
     total_entities = 0
 
     pattern = "**/*" if recursive else "*"
-    files = [
-        file_path
-        for file_path in sorted(directory.glob(pattern))
-        if file_path.is_file() and file_path.suffix.lower() in WATCH_SUFFIXES
+    walked = sorted(p for p in directory.glob(pattern) if p.is_file())
+    files = [p for p in walked if p.suffix.lower() in WATCH_SUFFIXES]
+    # The walk saw the rest; no strategy supports their extension.
+    skipped = [
+        f"{p} (unsupported extension)" for p in walked if p.suffix.lower() not in WATCH_SUFFIXES
     ]
     concurrency = file_ingest_concurrency(config, pg_pool)
     results = await gather_bounded(
@@ -177,6 +178,7 @@ async def ingest_directory(
         "total_documents": total_documents,
         "total_entities": total_entities,
         "results": results,
+        "skipped": skipped,
     }
 
 
@@ -199,9 +201,8 @@ async def list_documents(
 
     query = ListDocumentsQuery(tenant_id=UUID(tenant_id), limit=limit, offset=offset)
     # Built over the caller's storage seam (not the get_query_handler singleton):
-    # the singleton pins the first pool it sees, and this tool is handed a
-    # pool or gateway explicitly. The query handler takes the engine union,
-    # so a DuckDB gateway serves the read the same way a pool does.
+    # the singleton pins the first pool it sees, and this tool is handed its
+    # seam explicitly. A DuckDB gateway serves the read the same way a pool does.
     handler = QueryHandler(pg_pool, config=load_config_or_pass(config))
     results = await handler.handle_list_documents(query)
     return {"status": "success", "result": [r.model_dump(mode="json") for r in results]}
@@ -222,9 +223,8 @@ async def delete_document(
     become NULL. Event-store rows persist.
 
     The delete is idempotent: an unknown ID still answers ``success``. The
-    event-store audit (``handlers.delete_audit.attach_delete_event``) is
-    the command-handler wrapper's additive layer, the same pattern as the
-    ingest audit, so audited and unaudited callers share one delete truth.
+    event-store audit (``handlers.delete_audit.attach_delete_event``) is the
+    wrapper's additive layer, the same pattern as the ingest audit.
     """
     is_duckdb = gateway_backend(as_gateway(pg_pool)) == "duckdb"
     if is_duckdb:

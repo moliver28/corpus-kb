@@ -32,8 +32,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol, cast
 
-from corpus_kb.errors import MigrationMissingError
-
 ITERATIVE_SCAN_MODES = frozenset({"off", "relaxed_order", "strict_order"})
 
 DEFAULT_ITERATIVE_SCAN = "strict_order"
@@ -81,25 +79,6 @@ async def pgvector_version(conn: VersionReader) -> str | None:
     """
     row = cast("Mapping[str, object] | None", await conn.fetchrow(PGVECTOR_VERSION_SQL))
     return None if row is None else str(row["extversion"])
-
-
-def missing_rrf_fusion_error(exc: Exception) -> MigrationMissingError:
-    """Build the error for a missing ``corpus.rrf_fusion`` function.
-
-    Shared by every fusion call site (handlers/query_handler.py,
-    research/retrieval.py) so the message cannot drift between them. The
-    exception is chained as the cause.
-    """
-    error = MigrationMissingError(
-        "corpus.rrf_fusion() is not installed — apply migration 006 "
-        "(corpus_kb/migrations/006_rrf_fusion.sql)",
-        remediation=(
-            "Apply migration 006: run corpus-kb setup, or apply "
-            "corpus_kb/migrations/006_rrf_fusion.sql with psql."
-        ),
-    )
-    error.__cause__ = exc
-    return error
 
 
 class SqlExecutor(Protocol):

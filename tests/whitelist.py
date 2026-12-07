@@ -14,7 +14,7 @@ a follow-up dead-code wave. No entry may be added without the same
 verification. The file is NEVER imported: it only parses for vulture.
 """
 
-# singleton getter/resetter seams (tests and wiring reach them by attribute): 19 name(s)
+# singleton getter/resetter seams (tests and wiring reach them by attribute): 21 name(s)
 set_research_pool
 reset_socket_server
 reset_coding_handler
@@ -34,6 +34,8 @@ get_documents_projection
 reset_documents_projection
 get_embed_projection
 reset_embed_projection
+cache_size
+reset_extractor_cache
 
 # Typer CLI commands (registered via decorator, dispatched by name): 17 name(s)
 _root
@@ -86,6 +88,14 @@ tb
 truncation
 IrrCodeVerdict
 prevalence_affected
+
+# Quality-gate Protocols (coding/_quality_types, the lazy [quality] seam,
+# house pattern _latechunk_types): the real sentence-transformers/fasttext
+# libraries consume these signatures; our code never names the params.
+sentences
+name
+path
+text
 
 # Protocol keyword-only parameters that mirror real upstream signatures
 # (tier_b's SetFitModel.fit; the engine's topics_over_time seam). The
@@ -615,7 +625,7 @@ multi_label
 # state with the keyword. Vulture sees no name read.
 dated_documents
 
-# Novice-UX W3c (surface_registry): AUTO_APPROVE_WRITE_TOOLS names the
+# Novice-UX W3c (registry.surfaces): AUTO_APPROVE_WRITE_TOOLS names the
 # write rows of the autoApprove derivation. tests/test_auto_approve_lockstep.py
 # imports and diffs it; the vulture gate scans src/ only, so the use is
 # outside its reach.
@@ -669,3 +679,60 @@ metadata_keys
 HNSW_ON_DUCKDB_ERROR
 DUCKDB_GRAPH_BACKEND_ON_POSTGRES_ERROR
 GRAPH_BACKEND_POSTGRES_ON_DUCKDB_ERROR
+
+# Seeded-error data surface (TAO T0 bench_seeds.py): SeedError.item_id and
+# .expected_label are declared CSV columns of the packaged seed format; the
+# T2 bench scores them and tests/test_bench_seeds.py reads both today.
+# Vulture cannot tie the dataclass fields to the csv.DictReader values that
+# fill them. Scoped to SeedError so unrelated same-named attributes stay
+# in scope for dead-code detection.
+SeedError.item_id
+SeedError.expected_label
+
+# TAO T1 graded coder: the registry/tier/view dataclass fields are the
+# declared surface of their modules (rendered envelopes, ledger triples,
+# the read-only translated view); tests assert on them directly. The
+# license constants ARE the AM-05 registry rows (named by docs and the
+# [quality] extra review); the Protocol/adapter translate methods are the
+# W6B seam contract (D-2) — the merge implements them. The ok-state
+# constant completes the D-4 truth table.
+PromptVariable.description
+PromptVariable.default
+PromptSpec.changelog
+RenderedPrompt.prompt_kind
+TranslatedView.source_language
+TranslatedView.quality_state
+TranslatedView.quality_score
+QualityResult.lid_probability
+LABSE_LICENSE
+LID_LICENSE
+TRANSLATION_OK
+TranslatePort.translate
+W6BPort.translate
+
+# The per-agent window wrapper: dispatch renders via build_window_prompt_fitted
+# (it needs the render digest of the fitted body); build_window stays the
+# flattened text form the ceiling tests exercise. The quality key constants
+# carry the parity-gate tokens.
+build_window
+MIN_QUALITY_COSINE_KEY
+LID_WEIGHTS_KEY
+
+# Perf program W3-d: the ontology writer seam. Ontology YAML files are
+# authored artifacts (no runtime writer today), so the invalidation seam
+# has test callers only — it must stay importable for the tool that next
+# writes an ontology file.
+invalidate_ontology_cache
+
+# Perf program W3-f: the fusion twin name. Both engines share
+# retrieval._rrf (the in-process RRF port) since the SQL round-trip
+# pushdown, so this DuckDB-path name has test callers only — it stays
+# importable for its twin pin and any caller that wants the named twin.
+rrf_pure
+
+# Moving-parts F1: the capability row contract. Every section-5 field
+# must exist on the row even where the doctor prints only a subset —
+# the 9358 wave-4 helper consumes the full field set (id, kind, probe,
+# provision, reuse, trigger, owner), so the dataclass fields the text
+# doctor does not print stay declared contract, not dead code.
+trigger

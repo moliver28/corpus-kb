@@ -203,7 +203,9 @@ retrieval:
     max_scan_tuples: 20000
 
 reranking:
-  enabled: true
+  # Honest disabled default (owner amendment 5): serve the GGUF with
+  # llama-server, run corpus-kb models use reranker + base_url, then flip this.
+  enabled: false
   # backend selects the scorer: null = qwen3 judgment scorer via Ollama,
   # llamacpp = true cross-encoder via POST {llamacpp_url}/v1/rerank
   # (llama-server; see docs/ADMIN.md), generative = the null alias,
@@ -535,7 +537,8 @@ extraction:
   gliner:
     enabled: false
     model: fastino/gliner2-large-v1
-    revision: main
+    # HF commit sha of the model tip (2026-11-27); a branch name would float.
+    revision: d7aa8a2850d175a9227ff80358ea380723d03ad2
     types: [person, organization, location, date, money, product]
   relex:
     model: knowledgator/gliner-relex-large-v1.0
@@ -572,7 +575,7 @@ statements:
   max_per_chunk: 12
 
 graph:
-  backend: age
+  backend: duckdb
   # DuckDB graph traversal engine (graph.backend: duckdb only): "cte" is
   # the recursive-CTE walker (deterministic, default); "duckpgq" opts into
   # the DuckPGQ property-graph extension. Postgres ignores this key.
@@ -593,6 +596,8 @@ installer:
   postgres_image: ghcr.io/moliver28/corpus-kb-postgres:0.1.0-pg17
   data_dir: ~/.corpus-kb
   verify_image_signature: true
+  # Setup does not pre-pull weights; corpus-kb models pull is the path.
+  ml_pull: false
   # All three profiles embed at 2560 dims (the schema width); only the LLM
   # varies. A different embedding width needs a schema migration first.
   profiles:
@@ -601,11 +606,12 @@ installer:
     performance: { ram_gb_max: 999, vram_gb_max: 8, model: "qwen3-embedding:4b", llm: "qwen3:14b" }
 
 database:
-  # Storage engine selector: postgres (default) or duckdb. The loader
-  # refuses Postgres-only engines (AGE, pgml) while duckdb is set.
+  # Storage engine selector: duckdb (the shipped default, perf
+  # program W1-c) or postgres (opt-in). The loader refuses
+  # Postgres-only engines (AGE, pgml) while duckdb is set.
   # Env override: CORPUS_KB_DATABASE_BACKEND (docs/ADMIN.md).
-  backend: postgres
-  connection_string: postgresql://corpus_user:corpus_pass@localhost:5433/corpus_kb
+  backend: duckdb
+  connection_string: duckdb:///corpus.duckdb
 
 # LLM for chat + text generation via local Ollama HTTP API
 # (replaces archived pgai; no cloud APIs — nothing leaves the machine).
@@ -613,10 +619,49 @@ llm:
   model: qwen3:4b
   base_url: http://localhost:11434
 
+models:
+  tiers:
+    small:
+      provider: ollama
+      model: qwen3:4b
+      digest: ""
+      context_window: 32768
+      snapshot_date: "2026-11-25"
+    medium:
+      provider: ollama
+      model: qwen3:8b
+      digest: ""
+      context_window: 32768
+      snapshot_date: "2026-11-25"
+    frontier:
+      provider: ollama
+      model: qwen3:14b
+      digest: ""
+      context_window: 32768
+      snapshot_date: "2026-11-25"
+
 # Qualitative coding pipeline behind the /api/coding/* routes.
 coding:
-  coder: qwen3:8b
-  model: qwen3:8b
+  # Empty coder/model = unset (AM-10): the pair resolves through
+  # models.tiers via coding.tier; set values here to override the tier.
+  coder: ""
+  model: ""
+  tier: medium
+  judgment_seed: 0
+  cloud:
+    base_url: https://api.anthropic.com/v1/
+    api_key_env: ANTHROPIC_API_KEY
+    consent: false
+    models:
+      small: claude-haiku-4-5-20251001
+      medium: claude-sonnet-4-5-20250929
+      large: claude-opus-4-1-20250805
+  quality:
+    min_quality_cosine: 0.80
+    lid_weights_path: ""
+  # TAO T0 (TD-16): directory for the codebook CSV tables. Empty
+  # means coding_export writes no files.
+  export_dir: ""
   # U43 validate/repair: retries before a response is marked
   # invalid_output; strict enforcement opt-in (default off).
   repair_retries: 1

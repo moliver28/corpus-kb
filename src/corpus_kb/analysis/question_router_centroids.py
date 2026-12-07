@@ -16,6 +16,10 @@ are computed on demand, one method at a time.
 from __future__ import annotations
 
 import hashlib
+import math
+from collections.abc import Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
@@ -97,14 +101,109 @@ def usable_vector(vector: list[float]) -> list[float] | None:
     return None
 
 
+def normalize_text(text: str) -> str:
+    """Casefold and collapse whitespace runs to single spaces."""
+    return " ".join(text.split()).casefold()
+
+
+def phrase_document_frequencies(register: MethodRegister) -> dict[str, int]:
+    """Per-phrase document frequency over the register's phrase material.
+
+    df counts the rows whose normalized ``question_phrases`` carry the
+    normalized phrase text; one row is one document. A phrase only one
+    row authors is maximally specific (df 1); a phrase every row shares
+    cannot tell rows apart (df N).
+    """
+    df: dict[str, int] = {}
+    for record in register.methods:
+        for phrase in record.question_phrases or []:
+            text = normalize_text(phrase)
+            df[text] = df.get(text, 0) + 1
+    return df
+
+
+def idf_weights(register: MethodRegister) -> dict[str, float]:
+    """Normalized idf per phrase text: ``ln(N/df)/ln(N)``, unique = 1.0.
+
+    ``N`` is the row count that carries phrases. A phrase every row
+    shares scores 0.0: it carries no routing signal. ``N <= 1`` answers
+    1.0 for every phrase (the log ratio is undefined; a lone row's
+    phrase is the strongest evidence there is).
+    """
+    df = phrase_document_frequencies(register)
+    n = sum(1 for record in register.methods if record.question_phrases)
+    if n <= 1:
+        return dict.fromkeys(df, 1.0)
+    log_n = math.log(n)
+    return {text: math.log(n / df[text]) / log_n for text in df}
+
+
+@dataclass(frozen=True)
+class PhraseIndex:
+    """Precomputed normalized phrases, counts, names, and IDF weights.
+
+    Built once per cached register version and shared read-only across calls.
+    """
+
+    entries: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...]
+    phrase_counts: Mapping[str, int]
+    names: Mapping[str, str]
+    idf_weights: Mapping[str, float]
+
+
+def build_phrase_index(register: MethodRegister) -> PhraseIndex:
+    """Precompute normalized phrases, counts, names, and IDF weights once."""
+    entries: list[tuple[str, str, tuple[tuple[str, str], ...]]] = []
+    phrase_counts: dict[str, int] = {}
+    names: dict[str, str] = {}
+    df: dict[str, int] = {}
+    for record in register.methods:
+        phrases = record.question_phrases
+        if not phrases:
+            continue
+        pairs = tuple((phrase, normalize_text(phrase)) for phrase in phrases)
+        entries.append((record.id, record.name, pairs))
+        phrase_counts[record.id] = len(phrases)
+        names[record.id] = record.name
+        for _, text in pairs:
+            df[text] = df.get(text, 0) + 1
+    n = len(entries)
+    if n <= 1:
+        weights: dict[str, float] = dict.fromkeys(df, 1.0)
+    else:
+        log_n = math.log(n)
+        weights = {text: math.log(n / count) / log_n for text, count in df.items()}
+    return PhraseIndex(
+        entries=tuple(entries),
+        phrase_counts=MappingProxyType(phrase_counts),
+        names=MappingProxyType(names),
+        idf_weights=MappingProxyType(weights),
+    )
+
+
 def phrase_scores(
     candidate_ids: list[str],
     hits: dict[str, list[str]],
-    phrase_counts: dict[str, int],
+    register: MethodRegister,
+    *,
+    weights: Mapping[str, float] | None = None,
 ) -> dict[str, float]:
-    """Hit share over the authored phrase count (the degraded mode)."""
+    """IDF-weighted phrase evidence per row: the sum of normalized idf
+    over the row's matched phrases.
+
+    The former phrase-hit share (hits / authored count) punished rows
+    for rich phrase material: a question that is one seeded phrase
+    capped at ``1/phrase_count`` (issue #447). The information-retrieval
+    standard weights each matched phrase by its register-wide
+    specificity instead: a phrase only this row authors is full
+    evidence (1.0); a phrase shared by k rows scores ``ln(N/k)/ln(N)``
+    and helps only to tell those rows apart. More matched phrases add
+    evidence (Lucene phrase-query scoring sums term idf), and the
+    margin rule separates rows on the evidence only one row holds.
+    """
+    resolved = idf_weights(register) if weights is None else weights
     return {
-        method_id: len(hits.get(method_id, [])) / phrase_counts[method_id]
+        method_id: sum(resolved[normalize_text(p)] for p in hits.get(method_id, []))
         for method_id in candidate_ids
     }
 

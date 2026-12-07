@@ -28,7 +28,7 @@ async def test_events_create_table_flag_fails_open_on_probe_error(monkeypatch):
 
 
 def test_postgres_env_leaves_create_table_to_the_flag():
-    from corpus_kb.domain.application import _postgres_env
+    from corpus_kb.domain.events_tables import _postgres_env
 
     env = _postgres_env("postgresql://u:p@h:5432/db")
     assert "CREATE_TABLE" not in env  # the static "y" line is gone; __init__ owns the flag
@@ -41,3 +41,13 @@ def test_events_table_names_match_application_prefix():
         "corpusapplication_events",
         "corpusapplication_snapshots",
     )
+
+
+def test_events_table_names_refuse_non_identifier_names(monkeypatch):
+    """The probe f-string never carries a name outside ``[a-z_]+`` (RVW-03)."""
+    from corpus_kb.domain import events_tables as et
+    from corpus_kb.domain.application import CorpusApplication
+
+    monkeypatch.setattr(CorpusApplication, "name", "corpus kb!")
+    with pytest.raises(ValueError, match="Unsafe events table name"):
+        et.events_table_names()

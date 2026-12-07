@@ -198,14 +198,25 @@ describe("Ask page", () => {
       envelope: body,
     })}\n\n`;
     const sentences = body.result.sentences.map((s: { text: string }) => s.text);
+    // Frames 2 and 3 wait for the test's release: the mid-stream
+    // assertions below observe chunk 1 alone and cannot lose a load
+    // race to the settled view.
+    let releaseSecondChunk: () => void = () => {};
+    let releaseEnvelope: () => void = () => {};
+    const secondChunkGate = new Promise<void>((resolve) => {
+      releaseSecondChunk = resolve;
+    });
+    const envelopeGate = new Promise<void>((resolve) => {
+      releaseEnvelope = resolve;
+    });
     stubFetch([
       {
         method: "POST",
         path: "/api/ask",
         reply: respondSSE([
           chunkFrame(sentences[0]),
-          chunkFrame(sentences[1]),
-          envelopeFrame,
+          secondChunkGate.then(() => chunkFrame(sentences[1])),
+          envelopeGate.then(() => envelopeFrame),
           "data: [DONE]\n\n",
         ]),
       },
@@ -219,6 +230,8 @@ describe("Ask page", () => {
     expect(screen.getByText(strings.askStreamingNote)).toBeTruthy();
 
     // The envelope frame lands the settled view: same answer, badge on.
+    releaseSecondChunk();
+    releaseEnvelope();
     expect(await screen.findByText(strings.verifyLabelVerified)).toBeTruthy();
     expect(screen.getAllByText(/grid-brief\.md/).length).toBeGreaterThan(0);
     expect(window.sessionStorage.getItem("corpus-kb:ask-history")).toContain(

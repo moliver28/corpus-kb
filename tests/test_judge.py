@@ -195,6 +195,74 @@ def test_entail_batch_junk_entries_degrade_their_claims(monkeypatch) -> None:
 
 
 # ---------------------------------------------------------------------------
+# parse salvage: prose, code fences, and <think> blocks around the JSON
+# ---------------------------------------------------------------------------
+
+
+def test_entail_batch_salvages_prose_and_fence_wrapped_json(monkeypatch, caplog) -> None:
+    """A prose + code-fence wrapper survives the ONE salvage pass; the
+    verdicts keep their strict label and confidence rules."""
+    judge = OllamaJudge({"judge": {"enabled": True}})
+    raw = (
+        "Here is the verdict list:\n```json\n"
+        + json.dumps([{"n": 1, "label": "entailed", "confidence": 0.9}])
+        + "\n```\nHope this helps!"
+    )
+    _canned_chat(judge, monkeypatch, raw)
+
+    with caplog.at_level("WARNING"):
+        out = judge.entail_batch(["claim one"], ["ev"])
+
+    assert out == [("entailed", 0.9)]
+    assert "unparsable" not in caplog.text
+
+
+def test_entail_batch_salvages_a_think_wrapped_response(monkeypatch) -> None:
+    """A <think> chat-template block before the JSON list does not break
+    the parse (qwen3 templates sometimes keep reasoning inline)."""
+    judge = OllamaJudge({"judge": {"enabled": True}})
+    payload = json.dumps([{"n": 1, "label": "contradicted", "confidence": 0.6}])
+    _canned_chat(judge, monkeypatch, f"<think>Check each claim.</think>{payload}")
+
+    assert judge.entail_batch(["claim one"], ["ev"]) == [("contradicted", 0.6)]
+
+
+def test_entail_batch_garbage_degrades_all_and_logs_unparsable(monkeypatch, caplog) -> None:
+    """Prose with no JSON survives neither parse: the batch degrades and
+    the log names the failure with a response preview."""
+    judge = OllamaJudge({"judge": {"enabled": True}})
+    _canned_chat(judge, monkeypatch, "I cannot label these claims.")
+
+    with caplog.at_level("WARNING"):
+        out = judge.entail_batch(["a", "b"], ["ev"])
+
+    assert out == [("unsupported", 0.0), ("unsupported", 0.0)]
+    assert "Judge response unparsable" in caplog.text
+    assert "I cannot label these claims." in caplog.text
+
+
+def test_entail_garbage_degrades_and_logs_unparsable(monkeypatch, caplog) -> None:
+    """The single-claim seam degrades the same way on prose without JSON."""
+    judge = OllamaJudge({"judge": {"enabled": True}})
+    _canned_chat(judge, monkeypatch, "Sure! The claim looks fine to me.")
+
+    with caplog.at_level("WARNING"):
+        out = judge.entail("claim", ["ev"])
+
+    assert out == ("unsupported", 0.0)
+    assert "Judge response unparsable" in caplog.text
+
+
+def test_decompose_salvages_prose_wrapped_list(monkeypatch) -> None:
+    """The decomposition seam rides the same strict-then-salvage parse."""
+    judge = OllamaJudge({"judge": {"enabled": True}})
+    raw = 'The claims are:\n```json\n["claim one", "claim two"]\n```'
+    _canned_chat(judge, monkeypatch, raw)
+
+    assert judge.decompose("answer") == ["claim one", "claim two"]
+
+
+# ---------------------------------------------------------------------------
 # _client_chat: the ollama client response shapes
 # ---------------------------------------------------------------------------
 

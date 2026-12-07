@@ -50,8 +50,12 @@ dependencies = [
     # (REFI-QDA project imports, pptx part XML). The Python-docs
     # recommendation; declared directly because both importers use it.
     "defusedxml>=0.7.1",
-    "asyncpg>=0.29.0",
-    "pgvector>=0.3.0",
+    # asyncpg/pgvector/psycopg/eventsourcing[postgres] moved to the
+    # [postgres] extra (perf program W1-b): the shipped default path is the
+    # DuckDB file, and a base install no longer pulls the Postgres stack.
+    # eventsourcing itself STAYS in base: the DuckDB path's SQLite event
+    # sidecar (domain/application.py) needs the library.
+    "eventsourcing>=9.0",
     "numpy>=1.26",
     # The spaCy C-stack caps below pin the trio to the last CI-proven
     # versions (2026-10-24 morning run): three same-day patch releases
@@ -66,16 +70,6 @@ dependencies = [
     "cymem<2.0.14",
     "murmurhash<1.0.16",
     "preshed<3.0.14",
-    "eventsourcing[postgres]>=9.0",
-    # Deliberate "no new REQUIRED deps" deviation (review F-4): fresh installs
-    # bind the system libpq via wheel-less psycopg and crash at the first
-    # event-store write (Connection.pipeline() needs libpq >= 14). Declaring
-    # psycopg[binary] pulls BOTH the psycopg package (imported directly by the
-    # CLI error handler, previously only a transitive of eventsourcing[postgres])
-    # and the wheel distribution that bundles libpq 17. License: LGPL-3.0 WITH
-    # the psycopg exception (distribution permitted); licenses.lock.json
-    # regenerated.
-    "psycopg[binary]>=3.1",
     # floor: 0.40.0 caps multipart part size (CVE-2024-47874,
     # GHSA-f96h-pmfr-66vw). 0.37.1 only softened a Config env-file warning;
     # the multipart hardening this upload route wants landed by 0.40.0.
@@ -88,7 +82,10 @@ dependencies = [
     "fastapi>=0.115",
     # opentelemetry-api ONLY: no-op tracers when the [otel] extra is absent
     # (Apache-2.0, one transitive). SDK + OTLP exporter live in the extra.
-    "opentelemetry-api>=1.45",
+    # Capped below 1.46: 1.46 made _logs.get_logger keyword-only after the
+    # name, and fastapi's native telemetry still passes positionals, so
+    # every HTTP route answers a 500. Raise with the matching fastapi.
+    "opentelemetry-api>=1.45,<1.46",
     "psutil>=6.0",
     # The four llama-index packages moved to the [llamaindex] extra
     # (install fast-path W2.5 S2): the only consumer is the optional
@@ -135,6 +132,27 @@ pynvml = ["pynvml"]
 # pytz: DuckDB TIMESTAMPTZ fetches and binds need it at runtime (three
 # independent WPs hit the missing wheel on the phase C/D ports).
 duckdb = ["duckdb>=1.5,<2.0", "pytz"]
+# The Postgres stack (perf program W1-b, owner decision 2026-11-27: the
+# shipped default becomes the DuckDB file in W1-c and Postgres turns
+# opt-in). One extra installs everything the postgres path needs:
+# asyncpg (the SQL gateway + graph stores + migrations), pgvector (the
+# halfvec/vector column machinery registers through it), psycopg[binary]
+# (the migrate-data legs; the wheel bundles libpq, see the base-deps
+# history comment), and eventsourcing's postgres persistence plugin.
+# Every asyncpg/psycopg import in src/ is lazy (function-level or under
+# TYPE_CHECKING), so a base install boots clean without this extra and
+# `corpus-kb doctor` names the exact install command when the backend
+# needs it. License-reviewed permissive set: asyncpg Apache-2.0,
+# pgvector PostgreSQL-style (public use), psycopg LGPL-3.0 WITH the
+# psycopg exception, eventsourcing MIT. CI installs this extra on the
+# test legs, the warning-ratchet leg, and the deps canary so the PG
+# path never rots.
+postgres = [
+    "asyncpg>=0.29.0",
+    "pgvector>=0.3.0",
+    "psycopg[binary]>=3.1",
+    "eventsourcing[postgres]>=9.0",
+]
 # Late chunking (todo 13, v5 5.3): token-level hidden states need the local
 # transformers stack, never Ollama's pooled endpoint. License-reviewed
 # permissive set: sentence-transformers Apache-2.0, transformers Apache-2.0,
@@ -145,6 +163,17 @@ latechunk = [
     "sentence-transformers>=2.7",
     "transformers>=4.51.0",
     "torch>=2.2",
+]
+# Translation quality (TAO T1, TD-12): LaBSE scoring + fastText language ID.
+# fasttext-wheel (prebuilt wheels for all three CI OSes; the official
+# `fasttext` source build fails on Windows). Weights are site-provided,
+# never shipped; license rows live in coding/translation_quality.py
+# (LaBSE Apache-2.0, lid.176.bin CC-BY-SA 3.0; the NC HF variant is
+# refused, AM-05). CI NEVER installs this extra; imports stay lazy, so
+# the extras-less jobs stay green (same contract as latechunk).
+quality = [
+    "sentence-transformers>=2.7",
+    "fasttext-wheel>=0.9.2",
 ]
 # Inductive engine (todo 15, v5 §9): UMAP reduction + HDBSCAN clustering.
 # License-reviewed permissive set: umap-learn BSD-3-Clause, hdbscan BSD-3-Clause
@@ -196,8 +225,8 @@ ui = [
 # span-attribute vocabulary (zero deps, Apache-2.0; official OTel GenAI
 # semconv are still experimental). CI NEVER installs this extra.
 otel = [
-    "opentelemetry-sdk>=1.45",
-    "opentelemetry-exporter-otlp-proto-http>=1.45",
+    "opentelemetry-sdk>=1.45,<1.46",
+    "opentelemetry-exporter-otlp-proto-http>=1.45,<1.46",
     "openinference-semantic-conventions>=0.1.41",
 ]
 # Offline evaluation (UX program W5): DeepEval is Apache-2.0 with an
@@ -395,11 +424,18 @@ include = ["corpus_kb*"]
 # the demo corpus ship so pipx/wheel installs can run `corpus-kb setup` and
 # `corpus-kb demo-kb` without a checkout. The copies are lockstep-guarded
 # against the checkout-root originals (tests/test_packaging_assets.py).
+# config/claim_templates/*.yaml (issue #677): the claim templates ship so
+# the atomize stage resolves them outside a checkout (the app image and
+# wheel installs have no checkout-root config/). Lockstep-guarded the same
+# way.
 corpus_kb = [
     "*.yaml",
+    "coding/prompts/*.yaml",
+    "coding/seeds/*.csv",
     "compose.build-local.yaml",
     "compose.yaml",
     "config/*.yaml",
+    "config/claim_templates/*.yaml",
     "demo_corpus/*.md",
     "eval/*.json",
     "migrations/*.sql",
@@ -451,6 +487,10 @@ DEP002 = [
     "graphqlite",
     "langextract",
     "sentence-transformers",
+    # The [quality] extra (TD-12): translation_quality reaches both members
+    # through the typed importlib seam (coding/_quality_types, the
+    # _latechunk_types house pattern), so deptry cannot see the import edge.
+    "fasttext-wheel",
     "transformers",
     "torch",
     "umap-learn",
@@ -579,7 +619,17 @@ DEP003 = ["httpx"]
 # `import duckdb` must not trip DEP004 (missing), because the distribution
 # is declared in the extra, never in base dependencies. Never `importlib`
 # strings — the import must stay deptry-visible.
-DEP004 = ["duckdb"]
+DEP004 = [
+    "duckdb",
+    # The [postgres] extra (perf program W1-b): asyncpg moves out of the base
+    # dependencies. Every remaining import is lazy (function-level or under
+    # TYPE_CHECKING), so a base install boots without it; the imports stay
+    # deptry-visible so the extra's use is auditable.
+    "asyncpg",
+    # Same extra: the CLI error handler and the migrate-data handlers import
+    # psycopg lazily; the wheel (libpq bundled) ships in [postgres].
+    "psycopg",
+]
 
 [tool.pytest.ini_options]
 # The plugin tree (plugins/corpus-rag, issue 331) owns its test layout and
@@ -728,8 +778,9 @@ cmd = "python scripts/docker_smoke.py"
 help = "Docker compose app-stack smoke: default-stack contract, build, boot, doctor, ingest/search, clean teardown"
 
 [tool.poe.tasks.pypi-smoke]
-# Published-wheel smoke (zero-drift rule 10: poe target + ci.yml
-# `pypi-smoke` job + enforcement-map row). Stdlib only. A throwaway venv
+# Published-wheel smoke (zero-drift rule 10: poe target + the
+# weekly-reports.yml `pypi-smoke` weekly report-only job + the
+# enforcement-map row). Stdlib only. A throwaway venv
 # gets the UNPINNED wheel from PyPI — whatever is latest at run time, no
 # branch code involved — then proves the installed CLI boots: --help
 # (exit 0, "Usage" marker), doctor (exit 0 or 3; 3 is the honest
@@ -739,18 +790,43 @@ help = "Docker compose app-stack smoke: default-stack contract, build, boot, doc
 cmd = "python scripts/pypi_smoke.py"
 help = "PyPI wheel smoke: fresh venv, unpinned corpus-kb install, CLI boot proof (--help, doctor, demo-kb --help)"
 
-# Plain-language gate (zero-drift Wave 5A, program standard 6). The full
-# suite already includes it; this target runs the gate alone.
+# Plain-language gate (zero-drift Wave 5A, program standard 6; perf-program
+# W0-b narrowed the scope: docs + session-chat/UI strings). The full suite
+# already includes it; this target runs the gate alone.
 [tool.poe.tasks.ste]
-cmd = "python -m pytest tests/test_plain_language.py -m ste -q --tb=short"
-help = "ASD-STE100 plain-language gate: docs grade, error strings, tool docstrings"
+cmd = "python -m pytest tests/test_plain_language.py tests/test_ui_strings_ste.py tests/test_ui_progression_strings_ste.py -m ste -q --tb=short"
+help = "ASD-STE100 plain-language gate: docs grade + session-chat strings"
 
 # Latency ceiling gate (master-db W2, spec section 9, zero-drift rule 10).
 # The script measures the P1-P4 p50s on scratch DuckDB stores and compares
 # them with the bench_* ceilings in scripts/quality-baselines.json.
 [tool.poe.tasks.bench-latency]
 cmd = "python scripts/bench_latency.py --check"
-help = "Latency ceilings P1-P4: cold start, first query, per-doc ingest, 10k matrix, route (bench_latency.py)"
+help = "Latency ceilings P1-P4 (bench_latency.py). Reference runner only: Ollama down. A local machine with Ollama up runs red by design; an offline machine skips the P1 cold-start path with a typed SKIP line."
+
+# Per-op probe harness (perf-program W0, zero-drift rule 10: poe target +
+# the weekly-reports.yml bench-ops weekly report-only job + the
+# enforcement-map row). ENFORCING since W0-b: the
+# seven probes (route-register load, DuckDB chunk write, DuckDB
+# entity/relation write, graph batch add, embed-cache decode/encode, config
+# load, late-chunk pool) print one JSON line of p50s and --check compares
+# them with the bench_ops_* ceilings in scripts/quality-baselines.json.
+[tool.poe.tasks.bench-ops]
+cmd = "python scripts/bench_ops.py --check"
+help = "Per-op p50 ceilings (bench_ops.py): route-register load, DuckDB chunk write, DuckDB entity/relation write, graph batch add, embed-cache decode/encode, config load, late-chunk pool. Reference runner only (ubuntu-latest): Ollama down is the designed degraded path; other machines report advisory numbers and may run red."
+
+# Footprint probe (moving-parts design F0, zero-drift rule 10: poe target +
+# the weekly-reports.yml `footprint` weekly report-only job + the
+# enforcement-map row). The measuring instrument for
+# the end-user-laziness program: three legs (BARE / PRESENT / IDLE), each in a
+# fresh venv with the built wheel, recording processes, ports, file deltas,
+# bytes, seconds, and outbound hosts per stage. --check compares the gated
+# rows with the `footprint` block in scripts/quality-baselines.json; the
+# design caps counts exactly and bytes/seconds with wide ceilings that only
+# ratchet down. Prints one SKIP line and exits 0 when PyPI is unreachable.
+[tool.poe.tasks.footprint]
+cmd = "python scripts/footprint_probe.py --check"
+help = "Footprint ceilings (footprint_probe.py): BARE/PRESENT/IDLE legs in fresh venvs; counts gated exactly, bytes/seconds under wide ceilings; SKIP when PyPI is unreachable"
 
 [tool.poe.tasks.verify]
 sequence = ["lint", "lint-imports", "format-check", "types", "dead-code", "deps", "complexity", "size-ratchet", "dup-check", "audit-deps", "test"]
@@ -785,6 +861,26 @@ help = "Rewrite the UI op manifest artifacts after a registry change"
 [tool.poe.tasks.schema-parity]
 cmd = "python scripts/schema_parity_gate.py"
 help = "sqlglot schema parity across both migration sets (issue #127, rule 10)"
+
+# Default-feature honesty gate (perf program W1-d, rule 10): every
+# enabled flag in get_default_config() + the packaged config.yaml must
+# resolve to a servable backend — enabled: true + backend: null with
+# silent degradation fails the PR (the reranking state this kills).
+[tool.poe.tasks.capability-gate]
+# Law 2 gate (moving-parts F1, rule 10: poe target + ci.yml
+# capability-gate job + enforcement-map row + the AGENTS.md rule-10
+# line - all four artifacts in one PR). scripts/capability_gate.py
+# reads the AST and counts provision CALL SITES of the design's 12
+# section-5 patterns OUTSIDE src/corpus_kb/capabilities/; the count is
+# a ratchet whose ceiling lives in scripts/quality-baselines.json
+# (capability_gate.call_sites_max), recorded at F1 landing, 0 at the
+# end of the program. Stdlib only; no network, no extras.
+cmd = "python scripts/capability_gate.py"
+help = "Law 2 provision call-site ratchet (design section 5, Law 2)"
+
+[tool.poe.tasks.default-features]
+cmd = 'python -m pytest tests/test_default_features_honesty.py -q --tb=short'
+help = 'No feature silently dead at the default config (W1-d)'
 
 [tool.poe.tasks.validation-gate]
 # Wave 4 validators + mode semantics + determinism (zero-drift rule 10:

@@ -84,6 +84,28 @@ def test_dsn_inverse_strips_the_leading_slash_before_memory() -> None:
     assert duckdb_conn_string_to_path(":memory:") == ":memory:"
 
 
+def test_dsn_inverse_treats_three_slashes_as_cwd_relative() -> None:
+    """A 3-slash DSN names a CWD-relative file, never the drive root.
+
+    The shipped default DSN (``duckdb:///corpus.duckdb``) is relative.
+    Reading its URL slash as a POSIX-absolute root pushed the analytics
+    file and the event-store sidecar onto the drive root. One family
+    with ``duckdb_dsn_to_path``: 3-slash relative, 4-slash absolute.
+    """
+    assert duckdb_conn_string_to_path("duckdb:///corpus.duckdb") == "corpus.duckdb"
+    assert duckdb_conn_string_to_path("duckdb:////abs/kb.duckdb") == "/abs/kb.duckdb"
+    assert (
+        duckdb_conn_string_to_path(duckdb_path_to_conn_string("corpus.duckdb")) == "corpus.duckdb"
+    )
+
+
+def test_events_sidecar_path_stays_relative_for_a_relative_dsn() -> None:
+    """The sidecar lands beside the analytics file, resolved against the CWD."""
+    from corpus_kb.storage.duckdb_support import events_sidecar_path
+
+    assert events_sidecar_path("duckdb:///corpus.duckdb") == "corpus.duckdb.events.db"
+
+
 def test_dsn_inverse_rejects_foreign_schemes() -> None:
     with pytest.raises(ValidationError, match="scheme"):
         duckdb_conn_string_to_path("postgresql://corpus_user@localhost/corpus_kb")
@@ -763,3 +785,14 @@ def test_research_db_dsn_is_env_derived(monkeypatch: pytest.MonkeyPatch) -> None
             else:
                 os.environ[name] = value
         importlib.reload(importlib.import_module("research_db"))
+
+
+def test_storage_package_dir_lists_lazy_exports() -> None:
+    """PEP 562: dir(corpus_kb.storage) exposes every lazy re-export name."""
+    import corpus_kb.storage as storage_pkg
+
+    assert callable(getattr(storage_pkg, "__dir__", None))
+    names = dir(storage_pkg)
+    for export in storage_pkg.__all__:
+        assert export in names
+    assert names == sorted(names)

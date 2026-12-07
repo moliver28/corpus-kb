@@ -19,12 +19,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import asyncpg
-
 from corpus_kb.tools._uuid_input import uuid_arg
 from corpus_kb.tools.ingest_common import DEFAULT_TENANT_ID, load_config_or_pass
 
 if TYPE_CHECKING:
+    import asyncpg
+
     from corpus_kb.handlers.graph_handler import GraphHandler
 
 __all__ = [

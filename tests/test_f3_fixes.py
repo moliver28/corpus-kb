@@ -15,9 +15,7 @@ from typing import cast
 from unittest.mock import patch
 from uuid import UUID
 
-import asyncpg
 import eventsourcing.persistence
-import psycopg
 import pytest
 
 from corpus_kb import cli
@@ -25,6 +23,11 @@ from corpus_kb._setup import install as install_mod
 from corpus_kb._setup import migrate as migrate_mod
 from corpus_kb.research import cycle_gates as gates
 from corpus_kb.research import cycle_render, guide_copy, inductive_run
+
+# The PG drivers moved to the [postgres] extra: skip the module (not a
+# collection error) when they are absent, at the same honesty the src
+# guards enforce.
+psycopg = pytest.importorskip("psycopg")
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -37,8 +40,11 @@ ENV_PORT = 59999
 
 def _doctor_config() -> dict[str, object]:
     return {
+        # The PG-probe pins need the postgres backend explicitly
+        # (the shipped default is duckdb, W1-c).
         "database": {
-            "connection_string": f"postgresql://corpus_user:corpus_pass@localhost:{CONFIG_PORT}/config_db"
+            "backend": "postgres",
+            "connection_string": f"postgresql://corpus_user:corpus_pass@localhost:{CONFIG_PORT}/config_db",
         },
     }
 
@@ -63,7 +69,7 @@ async def test_doctor_probes_env_dsn_over_config(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(install_mod, "check_postgres", _spy)
     captured = StringIO()
     with patch("sys.stdout", captured):
-        await install_mod.doctor_cmd(_doctor_config())  # type: ignore[arg-type]
+        await install_mod.doctor_cmd(_doctor_config())
     assert str(ENV_PORT) in seen["dsn"], "doctor must probe the ENV target when the env DSN is set"
     assert str(CONFIG_PORT) not in seen["dsn"], "doctor ignored the env override (F-1 regression)"
     assert "Postgres:     UNREACHABLE" in captured.getvalue(), (
@@ -83,7 +89,7 @@ async def test_doctor_falls_back_to_config_dsn_without_env(monkeypatch: pytest.M
     monkeypatch.setattr(install_mod, "check_postgres", _spy)
     captured = StringIO()
     with patch("sys.stdout", captured):
-        await install_mod.doctor_cmd(_doctor_config())  # type: ignore[arg-type]
+        await install_mod.doctor_cmd(_doctor_config())
     assert str(CONFIG_PORT) in seen["dsn"]
     assert "Postgres:     UNREACHABLE" in captured.getvalue()
 
@@ -283,6 +289,8 @@ def test_error_maps_asyncpg_permission_denied_with_grant_hint(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     # The real 42501 class carries sqlstate as a class attribute.
+    asyncpg = pytest.importorskip("asyncpg")
+
     exc = asyncpg.InsufficientPrivilegeError("permission denied for schema public")
     assert exc.sqlstate == "42501"
     code = cli._cli_error_exit(exc)
@@ -295,6 +303,8 @@ def test_error_maps_asyncpg_permission_denied_with_grant_hint(
 def test_error_maps_message_only_permission_denied(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    asyncpg = pytest.importorskip("asyncpg")
+
     class _Denied(asyncpg.PostgresError):
         pass
 

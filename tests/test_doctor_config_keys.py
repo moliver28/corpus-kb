@@ -7,6 +7,10 @@ and a missing user file are OK, and overlays are scanned too.
 
 from __future__ import annotations
 
+import importlib.util
+from pathlib import Path
+
+import pytest
 import yaml
 
 from corpus_kb._setup import doctor_config_keys
@@ -59,3 +63,50 @@ def test_overlay_scanned_and_warned(tmp_path, monkeypatch):
     check = doctor_config_keys.config_key_check()
     assert check.status == "warn"
     assert "server.nope" in check.detail
+
+
+# ---------------------------------------------------------------------------
+# postgres_extra_check (perf program W1-b: the [postgres] extra)
+# ---------------------------------------------------------------------------
+
+
+def _spec_found(monkeypatch: pytest.MonkeyPatch, present: bool) -> None:
+
+    def fake_find_spec(name: str, *args: object, **kwargs: object) -> object:
+        if name == "asyncpg":
+            return object() if present else None
+        return importlib.util.find_spec(name, *args, **kwargs)
+
+    monkeypatch.setattr(importlib.util, "find_spec", fake_find_spec)
+
+
+def test_postgres_extra_ok_when_installed(monkeypatch: pytest.MonkeyPatch) -> None:
+    _spec_found(monkeypatch, present=True)
+    check = doctor_config_keys.postgres_extra_check({})
+    assert check.status == "ok"
+    assert "asyncpg installed" in check.detail
+
+
+def test_postgres_extra_ok_on_duckdb_without_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    _spec_found(monkeypatch, present=False)
+    check = doctor_config_keys.postgres_extra_check({"database": {"backend": "duckdb"}})
+    assert check.status == "ok"
+    assert "not needed" in check.detail
+
+
+def test_postgres_extra_warns_when_backend_needs_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _spec_found(monkeypatch, present=False)
+    check = doctor_config_keys.postgres_extra_check(
+        {"database": {"backend": "postgres", "connection_string": "postgresql://x/y"}}
+    )
+    assert check.status == "warn"
+    assert "asyncpg is missing" in check.detail
+    assert "pip install" in check.fix
+
+
+def test_file_warnings_returns_empty_for_a_non_mapping_yaml(tmp_path):
+    doc = tmp_path / "overlay.yaml"
+    doc.write_text("- just\n- a\n- list\n", encoding="utf-8")
+    assert doctor_config_keys._file_warnings(doc, "test") == []

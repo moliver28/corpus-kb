@@ -133,6 +133,21 @@ def test_duckdb_graph_backend_refused_under_postgres() -> None:
     assert backend_key_errors(config, shipped, "postgres") == []
 
 
+def test_explicit_null_reads_back_as_the_default() -> None:
+    """An explicit null is present but never a tuned-off-default choice.
+
+    Both gated readers normalize null to the default (graph_factory's
+    ``or "cte"``; the hnsw loader's ``_coerce_positive_int(None)``), so
+    presence+difference must not fire on a null value (issue #592 item 3).
+    """
+    config = _backend_config("postgres")
+    file_config: dict[str, object] = {"graph": {"duckdb_graph_backend": None}}
+    assert backend_key_errors(config, file_config, "postgres") == []
+    duck = _duck_config()
+    hnsw_null: dict[str, object] = {"retrieval": {"hnsw": {"ef_search": None}}}
+    assert backend_key_errors(duck, hnsw_null, "duckdb") == []
+
+
 def test_graph_backend_postgres_refused_under_duckdb() -> None:
     """G09: an explicit postgres graph backend under the duckdb engine."""
     config = _duck_config()
@@ -215,3 +230,62 @@ def test_load_config_shipped_defaults_load_clean(
     }
     (tmp_path / "config.yaml").write_text(yaml.safe_dump(raw), encoding="utf-8")
     assert load_config()["database"]["backend"] == "postgres"
+
+
+def test_packaged_default_graph_backend_follows_duckdb(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_env_overrides: None
+) -> None:
+    """Issue #638: with no operator file, the packaged default follows duckdb.
+
+    The plugin DuckDB study server runs with ``CORPUS_KB_DATABASE_BACKEND
+    =duckdb`` and no config.yaml beside it. The packaged config renders
+    ``graph.backend: age`` in-file, but a shipped default is not an
+    operator choice: the load must follow duckdb, not trip the AGE gate.
+    """
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CORPUS_KB_DATABASE_BACKEND", "duckdb")
+    assert not (tmp_path / "config.yaml").exists()
+    config = load_config()
+    assert config["database"]["backend"] == "duckdb"
+    assert config["graph"]["backend"] == "duckdb"
+
+
+def test_operator_file_graph_backend_age_still_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_env_overrides: None
+) -> None:
+    """Issue #638 keeps the operator-choice rule: an operator file that
+    names ``graph.backend: age`` still trips the AGE gate under duckdb."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CORPUS_KB_DATABASE_BACKEND", "duckdb")
+    (tmp_path / "config.yaml").write_text(
+        yaml.safe_dump({"graph": {"backend": "age"}}), encoding="utf-8"
+    )
+    with pytest.raises(ValueError) as excinfo:
+        load_config()
+    assert AGE_TEXT in str(excinfo.value)
+
+
+class TestCloudConsentAndRestrictionGates:
+    """Spec gate 5 convention: the cloud refusals are typed and tested.
+
+    The consent refusal names ``coding.cloud.consent`` (config_error); the
+    restriction refusal names the table (write_refused) — consent is
+    necessary, never sufficient (C7, athena AM-04).
+    """
+
+    def test_cloud_consent_refusal_names_config_key(self) -> None:
+        from corpus_kb.coding.cloud_client import (
+            CLOUD_CONFIG_DEFAULTS,
+            CloudConsentError,
+            check_consent,
+        )
+
+        with pytest.raises(CloudConsentError, match=r"coding\.cloud\.consent"):
+            check_consent(CLOUD_CONFIG_DEFAULTS)
+        assert CLOUD_CONFIG_DEFAULTS["consent"] is False  # shipped off
+
+    def test_cloud_restricted_refusal_names_the_table(self) -> None:
+        from corpus_kb.coding.cloud_client import CloudRestrictedError, check_restricted
+
+        with pytest.raises(CloudRestrictedError, match="interviews_raw"):
+            check_restricted(restricted=True, table="interviews_raw")

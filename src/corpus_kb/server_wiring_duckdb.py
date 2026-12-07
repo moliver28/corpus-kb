@@ -149,6 +149,7 @@ async def _wire_handlers(cfg: dict[str, Any], gateway: Any) -> _Handlers:
 
 async def _wire_aux_handlers(cfg: dict[str, Any], gateway: Any, embedder: Any, query_handler: Any):
     """Graph, tag, versioning, router, and coding handlers (Postgres twin)."""
+    from corpus_kb.coding.model_tiers import resolve_coder_models
     from corpus_kb.handlers.coding_handler import CodingHandler, set_coding_handler
     from corpus_kb.handlers.graph_handler import GraphHandler, set_graph_handler
     from corpus_kb.handlers.router_handler import RouterHandler, set_router_handler
@@ -169,14 +170,8 @@ async def _wire_aux_handlers(cfg: dict[str, Any], gateway: Any, embedder: Any, q
     set_router_handler(router_handler)
 
     coding_cfg = cast(dict[str, Any], cfg.get("coding", {}) or {})
-    set_coding_handler(
-        CodingHandler(
-            gateway,
-            embedder,
-            coder=str(coding_cfg.get("coder", "qwen3:8b")),
-            model=str(coding_cfg.get("model", "qwen3:8b")),
-        )
-    )
+    coder, model = resolve_coder_models(coding_cfg, cfg)
+    set_coding_handler(CodingHandler(gateway, embedder, coder=coder, model=model))
     return router_handler
 
 
@@ -214,17 +209,16 @@ async def _wire_projections(gateway: Any, app: Any, embedder: Any) -> _Projectio
 def _wire_http(cfg: dict[str, Any]):
     """The HTTP app, the SPA and notebooks mounts, the socket."""
     from corpus_kb.api.http import create_http_app
-    from corpus_kb.api.socket import get_socket_server
-    from corpus_kb.api.socket_target import resolve_socket_target
     from corpus_kb.server_wiring import HttpWiring, wire_notebooks
+    from corpus_kb.socket_server_wiring import wired_socket_server
     from corpus_kb.ui.spa import mount_spa
 
     http_app = create_http_app()
     ui_mounted = mount_spa(http_app, cfg)
     notebooks_mounted = wire_notebooks(http_app, cfg)
-    # Issue #348: one socket endpoint per server (same rule as the
-    # Postgres wiring) — derived from the port, never the shared default.
-    socket_server = get_socket_server(resolve_socket_target(cfg))
+    # One socket endpoint per server (issue #348); F3a adds the start
+    # token and the store identity (see wired_socket_server).
+    socket_server = wired_socket_server(cfg)
     return HttpWiring(
         http_app=http_app,
         socket_server=socket_server,

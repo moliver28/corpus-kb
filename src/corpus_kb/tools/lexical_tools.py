@@ -21,7 +21,10 @@ rounded to 6 places.
 
 from __future__ import annotations
 
-import asyncpg
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..classification.tier_a import ensure_sklearn, thread_pin
 from ..labeling import engine, writer

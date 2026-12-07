@@ -10,12 +10,20 @@ The entailment seams come in two shapes with the same evidence rule
 claim per call, :meth:`entail_batch` labels many claims that share one
 evidence slice in ONE call — the batching halves the judge's round
 trips and input tokens on the ask path.
+
+Model answers sometimes wrap the JSON in prose, a markdown fence, or a
+<think> chat-template block; strict json.loads then fails ("Expecting
+value" or "Extra data"). Every seam parses through :func:`_model_json`:
+strict first, then ONE bounded salvage pass. A response that survives
+neither parse logs "Judge response unparsable" with a short preview and
+degrades. Verdict semantics never loosen.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any, cast
 
 import httpx
@@ -33,6 +41,12 @@ JUDGE_TIMEOUT_SECONDS = 120.0
 # The label vocabulary one entail verdict may use.
 VALID_LABELS = frozenset({"entailed", "contradicted", "unsupported"})
 
+# Salvage bounds: strip a <think> block (qwen3 chat template) and a
+# markdown fence, then decode the FIRST JSON value. Nothing past that.
+_THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
+_FENCED_JSON_RE = re.compile(r"```[A-Za-z0-9_-]*\s*(.*?)\s*```", re.DOTALL)
+_FIRST_JSON_RE = re.compile(r"[\[{]")
+
 
 class OllamaJudge:
     def __init__(self, config: dict[str, Any] | None = None) -> None:
@@ -49,7 +63,10 @@ class OllamaJudge:
                 "Respond with ONLY a JSON array of strings.",
                 answer,
             )
-            claims = json.loads(raw)
+            claims = _model_json(raw)
+            if claims is None:
+                logger.warning("Judge response unparsable: %.200r", raw)
+                return []
             if isinstance(claims, list):
                 return [str(c) for c in claims][: self.max_claims]
             return []
@@ -78,7 +95,10 @@ class OllamaJudge:
                 f"Evidence:\n{evidence}",
                 claim,
             )
-            data = json.loads(raw)
+            data = _model_json(raw)
+            if data is None:
+                logger.warning("Judge response unparsable: %.200r", raw)
+                return "unsupported", 0.0
             return self._verdict(data if isinstance(data, dict) else None)
         except (
             ConnectionError,
@@ -114,7 +134,11 @@ class OllamaJudge:
                 f"Evidence:\n{evidence}",
                 f"Claims:\n{numbered}",
             )
-            entries = _entries_by_claim(json.loads(raw), len(claims))
+            data = _model_json(raw)
+            if data is None:
+                logger.warning("Judge response unparsable: %.200r", raw)
+                return [("unsupported", 0.0)] * len(claims)
+            entries = _entries_by_claim(data, len(claims))
             return [self._verdict(entries.get(position)) for position in range(1, len(claims) + 1)]
         except (
             ConnectionError,
@@ -164,6 +188,38 @@ class OllamaJudge:
         if content is None and isinstance(message, dict):
             content = message.get("content")
         return str(content) if content is not None else "[]"
+
+
+def _model_json(raw: str) -> object | None:
+    """Parse a model answer as JSON: strict first, then ONE salvage pass.
+
+    Strict ``json.loads`` runs first, so clean answers parse exactly as
+    before. The salvage pass removes a ``<think>`` block and a markdown
+    fence, then decodes the FIRST JSON value and drops trailing prose.
+    None means both parses failed: the caller logs and degrades, never
+    guesses.
+    """
+    text = raw.strip()
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    stripped = _THINK_BLOCK_RE.sub(" ", text)
+    if "<think>" in stripped:
+        # An unterminated think block: keep only what follows the tag.
+        stripped = stripped.rsplit("</think>", 1)[-1]
+    fenced = _FENCED_JSON_RE.search(stripped)
+    if fenced is not None:
+        stripped = fenced.group(1)
+    first = _FIRST_JSON_RE.search(stripped)
+    if first is None:
+        return None
+    candidate = stripped[first.start() :]
+    try:
+        value, _end = json.JSONDecoder().raw_decode(candidate)
+    except json.JSONDecodeError:
+        return None
+    return value
 
 
 def _entries_by_claim(data: object, claim_count: int) -> dict[int, dict[str, object]]:

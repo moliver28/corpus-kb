@@ -16,7 +16,7 @@ the method rows load in ``gen_ui_manifest_methods.py``.
 
 Sources (exactly three, zero-drift rule 1):
 
-  * ``surface_registry.SURFACES``, loaded BY PATH — the registry is
+  * ``registry.surfaces.SURFACES``, loaded BY PATH — the registry is
     strictly stdlib-only and is never imported as a package member;
   * ``corpus_kb.api.research_http.tool_routes()`` for the required/optional
     body keys (imported lazily; the registry load stays dependency-free);
@@ -52,7 +52,7 @@ from corpus_kb._setup.gen_ui_manifest_render import (
     render_thresholds_ts,
 )
 
-REGISTRY_REL = Path("src") / "corpus_kb" / "surface_registry.py"
+REGISTRY_REL = Path("src") / "corpus_kb" / "registry/surfaces.py"
 MANIFEST_REL = Path("src") / "corpus_kb" / "ui_manifest.json"
 
 # D.2 method rule: list routes answer GET, the document delete answers
@@ -69,6 +69,8 @@ GET_SURFACE_NAMES = frozenset(
         "codebook-proposals",
         "coding-assignments",
         "topics-list",
+        # perf program W1-d: the models registry read answers GET.
+        "models-list",
         "labeling-list",
         "labeling-lfs",
         "classification-list",
@@ -113,7 +115,7 @@ LONG_RUNNING_OP_IDS = frozenset(
 
 
 def load_registry(project_root: Path) -> ModuleType:
-    """Load surface_registry.py by path — never imports the package tree."""
+    """Load registry/surfaces.py by path — never imports the package tree."""
     path = project_root / REGISTRY_REL
     if not path.exists():
         raise SystemExit(f"surface registry not found: {path}")

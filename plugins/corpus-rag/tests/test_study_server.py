@@ -201,6 +201,33 @@ def test_start_error_names_log_path(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     monkeypatch.setattr(study_server, "wait_healthy", lambda port, pid, timeout, **kw: False)
     monkeypatch.setattr(study_server, "pid_alive", lambda pid: False)
+    monkeypatch.setattr(study_registry, "port_free", lambda port: True)
     with pytest.raises(study_server.ServerError) as excinfo:
         study_server.start("corpus-kb", "alpha", study, wait=1)
     assert "alpha.log" in str(excinfo.value)
+
+
+def test_start_error_says_port_busy_on_a_collision(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Issue #638: a collision reads as 'port busy', not a mystery abort.
+
+    Another study's server (or any process) holds the port; the crashed
+    start names the port in plain words beside the log path.
+    """
+    registry = _registry_with("alpha")
+    study = registry["studies"]["alpha"]
+
+    class FakeProcess:
+        pid = 4242
+
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: FakeProcess())
+    monkeypatch.setattr(study_server, "wait_healthy", lambda port, pid, timeout, **kw: False)
+    monkeypatch.setattr(study_server, "pid_alive", lambda pid: False)
+    monkeypatch.setattr(study_registry, "port_free", lambda port: False)
+    with pytest.raises(study_server.ServerError) as excinfo:
+        study_server.start("corpus-kb", "alpha", study, wait=1)
+    message = str(excinfo.value)
+    assert "The port 8010 is busy." in message
+    assert "Another process holds it." in message
+    assert "alpha.log" in message

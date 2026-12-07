@@ -31,10 +31,11 @@ projections may lag; nothing here reads them for lifecycle truth.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, TypeAlias, cast
+from typing import TYPE_CHECKING, Any, TypeAlias, cast
 from uuid import UUID, uuid4
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.domain.application import CorpusApplication
 from corpus_kb.domain.codebook import CodebookVersion
@@ -58,7 +59,7 @@ from corpus_kb.storage.gateway import SqlGateway
 #: The store a release handler reads gate evidence through: the legacy
 #: asyncpg pool on Postgres, or a SqlGateway (the DuckDB file driver) on
 #: the ported legs. Both reach the same fetch surface via tenant_conn.
-GateStore: TypeAlias = asyncpg.Pool | SqlGateway
+GateStore: TypeAlias = "asyncpg.Pool | SqlGateway"
 
 # Lifecycle stages (derived, honest; labels rendered via guide_copy).
 STAGE_PRE_DRAFT = "pre_draft"

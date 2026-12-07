@@ -1,13 +1,10 @@
-"""Feature config defaults (W5-1 split): the rest of the default tree.
-
-The literal moved verbatim out of ``config.py``; the ``master`` block is
-the W5 addition (one config-lockstep commit). The ``ui.spa`` constants
-live here because the ``ui.spa`` leaves reference them; ``config.py``
-imports them back, so one source serves both.
-"""
+"""Feature config defaults (W5-1 split): the rest of the default tree, verbatim from config.py."""
 
 from __future__ import annotations
 
+from corpus_kb.coding.cloud_client import CLOUD_CONFIG_DEFAULTS
+from corpus_kb.coding.model_tiers import MODEL_TIERS_DEFAULTS
+from corpus_kb.coding.translation_quality import QUALITY_CONFIG_DEFAULTS
 from corpus_kb.dimensions import RESEARCH_EMBEDDING_DIMENSIONS
 
 # ui.spa.* defaults (the lifecycle SPA at /app; ui/spa.py is the mount).
@@ -23,9 +20,27 @@ _FEATURE_CONFIG: dict[str, object] = {
         "model": "qwen3:4b",
         "base_url": "http://localhost:11434",
     },
+    # TAO T1 (TD-04): bands coding.tier resolves through (reader coding/model_tiers.py).
+    "models": {
+        "tiers": MODEL_TIERS_DEFAULTS,
+    },
     "coding": {
-        "coder": "qwen3:8b",
-        "model": "qwen3:8b",
+        # "" = unset (AM-10): the shipped defaults never shadow coding.tier;
+        # the coder/model pair resolves through models.tiers (qwen3:8b on
+        # the default medium tier). User-set values still override.
+        "coder": "",
+        "model": "",
+        # TD-06: start rung; resolved through models.tiers.
+        "tier": "medium",
+        # TD-06/D-7: 0 sends no judgment-sampling seed; above 0 binds it.
+        "judgment_seed": 0,
+        # TD-05: cloud rungs behind consent (refine D-6).
+        "cloud": CLOUD_CONFIG_DEFAULTS,
+        # TD-12: quality floor + site-provided LID weights.
+        "quality": QUALITY_CONFIG_DEFAULTS,
+        # TAO T0 (TD-16): directory for the codebook CSV tables. Empty
+        # means coding_export writes no files.
+        "export_dir": "",
         # U43 validate/repair: retries before a response is marked
         # invalid_output; strict enforcement opt-in (default off).
         "repair_retries": 1,
@@ -39,8 +54,8 @@ _FEATURE_CONFIG: dict[str, object] = {
             # model_revision ("1024") and the G1-winning strategy
             # (naive-prefix) are FIXED IN CODE, deliberately not knobs:
             # embedding rows always record revision "1024" and the
-            # strategy is a committed experiment result, not a runtime
-            # choice. Only the promotion guard is configurable.
+            # strategy is a committed experiment result. Only the
+            # promotion guard is configurable.
             "dimensions": RESEARCH_EMBEDDING_DIMENSIONS,
         },
         "ingest": {
@@ -67,19 +82,18 @@ _FEATURE_CONFIG: dict[str, object] = {
         },
     },
     "database": {
-        # Storage engine selector: postgres (default) or duckdb. The
-        # backend-mix gate (backend_mix_errors) refuses Postgres-only
-        # engine selections (AGE, pgml) while duckdb is set. Consumed
-        # by the storage gateway (storage-portability program §3).
-        "backend": "postgres",
-        "connection_string": "postgresql://corpus_user:corpus_pass@localhost:5433/corpus_kb",
+        # Storage engine selector: duckdb (the shipped default, W1-c)
+        # or postgres (opt-in). The backend-mix gate (backend_mix_errors)
+        # refuses Postgres-only engines (AGE, pgml) while duckdb is set.
+        "backend": "duckdb",
+        "connection_string": "duckdb:///corpus.duckdb",
     },
     # extraction.backend is the PREFERRED extraction-backend key;
     # graph.extractor (above) stays as the accepted legacy alias.
     # "ml" is the shipped default (the packaged yaml value wins at
     # runtime either way; aligning the code side keeps duckdb
     # code-fallback environments loadable — pgml is Postgres-only and
-    # the backend-mix gate refuses it on duckdb AT LOAD).
+    # gate (backend_mix_errors) refuses Postgres-only engine
     "extraction": {
         "backend": "ml",
         # zero_shot: GLiNER2 NER + GLiNER-Relex relations under one
@@ -90,7 +104,7 @@ _FEATURE_CONFIG: dict[str, object] = {
         "gliner": {
             "enabled": False,
             "model": "fastino/gliner2-large-v1",
-            "revision": "main",
+            "revision": "d7aa8a2850d175a9227ff80358ea380723d03ad2",
             "types": [
                 "person",
                 "organization",
@@ -161,6 +175,9 @@ _FEATURE_CONFIG: dict[str, object] = {
         "service_name": "corpus-kb",
     },
     "installer": {
+        # Setup does NOT pre-pull ~4 GB of weights (W1-d): the lazy
+        # models pull is the default; true restores setup-time pulls.
+        "ml_pull": False,
         "postgres_image": "ghcr.io/moliver28/corpus-kb-postgres:0.1.0-pg17",
         # Literal tilde form: ~ expands at READ time (install_state
         # expanduser), never at import time — an import-time

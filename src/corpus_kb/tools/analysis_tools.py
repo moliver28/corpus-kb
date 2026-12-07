@@ -10,7 +10,10 @@ an output path was requested.
 
 from __future__ import annotations
 
-import asyncpg
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from ..analysis import dates as dates_mod
 from ..analysis import report as report_mod

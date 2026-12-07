@@ -6,6 +6,7 @@ the network-touching extension install is patched.
 
 from __future__ import annotations
 
+import asyncio
 import sqlite3
 from io import StringIO
 from pathlib import Path
@@ -199,6 +200,82 @@ async def test_failed_provisioning_leaves_config_byte_identical(
     assert "config was not changed" in out.getvalue()
 
 
+@pytest.mark.asyncio
+async def test_failed_analytics_short_circuits_sidecar_and_extensions(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """An analytics failure stops immediately: no sidecar, no extensions, config untouched."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("CORPUS_KB_CONFIG", raising=False)
+    config = tmp_path / "config.yaml"
+    original = (
+        b"database:\n  backend: postgres\n  connection_string: postgresql://prod:5432/corpus_kb\n"
+    )
+    config.write_bytes(original)
+    db = tmp_path / "kb.duckdb"
+
+    async def broken_analytics(_dsn: str) -> int:
+        return 1
+
+    ext_calls: list[int] = []
+
+    def track_extensions() -> int:
+        ext_calls.append(1)
+        return 0
+
+    monkeypatch.setattr("corpus_kb._setup.setup_duckdb.provision_analytics", broken_analytics)
+    monkeypatch.setattr("corpus_kb._setup.setup_duckdb.preinstall_extensions", track_extensions)
+    out = StringIO()
+    with (
+        patch("sys.stdout", out),
+        patch("corpus_kb._setup.install.confirm", return_value=True),
+    ):
+        rc = await setup_duckdb_cmd({}, dry_run=False, dsn_arg=str(db))
+
+    assert rc == 1
+    assert not (tmp_path / "kb.duckdb.events.db").exists(), "orphan sidecar must not be created"
+    assert ext_calls == [], "extensions must not pre-install after analytics failure"
+    assert "Setup failed. The config was not changed." in out.getvalue()
+    assert config.read_bytes() == original
+
+
+@pytest.mark.asyncio
+async def test_failed_extra_short_circuits_without_orphan_sidecar(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A failed duckdb install stops the run: no orphan sidecar, no crash.
+
+    Without the package the extensions step cannot even import duckdb,
+    while the sidecar would still build on stdlib sqlite and leave a
+    half store. The run must skip both and leave the config untouched.
+    """
+    import sys
+
+    import corpus_kb._setup.setup_duckdb as sd
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setitem(sys.modules, "duckdb", None)
+    monkeypatch.setattr(sd, "ensure_duckdb_extra", lambda: 1)
+    db = tmp_path / "kb.duckdb"
+    config = tmp_path / "config.yaml"
+    original = (
+        b"database:\n  backend: postgres\n  connection_string: postgresql://prod:5432/corpus_kb\n"
+    )
+    config.write_bytes(original)
+    out = StringIO()
+    with (
+        patch("sys.stdout", out),
+        patch("corpus_kb._setup.install.confirm", return_value=True),
+    ):
+        rc = await setup_duckdb_cmd({}, dry_run=False, dsn_arg=str(db))
+
+    assert rc == 1
+    assert "config was not changed" in out.getvalue()
+    assert not db.exists()
+    assert not (tmp_path / "kb.duckdb.events.db").exists()
+    assert config.read_bytes() == original
+
+
 # --- wiring (install.setup_cmd + argparse) -----------------------------------------
 
 
@@ -291,3 +368,72 @@ def test_preinstall_extensions_offline_note_keeps_going(
     assert rc == 1
     text = out.getvalue()
     assert "extension_directory" in text
+
+
+# --- layout-aware extra install (perf program W1-a item 1) -----------------
+
+
+def test_ensure_duckdb_extra_runs_layout_args(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The pip argv and cwd come from install_layout, not a hardcoded clone form."""
+    from corpus_kb._setup.setup_duckdb import ensure_duckdb_extra
+
+    seen: dict[str, Any] = {}
+
+    def _fake_run(args: list[str], cwd: str | None = None, check: bool = True) -> Any:
+        seen["args"] = args
+        seen["cwd"] = cwd
+        return type("R", (), {"returncode": 0})()
+
+    monkeypatch.setattr(
+        "corpus_kb.registry.capabilities.provisions_duckdb.duckdb_extra_needed", lambda: True
+    )
+    monkeypatch.setattr(
+        "corpus_kb.registry.capabilities.provisions_duckdb.subprocess.run", _fake_run
+    )
+    monkeypatch.setattr(
+        "corpus_kb.registry.capabilities.provisions_duckdb.extra_install_args",
+        lambda extra: ["pip-argv", extra],
+    )
+    monkeypatch.setattr(
+        "corpus_kb.registry.capabilities.provisions_duckdb.extra_install_cwd", lambda: "/checkout"
+    )
+    monkeypatch.setattr(
+        "corpus_kb.registry.capabilities.provisions_duckdb.extra_install_command",
+        lambda extra: f"pip install corpus-kb[{extra}]",
+    )
+    out = StringIO()
+    with patch("sys.stdout", out):
+        rc = ensure_duckdb_extra()
+    assert rc == 0
+    assert seen["args"] == ["pip-argv", "duckdb"]
+    assert seen["cwd"] == "/checkout"
+    # The display is honest for THIS layout, not always the editable form.
+    assert "pip install corpus-kb[duckdb]" in out.getvalue()
+
+
+def test_dry_run_prints_layout_correct_command(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The dry-run plan shows the package form when pipx-installed."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("corpus_kb._setup.setup_duckdb.duckdb_extra_needed", lambda: True)
+    monkeypatch.setattr(
+        "corpus_kb._setup.setup_duckdb.extra_install_command",
+        lambda extra: f'pip install "corpus-kb[{extra}]"',
+    )
+    out = StringIO()
+    with patch("sys.stdout", out):
+        rc = asyncio.run(setup_duckdb_cmd({}, dry_run=True, dsn_arg=""))
+    assert rc == 0
+    assert 'pip install "corpus-kb[duckdb]"' in out.getvalue()
+    assert "-e" not in out.getvalue()
+
+
+def test_setup_duckdb_extensions_reexports_the_moved_names() -> None:
+    """The rule-7 split shim re-exports the moved provision names (F1)."""
+    from corpus_kb._setup import setup_duckdb_extensions
+    from corpus_kb.registry.capabilities import provisions_duckdb
+
+    assert setup_duckdb_extensions.preinstall_extensions is provisions_duckdb.preinstall_extensions
+    assert setup_duckdb_extensions.EXTENSION_SQL == provisions_duckdb.EXTENSION_SQL
+    assert setup_duckdb_extensions.INSTALL_EXTENSIONS == provisions_duckdb.INSTALL_EXTENSIONS

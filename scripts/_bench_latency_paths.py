@@ -13,6 +13,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 import uuid
@@ -21,14 +22,19 @@ from statistics import median
 from typing import Any
 
 import httpx
-import numpy as np
 
-from corpus_kb._setup.migrate import run_duckdb_migrations
-from corpus_kb.storage.connect import open_store
-from corpus_kb.storage.duckdb_support import duckdb_path_to_conn_string, vector_literal
-from corpus_kb.tools.analysis_route_tools import analysis_route
-from corpus_kb.tools.ingest_common import ingest_text
-from corpus_kb.tools.vector_screen_tools import duplicates_screen
+# scripts/ is not a package; the sibling seed module resolves through this
+# insert whether the importer is a console script or a by-path test load.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from corpus_kb._setup.migrate import run_duckdb_migrations  # noqa: E402
+from corpus_kb.storage.connect import open_store  # noqa: E402
+from corpus_kb.storage.duckdb_support import duckdb_path_to_conn_string  # noqa: E402
+from corpus_kb.tools.analysis_route_tools import analysis_route  # noqa: E402
+from corpus_kb.tools.ingest_common import ingest_text  # noqa: E402
+from corpus_kb.tools.vector_screen_tools import duplicates_screen  # noqa: E402
+
+from _bench_matrix_seed import seed_matrix  # noqa: E402
 
 READY_DEADLINE_S = QUERY_DEADLINE_S = 120.0  # boot and first-search bounds
 POLL_INTERVAL_S = 0.05
@@ -98,18 +104,20 @@ async def _poll_boot(port: int, query: bool, deadline_s: float) -> float:
     raise TimeoutError(f"Port {port} never met the {deadline_s:g} s boot deadline.")
 
 
+class OfflineSkipError(Exception):
+    """The fts pre-install cannot download; the P1 path skips honestly (RVW2-06)."""
+
+
 async def cold_start_samples(base_port: int, iterations: int) -> list[tuple[float, float]]:
     """P1: boot one server per iteration; return (ready, first-query) seconds."""
     from corpus_kb._setup.setup_duckdb import preinstall_extensions
 
     # The RAG mirror needs fts; a fresh runner has none, so pre-install like `setup`.
     if preinstall_extensions() != 0:
-        raise RuntimeError("The fts extension is required; see the setup output above.")
+        raise OfflineSkipError("fts cannot download offline; the P1 cold-start path needs it.")
     exe = shutil.which("corpus-kb")
     if exe is None:
-        raise RuntimeError(
-            "The corpus-kb console script is not on PATH. Install the package first."
-        )
+        raise RuntimeError("The corpus-kb console script is not on PATH. Install the package.")
     base_port = _pick_base_port(base_port, iterations)
     samples: list[tuple[float, float]] = []
     for offset in range(iterations):
@@ -187,41 +195,12 @@ async def ingest_samples(scratch_dsn: str, doc_count: int) -> list[float]:
 async def matrix_sample(scratch_dsn: str) -> float:
     """P3: seed 10k synthetic vectors, screen ``duplicates_screen`` three times.
 
-    The read-only screen shares one seeded store; the median of three gives
-    the p50 a denominator (one float can be a lucky run). The extra CI cost
-    is two screen runs, not two reseeds.
+    The median of three gives the p50 a denominator; reseeding once is the extra CI cost.
     """
     tenant = str(uuid.uuid4())
-    vectors = np.random.default_rng(MATRIX_SEED).standard_normal((MATRIX_DOCS, MATRIX_DIMS))
     store = await open_store(scratch_dsn)
     try:
-        doc_id = str(uuid.uuid4())
-        await store.execute(
-            "INSERT INTO documents (doc_id, tenant_id, source, source_type, chunk_count) "
-            "VALUES (?, ?, ?, 'text', ?)",
-            doc_id,
-            tenant,
-            f"bench-matrix/{tenant}",
-            MATRIX_DOCS,
-        )
-        chunk_ids = [str(uuid.uuid4()) for _ in range(MATRIX_DOCS)]
-        chunk_rows = [
-            (chunk_ids[i], tenant, doc_id, i, f"bench chunk {i} of the synthetic matrix store.")
-            for i in range(MATRIX_DOCS)
-        ]
-        await store.executemany(
-            "INSERT INTO chunks (chunk_id, tenant_id, doc_id, chunk_index, text) "
-            "VALUES (?, ?, ?, ?, ?)",
-            chunk_rows,
-        )
-        vector_rows = [
-            (chunk_ids[i], tenant, vector_literal(vectors[i].tolist())) for i in range(MATRIX_DOCS)
-        ]
-        await store.executemany(
-            "INSERT INTO chunks_vectors (chunk_id, tenant_id, embedding) "
-            "VALUES (?, ?, CAST(? AS FLOAT[2560]))",
-            vector_rows,
-        )
+        await seed_matrix(store, tenant, MATRIX_DOCS, MATRIX_DIMS, MATRIX_SEED)
         samples: list[float] = []
         for _ in range(MATRIX_RUNS):
             started = time.perf_counter()

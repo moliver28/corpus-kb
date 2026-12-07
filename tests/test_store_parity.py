@@ -25,7 +25,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from uuid import UUID, uuid4
 
-import asyncpg
 import pytest
 
 from corpus_kb.storage.gateway import SqlGateway
@@ -397,6 +396,8 @@ def _alias_golden(ids: ScenarioIds) -> dict[str, object]:
 @pytest.mark.requires_postgres
 async def test_postgres_store_leg_matches_golden(research_dsn: str) -> None:
     """The live Postgres store reproduces the golden envelope exactly."""
+    import asyncpg
+
     ids = _leg_ids()
     pool = await asyncpg.create_pool(research_dsn, min_size=1, max_size=2)
     store = PostgresGraphStore(pool, tenant_id=ids.tenant)
@@ -433,6 +434,8 @@ async def test_duckdb_store_leg_matches_golden(tmp_path: Path) -> None:
 @pytest.mark.requires_postgres
 async def test_stores_match_byte_for_byte(research_dsn: str, tmp_path: Path) -> None:
     """Both stores run the same scenario; the envelopes are byte-identical."""
+    import asyncpg
+
     duckdb = pytest.importorskip("duckdb")
     from corpus_kb._setup.migrate import run_migrations
     from corpus_kb.storage.duckdb_store import DuckDbGraphStore
@@ -498,6 +501,8 @@ async def test_alias_id_reads_duckdb_leg_matches_golden(tmp_path: Path) -> None:
 async def test_alias_reads_match_byte_for_byte(research_dsn: str, tmp_path: Path) -> None:
     """The SAME duplicate-add flow lands the SAME alias rows on both engines,
     and the alias-id read envelopes are byte-identical after id masking."""
+    import asyncpg
+
     pytest.importorskip("duckdb")
     from corpus_kb._setup.migrate import run_migrations
     from corpus_kb.storage.duckdb_gateway import DuckDbGateway
@@ -545,6 +550,8 @@ async def test_add_relation_persists_provenance_identically(
     """add_relation keeps the given confidence AND extractor_id on BOTH
     engines (migration 008's columns; the DuckDB insert used to omit them
     and store NULL)."""
+    import asyncpg
+
     duckdb = pytest.importorskip("duckdb")
     from corpus_kb._setup.migrate import run_migrations
     from corpus_kb.storage.duckdb_store import DuckDbGraphStore

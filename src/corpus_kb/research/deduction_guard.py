@@ -29,10 +29,11 @@ site is unchanged.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.research.release.enforcement_settings import (  # noqa: F401  (re-export)
     ENFORCEMENT_ENFORCE,

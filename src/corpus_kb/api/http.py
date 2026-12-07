@@ -1,18 +1,10 @@
 """HTTP adapter — FastAPI REST API for Corpus-KB.
 
-Composition root only: it builds the FastAPI app (a Starlette subclass,
-so plain starlette.routing.Route objects and the TestClient are
-unchanged) from the per-family route modules (zero-drift split of the
-former single-file route table).
-
-Thin adapters: parse JSON → construct Pydantic command/query →
-call handler → return JSONResponse. No business logic here.
-
-Every route is wrapped in ``@route_errors`` (api._body): ONE error path.
-A ``CorpusError`` answers with its own status; a known exception class
-answers through ``errors.ERROR_MAP``; anything else is a 500
-``internal_error``. The failure envelope is always
-``{status, error, error_type}`` — never a bare 400.
+Composition root: builds the FastAPI app from the per-family route modules.
+Thin adapters: parse JSON → Pydantic command/query → handler → JSONResponse.
+Every route is wrapped in ``@route_errors`` (api._body): ONE error path; a
+``CorpusError`` answers with its own status; anything else is a 500
+``internal_error`` with envelope ``{status, error, error_type}``.
 
 Route families (the Route order below is the original single-file order):
   api/routes_ingest.py         POST /api/ingest/{file,text,directory,url}
@@ -21,7 +13,7 @@ Route families (the Route order below is the original single-file order):
                                /api/search/context, /api/verify, /api/query,
                                /api/query/sql, /api/embed
   api/routes_ask.py            POST /api/ask
-  api/routes_coding.py         POST /api/coding/* (six routes)
+  api/routes_coding.py         POST /api/coding/* (seven routes)
   api/routes_meta.py           GET /api/documents, /api/entities, /api/versions,
                                /api/stats, /api/tables, /api/document-stats
   api/routes_graph.py          POST /api/entities, /api/relations
@@ -46,7 +38,7 @@ Route families (the Route order below is the original single-file order):
                                outliers-rank, nli-classify,
                                contradictions-screen, sentiment-screen,
                                active-learn-next, survey-openend-codes,
-                               usability-severity, emotion-tag}  (AMR program)
+                               usability-severity, emotion-tag} (AMR)
   api/routes_v1.py             OpenAI-compatible /v1/* (gate: server.openai_compat)
   api/routes_demo.py           POST /api/demo/load (UI SPA Task 5a)
 """
@@ -95,6 +87,7 @@ from corpus_kb.api.routes_coding import (
     coding_embed_codebook,
     coding_export_route,
     coding_pool,
+    coding_prompt_render_route,
     coding_reliability,
     coding_saturation,
     coding_status_route,
@@ -142,6 +135,11 @@ from corpus_kb.api.routes_meta import (
     sql_tables,
 )
 from corpus_kb.api.routes_meta_embed import analysis_embed_meta_route
+from corpus_kb.api.routes_models import (
+    models_list_route,
+    models_pull_route,
+    models_use_route,
+)
 from corpus_kb.api.routes_project import (
     project_claim_list_route,
     project_claim_route,
@@ -164,7 +162,13 @@ from corpus_kb.api.routes_search import (
     search_similar,
     verify,
 )
-from corpus_kb.api.routes_statements import statements_list_route, statements_timeline_route
+from corpus_kb.api.routes_statements import (
+    statements_list_route,
+    statements_logic_route,
+    statements_merge_route,
+    statements_saturation_route,
+    statements_timeline_route,
+)
 from corpus_kb.api.routes_tags_metadata import (
     add_tag_route,
     get_document_tags_route,
@@ -202,6 +206,9 @@ def create_http_app() -> FastAPI:
         # U3 (#202): the bulk re-embed front door for model switches.
         Route("/api/ingest/reingest", ingest_reingest_route, methods=["POST"]),
         # Wave 4 topics layer.
+        Route("/api/models/pull", models_pull_route, methods=["POST"]),
+        Route("/api/models", models_list_route, methods=["GET"]),
+        Route("/api/models/use", models_use_route, methods=["POST"]),
         Route("/api/topics/build", topics_build_route, methods=["POST"]),
         Route("/api/topics", topics_list_route, methods=["GET"]),
         # Analysis program: temporal topic trends (WP-4).
@@ -237,6 +244,10 @@ def create_http_app() -> FastAPI:
         # Living Corpus W2: the statement-atom read ops.
         Route("/api/statements/list", statements_list_route, methods=["POST"]),
         Route("/api/statements/timeline", statements_timeline_route, methods=["POST"]),
+        # Claim ops (athena gate): saturation, merge (dry-run), logic.
+        Route("/api/statements/saturation", statements_saturation_route, methods=["POST"]),
+        Route("/api/statements/merge", statements_merge_route, methods=["POST"]),
+        Route("/api/statements/logic", statements_logic_route, methods=["POST"]),
         # Living Corpus W3: the conflict ops.
         Route("/api/conflicts/scan", conflicts_scan_route, methods=["POST"]),
         Route("/api/conflicts/list", conflicts_list_route, methods=["POST"]),
@@ -274,6 +285,8 @@ def create_http_app() -> FastAPI:
         # Issue #350: the two coding reads + the event-store health read.
         Route("/api/coding/status", coding_status_route, methods=["GET"]),
         Route("/api/coding/export", coding_export_route, methods=["POST"]),
+        # TAO T1: the registry prompt render op (TD-03).
+        Route("/api/coding/prompt-render", coding_prompt_render_route, methods=["POST"]),
         Route("/api/events/summary", events_summary_route, methods=["GET"]),
         Route("/api/documents", list_documents, methods=["GET"]),
         Route("/api/entities", list_entities, methods=["GET"]),

@@ -1,35 +1,26 @@
 """Setup step implementations (zero-drift split of _setup/install.py).
 
-Subprocess/package/database/model steps, the confirmation prompt, the
-service probes, and the user-config writers. ``install.py`` re-exports
-these so its orchestrators (and the ``install_module.*`` test patches)
-keep working.
-
-Patch seam: the tests patch ``corpus_kb._setup.install.confirm`` /
-``install.check_extensions`` and then call some of these functions
-DIRECTLY (tests/test_f3_fixes.py). Consumers therefore resolve those two
-collaborators through the install module at CALL time, through the
-dynamic resolver in ``setup_common`` (see ``_confirm_fn`` /
-``_check_extensions_fn``), never at import time.
+Steps for subprocesses, packages, the database, models, and configs, plus
+the confirmation prompt and service probes. ``install.py`` re-exports them.
+Tests patch ``install.confirm`` / ``install.check_extensions``; consumers
+resolve both through ``setup_common`` at CALL time, never at import time.
 """
 
 from __future__ import annotations
 
-import importlib
 import platform
 import subprocess
-import sys
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any, cast
 from urllib.parse import urlsplit
 
-import asyncpg
 import httpx
-import yaml
 
-from corpus_kb._setup.install_state import DEFAULT_CONFIG_DIR, DEFAULT_CONFIG_PATH
-from corpus_kb._setup.profiles import load_installer_profiles
+from corpus_kb._setup.config_writeback import config_write_target, write_database_pair
+from corpus_kb._setup.install_state import DEFAULT_CONFIG_PATH
 from corpus_kb._setup.setup_common import install_surface
+from corpus_kb.install_layout import extra_install_command
 from corpus_kb.storage.sql_ident import sql_identifier
 
 # PostgreSQL server extensions required by migrations 004/005.
@@ -49,9 +40,8 @@ _EXTENSION_PACKAGES: dict[str, tuple[str, list[str]]] = {
     "Darwin": ("brew", ["apache-age", "postgresml"]),
 }
 
-# The shipped embedder (qwen3-embedding:4b fills the halfvec(2560)
-# schema column; nomic-embed-text is 768d and every insert fails) plus
-# the default chat model.
+# The shipped embedder (qwen3-embedding:4b fills the halfvec(2560) schema
+# column; nomic-embed-text is 768d and every insert fails) plus the default chat model.
 SETUP_REQUIRED_MODELS = ("qwen3-embedding:4b", "qwen3:4b")
 
 ExtensionMap = dict[str, tuple[bool, str]]
@@ -69,6 +59,10 @@ def _check_extensions_fn() -> Callable[[str], Awaitable[ExtensionMap | None]]:
 
 async def check_postgres(connection_string: str) -> tuple[bool, str]:
     """Try to connect to Postgres with a 3-second timeout."""
+    try:
+        import asyncpg
+    except ImportError:
+        return False, (f"Postgres driver missing. Run: {extra_install_command('postgres')}")
     try:
         conn = await asyncpg.connect(connection_string, timeout=3)
         version = await conn.fetchval("SELECT version()")
@@ -119,6 +113,8 @@ async def check_extensions(connection_string: str) -> ExtensionMap | None:
     None distinguishes "could not check" from "checked and missing" so the
     doctor report never claims an extension is absent when it was never read.
     """
+    import asyncpg
+
     try:
         conn = await asyncpg.connect(connection_string, timeout=3)
     except Exception:
@@ -134,20 +130,16 @@ async def check_extensions(connection_string: str) -> ExtensionMap | None:
     return {name: (name in versions, versions.get(name, "")) for name, _ in EXTENSIONS}
 
 
+# --yes state: when True, confirm() approves every step without a prompt.
+ASSUME_YES = False
+
+
 def confirm(step: str) -> bool:
     """Ask user for explicit confirmation before a mutating step."""
+    if ASSUME_YES:
+        return True
     answer = input(f"{step}\nProceed? [y/N] ").strip().lower()
     return answer in {"y", "yes"}
-
-
-def install_python_deps() -> int:
-    """Run pip install -e .[dev] and return exit code."""
-    print("\n[Step 1/5] Installing Python dependencies...")
-    result = subprocess.run(
-        [sys.executable, "-m", "pip", "install", "-e", ".[dev]"],
-        cwd=".",
-    )
-    return result.returncode
 
 
 def _package_install_cmd(manager: str, package: str) -> list[str]:
@@ -194,6 +186,8 @@ def install_extension_packages(apply: bool) -> int:
 
 async def install_database(conn_str: str, apply: bool) -> int:
     """Create database, install extensions, and run migrations if confirmed."""
+    import asyncpg
+
     print("\n[Step 2/5] PostgreSQL database setup...")
     if not apply or not _confirm_fn()("Create database (if needed) and run migrations."):
         print("  Skipped.")
@@ -211,16 +205,14 @@ async def install_database(conn_str: str, apply: bool) -> int:
         conn = await asyncpg.connect(maintenance_dsn, timeout=5)
         exists = await conn.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", dbname)
         if not exists:
-            statements = {"create_db": "CREATE DATABASE " + sql_identifier(dbname)}
-            await conn.execute(statements["create_db"])
+            await conn.execute("CREATE DATABASE " + sql_identifier(dbname))
             print(f"  Created database {dbname}")
         else:
             print(f"  Database {dbname} already exists")
         await conn.close()
     except Exception as exc:
-        # Deliberate small behavior change (Wave 3): the old message said
-        # "continuing" and let migrations fail later with a confusing error.
-        # Now the failure is recorded and the next step is stated plainly.
+        # Wave 3 behavior change: the old message said "continuing" and let
+        # migrations fail later. Now the failure is recorded, and stated plainly.
         print(f"  ERROR: could not create the database: {exc}")
         print("  The migration step runs next and will fail if the database is missing.")
         print("  Fix the error above, then re-run corpus-kb setup.")
@@ -228,7 +220,6 @@ async def install_database(conn_str: str, apply: bool) -> int:
     # Install AGE + pgml server packages before migrations 004/005 need them.
     ext_rc = install_extension_packages(apply)
 
-    # Run migrations.
     from corpus_kb._setup.migrate import run_migrations
 
     try:
@@ -244,115 +235,70 @@ async def install_database(conn_str: str, apply: bool) -> int:
     return ext_rc
 
 
-def install_ollama_model(model: str, apply: bool) -> int:
-    """Pull recommended Ollama model if confirmed."""
-    print(f"\n[Step 3/5] Ollama model: {model}")
-    if not apply or not _confirm_fn()(f"Pull Ollama model '{model}'."):
-        print("  Skipped.")
-        return 0
-
-    result = subprocess.run(["ollama", "pull", model])
-    return result.returncode
-
-
-# HuggingFace weight ids pre-pulled by setup so the first `ml`-backend
-# ingest never blocks on a download mid-pipeline (plan: Living Corpus W1).
-# Weights ship through huggingface_hub snapshot_download.
-_EXTRACTION_WEIGHTS: tuple[str, ...] = (
-    "fastino/gliner2-large-v1",
-    "knowledgator/gliner-relex-large-v1.0",
-)
+# HuggingFace weight ids pre-pulled by setup: the first `ml`-backend ingest
+# never blocks on a download mid-pipeline (Living Corpus W1). Weights ship
+# through huggingface_hub snapshot_download. The pull step moved into the
+# capability table (moving-parts F1); this module re-exports the name so
+# the historical ``install.<name>`` patch surface keeps working.
 
 
 def install_extraction_weights(apply: bool) -> int:
-    """Pre-pull GLiNER2 + GLiNER-Relex weights if confirmed.
+    """Pre-pull GLiNER2 + GLiNER-Relex weights if confirmed (F1 move)."""
+    from corpus_kb.registry.capabilities.provisions import install_extraction_weights as _moved
 
-    Degrades honestly: no huggingface_hub, no network, or a declined
-    prompt only prints a note. The extraction fallback chain covers a
-    missing model at ingest time.
+    return _moved(apply)
+
+
+def note_home_config(target: Path) -> None:
+    """One honest line when the legacy home config exists; it is never written.
+
+    ``setup`` used to write ``~/.corpus-kb/config.yaml``; the runtime never
+    read it (audit gap 12, F2d). The file now only earns this one line.
     """
-    print("\n[Step 3b/5] Extraction model weights (GLiNER2 + Relex)")
-    # String import: huggingface_hub ships in the [ml] extra, which CI never
-    # installs — importlib keeps pyright and extras-less jobs green.
+    if not DEFAULT_CONFIG_PATH.exists():
+        return
+    print(
+        f"  Note: {DEFAULT_CONFIG_PATH} exists; Corpus-KB does not read it."
+        f" To use its values, merge them into {target}."
+    )
+
+
+def _write_local_config(dsn: str) -> int:
+    """Write the adopted database pair into the config file the runtime reads."""
+    if not dsn:
+        print(f"  No database connection string; {config_write_target()} not written.")
+        return 0
+    target = config_write_target()
+    note_home_config(target)
     try:
-        snapshot_download = importlib.import_module("huggingface_hub").snapshot_download
-    except ImportError:
-        print("  Skipped: huggingface_hub not installed (pip install '.[ml]').")
-        return 0
-    if not apply or not _confirm_fn()(
-        f"Download {len(_EXTRACTION_WEIGHTS)} extraction model weight sets."
-    ):
-        print("  Skipped.")
-        return 0
-    failed = 0
-    for weight_id in _EXTRACTION_WEIGHTS:
-        try:
-            snapshot_download(weight_id)
-            print(f"  OK: {weight_id}")
-        except Exception as exc:
-            failed += 1
-            print(f"  Failed: {weight_id}: {exc}")
-    if failed:
-        print(f"  {failed} weight download(s) failed; ingest will fall back honestly.")
+        print(f"  {write_database_pair(target, 'postgres', dsn)}")
+    except ValueError as exc:
+        print(f"  ERROR: {exc}")
+        return 1
     return 0
 
 
-def write_config(profile: str, config: dict[str, Any], force: bool) -> int:
-    """Write ~/.corpus-kb/config.yaml from detected profile if confirmed."""
-    print("\n[Step 4/5] Writing user config file...")
-    if DEFAULT_CONFIG_PATH.exists() and not force:
-        print(f"  {DEFAULT_CONFIG_PATH} already exists (use --force to overwrite).")
-        return 0
+def write_config(profile: str, config: dict[str, Any], force: bool, dsn: str = "") -> int:
+    """Write the adopted pair into ./config.yaml (F2d: the home writer is gone).
 
-    profiles = load_installer_profiles(config)
-    profile_data = profiles.get(profile, {})
-    # Full passthrough (todo-19 (c)): a fixed whitelist silently dropped any
-    # top-level block it did not name (coding:/research: included) from user
-    # configs. Only the profile's embedding model is overridden.
-    output = {
-        **config,
-        "embedding": {
-            **config.get("embedding", {}),
-            "model": profile_data.get("model", "nomic-embed-text"),
-        },
-    }
-
-    DEFAULT_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    DEFAULT_CONFIG_PATH.write_text(yaml.safe_dump(output, sort_keys=False), encoding="utf-8")
-    print(f"  Wrote {DEFAULT_CONFIG_PATH}")
-    return 0
-
-
-def setup_update_config(config: dict[str, Any], profile: str, apply: bool) -> int:
-    """Update or write ~/.corpus-kb/config.yaml idempotently.
-
-    If a config already exists, merge in the docker-compose connection string and
-    defaults without overwriting profile-specific choices unless --force is used.
+    ``profile``, ``config``, and ``force`` stay in the signature as the
+    historical ``install.write_config`` patch seam.
     """
-    print("\n[Step 6/6] Updating user config file...")
-    # Full passthrough (todo-19 (c)): same rationale as write_config — a fixed
-    # whitelist silently dropped coding:/research: and any later block.
-    output: dict[str, Any] = dict(config)
+    print("\n[Step 4/5] Writing local config file...")
+    return _write_local_config(dsn)
 
+
+def setup_update_config(config: dict[str, Any], profile: str, apply: bool, dsn: str = "") -> int:
+    """The setup config phase: write ./config.yaml through the one writer (F2d).
+
+    ``config`` and ``profile`` stay in the signature as the historical
+    ``install.setup_update_config`` patch seam.
+    """
+    print("\n[Step 6/6] Writing local config file...")
     if not apply:
-        print(f"  (dry run) would write {DEFAULT_CONFIG_PATH}")
-        print(f"  contents profile: {profile}")
+        print(f"  (dry run) would write {config_write_target()}")
         return 0
-
-    if DEFAULT_CONFIG_PATH.exists():
-        print(f"  Merging into existing {DEFAULT_CONFIG_PATH}")
-        existing = yaml.safe_load(DEFAULT_CONFIG_PATH.read_text(encoding="utf-8")) or {}
-        if isinstance(existing, dict):
-            # Preserve user values; only backfill missing top-level sections.
-            for key, value in output.items():
-                if key not in existing:
-                    existing[key] = value
-            output = existing
-
-    DEFAULT_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    DEFAULT_CONFIG_PATH.write_text(yaml.safe_dump(output, sort_keys=False), encoding="utf-8")
-    print(f"  Wrote {DEFAULT_CONFIG_PATH}")
-    return 0
+    return _write_local_config(dsn)
 
 
 def print_next_steps() -> None:

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import functools
-import importlib
 import os
 import socket
 import sys
@@ -11,8 +10,13 @@ import types
 from pathlib import Path
 from urllib.parse import urlparse
 
-import asyncpg
 import pytest
+
+# The F3b differential leg (tests/test_f3b_live_leg.py) reuses the
+# flagship gate's stub world. Re-export the fixture HERE so that module
+# sees it by bare name without importing a fixture as a value (ruff
+# F401/F811 cannot see pytest's fixture resolution).
+from test_surface_parity_deep import parity_env as parity_env
 
 # Pin ``tests`` to this directory BEFORE any test module imports.
 #
@@ -76,6 +80,8 @@ def _postgres_superuser_reason() -> str | None:
     import research_db
 
     async def _connect() -> None:
+        import asyncpg
+
         conn = await asyncpg.connect(research_db.SUPER_DSN, timeout=5)
         await conn.close()
 
@@ -125,6 +131,8 @@ def _ollama_skip_reason() -> str:
 
 def pytest_runtest_setup(item: pytest.Item) -> None:
     """Skip tests that require capabilities unavailable on the current host."""
+    import importlib.util
+
     if "requires_hi_res" in item.keywords:
         if sys.platform == "win32":
             pytest.skip("hi_res requires detectron2, unavailable on native Windows")
@@ -133,6 +141,8 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
         except ImportError:
             pytest.skip("hi_res requires detectron2")
     if "requires_postgres" in item.keywords:
+        if importlib.util.find_spec("asyncpg") is None:
+            pytest.skip("asyncpg not installed (the [postgres] extra is absent)")
         if not _postgres_reachable():
             pytest.skip("Postgres not reachable")
         reason = _postgres_superuser_reason()
@@ -148,6 +158,8 @@ async def pg_pool():
 
     Skips tests if Postgres is not available.
     """
+    import asyncpg
+
     dsn = os.environ.get(
         "CORPUS_KB_DATABASE_URL",
         "postgresql://corpus_user:corpus_pass@localhost:5432/corpus_kb_test",

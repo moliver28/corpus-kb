@@ -28,27 +28,31 @@ export function respond(status: number, body: unknown): MinimalResponse {
 /**
  * One SSE response whose frames arrive as separate stream chunks (the
  * streaming tests assert on the INCREMENTAL rendering between chunks).
- * Each entry is one full SSE frame, ending in its blank line.
+ * Each entry is one full SSE frame, ending in its blank line. A frame
+ * may be a promise: the pull waits for it, so a test can hold a frame
+ * (a gate) until it has asserted the mid-stream view. The pause and the
+ * wait sit BETWEEN frames, so frames land in order and one at a time.
  */
-export function respondSSE(frames: string[], pauseMs = 10): MinimalResponse {
+export function respondSSE(frames: (string | Promise<string>)[], pauseMs = 10): MinimalResponse {
   const encoder = new TextEncoder();
   let index = 0;
   const body = new ReadableStream<Uint8Array>({
-    pull(controller) {
+    async pull(controller) {
       if (index >= frames.length) {
         controller.close();
         return;
       }
-      controller.enqueue(encoder.encode(frames[index]));
+      const frame = await frames[index];
       index += 1;
+      controller.enqueue(encoder.encode(frame));
       // One macrotask per frame: the test can observe partial answers.
-      return new Promise((resolve) => setTimeout(resolve, pauseMs));
+      await new Promise((resolve) => setTimeout(resolve, pauseMs));
     },
   });
   return {
     status: 200,
     headers: { get: (name: string) => (name === "content-type" ? "text/event-stream" : null) },
-    text: async () => frames.join(""),
+    text: async () => (await Promise.all(frames)).join(""),
     body,
   };
 }

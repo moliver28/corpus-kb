@@ -28,13 +28,6 @@
     "licenseTextUrl": "https://opensource.org/licenses/MIT"
   },
   {
-    "name": "asyncpg",
-    "version": "0.32.0",
-    "license": "Apache-2.0",
-    "homepage": "https://pypi.org/project/asyncpg/0.32.0/",
-    "licenseTextUrl": "https://opensource.org/licenses/Apache-2.0"
-  },
-  {
     "name": "attrs",
     "version": "26.1.0",
     "license": "MIT",
@@ -148,9 +141,9 @@
   },
   {
     "name": "filelock",
-    "version": "3.32.7",
+    "version": "4.3.3",
     "license": "MIT",
-    "homepage": "https://pypi.org/project/filelock/3.32.7/",
+    "homepage": "https://pypi.org/project/filelock/4.3.3/",
     "licenseTextUrl": "https://opensource.org/licenses/MIT"
   },
   {
@@ -357,13 +350,6 @@
     "licenseTextUrl": null
   },
   {
-    "name": "pgvector",
-    "version": "0.5.1",
-    "license": "MIT",
-    "homepage": "https://pypi.org/project/pgvector/0.5.1/",
-    "licenseTextUrl": "https://opensource.org/licenses/MIT"
-  },
-  {
     "name": "pillow",
     "version": "13.0.0",
     "license": "MIT-CMU",
@@ -383,27 +369,6 @@
     "license": "BSD-3-Clause",
     "homepage": "https://pypi.org/project/psutil/7.2.2/",
     "licenseTextUrl": "https://opensource.org/licenses/BSD-3-Clause"
-  },
-  {
-    "name": "psycopg",
-    "version": "3.3.6",
-    "license": "LGPL-3.0-only",
-    "homepage": "https://pypi.org/project/psycopg/3.3.6/",
-    "licenseTextUrl": null
-  },
-  {
-    "name": "psycopg-binary",
-    "version": "3.3.6",
-    "license": "LGPL-3.0-only",
-    "homepage": "https://pypi.org/project/psycopg-binary/3.3.6/",
-    "licenseTextUrl": null
-  },
-  {
-    "name": "psycopg-pool",
-    "version": "3.3.3",
-    "license": "LGPL-3.0-only",
-    "homepage": "https://pypi.org/project/psycopg-pool/3.3.3/",
-    "licenseTextUrl": null
   },
   {
     "name": "pycparser",
@@ -673,9 +638,9 @@
   },
   {
     "name": "unstructured",
-    "version": "0.27.34",
+    "version": "0.27.39",
     "license": "Apache-2.0",
-    "homepage": "https://pypi.org/project/unstructured/0.27.34/",
+    "homepage": "https://pypi.org/project/unstructured/0.27.39/",
     "licenseTextUrl": "https://opensource.org/licenses/Apache-2.0"
   },
   {

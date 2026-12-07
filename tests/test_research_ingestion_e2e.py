@@ -22,12 +22,14 @@ database, no Ollama.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
-import asyncpg
 import httpx
 import pytest
 from test_ingest_integrity import _FakePool, _LockConn
+
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.tools.ingest_tools import ingest_file, ingest_url
 from corpus_kb.utils.models import Chunk
@@ -484,7 +486,7 @@ async def test_late_chunking_engages_on_real_strategy_spans(
     plan = IngestEmbeddingPlan(
         mode=LATE_CHUNKING_MODE, embedder=fake, spans_provider=recording_spans_provider
     )
-    monkeypatch.setattr(embedder_selection, "_late_embedder_singleton", None)
+    monkeypatch.setattr(embedder_selection, "_late_embedder_singletons", {})
     monkeypatch.setattr(ingest_embed, "select_ingest_embedder", lambda config, pool=None: plan)
 
     from pptx_factory import make_research_deck

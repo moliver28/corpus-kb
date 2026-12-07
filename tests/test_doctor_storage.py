@@ -89,6 +89,40 @@ def test_lock_check_fails_with_holder_when_locked(tmp_path: Path) -> None:
     assert "server" in check.detail.lower()
 
 
+def test_lock_check_names_the_holder_pid(tmp_path: Path) -> None:
+    """Issue #638: the driver's holder PID lands in the check detail.
+
+    DuckDB names the holder as "(PID 12345)" in its lock text (Windows
+    and POSIX). The status verb compares that PID against the study's
+    own server PID, so the doctor must surface it.
+    """
+    path = tmp_path / "kb.duckdb"
+    duckdb.connect(str(path)).close()
+
+    def locked(_path: str) -> None:
+        raise duckdb.IOException(
+            f'Cannot open file "{path}": being used by another process.\n'
+            "File is already open in python.exe (PID 4321)"
+        )
+
+    check = duckdb_lock_check(str(path), opener=locked)
+    assert check.status == STATUS_FAIL
+    assert "The holder is PID 4321." in check.detail
+
+
+def test_lock_check_omits_the_pid_line_when_none_named(tmp_path: Path) -> None:
+    """A lock text without a PID keeps the old detail, no PID line."""
+    path = tmp_path / "kb.duckdb"
+    duckdb.connect(str(path)).close()
+
+    def locked(_path: str) -> None:
+        raise duckdb.IOException("Could not set lock: conflicting lock")
+
+    check = duckdb_lock_check(str(path), opener=locked)
+    assert check.status == STATUS_FAIL
+    assert "PID" not in check.detail
+
+
 def test_lock_check_reports_unopenable_file(tmp_path: Path) -> None:
     path = tmp_path / "kb.duckdb"
     path.write_text("not a database", encoding="utf-8")
@@ -268,9 +302,9 @@ def test_resolved_backend_env_wins(monkeypatch: pytest.MonkeyPatch) -> None:
     assert resolved_backend({"database": {"backend": "postgres"}}) == "duckdb"
 
 
-def test_resolved_backend_defaults_postgres(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_resolved_backend_defaults_duckdb(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CORPUS_KB_DATABASE_BACKEND", raising=False)
-    assert resolved_backend({}) == "postgres"
+    assert resolved_backend({}) == "duckdb"
 
 
 @pytest.mark.asyncio

@@ -39,7 +39,7 @@ MAX_CAVEATS = 5
 class TableColumn(BaseModel):
     """One declared column: name, machine type, description, unit."""
 
-    model_config = {"extra": "forbid"}
+    model_config = {"extra": "forbid", "frozen": True}
 
     name: str
     type: str
@@ -50,7 +50,7 @@ class TableColumn(BaseModel):
 class OutputTable(BaseModel):
     """The declared contract for one method's result rows."""
 
-    model_config = {"extra": "forbid"}
+    model_config = {"extra": "forbid", "frozen": True}
 
     columns: list[TableColumn]
     order_by: list[str]

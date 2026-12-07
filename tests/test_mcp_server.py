@@ -4,7 +4,7 @@ The gate proves four things, all offline (stub pool, no Ollama, no
 subprocess, no stdio):
 
   1. The server builds, and every catalogue MCP surface plus every
-     ``surface_registry`` MCP row is a registered tool — the EXCLUDE set
+     ``registry.surfaces`` MCP row is a registered tool — the EXCLUDE set
      stays empty or carries a reason.
   2. The advertised parameter schema comes from the shared function's
      real signature (catalogue ParamSpec names, honest defaults).
@@ -36,7 +36,7 @@ from corpus_kb.contracts import OPERATIONS
 from corpus_kb.contracts.model import MCP, surfaces_of
 from corpus_kb.mcp_server import build_mcp_server, run_stdio_server
 from corpus_kb.mcp_tools import EXCLUDED_TOOLS, build_wrapper, resolve_function
-from corpus_kb.surface_registry import SURFACES
+from corpus_kb.registry.surfaces import SURFACES
 
 CV = "11111111-1111-1111-1111-111111111111"
 PROJECT_ID = "44444444-4444-4444-4444-444444444444"
@@ -136,10 +136,13 @@ async def test_every_declared_mcp_tool_is_registered() -> None:
     # export, events_summary),
     # +1 for the #202 bulk re-embed (ingest_reingest),
     # +3 for the wave-4 UXR methods (survey_openend_codes,
-    # usability_severity, emotion_tag) == 103. The set under
-    # the pin is the catalogue/registry UNION, so a tool added without a row
-    # (or dropped without one) fails here too.
-    assert len(registered) == len(catalogue_mcp | registry_mcp) == 105
+    # usability_severity, emotion_tag),
+    # +1 TAO T1 for the registry prompt render (prompt_render),
+    # +3 for the athena claim ops (statements_saturation, statements_merge,
+    # statements_logic) == 112. The
+    # set under the pin is the catalogue/registry UNION, so a tool added
+    # without a row (or dropped without one) fails here too.
+    assert len(registered) == len(catalogue_mcp | registry_mcp) == 112
 
 
 async def test_exclude_set_stays_empty_or_reasoned() -> None:

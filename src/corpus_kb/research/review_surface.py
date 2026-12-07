@@ -21,10 +21,11 @@ review surface is the single named entry point.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.handlers.research_handler import ResearchHandler
 from corpus_kb.research.review_routing import (

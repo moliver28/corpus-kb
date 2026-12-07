@@ -11,7 +11,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from corpus_kb._setup.install_state import DEFAULT_CONFIG_PATH, INSTALL_PHASES
+from corpus_kb._setup.config_writeback import config_write_target
+from corpus_kb._setup.deps_install import package_install_command
+from corpus_kb._setup.install_state import INSTALL_PHASES
 from corpus_kb._setup.setup_steps import SETUP_REQUIRED_MODELS
 
 
@@ -108,9 +110,21 @@ def _print_stack_step(
     print(f"  services: postgres ({conn_str})")
 
 
-def _print_phase_steps(total: int, completed: list[str], conn_str: str, profile: str) -> None:
+def _print_phase_steps(
+    total: int,
+    completed: list[str],
+    conn_str: str,
+    profile: str,
+    with_dev: bool = False,
+) -> None:
     """Steps 4-8: deps, migrations, extensions, weights, config."""
-    _step(4, total, "Install Python dependencies", False, "run: pip install -e .[dev]")
+    _step(
+        4,
+        total,
+        "Install Python dependencies",
+        False,
+        f"run: {package_install_command(with_dev)}",
+    )
     if "python" in completed:
         print("  status: already completed; will be skipped")
 
@@ -147,9 +161,9 @@ def _print_phase_steps(total: int, completed: list[str], conn_str: str, profile:
     _step(
         8,
         total,
-        "Write/update user config file",
+        "Write the local config file",
         False,
-        f"write {DEFAULT_CONFIG_PATH} (profile: {profile})",
+        f"write {config_write_target()}",
     )
     if "config" in completed:
         print("  status: already completed; will be skipped")
@@ -161,6 +175,7 @@ def setup_print_dry_run_steps(
     profile: str,
     build_local: bool = False,
     state: dict[str, Any] | None = None,
+    with_dev: bool = False,
 ) -> None:
     """Print the exact steps the setup command would execute.
 
@@ -182,7 +197,7 @@ def setup_print_dry_run_steps(
 
     _print_pull_steps(total, completed, compose_pull_cmd, build_local)
     _print_stack_step(total, completed, compose_up_cmd, conn_str, build_local)
-    _print_phase_steps(total, completed, conn_str, profile)
+    _print_phase_steps(total, completed, conn_str, profile, with_dev=with_dev)
 
     print("\nThis was a dry run. Re-run without --dry-run to make changes.")
     print("========================\n")

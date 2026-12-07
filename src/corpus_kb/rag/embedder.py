@@ -1,7 +1,8 @@
 """Embedders for Corpus-KB.
 
 OllamaEmbedder: calls a local Ollama instance, caching results in memory.
-PgmlEmbedder: calls PostgresML for in-database embeddings.
+PgmlEmbedder: calls PostgresML for in-database embeddings (the class
+lives in ``embedder_pgml.py``; this module re-exports it).
 FakeEmbedder: deterministic embedder for CI / degraded mode.
 
 On connection failure all embedders log a warning and return zero-vectors
@@ -16,9 +17,8 @@ import time
 from collections import OrderedDict
 from typing import Any, Protocol, cast, runtime_checkable
 
-import asyncpg
 import httpx
-from ollama import Client
+from ollama import Client, ResponseError
 from ollama._types import EmbedResponse
 
 from corpus_kb.dimensions import EMBEDDING_DIMENSIONS
@@ -31,6 +31,9 @@ from .embedder_cache import sha256_key as _sha256_key
 from .embedder_math import _slice_normalize as _slice_normalize
 from .embedder_math import assert_unit_or_zero as assert_unit_or_zero
 from .embedder_math import l2_normalize as l2_normalize
+from .embedder_pgml import PgmlEmbedder as PgmlEmbedder
+from .embedder_pgml import _int_or_default
+from .embedder_pgml import _str_or_default as _str_or_default
 from .embedder_usage import EmbedUsage, summarize_usage
 from .model_profiles import native_dimensions
 
@@ -326,6 +329,21 @@ class OllamaEmbedder:
             )
             self.last_note = f"Ollama call failed at {self.base_url}; returning zero vectors."
             return [[0.0] * self.dimensions for _ in texts]
+        # ResponseError is Ollama's typed refusal (a missing model answers
+        # 404): degrade like an outage, with the note naming the pull and
+        # the re-embed path (design F5h). The raw refusal lands in the log.
+        except ResponseError as exc:
+            logger.warning(
+                "Ollama refused the embed call for model %s: %s",
+                self.model,
+                exc.error,
+            )
+            self.last_note = (
+                f"Ollama has no model {self.model}. "
+                f"Run: corpus-kb models pull {self.model}. "
+                "Then re-embed degraded chunks: corpus-kb ingest --reembed."
+            )
+            return [[0.0] * self.dimensions for _ in texts]
 
         # Honest usage accounting (issue #198): keep what the response
         # reported; a missing count stays None (unknown, not zero).
@@ -352,88 +370,6 @@ class OllamaEmbedder:
         if not self.query_instruction:
             return text
         return instruct(text)
-
-
-def _str_or_default(config: dict[str, Any], key: str, default: str) -> str:
-    value = config.get(key, default)
-    return str(value) if value is not None else default
-
-
-def _int_or_default(config: dict[str, Any], key: str, default: int) -> int:
-    value = config.get(key, default)
-    if isinstance(value, int):
-        return value
-    if isinstance(value, str):
-        return int(value)
-    return default
-
-
-class PgmlEmbedder:
-    """Embedder that calls PostgresML for in-database embeddings.
-
-    Sends each sub-batch of at most ``batch_size`` texts in a single
-    ``SELECT * FROM pgml.embed($1, $2::text[])`` call via asyncpg.
-    On connection failure logs a warning and returns zero-vectors.
-    """
-
-    DEFAULT_BATCH_SIZE = 100
-    MAX_BATCH_SIZE = 100
-
-    def __init__(
-        self,
-        config: dict[str, Any] | None = None,
-        pool: asyncpg.Pool | None = None,
-    ) -> None:
-        self._config = config or load_config()
-        embedding = cast(dict[str, Any], self._config.get("embedding", {}))
-        self.model = _str_or_default(embedding, "model", DEFAULT_EMBEDDING_MODEL)
-        self.dimensions = _int_or_default(embedding, "dimensions", DEFAULT_EMBEDDING_DIMENSIONS)
-        raw_batch_size = _int_or_default(embedding, "batch_size", self.DEFAULT_BATCH_SIZE)
-        self.batch_size = max(1, min(self.MAX_BATCH_SIZE, raw_batch_size))
-        self._pool = pool
-
-    async def embed(self, text: str) -> list[float]:
-        """Return a single embedding vector for ``text``."""
-        result = await self.embed_batch([text])
-        return result[0]
-
-    async def embed_batch(self, texts: list[str]) -> list[list[float]]:
-        """Return embedding vectors for ``texts`` via PostgresML.
-
-        One SQL round-trip per sub-batch of at most ``batch_size`` texts;
-        the whole sub-batch is sent as a single TEXT[] array parameter.
-        Falls back to zero-vectors on connection failure.
-        """
-        if not texts:
-            return []
-        if self._pool is None:
-            logger.warning("PgmlEmbedder has no pool; returning zero vectors.")
-            return [[0.0] * self.dimensions for _ in texts]
-
-        results: list[list[float]] = []
-        try:
-            async with self._pool.acquire() as conn:
-                for start in range(0, len(texts), self.batch_size):
-                    batch = texts[start : start + self.batch_size]
-                    rows = await conn.fetch(
-                        "SELECT * FROM pgml.embed($1, $2::text[])",
-                        self.model,
-                        batch,
-                    )
-                    if len(rows) != len(batch):
-                        logger.warning(
-                            "pgml.embed returned %d rows for %d texts; "
-                            "returning zero vectors for this sub-batch.",
-                            len(rows),
-                            len(batch),
-                        )
-                        results.extend([[0.0] * self.dimensions for _ in batch])
-                        continue
-                    results.extend(list(row["embed"]) for row in rows)
-        except Exception as exc:
-            logger.warning("PostgresML embed failed: %s; returning zero vectors.", exc)
-            return [[0.0] * self.dimensions for _ in texts]
-        return results
 
 
 class FakeEmbedder:

@@ -458,32 +458,30 @@ async def test_respond_raised_corpus_error_uses_its_status() -> None:
 
 
 def test_fusion_error_helper_raises_migration_missing() -> None:
-    """The shared fusion failure is typed, names migration 006, gives a fix.
+    """The migration_missing type stays typed and mapped after W3-f.
 
-    The type lives in ``search_settings.missing_rrf_fusion_error`` — the one
-    source both fusion call sites delegate to.
+    W3-f removed the last raiser with the fusion SQL round trip; the type
+    lives on in errors.py as taxonomy vocabulary (string-keyed map).
     """
-    from corpus_kb.research import search_settings
-
-    source = inspect.getsource(search_settings)
-    assert "MigrationMissingError" in source
-    assert "corpus.rrf_fusion()" in source
-    assert "corpus-kb setup" in source
+    assert "migration_missing" in ERROR_MAP
+    source = inspect.getsource(MigrationMissingError)
+    assert 'error_type = "migration_missing"' in source
+    assert 'ERROR_MAP["migration_missing"]' in source
 
 
 def test_fusion_call_sites_delegate_to_the_shared_helper() -> None:
-    """The remaining SQL fusion call site delegates, and never restates.
+    """No fusion SQL anywhere; both call sites use the in-process port.
 
-    research/retrieval still calls corpus.rrf_fusion in SQL, so its missing-
-    function failure must go through the shared helper. The query handler
-    fuses in Python (handlers/query_fusion.py) — it carries no fusion SQL
-    and therefore no fusion error path at all."""
+    The query handler fuses in Python (handlers/query_fusion.py) and, since
+    W3-f, research/retrieval fuses through the same port — no call site
+    issues ``corpus.rrf_fusion`` SQL or carries the removed helper."""
     from corpus_kb.handlers import query_handler
     from corpus_kb.research import retrieval
 
-    assert "missing_rrf_fusion_error(exc)" in inspect.getsource(retrieval)
-    assert "MigrationMissingError" not in inspect.getsource(retrieval)
-    # The handler port has neither the helper nor the SQL function call.
+    retrieval_source = inspect.getsource(retrieval)
+    assert "FROM corpus.rrf_fusion" not in retrieval_source
+    assert "missing_rrf_fusion_error" not in retrieval_source
+    assert "rrf_fuse" in retrieval_source
     assert "missing_rrf_fusion_error" not in inspect.getsource(query_handler)
     assert "FROM corpus.rrf_fusion" not in inspect.getsource(query_handler)
 

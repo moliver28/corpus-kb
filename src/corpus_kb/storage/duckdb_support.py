@@ -18,8 +18,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeAlias
 from urllib.parse import unquote, urlparse
 
-import asyncpg
-
 from corpus_kb.errors import (
     ConfigError,
     ConflictError,
@@ -28,6 +26,7 @@ from corpus_kb.errors import (
 )
 
 if TYPE_CHECKING:  # function-local at runtime (program rule 9: deptry-visible)
+    import asyncpg
     import duckdb
 
 #: The module's cross-module surface. The names below are consumed by
@@ -45,10 +44,10 @@ __all__ = [
     "vector_literal",
 ]
 
-#: The gateway row type: asyncpg's Record on Postgres, key-and-position
-#: dicts on DuckDB. Lives here so both drivers and the re-exports in
-#: ``gateway.py`` share one definition without an import cycle.
-Row: TypeAlias = asyncpg.Record | dict[str, Any]
+#: The gateway row type: asyncpg's Record on Postgres (a forward
+#: reference: the DuckDB path imports this module without asyncpg),
+#: key-and-position dicts on DuckDB. One definition, no import cycle.
+Row: TypeAlias = "asyncpg.Record | dict[str, Any]"
 
 MAX_TRANSACTION_ATTEMPTS = 5
 _BACKOFF_SECONDS = 0.025
@@ -99,7 +98,9 @@ def duckdb_conn_string_to_path(conn_string: str) -> str:
     """Convert a ``duckdb:///`` connection string to a plain OS path.
 
     DuckDB does not parse URLs and would treat the whole string as a file
-    name, so the scheme is stripped here. Accepts a plain path too.
+    name, so the scheme is stripped here; a plain path passes through.
+    One family with ``duckdb_dsn_to_path``: 3 slashes = CWD-relative,
+    4 slashes = POSIX-absolute, Windows drive letters = absolute.
     """
     normalized = conn_string.replace("\\", "/")
     if "://" not in normalized:
@@ -108,12 +109,10 @@ def duckdb_conn_string_to_path(conn_string: str) -> str:
     if parsed.scheme != "duckdb" or parsed.netloc:
         raise ValidationError(f"Unsupported connection string scheme: {parsed.scheme!r}")
     path = unquote(parsed.path)
-    if re.match(r"^/[A-Za-z]:(/|$)", path):
-        path = path[1:]  # Windows drive letter: strip the URL's leading slash
-    if path.startswith("/") and path[1:].startswith(":memory:"):
-        path = path[1:]  # in-memory: duckdb would otherwise join the cwd drive
-    while path.startswith("//"):
-        path = path[1:]
+    if path.startswith("//"):
+        path = "/" + path.lstrip("/")  # 4-slash form: POSIX-absolute keeps one slash
+    elif path.startswith("/"):
+        path = path[1:]  # 3-slash form: drive letters absolute, the rest CWD-relative
     return path
 
 
@@ -128,11 +127,11 @@ def events_sidecar_path(conn_str: str) -> str:
 
     ONE derivation for the runtime app, the server wiring, and the
     migrate-data legs: 'duckdb:///C:/x.duckdb' and the bare path
-    'C:/x.duckdb' both map to 'C:/x.duckdb.events.db' (OS separators).
-    ':memory:' stays the library's in-memory mode. The guard refuses a
-    connection string that already names the sidecar: that file IS the
-    event store, so opening it as the analytics database would clobber
-    the store (and the reverse order bricks the gateway).
+    'C:/x.duckdb' both map to 'C:/x.duckdb.events.db' (OS separators);
+    a relative DSN stays CWD-relative, beside its analytics file.
+    ':memory:' stays the in-memory mode. The guard refuses a string
+    that already names the sidecar: that file IS the event store, so
+    opening it as the analytics database would clobber the store.
     """
     base = duckdb_conn_string_to_path(conn_str)
     if base == ":memory:":

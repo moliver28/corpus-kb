@@ -70,3 +70,43 @@ def test_demo_corpus_copies_match_the_checkout_corpus() -> None:
         shipped_bytes = (DEMO_CORPUS_PACKAGE_DIR / name).read_bytes()
         canonical_bytes = (DEMO_CORPUS_REPO_DIR / name).read_bytes()
         assert shipped_bytes == canonical_bytes, name
+
+
+# ---------------------------------------------------------------------------
+# Packaged ingest resources (issue #677): the ontology and the claim
+# templates resolve to the packaged copies outside a checkout, so both
+# must ship and both must stay byte-equal to the checkout-root files.
+# ---------------------------------------------------------------------------
+
+ONTOLOGY_PACKAGE_FILE = PACKAGE / "config" / "ontology.yaml"
+ONTOLOGY_REPO_FILE = REPO / "config" / "ontology.yaml"
+TEMPLATES_PACKAGE_DIR = PACKAGE / "config" / "claim_templates"
+TEMPLATES_REPO_DIR = REPO / "config" / "claim_templates"
+
+
+def test_ingest_resources_are_declared_package_data() -> None:
+    """The ontology and claim template globs must stay in the package data."""
+    patterns = _package_data_patterns()
+    assert "config/*.yaml" in patterns
+    assert "config/claim_templates/*.yaml" in patterns
+
+
+def test_packaged_ontology_matches_the_checkout_file() -> None:
+    """The packaged ontology copy must stay byte-equal to the checkout file."""
+    assert ONTOLOGY_REPO_FILE.is_file(), "config/ontology.yaml is missing"
+    assert ONTOLOGY_PACKAGE_FILE.is_file(), "src/corpus_kb/config/ontology.yaml is missing"
+    assert ONTOLOGY_PACKAGE_FILE.read_bytes() == ONTOLOGY_REPO_FILE.read_bytes(), (
+        "src/corpus_kb/config/ontology.yaml differs from config/ontology.yaml"
+    )
+
+
+def test_packaged_claim_templates_match_the_checkout_files() -> None:
+    """Shipped templates must mirror config/claim_templates name-for-name."""
+    shipped = sorted(path.name for path in TEMPLATES_PACKAGE_DIR.glob("*.yaml"))
+    canonical = sorted(path.name for path in TEMPLATES_REPO_DIR.glob("*.yaml"))
+    assert canonical, "config/claim_templates must hold the canonical template files"
+    assert shipped == canonical
+    for name in canonical:
+        shipped_bytes = (TEMPLATES_PACKAGE_DIR / name).read_bytes()
+        canonical_bytes = (TEMPLATES_REPO_DIR / name).read_bytes()
+        assert shipped_bytes == canonical_bytes, name

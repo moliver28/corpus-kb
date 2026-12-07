@@ -25,7 +25,7 @@ from types import ModuleType
 
 import pytest
 
-from corpus_kb import surface_registry as reg
+from corpus_kb.registry import surfaces as reg
 from corpus_kb.surface_registry_parity import (
     TRANSPORT_ALLOWLIST,
     assert_full_surface_parity,
@@ -291,8 +291,8 @@ def test_doctor_surface_parity_check_green() -> None:
 
 
 def test_doctor_surface_parity_check_red_on_gap(monkeypatch: pytest.MonkeyPatch) -> None:
-    from corpus_kb import surface_registry as reg
     from corpus_kb._setup import doctor_research as dr
+    from corpus_kb.registry import surfaces as reg
 
     stripped = tuple(
         reg.Surface(

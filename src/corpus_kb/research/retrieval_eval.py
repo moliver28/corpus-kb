@@ -126,7 +126,7 @@ async def _run_arm(
         return _ranked_unit_ids(dense)
     if arm == "fts":
         return _ranked_unit_ids(fts)
-    fused = await _rrf(conn, dense, fts, depth, rrf_k, duck)
+    fused = _rrf(dense, fts, depth, rrf_k)
     if arm == "rrf":
         return _ranked_unit_ids(fused)
     if reranker is None or not fused:

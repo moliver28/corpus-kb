@@ -110,6 +110,11 @@ def build_contradiction_prompt(a: str, b: str) -> str:
     return _CONTRADICTION_PROMPT.format(a=a, b=b)
 
 
+def build_pairwise_prompt(premise: str, hypothesis: str) -> str:
+    """The locked pairwise entailment prompt; hypothesis rides verbatim."""
+    return _CLASSIFY_PROMPT.format(premise=premise, hypothesis=hypothesis)
+
+
 def build_batch_classification_prompt(premise: str, statements: dict[str, str]) -> str:
     """The locked one-text, many-hypothesis judgment prompt.
 

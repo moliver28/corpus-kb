@@ -15,6 +15,7 @@ check lives with the other requires_postgres suites).
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from typing import cast
 
 import pytest
@@ -460,23 +461,41 @@ def test_retrieval_settings_ship_no_return_top_k() -> None:
     assert settings == load_retrieval_settings({})
 
 
-def test_research_rrf_call_carries_settings_rrf_k() -> None:
-    """U45 finding 2: the research fusion arms pass ``search.rrf_k`` through
-    to corpus.rrf_fusion — the module-level RRF_K = 60 constant is gone."""
-    import asyncio
+def test_research_rrf_call_carries_settings_rrf_k(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """U45 finding 2: the research fusion passes ``retrieval.rrf_k`` through
+    to the fusion call — the module-level RRF_K = 60 constant is gone.
 
+    W3-f: the fusion is the in-process port, so the recorded call is the
+    ``rrf_fuse`` invocation in retrieval's namespace."""
+    import corpus_kb.research.retrieval as retrieval_module
+    from corpus_kb.handlers.query_fusion import FusedRow, RowLike
+    from corpus_kb.handlers.query_fusion import rrf_fuse as real_fuse
     from corpus_kb.research.retrieval import _rrf
 
-    class _FusionConn:
-        def __init__(self) -> None:
-            self.args: tuple[object, ...] | None = None
+    rrf_ks: list[int] = []
 
-        async def fetch(self, sql: str, *args: object) -> list[dict[str, object]]:
-            self.args = args
-            return []
+    def recording_fuse(
+        lexical: Sequence[RowLike],
+        dense: Sequence[RowLike],
+        *,
+        k: int,
+        rrf_k: int = 60,
+    ) -> list[FusedRow]:
+        rrf_ks.append(rrf_k)
+        return real_fuse(lexical, dense, k=k, rrf_k=rrf_k)
 
-    dense = [{"chunk_id": "u1", "text": "t", "source": "", "doc_id": "d1", "score": 0.9}]
-    conn = _FusionConn()
-    fused = asyncio.run(_rrf(conn, dense, [], 100, 42))  # type: ignore[arg-type]
-    assert fused == []
-    assert conn.args is not None and conn.args[3] == 42
+    monkeypatch.setattr(retrieval_module, "rrf_fuse", recording_fuse)
+    dense = [
+        {
+            "chunk_id": "6f6f6f6f-6f6f-6f6f-6f6f-6f6f6f6f6f61",
+            "text": "t",
+            "source": "",
+            "doc_id": "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
+            "score": 0.9,
+        }
+    ]
+    fused = _rrf(dense, [], 100, 42)
+    assert fused
+    assert rrf_ks == [42]

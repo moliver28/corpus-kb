@@ -30,11 +30,14 @@ import contextlib
 import os
 import re
 from pathlib import Path
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
-import asyncpg
 import pytest
 import research_db
+
+if TYPE_CHECKING:
+    import asyncpg
 
 pytestmark = pytest.mark.requires_postgres
 
@@ -63,6 +66,8 @@ _SKIP_AT_BOOTSTRAP = _EXTENSION_GATED | {"044_ingest_ledger_doc_repair.sql"}
 
 async def _drop_db() -> None:
     """Best-effort drop through the admin DSN; never masks a skip."""
+    import asyncpg
+
     admin = await asyncpg.connect(research_db.super_dsn_for("postgres"))
     try:
         statements = {"drop": f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)'}
@@ -72,6 +77,8 @@ async def _drop_db() -> None:
 
 
 async def _bootstrap() -> None:
+    import asyncpg
+
     await _drop_db()
     admin = await asyncpg.connect(research_db.super_dsn_for("postgres"))
     try:
@@ -90,7 +97,7 @@ async def _bootstrap() -> None:
     conn = await asyncpg.connect(DSN)
     try:
         await conn.execute(SCHEMA_SQL.read_text(encoding="utf-8"))
-        from corpus_kb._setup.migrate import ensure_migrations_table
+        from corpus_kb._setup.migrate_postgres import ensure_migrations_table
 
         await ensure_migrations_table(conn)
         for path in sorted(MIGRATIONS.iterdir()):
@@ -160,6 +167,8 @@ async def _force_flags(conn: asyncpg.Connection) -> dict[str, bool]:
 
 
 async def test_ledger_repair_repoints_and_is_idempotent() -> None:
+    import asyncpg
+
     try:
         await _bootstrap()
     except (OSError, asyncpg.PostgresError) as exc:

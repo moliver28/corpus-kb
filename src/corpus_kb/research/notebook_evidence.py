@@ -18,10 +18,11 @@ ranking of the pinned run decorates each entry with ``review_priority`` /
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any, Protocol, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast
 from uuid import UUID
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.research.notebook_pinning import (
     _conformal_per_unit,

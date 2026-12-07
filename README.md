@@ -2,7 +2,7 @@
 
 **A local NLP engine for files, transcripts, and code. Ingest, search, ask, extract, and code. No cloud.**
 
-Corpus-KB serves three kinds of users. Non-coders get a browser UI. Novice coders get a CLI with a guided quickstart. Expert researchers get a qualitative-coding pipeline, an OpenAI-compatible API, and MCP tools for coding agents. Everything runs on your machine. Postgres stores the data by default; DuckDB is the single-file local engine ([Storage backends](docs/STORAGE-BACKENDS.md)). Ollama or PostgresML generates embeddings. One server exposes the catalogue over MCP stdio, HTTP, and a JSON-RPC socket. An OpenAI-compatible adapter serves `/v1` chat and embeddings. See [Editor integration](#editor-integration).
+Corpus-KB serves three kinds of users. Non-coders get a browser UI. Novice coders get a CLI with a guided quickstart. Expert researchers get a qualitative-coding pipeline, an OpenAI-compatible API, and MCP tools for coding agents. Everything runs on your machine. DuckDB is the shipped default (one local file, no Docker); Postgres is opt-in ([Storage backends](docs/STORAGE-BACKENDS.md)). Ollama or PostgresML generates embeddings. One server exposes the catalogue over MCP stdio, HTTP, and a JSON-RPC socket. An OpenAI-compatible adapter serves `/v1` chat and embeddings. See [Editor integration](#editor-integration).
 
 ---
 
@@ -15,14 +15,21 @@ Pick the path that fits you. Both end at the same working system.
 Install [pipx](https://pipx.pypa.io/) first if you do not have it. Then:
 
 ```bash
-pipx install corpus-kb
+pipx install "corpus-kb[duckdb]"
 corpus-kb quickstart
 corpus-kb demo-kb
 ```
 
 No repo clone is needed. `quickstart` checks your machine and names any
-missing piece. `demo-kb` loads a small sample library, so search works
-right away.
+missing piece. It offers the local DuckDB file first (no Docker). The
+Postgres path needs the `[postgres]` extra instead
+(`pip install "corpus-kb[postgres]"`). `demo-kb` loads a small sample
+library, so search works right away.
+
+Models self-provision. `corpus-kb models list` shows every
+model with its RAM and disk cost; `corpus-kb models pull embedding`
+fetches one (downloads resume); `corpus-kb models use embedding`
+switches the config after a width check.
 
 Three downloads come first:
 
@@ -42,7 +49,7 @@ for answers. The setup pulls each download for you.
 The browser UI needs the repo. First install the package:
 
 ```bash
-pip install -e .
+pip install -e ".[duckdb]"
 ```
 
 Then build the browser app once. You need Node 24 and pnpm for this

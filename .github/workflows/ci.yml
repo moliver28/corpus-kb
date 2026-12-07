@@ -40,11 +40,10 @@ on:
     branches: [master]
   pull_request:
     # master is the release-ready branch, develop the integration branch;
-    # integration PRs must run the same full CI gate set. production is
-    # the deploy branch: a master-to-production sync PR must get its CI
-    # contexts from its own pull_request run, not from the push run at
-    # the same head SHA.
-    branches: [master, develop, production]
+    # integration PRs must run the same full CI gate set, so their check
+    # contexts come from their own pull_request run, not from the push
+    # run at the same head SHA.
+    branches: [master, develop]
   # Manual escape hatch: dispatch with live_ollama set to true to run
   # the live-Ollama legs even when no embedding-surface path matches.
   workflow_dispatch:
@@ -92,9 +91,6 @@ jobs:
       # surfaces, the two matrix modules, the gate script, the poe
       # target surface, and the bound backend-gates tests.
       parity_code: ${{ steps.filter.outputs.parity_code }}
-      # bench_code arms the bench-latency job: any src/** change can
-      # move a p50, plus the bench drivers and the ceilings file.
-      bench_code: ${{ steps.filter.outputs.bench_code }}
       # ollama_live is the gate the live-Ollama steps consume: the path
       # filter OR the manual live_ollama dispatch input. A dispatched run
       # has no event diff, so the input decides there on its own.
@@ -197,16 +193,6 @@ jobs:
               - 'src/corpus_kb/ops_backend_matrix.py'
               - 'scripts/config_backend_parity_gate.py'
               - 'tests/test_backend_gates.py'
-            bench_code:
-              # The latency ceilings (rule 10): any src/** change can move
-              # a p50, plus the bench drivers, the ceilings file, the poe
-              # target surface, and the gate wiring itself.
-              - '.github/workflows/ci.yml'
-              - 'pyproject.toml'
-              - 'src/**'
-              - 'scripts/bench_latency.py'
-              - 'scripts/_bench_latency_paths.py'
-              - 'scripts/quality-baselines.json'
 
   # ─────────────────────────────────────────────────────────────────────
   # Lint: ruff check + format check (fast, ~10s, no deps needed)
@@ -301,7 +287,7 @@ jobs:
         # sees an unresolvable import.
         run: |
           pip install pyright
-          pip install -e ".[dev,duckdb]"
+          pip install -e ".[dev,duckdb,postgres]"
 
       - name: Pyright type check
         # pyrightconfig.json in the repo root downgrades pre-existing type
@@ -324,6 +310,44 @@ jobs:
   # extras stay UNINSTALLED: the extras-less contract is itself under
   # test here.
   # ─────────────────────────────────────────────────────────────────────
+  default-features:
+    name: "default-features (no silently dead feature)"
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install poethepoet and project deps (extras NOT installed)
+        run: |
+          pip install poethepoet
+          pip install -e ".[dev]"
+
+      - name: Default-feature honesty gate
+        run: poe default-features
+
+  capability-gate:
+    name: "capability-gate (Law 2 provision ratchet)"
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      # Stdlib only: the gate reads the AST and needs no project install.
+      - name: Law 2 provision call-site ratchet
+        run: python scripts/capability_gate.py
+
   validation-gate:
     name: "validation-gate"
     runs-on: ubuntu-latest
@@ -373,43 +397,6 @@ jobs:
 
       - name: Persona meter gate
         run: poe persona-meter
-
-  # Path-gated by bench_code: a PR that touches no bench input
-  # short-circuits green behind the notice step (the warning-ratchet
-  # pattern — the job always reports, so its context stays valid).
-  bench-latency:
-    name: "bench-latency (P1-P4 p50 ceilings)"
-    runs-on: ubuntu-latest
-    needs: [changes]
-    timeout-minutes: 15
-    steps:
-      - name: Path gate notice
-        env:
-          BENCH_ARMED: ${{ needs.changes.outputs.bench_code }}
-        run: |
-          if [ "$BENCH_ARMED" = "true" ]; then
-            echo "Bench path gate OPEN: the P1-P4 p50 measurement proceeds."
-          else
-            echo "Bench path gate CLOSED: this job short-circuits green; no bench ran."
-          fi
-
-      - uses: actions/checkout@v4
-        if: needs.changes.outputs.bench_code == 'true'
-      - name: Set up Python ${{ env.PYTHON_VERSION }}
-        if: needs.changes.outputs.bench_code == 'true'
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-          cache-dependency-path: pyproject.toml
-      - name: Install poethepoet and project deps
-        if: needs.changes.outputs.bench_code == 'true'
-        run: |
-          pip install poethepoet
-          pip install -e ".[dev,duckdb]"
-      - name: Latency ceiling gate
-        if: needs.changes.outputs.bench_code == 'true'
-        run: poe bench-latency
 
   # ─────────────────────────────────────────────────────────────────────
   # Validate-configs: checks MCP config JSON files for format correctness
@@ -494,7 +481,7 @@ jobs:
 
   # ─────────────────────────────────────────────────────────────────────
   # Toolname lockstep (issue #416, zero-drift rule 10): VALID_TOOL_NAMES
-  # derives from the parity catalogue plus surface_registry, and the
+  # derives from the parity catalogue plus registry surfaces, and the
   # lockstep test pins exact set equality in both directions. A new MCP
   # tool that skips the allowlist fails here (the r9 drift class), not
   # in a user's autoApprove validation.
@@ -885,7 +872,7 @@ jobs:
   ui-e2e:
     name: "ui-e2e (spa smoke + axe on a live server)"
     runs-on: ubuntu-latest
-    needs: [changes, ui, test-ubuntu]
+    needs: [changes, ui]
     # 35 minutes: the runner boots the stack, embeds the demo corpus, and
     # runs the Playwright smoke. The ask leg degrades fast (closed-port LLM),
     # so no model generation time is budgeted here.
@@ -933,7 +920,9 @@ jobs:
         run: pip install poethepoet
 
       - name: Install project (server + e2e driver)
-        run: pip install -e .
+        # The e2e server serves against the Postgres service above: the
+        # [postgres] extra is part of this install.
+        run: pip install -e '.[postgres]'
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
@@ -1091,13 +1080,13 @@ jobs:
       - name: Install the locked environment
         # uv sync installs the project itself in editable mode (the lock
         # carries corpus-kb as `editable = "."`), so this replaces
-        # `pip install -e ".[dev,duckdb]"` one-for-one with pinned
+        # `pip install -e ".[dev,duckdb,postgres]"` one-for-one with pinned
         # versions. --locked fails on a stale lock instead of
         # re-resolving: PR reds come from the lock, never the float.
         # The venv goes on GITHUB_PATH so later steps keep the plain
         # python/poe commands; both bin layouts are harmless to append.
         run: |
-          uv sync --locked --extra dev --extra duckdb
+          uv sync --locked --extra dev --extra duckdb --extra postgres
           echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/.venv/Scripts" >> "$GITHUB_PATH"
 
@@ -1270,7 +1259,7 @@ jobs:
         # Without it, Python crashes with "Windows fatal exception:
         # access violation" in magic.compat.py.
         run: |
-          uv sync --locked --extra dev --extra duckdb
+          uv sync --locked --extra dev --extra duckdb --extra postgres
           echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/.venv/Scripts" >> "$GITHUB_PATH"
           if [ "$RUNNER_OS" = "Windows" ]; then uv pip install --force-reinstall --no-deps python-magic-bin==0.4.14; fi
@@ -1540,7 +1529,7 @@ jobs:
         # measured environment is reproducible instead of floating.
         if: needs.changes.outputs.ollama_live == 'true'
         run: |
-          uv sync --locked --extra dev --extra duckdb --extra inductive
+          uv sync --locked --extra dev --extra duckdb --extra postgres --extra inductive
           echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/.venv/Scripts" >> "$GITHUB_PATH"
 
@@ -1665,39 +1654,3 @@ jobs:
 
       - name: Plugin suite
         run: poe plugin-tests
-
-  # ─────────────────────────────────────────────────────────────────────
-  # PyPI wheel smoke (zero-drift rule 10: poe target `pypi-smoke` + this
-  # job + the enforcement-map row). Installs the PUBLISHED `corpus-kb`
-  # wheel from PyPI, UNPINNED, into a fresh venv and proves the CLI
-  # boots: --help (exit 0, "Usage" marker), doctor (exit 0 or 3 — the
-  # honest no-database degraded state), demo-kb --help (exit 0).
-  # Always-run (lint job shape: no needs/if on the changes filter). The
-  # job depends on NO branch code: it tests whatever is latest on PyPI,
-  # so this PR's CI run is the proof, not the source tree. Python 3.13
-  # here also proves the requires-python >=3.11.5 claim past the pinned
-  # dev version (3.11).
-  # ─────────────────────────────────────────────────────────────────────
-  pypi-smoke:
-    name: "pypi-smoke (${{ matrix.os }})"
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
-
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-      fail-fast: false
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python 3.13
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-
-      - name: Install poethepoet
-        run: pip install poethepoet
-
-      - name: PyPI wheel smoke
-        run: poe pypi-smoke

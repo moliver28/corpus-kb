@@ -35,9 +35,10 @@ from __future__ import annotations
 import importlib.resources
 import logging
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import asyncpg
+if TYPE_CHECKING:
+    import asyncpg
 
 from corpus_kb.contracts.receipts import failure_text, stored_chunk_count
 from corpus_kb.errors import DependencyMissingError
@@ -146,10 +147,14 @@ async def _open_pool(cfg: dict[str, Any]) -> asyncpg.Pool:
     """One store for a CLI-shaped call (closed by the caller's finally).
 
     The declared type stays ``asyncpg.Pool`` for the pipeline signatures;
-    a duckdb config yields the gateway at runtime (issue #330).
+    a duckdb config yields the gateway at runtime (issue #330). The F3b
+    seam refuses typed beside a live same-store server: the CLI routes
+    first, so this open only ever runs with no server serving the store.
     """
+    from corpus_kb.socket_client import refuse_if_routed
     from corpus_kb.storage.connect import config_conn_str, open_pool_typed_store
 
+    await refuse_if_routed(cfg)
     return await open_pool_typed_store(config_conn_str(cfg))
 
 
