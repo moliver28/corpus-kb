@@ -255,7 +255,12 @@ corpus-kb setup             # guided setup with plain package install
 corpus-kb setup --with-dev  # contributors: editable dev install (Postgres only)
 ```
 
-The installer detects your hardware profile and installs the plain package by default. Add `--with-dev` for an editable dev install on the Postgres path. It creates the database if needed and runs migrations. It then pulls the recommended Ollama model and writes `~/.corpus-kb/config.yaml`.
+The installer detects your hardware profile and installs the plain package by default. Add `--with-dev` for an editable dev install on the Postgres path. It creates the database if needed and runs migrations. It then pulls the recommended Ollama model and writes the adopted database pair into `config.yaml` in your working directory.
+
+Two honesty rules hold on every setup path:
+
+- **No pull with Ollama down.** Setup probes `http://localhost:11434/api/tags` first. When no server answers, it runs no `ollama pull` (a pull would auto-start the Ollama app). It prints the fix instead: start Ollama, then run `corpus-kb models pull <model>`.
+- **One config file.** Setup writes `config.yaml` where the runtime reads it (your working directory, or the file `CORPUS_KB_CONFIG` names). It never writes `~/.corpus-kb/config.yaml`. That legacy file is not read; when it exists, setup prints one line and you can merge its values into `config.yaml` by hand.
 
 The root `scripts/install.py` file still exists as a deprecation shim: it warns and delegates to `corpus_kb._setup.install`.
 
