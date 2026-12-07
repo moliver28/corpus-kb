@@ -279,6 +279,23 @@ def test_ollama_down_fails_preflight_but_not_everything() -> None:
     assert result.outcome.exit_code == 1
 
 
+def test_models_step_probe_fail_prints_start_ollama_steps_and_never_pulls() -> None:
+    """F2(c) Law 3 at the quickstart site: no /api/tags answer, zero pulls.
+
+    The models step names the fix (start Ollama, one pull command per
+    wanted model) instead of running ``ollama pull`` with the app down.
+    """
+    stack = FakeStack(probes={DSN_5433: PgProbe(True, "up")}, ollama_up=False)
+    result = _run_machine(stack)
+    models = _step(result.outcome.steps, "models")
+    assert models.state == "FAIL"
+    assert "cannot check the models" in models.detail
+    assert stack.pulled == []
+    assert "Start Ollama." in models.extra
+    assert "Then run: corpus-kb models pull m-emb" in models.extra
+    assert "Then run: corpus-kb models pull m-judge" in models.extra
+
+
 def test_missing_models_pulled_with_flag() -> None:
     stack = FakeStack(probes={DSN_5433: PgProbe(True, "up")}, present={"m-emb", "rr:model"})
     result = _run_machine(stack)
