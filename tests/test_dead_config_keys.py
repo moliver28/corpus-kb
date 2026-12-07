@@ -165,25 +165,35 @@ def test_transport_env_var_doctor_warns() -> None:
 
 
 def test_zeroshot_write_back_round_trip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """G24/R3: setup write-back carries topics.zeroshot_min_similarity."""
+    """G24/R3: the setup write-back never drops user keys (F2d surgical pair).
+
+    The F2d writer replaces only the ``database:`` lines, so every other
+    block — including a user-set ``topics.zeroshot_min_similarity`` —
+    survives byte-for-byte.
+    """
     from corpus_kb._setup import setup_steps
 
     config_path = tmp_path / "config.yaml"
-    config_dir = tmp_path / "confdir"
-    monkeypatch.setattr(setup_steps, "DEFAULT_CONFIG_PATH", config_path)
-    monkeypatch.setattr(setup_steps, "DEFAULT_CONFIG_DIR", config_dir)
+    monkeypatch.setattr(setup_steps, "DEFAULT_CONFIG_PATH", tmp_path / "absent-home.yaml")
+    monkeypatch.setenv("CORPUS_KB_CONFIG", str(config_path))
+    dsn = "postgresql://corpus_user:corpus_pass@localhost:5433/corpus_kb"
 
-    # Fresh write: the key ships with the defaults (the old drop is gone).
-    assert setup_update_config(get_default_config(), "cpu", apply=True) == 0
+    # Fresh write: the adopted pair lands; no other block is invented.
+    assert setup_update_config(get_default_config(), "cpu", apply=True, dsn=dsn) == 0
     fresh = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-    assert fresh["topics"]["zeroshot_min_similarity"] == 0.7
+    assert fresh["database"]["connection_string"] == dsn
+    assert "topics" not in fresh
 
-    # Update path: a user-set value survives the merge untouched.
-    user_config: dict[str, Any] = {"topics": {"enabled": True, "zeroshot_min_similarity": 0.8}}
+    # Update path: a user-set value survives the write untouched.
+    user_config: dict[str, Any] = {
+        "topics": {"enabled": True, "zeroshot_min_similarity": 0.8},
+        "database": {"backend": "postgres", "connection_string": "postgresql://old/"},
+    }
     config_path.write_text(yaml.safe_dump(user_config), encoding="utf-8")
-    assert setup_update_config(get_default_config(), "cpu", apply=True) == 0
+    assert setup_update_config(get_default_config(), "cpu", apply=True, dsn=dsn) == 0
     merged = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     assert merged["topics"]["zeroshot_min_similarity"] == 0.8
+    assert merged["database"]["connection_string"] == dsn
 
     # The typed reader and the defaults bank agree with the shipped value.
     assert TOPICS_CONFIG_DEFAULTS["zeroshot_min_similarity"] == 0.7

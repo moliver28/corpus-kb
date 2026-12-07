@@ -11,16 +11,15 @@ from __future__ import annotations
 import platform
 import subprocess
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any, cast
 from urllib.parse import urlsplit
 
 import httpx
-import yaml
 
-from corpus_kb._setup.install_state import DEFAULT_CONFIG_DIR, DEFAULT_CONFIG_PATH
-from corpus_kb._setup.profiles import load_installer_profiles
+from corpus_kb._setup.config_writeback import config_write_target, write_database_pair
+from corpus_kb._setup.install_state import DEFAULT_CONFIG_PATH
 from corpus_kb._setup.setup_common import install_surface
-from corpus_kb.config import invalidate_config_cache
 from corpus_kb.install_layout import extra_install_command
 from corpus_kb.storage.sql_ident import sql_identifier
 
@@ -250,61 +249,56 @@ def install_extraction_weights(apply: bool) -> int:
     return _moved(apply)
 
 
-def write_config(profile: str, config: dict[str, Any], force: bool) -> int:
-    """Write ~/.corpus-kb/config.yaml from detected profile if confirmed."""
-    print("\n[Step 4/5] Writing user config file...")
-    if DEFAULT_CONFIG_PATH.exists() and not force:
-        print(f"  {DEFAULT_CONFIG_PATH} already exists (use --force to overwrite).")
-        return 0
+def note_home_config(target: Path) -> None:
+    """One honest line when the legacy home config exists; it is never written.
 
-    profiles = load_installer_profiles(config)
-    profile_data = profiles.get(profile, {})
-    # Full passthrough (todo-19 (c)): a fixed whitelist silently dropped unnamed
-    # top-level blocks from user configs. Only the embedding model is overridden.
-    output = {
-        **config,
-        "embedding": {
-            **config.get("embedding", {}),
-            "model": profile_data.get("model", "nomic-embed-text"),
-        },
-    }
-
-    DEFAULT_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    DEFAULT_CONFIG_PATH.write_text(yaml.safe_dump(output, sort_keys=False), encoding="utf-8")
-    invalidate_config_cache()
-    print(f"  Wrote {DEFAULT_CONFIG_PATH}")
-    return 0
-
-
-def setup_update_config(config: dict[str, Any], profile: str, apply: bool) -> int:
-    """Update or write ~/.corpus-kb/config.yaml idempotently.
-
-    If a config already exists, merge in the docker-compose connection string and
-    defaults without overwriting profile-specific choices unless --force is used.
+    ``setup`` used to write ``~/.corpus-kb/config.yaml``; the runtime never
+    read it (audit gap 12, F2d). The file now only earns this one line.
     """
-    print("\n[Step 6/6] Updating user config file...")
-    # Full passthrough (todo-19 (c)): same rationale as write_config — a fixed
-    # whitelist silently dropped coding:/research: and any later block.
-    output: dict[str, Any] = dict(config)
+    if not DEFAULT_CONFIG_PATH.exists():
+        return
+    print(
+        f"  Note: {DEFAULT_CONFIG_PATH} exists; Corpus-KB does not read it."
+        f" To use its values, merge them into {target}."
+    )
 
-    if not apply:
-        print(f"  (dry run) would write {DEFAULT_CONFIG_PATH}")
-        print(f"  contents profile: {profile}")
+
+def _write_local_config(dsn: str) -> int:
+    """Write the adopted database pair into the config file the runtime reads."""
+    if not dsn:
+        print(f"  No database connection string; {config_write_target()} not written.")
         return 0
-
-    if DEFAULT_CONFIG_PATH.exists():
-        print(f"  Merging into existing {DEFAULT_CONFIG_PATH}")
-        existing = yaml.safe_load(DEFAULT_CONFIG_PATH.read_text(encoding="utf-8")) or {}
-        if isinstance(existing, dict):
-            # Preserve user values; only backfill missing top-level sections.
-            existing.update({k: v for k, v in output.items() if k not in existing})
-            output = existing
-
-    DEFAULT_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    DEFAULT_CONFIG_PATH.write_text(yaml.safe_dump(output, sort_keys=False), encoding="utf-8")
-    invalidate_config_cache()
-    print(f"  Wrote {DEFAULT_CONFIG_PATH}")
+    target = config_write_target()
+    note_home_config(target)
+    try:
+        print(f"  {write_database_pair(target, 'postgres', dsn)}")
+    except ValueError as exc:
+        print(f"  ERROR: {exc}")
+        return 1
     return 0
+
+
+def write_config(profile: str, config: dict[str, Any], force: bool, dsn: str = "") -> int:
+    """Write the adopted pair into ./config.yaml (F2d: the home writer is gone).
+
+    ``profile``, ``config``, and ``force`` stay in the signature as the
+    historical ``install.write_config`` patch seam.
+    """
+    print("\n[Step 4/5] Writing local config file...")
+    return _write_local_config(dsn)
+
+
+def setup_update_config(config: dict[str, Any], profile: str, apply: bool, dsn: str = "") -> int:
+    """The setup config phase: write ./config.yaml through the one writer (F2d).
+
+    ``config`` and ``profile`` stay in the signature as the historical
+    ``install.setup_update_config`` patch seam.
+    """
+    print("\n[Step 6/6] Writing local config file...")
+    if not apply:
+        print(f"  (dry run) would write {config_write_target()}")
+        return 0
+    return _write_local_config(dsn)
 
 
 def print_next_steps() -> None:

@@ -1200,13 +1200,41 @@ def test_setup_steps_weights_wrapper_delegates(monkeypatch, capsys) -> None:
     assert "[Step 3b/5]" in capsys.readouterr().out
 
 
-def test_write_config_writes_and_invalidates(tmp_path, monkeypatch, capsys) -> None:
-    """A forced first write lands the profile config and clears the cache."""
+def test_write_config_writes_local_target_and_invalidates(tmp_path, monkeypatch, capsys) -> None:
+    """F2(d): the install command's config step writes ./config.yaml, not home."""
     from corpus_kb._setup import setup_steps
 
     cfg_path = tmp_path / "config.yaml"
-    monkeypatch.setattr(setup_steps, "DEFAULT_CONFIG_PATH", cfg_path)
-    monkeypatch.setattr(setup_steps, "DEFAULT_CONFIG_DIR", tmp_path)
-    assert setup_steps.write_config("novice", {"embedding": {"model": "m"}}, True) == 0
+    dsn = "postgresql://corpus_user:corpus_pass@localhost:5433/corpus_kb"
+    monkeypatch.setenv("CORPUS_KB_CONFIG", str(cfg_path))
+    monkeypatch.setattr(setup_steps, "DEFAULT_CONFIG_PATH", tmp_path / "absent-home.yaml")
+    assert setup_steps.write_config("novice", {"embedding": {"model": "m"}}, True, dsn=dsn) == 0
     assert cfg_path.exists()
-    assert "Wrote" in capsys.readouterr().out
+    text = cfg_path.read_text(encoding="utf-8")
+    assert "backend: postgres" in text
+    out = capsys.readouterr().out
+    assert "Created" in out or "Wrote" in out
+
+
+def test_home_config_present_prints_one_line_and_is_never_written(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    """F2(d) pin: a present home config earns ONE line and zero writes to it."""
+    from corpus_kb._setup import setup_steps
+
+    home_cfg = tmp_path / "home.yaml"
+    home_cfg.write_text("embedding:\n  model: legacy\n", encoding="utf-8")
+    target = tmp_path / "local.yaml"
+    monkeypatch.setattr(setup_steps, "DEFAULT_CONFIG_PATH", home_cfg)
+    monkeypatch.setenv("CORPUS_KB_CONFIG", str(target))
+
+    dsn = "postgresql://corpus_user:corpus_pass@localhost:5433/corpus_kb"
+    assert setup_steps.setup_update_config({"database": {}}, "cpu", apply=True, dsn=dsn) == 0
+
+    out = capsys.readouterr().out
+    notice = [line for line in out.splitlines() if "does not read it" in line]
+    assert len(notice) == 1
+    assert "merge them into" in notice[0]
+    # The home file keeps its exact bytes; the local target carries the pair.
+    assert home_cfg.read_text(encoding="utf-8") == "embedding:\n  model: legacy\n"
+    assert "backend: postgres" in target.read_text(encoding="utf-8")
