@@ -74,7 +74,7 @@ def test_an_argv_literal_counts_once_not_twice() -> None:
 
 def test_capabilities_directory_is_out_of_scope() -> None:
     paths = {str(path) for path in gate.iter_py_files()}
-    assert not any(r"corpus_kb\capabilities" in path for path in paths)
+    assert not any(r"corpus_kb\registry\capabilities" in path for path in paths)
     assert not any(path.endswith("capability_gate.py") for path in paths)
     assert any(path.endswith("engine_install.py") for path in paths)
 
@@ -98,9 +98,14 @@ def test_gate_passes_at_the_ceiling(tmp_path: Path, monkeypatch: Any) -> None:
     assert gate.main([]) == 0
 
 
-def test_committed_baseline_sits_at_or_above_the_live_count() -> None:
-    """The recorded ceiling never lies below the true count (honest ratchet)."""
+def test_committed_baseline_pins_the_live_count() -> None:
+    """The recorded ceiling EQUALS the true count (exact pin, size-ratchet precedent).
+
+    An equality pin blocks ceiling inflation: a PR that adds a provision
+    call site outside the table must move the number down in the same
+    PR that removes one, never silently raise the ceiling.
+    """
     baseline = json.loads(gate.BASELINE_PATH.read_text(encoding="utf-8"))
     ceiling = int(baseline["capability_gate"]["call_sites_max"])
     total = sum(sum(gate.count_file(path).values()) for path in gate.iter_py_files())
-    assert total <= ceiling
+    assert total == ceiling

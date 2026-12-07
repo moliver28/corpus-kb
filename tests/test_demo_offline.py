@@ -200,7 +200,7 @@ def test_demo_module_declares_every_surface() -> None:
     import importlib.util
 
     spec = importlib.util.spec_from_file_location(
-        "surface_registry_offline", ROOT / "src" / "corpus_kb" / "surface_registry.py"
+        "registry.surfaces_offline", ROOT / "src" / "corpus_kb" / "registry/surfaces.py"
     )
     assert spec is not None and spec.loader is not None
     reg = importlib.util.module_from_spec(spec)

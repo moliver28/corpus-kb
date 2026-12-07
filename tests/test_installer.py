@@ -23,11 +23,11 @@ from corpus_kb._setup import install as install_module  # noqa: E402
 from corpus_kb._setup import setup_assets as setup_assets_module  # noqa: E402
 from corpus_kb._setup import setup_common as setup_common_module  # noqa: E402
 from corpus_kb._setup import setup_stack as setup_stack_module  # noqa: E402
+from corpus_kb.config import load_config as runtime_load_config  # noqa: E402
 
 # The pull bodies moved into the capability table (moving-parts F1);
 # the patch module follows them so this seam stays the one place.
-from corpus_kb.capabilities import provisions as setup_pulls_module  # noqa: E402
-from corpus_kb.config import load_config as runtime_load_config  # noqa: E402
+from corpus_kb.registry.capabilities import provisions as setup_pulls_module  # noqa: E402
 
 
 def _minimal_config(data_dir: Path | None = None) -> dict:

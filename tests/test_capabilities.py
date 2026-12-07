@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 from corpus_kb._setup.doctor_report import print_doctor_report
-from corpus_kb.capabilities import (
+from corpus_kb.registry.capabilities import (
     MISSING,
     PRESENT,
     CapabilityLists,
@@ -26,7 +26,7 @@ from corpus_kb.capabilities import (
     reset_probe_answers,
     reset_table_cache,
 )
-from corpus_kb.capabilities import table as table_module
+from corpus_kb.registry.capabilities import table as table_module
 
 _DUCKDB_CONFIG: dict[str, Any] = {"database": {"backend": "duckdb", "connection_string": ""}}
 

@@ -10,20 +10,23 @@ the note provisions.
 from __future__ import annotations
 
 import asyncio
+import subprocess
+import sys
+import types
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from corpus_kb.capabilities import probes, probes_system
-from corpus_kb.capabilities.base import MISSING, PRESENT, ProbeContext
-from corpus_kb.capabilities.probes import (
+from corpus_kb.registry.capabilities import probes, probes_system
+from corpus_kb.registry.capabilities.base import MISSING, PRESENT, ProbeContext
+from corpus_kb.registry.capabilities.probes import (
     POSTGRES_IMAGE,
     _ollama_tags,
     hub_weights_present,
     module_present,
 )
-from corpus_kb.capabilities.probes_system import probe_duckdb_file
+from corpus_kb.registry.capabilities.probes_system import probe_duckdb_file
 
 _DUCKDB: dict[str, object] = {"database": {"backend": "duckdb", "connection_string": ""}}
 
@@ -94,6 +97,73 @@ async def test_ollama_model_row_answers_from_the_tags(monkeypatch: Any) -> None:
     assert await probes.probe_ollama_model(_ctx(), "qwen3-embedding:4b") == MISSING
 
 
+async def test_pull_probe_uses_the_configured_base_url(monkeypatch: Any) -> None:
+    """The configured embedding.base_url decides (not the shipped default)."""
+    seen: list[str] = []
+
+    def fake_models(base_url: str) -> set[str] | None:
+        seen.append(base_url)
+        return {"qwen3-embedding:4b"}
+
+    monkeypatch.setattr("corpus_kb._setup.setup_common.ollama_present_models", fake_models)
+    monkeypatch.setattr(
+        "corpus_kb.registry.capabilities.probes.shutil.which", lambda _n: "/usr/bin/ollama"
+    )
+    config: dict[str, object] = {"embedding": {"base_url": "http://127.0.0.1:9999"}}
+    blocked, note = await probes.ollama_pull_blocked("qwen3-embedding:4b", config)
+    assert (blocked, note) == (False, "")
+    assert seen == ["http://127.0.0.1:9999"]
+
+
+async def test_pull_probe_blocks_on_a_configured_url_miss(monkeypatch: Any) -> None:
+    """Fail-safe direction holds: no server answer at the configured URL blocks."""
+    monkeypatch.setattr("corpus_kb._setup.setup_common.ollama_present_models", lambda _u: None)
+    monkeypatch.setattr(
+        "corpus_kb.registry.capabilities.probes.shutil.which", lambda _n: "/usr/bin/ollama"
+    )
+    config: dict[str, object] = {"embedding": {"base_url": "http://127.0.0.1:9999"}}
+    blocked, note = await probes.ollama_pull_blocked("qwen3-embedding:4b", config)
+    assert blocked is True
+    assert "Start Ollama" in note
+
+
+async def test_pull_probe_loads_the_runtime_config_when_none(monkeypatch: Any) -> None:
+    """With no config argument, the runtime config (env overrides included) decides."""
+    seen: list[str] = []
+
+    def fake_models(base_url: str) -> set[str] | None:
+        seen.append(base_url)
+        return {"qwen3-embedding:4b"}
+
+    monkeypatch.setattr("corpus_kb._setup.setup_common.ollama_present_models", fake_models)
+    monkeypatch.setattr(
+        "corpus_kb.config.load_config",
+        lambda: {"embedding": {"base_url": "http://from-config:1234"}},
+    )
+    blocked, _note = await probes.ollama_pull_blocked("qwen3-embedding:4b")
+    assert blocked is False
+    assert seen == ["http://from-config:1234"]
+
+
+def test_import_of_the_table_makes_zero_probe_calls() -> None:
+    """Law 1: importing the table costs data only — no probe ever fires.
+
+    The proof runs in a fresh interpreter: import the package, build
+    every row, then check the one observable probe side effect (the
+    Ollama tags memo) still shows no probe answered.
+    """
+    code = (
+        "import corpus_kb.registry.capabilities as caps;"
+        "from corpus_kb.registry.capabilities import probes as p;"
+        "assert caps.all_rows(), 'rows must build at import';"
+        "assert p._tags_answered is False, 'a probe fired at import';"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, timeout=120
+    )
+    assert result.returncode == 0, result.stderr
+
+
 async def test_hf_and_extra_probes(monkeypatch: Any) -> None:
     monkeypatch.setattr(probes, "_HUB_CACHE", Path("no-such-cache-dir-here"))
     assert await probes.probe_hf_weights(_ctx(), "BAAI/bge-small-en-v1.5") == MISSING
@@ -114,10 +184,12 @@ async def test_spacy_and_weight_set_probes(monkeypatch: Any) -> None:
 
 
 async def test_gpu_and_binary_probes(monkeypatch: Any) -> None:
-    monkeypatch.setattr("corpus_kb.capabilities.probes.shutil.which", lambda n: None)
+    monkeypatch.setattr("corpus_kb.registry.capabilities.probes.shutil.which", lambda n: None)
     assert await probes.probe_gpu(_ctx()) == MISSING
     assert await probes_system.probe_binary(_ctx(), "cosign") == MISSING
-    monkeypatch.setattr("corpus_kb.capabilities.probes.shutil.which", lambda n: "/usr/bin/" + n)
+    monkeypatch.setattr(
+        "corpus_kb.registry.capabilities.probes.shutil.which", lambda n: "/usr/bin/" + n
+    )
     assert await probes.probe_gpu(_ctx()) == PRESENT
     assert await probes_system.probe_binary(_ctx(), "cosign") == PRESENT
 
@@ -125,14 +197,29 @@ async def test_gpu_and_binary_probes(monkeypatch: Any) -> None:
 async def test_duckdb_file_probe(tmp_path: Path, monkeypatch: Any) -> None:
     monkeypatch.chdir(tmp_path)
     assert await probe_duckdb_file(_ctx({"database": {"connection_string": ""}})) == MISSING
-    store = tmp_path / "corpus.duckdb"
-    store.write_bytes(b"")
-    dsn = "duckdb:///corpus.duckdb"
-    assert await probe_duckdb_file(_ctx({"database": {"connection_string": dsn}})) == PRESENT
     assert (
         await probe_duckdb_file(_ctx({"database": {"connection_string": "postgres://x"}}))
         == MISSING
     )
+    duckdb: types.ModuleType = pytest.importorskip("duckdb")
+    junk = tmp_path / "junk.duckdb"
+    junk.write_bytes(b"not-a-database")
+    junk_dsn = "duckdb:///junk.duckdb"
+    # A corrupt file answers missing (the probe never raises).
+    assert await probe_duckdb_file(_ctx({"database": {"connection_string": junk_dsn}})) == MISSING
+    store = tmp_path / "corpus.duckdb"
+    con = duckdb.connect(str(store))
+    con.close()
+    dsn = "duckdb:///corpus.duckdb"
+    # A valid file without the migration marker (a crashed half setup
+    # run) counts as missing, never as reused.
+    assert await probe_duckdb_file(_ctx({"database": {"connection_string": dsn}})) == MISSING
+    con = duckdb.connect(str(store))
+    con.execute(
+        "CREATE TABLE schema_migrations (filename VARCHAR, applied_at TIMESTAMPTZ DEFAULT now())"
+    )
+    con.close()
+    assert await probe_duckdb_file(_ctx({"database": {"connection_string": dsn}})) == PRESENT
 
 
 async def test_duckdb_extension_probe_real(tmp_path: Path) -> None:
@@ -149,7 +236,7 @@ async def test_postgres_server_probe_needs_a_dsn() -> None:
 
 
 async def test_docker_probes_answer_missing_without_docker(monkeypatch: Any) -> None:
-    monkeypatch.setattr("corpus_kb.capabilities.probes.shutil.which", lambda n: None)
+    monkeypatch.setattr("corpus_kb.registry.capabilities.probes.shutil.which", lambda n: None)
     assert await probes_system.probe_postgres_image(_ctx()) == MISSING
     assert await probes_system.probe_docker_compose(_ctx()) == MISSING
     assert POSTGRES_IMAGE.startswith("ghcr.io/")
@@ -176,7 +263,7 @@ def test_browser_tab_and_launchd_and_engine_probes(tmp_path: Path, monkeypatch: 
 
 
 def test_pip_install_reports_the_failure_paths(monkeypatch: Any) -> None:
-    from corpus_kb.capabilities import row_provisions
+    from corpus_kb.registry.capabilities import row_provisions
 
     def boom(args: Any, **_k: Any) -> Any:
         raise OSError("no pip")
@@ -204,7 +291,7 @@ def test_pip_install_reports_the_failure_paths(monkeypatch: Any) -> None:
 
 
 def test_extra_install_and_torch_notes(monkeypatch: Any, capsys: Any) -> None:
-    from corpus_kb.capabilities import row_provisions
+    from corpus_kb.registry.capabilities import row_provisions
 
     def ok(args: Any, **_k: Any) -> Any:
         return type("R", (), {"returncode": 0})()
@@ -220,7 +307,7 @@ def test_extra_install_and_torch_notes(monkeypatch: Any, capsys: Any) -> None:
 
 
 def test_note_result_and_backend_rows() -> None:
-    from corpus_kb.capabilities.base import note_result
+    from corpus_kb.registry.capabilities.base import note_result
 
     note = note_result("nothing happened")
     assert note.ok is False

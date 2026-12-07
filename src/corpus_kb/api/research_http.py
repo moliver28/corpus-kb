@@ -6,7 +6,7 @@ shared layer the CLI uses (``tools/release_tools.py`` /
 ``tools/research_tools.py`` / ``tools/notebook_tools.py`` — one handler per
 operation), and serializes the payload. Zero lifecycle logic in this file.
 
-Surface mapping lives in ``surface_registry.SURFACES`` (``http_route``);
+Surface mapping lives in ``registry.surfaces.SURFACES`` (``http_route``);
 ``tests/test_surface_parity.py`` pins every registry route onto the real
 route table from ``create_http_app()``. The two operations WITHOUT routes
 (``research-cycle`` interactive postures, ``research-demo`` CLI-only) are

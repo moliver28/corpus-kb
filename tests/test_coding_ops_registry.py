@@ -8,7 +8,7 @@ names, CLI paths, HTTP routes, and the wrappers that cover them.
 
 from __future__ import annotations
 
-from corpus_kb.surface_registry import ACTIVE_WRAPPERS, SURFACES, WRAPPERS
+from corpus_kb.registry.surfaces import ACTIVE_WRAPPERS, SURFACES, WRAPPERS
 
 _ISSUE_350_SURFACES = {
     "coding-embed-codebook",

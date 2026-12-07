@@ -447,8 +447,8 @@ def test_command_table_covers_every_implemented_op() -> None:
     assert not missing, f"add OP_CLI entries for: {missing}"
 
 
-def test_command_table_agrees_with_the_surface_registry() -> None:
-    from corpus_kb.surface_registry import SURFACES
+def test_command_table_agrees_with_the_surface_register() -> None:
+    from corpus_kb.registry.surfaces import SURFACES
 
     cli_paths = {row.mcp_tool: row.cli_path for row in SURFACES if row.cli_path}
     for op, cli_path in djm.OP_CLI.items():

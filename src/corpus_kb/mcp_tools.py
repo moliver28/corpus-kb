@@ -7,7 +7,7 @@ object and the stdio entry point.
 
 Two sources feed one generator: the parity catalogue (every row with
 an MCP surface gets a tool; handlers naming the DEEPER handler resolve
-through ``TOOL_LAYER_OVERRIDES``) and ``surface_registry.SURFACES``
+through ``TOOL_LAYER_OVERRIDES``) and ``registry.surfaces.SURFACES``
 (``REGISTRY_TOOL_FUNCTIONS`` maps each MCP tool name to its tool-layer
 function; a row without one fails the build).
 
@@ -58,7 +58,7 @@ TOOL_LAYER_OVERRIDES: dict[str, str] = {
     "add_relation": "corpus_kb.tools.graph_tools:add_relation",
 }
 
-# surface_registry MCP tool names OUTSIDE the catalogue, mapped to their
+# registry.surfaces MCP tool names OUTSIDE the catalogue, mapped to their
 # tool-layer functions (the catalogue-covered rows are absent).
 REGISTRY_TOOL_FUNCTIONS: dict[str, str] = {
     "research_ingest": "corpus_kb.tools.research_tools:research_ingest",
@@ -257,13 +257,13 @@ def register_registry_tools(
     already: tuple[str, ...] = (),
     route: RouteTarget | None = None,
 ) -> list[str]:
-    """Register the surface_registry MCP rows outside the catalogue.
+    """Register the registry.surfaces MCP rows outside the catalogue.
 
     A registry row with an MCP tool name but no function fails the build.
     """
     registered: list[str] = []
     seen = set(already) | set(EXCLUDED_TOOLS)
-    from corpus_kb.surface_registry import SURFACES
+    from corpus_kb.registry.surfaces import SURFACES
 
     for surface in SURFACES:
         if not surface.mcp_tool or surface.mcp_tool in seen:
@@ -271,7 +271,7 @@ def register_registry_tools(
         spec = REGISTRY_TOOL_FUNCTIONS.get(surface.mcp_tool)
         if spec is None:
             raise ValueError(
-                f"surface_registry tool {surface.mcp_tool!r} has no function "
+                f"registry.surfaces tool {surface.mcp_tool!r} has no function "
                 f"mapping in mcp_tools.REGISTRY_TOOL_FUNCTIONS"
             )
         fn = resolve_function(spec)

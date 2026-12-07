@@ -1,7 +1,7 @@
 """Harness wrapper bodies for the surface registry (split module).
 
 The Wrapper row type, the per-command guidance texts, and the WRAPPERS
-table moved here verbatim from surface_registry.py (W4-1). The
+table moved here verbatim from registry/surfaces.py (W4-1). The
 registry loads this file by path and re-exports Wrapper and
 WRAPPERS. Consumers keep importing them from the registry.
 

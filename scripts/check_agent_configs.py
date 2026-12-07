@@ -4,7 +4,7 @@ Reads the MCP configuration files for OpenCode, Claude Code, Cursor,
 Codex, and ZCode and verifies that every tool defined in one config is
 also defined in the others with matching descriptions and command
 invocations. It ALSO diffs every host's ``autoApprove`` list against
-the ONE registry-derived set (``surface_registry.SERVER_AUTO_APPROVE``)
+the ONE registry-derived set (``registry.surfaces.SERVER_AUTO_APPROVE``)
 so hand edits drift loudly, and runs the harness-pack drift gate
 (``scripts/gen_harness_pack.py --check``) so registry <-> wrapper <->
 config parity fails loudly (todo 18, r7.2/r9).

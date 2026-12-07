@@ -73,7 +73,7 @@ def test_ui_src_manifest_copy_matches_the_generated_source() -> None:
 def test_manifest_json_is_sorted_and_complete() -> None:
     """The committed JSON parses, sorts by path then method, and covers every
     registry surface that declares an http_route."""
-    from corpus_kb import surface_registry as reg
+    from corpus_kb.registry import surfaces as reg
 
     manifest = json.loads((REPO / "src/corpus_kb/ui_manifest.json").read_text(encoding="utf-8"))
     expected = {s.http_route for s in reg.SURFACES if s.http_route}

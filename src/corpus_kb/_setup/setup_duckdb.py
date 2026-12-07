@@ -24,12 +24,12 @@ from typing import Any
 from corpus_kb._setup.config_writeback import config_write_target, write_database_pair
 from corpus_kb._setup.deps_install import package_install_command
 from corpus_kb._setup.setup_common import install_surface
-from corpus_kb.capabilities.provisions_duckdb import (
+from corpus_kb.install_layout import extra_install_command
+from corpus_kb.registry.capabilities.provisions_duckdb import (
     duckdb_extra_needed,
     ensure_duckdb_extra,
     preinstall_extensions,
 )
-from corpus_kb.install_layout import extra_install_command
 from corpus_kb.storage.duckdb_support import duckdb_path_to_conn_string, events_sidecar_path
 
 #: The default analytics file, relative to the working directory.

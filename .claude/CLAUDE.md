@@ -72,7 +72,7 @@ Long-running or multi-consumer setups run ONE server as a daemon. Every consumer
 <!-- corpus-harness:research-commands:start -->
 ## Research command pack (generated — do not edit)
 
-Every research/coding surface, generated from `src/corpus_kb/surface_registry.py`
+Every research/coding surface, generated from `src/corpus_kb/registry/surfaces.py`
 by `scripts/gen_harness_pack.py`. Bodies live in `.claude/commands/` and
 `.opencode/command/`; editing a wrapper without a registry change fails
 `scripts/gen_harness_pack.py --check`.

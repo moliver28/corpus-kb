@@ -18,7 +18,7 @@ present on the shared leg.
 
 Sync rules (program standard 2, registry-first): a catalogue row without
 legs (or legs without a row) fails ``test_catalogue_and_legs_agree``, and
-rows whose operation exists in ``surface_registry`` must byte-match its
+rows whose operation exists in ``registry.surfaces`` must byte-match its
 declared columns (CLI path, MCP tool name, HTTP route). Ops that cannot
 run hermetically live in the catalogue's ``SKIPPED_OPERATIONS`` with an
 honest reason. One declared exemption class exists: an operation whose
@@ -899,15 +899,15 @@ async def test_demo_load_conditional_keys_stay_declared(
     assert set(result) <= {"ingested", "skipped", "chunk_counts"} | DEMO_KEYS
 
 
-def test_catalogue_matches_surface_registry() -> None:
-    """Rows whose op exists in surface_registry must byte-match its columns.
+def test_catalogue_matches_surface_register() -> None:
+    """Rows whose op exists in registry.surfaces must byte-match its columns.
 
     The comparison reads each registry row's DECLARED surface set: a
     declared transport byte-matches the catalogue surface; an undeclared
     transport must have NO catalogue surface (the multipart upload's
     HTTP-only row is the live example).
     """
-    from corpus_kb.surface_registry import SURFACES
+    from corpus_kb.registry.surfaces import SURFACES
 
     registry = {surface.name.replace("-", "_"): surface for surface in SURFACES}
     checked: list[str] = []

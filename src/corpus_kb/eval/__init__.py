@@ -2,7 +2,7 @@
 
 Golden-set JSONL files plus retrieval and answer-quality metrics, run
 fully local. A lifecycle command family (``corpus-kb eval ...``) — NOT a
-catalogue operation, so ``surface_registry``, ``contracts/`` and the
+catalogue operation, so ``registry.surfaces``, ``contracts/`` and the
 parity gates are untouched (the ``cli_quickstart`` precedent).
 
 Design contract:

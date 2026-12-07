@@ -481,7 +481,7 @@ jobs:
 
   # ─────────────────────────────────────────────────────────────────────
   # Toolname lockstep (issue #416, zero-drift rule 10): VALID_TOOL_NAMES
-  # derives from the parity catalogue plus surface_registry, and the
+  # derives from the parity catalogue plus registry surfaces, and the
   # lockstep test pins exact set equality in both directions. A new MCP
   # tool that skips the allowlist fails here (the r9 drift class), not
   # in a user's autoApprove validation.

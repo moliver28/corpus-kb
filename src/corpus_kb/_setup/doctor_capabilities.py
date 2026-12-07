@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any, cast
 
-from corpus_kb.capabilities import CapabilityLists, ProbeContext, classify
+from corpus_kb.registry.capabilities import CapabilityLists, ProbeContext, classify
 
 
 async def capability_lists(

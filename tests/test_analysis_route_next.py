@@ -3,7 +3,7 @@
 The derived ladder is the only source: the envelope copies register
 names verbatim, orders targets by ascending difficulty then id, caps at
 three, and hands the novice a ``corpus-kb`` command per target. The CLI
-hints derive from ``surface_registry`` (the same source the doctor
+hints derive from the register (the same source the doctor
 journey pins), so the guard test fails when a register op gains no
 hint. Degraded and ambiguous answers carry ``[]`` — the key is always
 present, and an empty list never pretends a next step exists.
@@ -122,7 +122,7 @@ def test_unrated_targets_sort_last() -> None:
 # -- The CLI hint source ----------------------------------------------------
 
 
-def test_cli_hint_derives_from_the_surface_registry() -> None:
+def test_cli_hint_derives_from_the_surface_register() -> None:
     """The hint is the registry's cli_path under the corpus-kb prefix."""
     assert cli_run_hint("clusters_inspect") == "corpus-kb clusters-inspect"
     assert cli_run_hint("duplicates_screen") == "corpus-kb duplicates-screen"

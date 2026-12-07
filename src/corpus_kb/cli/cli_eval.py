@@ -1,7 +1,7 @@
 """The ``corpus-kb eval`` front door (UX program Wave 5).
 
 A lifecycle command family — NOT a catalogue operation, so
-``surface_registry`` and the parity gates are untouched (the
+``registry.surfaces`` and the parity gates are untouched (the
 ``cli_quickstart`` precedent).
 
 Commands:
