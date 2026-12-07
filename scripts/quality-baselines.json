@@ -17,7 +17,7 @@
     "plugins/corpus-rag/engine_install.py": 281,
     "plugins/corpus-rag/hook_state.py": 256,
     "plugins/corpus-rag/setup_steps.py": 254,
-    "plugins/corpus-rag/study_admin.py": 260,
+    "plugins/corpus-rag/study_admin.py": 259,
     "plugins/corpus-rag/study_commands.py": 251,
     "plugins/corpus-rag/study_registry.py": 295,
     "plugins/corpus-rag/tests/test_codify_commands.py": 615,
