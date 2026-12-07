@@ -293,6 +293,7 @@ def setup(
         argv.append("--skip-image-verify")
     if with_dev:
         argv.append("--with-dev")
+    # The --yes flag answers every confirm prompt for scripts and CI.
     if yes:
         argv.append("--yes")
     return install_main(argv)
