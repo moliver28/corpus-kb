@@ -32,7 +32,7 @@
     "scripts/run_ner_promotion.py": 295,
     "src/corpus_kb/_setup/doctor_env.py": 282,
     "src/corpus_kb/_setup/doctor_research.py": 771,
-    "src/corpus_kb/_setup/install.py": 642,
+    "src/corpus_kb/_setup/install.py": 566,
     "src/corpus_kb/_setup/setup_steps.py": 345,
     "src/corpus_kb/analysis/meta_build.py": 260,
     "src/corpus_kb/analysis/settings.py": 412,
@@ -110,7 +110,6 @@
     "tests/test_surface_parity_deep.py": 1311,
     "src/corpus_kb/surface_wrappers.py": 950,
     "tests/_parity_legs.py": 1940,
-    "src/corpus_kb/_setup/doctor_report.py": 256,
     "src/corpus_kb/config_defaults_features.py": 252
   },
   "persona_meter": {

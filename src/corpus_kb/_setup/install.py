@@ -31,7 +31,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import inspect
-import json
 import logging
 import os
 import platform
@@ -44,8 +43,7 @@ from typing import Any
 import psutil
 
 from corpus_kb._setup.deps_install import install_python_deps
-from corpus_kb._setup.doctor_engine import resolved_backend
-from corpus_kb._setup.doctor_report import doctor_json_report, print_doctor_report
+from corpus_kb._setup.doctor_report import print_doctor_report
 
 # NOTE: platform/shutil/subprocess/psutil are imported (not used directly) because the
 # installer tests patch them as attributes of THIS module
@@ -109,85 +107,10 @@ def detect_profile() -> dict[str, Any]:
     return _detect_profile(_detect_gpu_vram_gb)
 
 
-async def doctor_cmd(config: dict[str, Any], json_output: bool = False) -> int:
-    """Read-only diagnostic command.
-
-    Issue #348 exit rule: 3 when the configured database is unreachable
-    (the same meaning exit 3 has for ``ask``), 0 when the database answered
-    — even when warnings fired. ``--json`` prints one machine-readable report.
-    """
-    info = detect_profile()
-    profiles = load_installer_profiles(config)
-    profile = profiles.get(info["profile"], {})
-    info["recommended_model"] = profile.get("model", "nomic-embed-text")
-
-    from corpus_kb.config import config_file_path, config_overlay_paths
-
-    config_file = config_file_path()
-    info["config_file"] = str(config_file) if config_file else "packaged default"
-    info["overlay_paths"] = [str(overlay) for overlay in config_overlay_paths()]
-
-    # Offline config-truth checks (no Postgres needed).
-    from corpus_kb._setup.doctor_config_keys import config_key_check, postgres_extra_check
-    from corpus_kb._setup.doctor_env import env_var_check
-
-    env_check = [env_var_check(), config_key_check(), postgres_extra_check(config)]
-
-    db_cfg = config.get("database", {})
-    # Runtime precedence (review F-1): env wins over config so doctor probes
-    # the SAME deployment research commands do. install_cmd/setup_cmd keeps
-    # config-first (the installer targets the docker stack).
-    conn_str = os.environ.get("CORPUS_KB_DATABASE_URL", "") or str(
-        db_cfg.get("connection_string", "")
-    )
-    backend = resolved_backend(config)
-    info["backend"] = backend
-    if backend == "duckdb":
-        # The deployment does not run Postgres: report that honestly and
-        # probe the DuckDB file through the storage checks below instead.
-        info["postgres_ok"], info["postgres_msg"] = False, "not used (database.backend: duckdb)"
-    else:
-        info["postgres_ok"], info["postgres_msg"] = (
-            await check_postgres(conn_str) if conn_str else (False, "no connection string")
-        )
-    info["extensions"] = await check_extensions(conn_str) if info["postgres_ok"] else None
-
-    emb_cfg = config.get("embedding", {})
-    ollama_url = str(emb_cfg.get("base_url", DEFAULT_OLLAMA_URL))
-    info["ollama_ok"], info["ollama_msg"] = await check_ollama(ollama_url)
-
-    # Research checks: read-only, guarded on postgres_ok; never flips exit.
-    research = None
-    if info["postgres_ok"]:
-        from corpus_kb._setup.doctor_research import research_checks
-
-        research = await research_checks(
-            conn_str, config, info.get("extensions"), ollama_ok=info["ollama_ok"]
-        )
-
-    # Storage-portability (program §9): engine line + DuckDB health checks.
-    # Novice journey (W3): the same probe the SPA composes, so CLI and UI
-    # cannot disagree. Both read-only; neither flips the exit code.
-    from corpus_kb._setup.doctor_engine import database_reachable
-    from corpus_kb._setup.doctor_journey import journey_checks
-    from corpus_kb._setup.doctor_master import master_section
-    from corpus_kb._setup.doctor_storage import storage_checks
-
-    storage = await storage_checks(config, conn_str, bool(info["postgres_ok"]))
-    reachable = database_reachable(backend, bool(info["postgres_ok"]), storage)
-    journey = await journey_checks(config, conn_str, reachable, bool(info["ollama_ok"]))
-    master = await master_section(config, conn_str)
-
-    if json_output:
-        report = doctor_json_report(
-            info, env_check, research, storage, config, conn_str, journey, master
-        )
-        print(json.dumps(report, indent=2))
-    else:
-        print_doctor_report(
-            info, research, env_check=env_check, storage=storage, journey=journey, master=master
-        )
-    return 0 if reachable else 3
+# The ``doctor`` command body lives in ``doctor_run`` (zero-drift split
+# of this file, moving-parts F1); the re-export keeps every historical
+# ``install.doctor_cmd`` import and patch surface working.
+from corpus_kb._setup.doctor_run import doctor_cmd  # noqa: E402  (split shim)
 
 
 async def install_cmd(config: dict[str, Any], apply: bool, force: bool) -> int:
