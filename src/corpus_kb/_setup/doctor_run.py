@@ -60,7 +60,6 @@ async def doctor_cmd(config: dict[str, Any], json_output: bool = False) -> int:
     — even when warnings fired. ``--json`` prints one machine-readable report.
     """
     from corpus_kb._setup.doctor_engine import resolved_backend
-    from corpus_kb._setup.doctor_report import doctor_json_report, print_doctor_report
 
     # The collaborators resolve through the install module at CALL time
     # (importlib, the setup_common seam pattern): the test seams stay on
@@ -142,6 +141,36 @@ async def doctor_cmd(config: dict[str, Any], json_output: bool = False) -> int:
 
     capability_lists = await capability_lists(config, conn_str, bool(info["ollama_ok"]))
 
+    _emit_report(
+        json_output,
+        info,
+        env_check,
+        research,
+        storage,
+        config,
+        conn_str,
+        journey,
+        master,
+        capability_lists,
+    )
+    return 0 if reachable else 3
+
+
+def _emit_report(
+    json_output: bool,
+    info: dict[str, Any],
+    env_check: Any | None,
+    research: list[Any] | None,
+    storage: list[Any] | None,
+    config: dict[str, Any],
+    conn_str: str,
+    journey: list[Any] | None,
+    master: list[Any] | None,
+    capability_lists: object,
+) -> None:
+    """Print the text report or the machine one (the doctor's tail)."""
+    from corpus_kb._setup.doctor_report import doctor_json_report, print_doctor_report
+
     if json_output:
         report = doctor_json_report(
             info, env_check, research, storage, config, conn_str, journey, master
@@ -157,4 +186,3 @@ async def doctor_cmd(config: dict[str, Any], json_output: bool = False) -> int:
             master=master,
             capabilities=capability_lists,
         )
-    return 0 if reachable else 3
