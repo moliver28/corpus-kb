@@ -729,3 +729,10 @@ invalidate_ontology_cache
 # pushdown, so this DuckDB-path name has test callers only — it stays
 # importable for its twin pin and any caller that wants the named twin.
 rrf_pure
+
+# Moving-parts F1: the capability row contract. Every section-5 field
+# must exist on the row even where the doctor prints only a subset —
+# the 9358 wave-4 helper consumes the full field set (id, kind, probe,
+# provision, reuse, trigger, owner), so the dataclass fields the text
+# doctor does not print stay declared contract, not dead code.
+trigger

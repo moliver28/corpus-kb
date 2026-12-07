@@ -17,9 +17,6 @@ from pathlib import Path
 
 from corpus_kb.capabilities.base import MISSING, PRESENT, ProbeContext
 
-#: One bounded wait for the Ollama tags probe (the doctor's own budget).
-OLLAMA_PROBE_TIMEOUT_S = 3.0
-
 #: One bounded wait for a docker/cosign executable probe.
 EXEC_PROBE_TIMEOUT_S = 5.0
 
@@ -30,13 +27,6 @@ _HUB_CACHE = Path.home() / ".cache" / "huggingface" / "hub"
 
 _tags_cache: set[str] | None = None
 _tags_answered: bool = False
-
-
-def reset_probe_cache() -> None:
-    """Test seam: clear the per-process tags answer."""
-    global _tags_cache, _tags_answered
-    _tags_cache = None
-    _tags_answered = False
 
 
 async def _ollama_tags(base_url: str) -> set[str] | None:
