@@ -58,21 +58,35 @@ jobs:
               exit 1
             fi
           done
-          # Length gate: every body line stays between 10 and 500 chars.
-          # Blank lines and Co-authored-by-style footers are skipped; read
-          # the last line even when it has no newline.
-          git log --no-merges --format=%B ${BASE}..${HEAD} | while read -r msg || [[ -n "$msg" ]]; do
-            if [[ -z "$msg" ]]; then continue; fi
-            # Skip Co-authored-by and other footers
-            if [[ "$msg" =~ ^[A-Z][a-z]+-.*: ]]; then continue; fi
-            MSG_LEN=${#msg}
-            if [ "$MSG_LEN" -lt 10 ]; then
-              echo "FAIL: Commit message line too short (min 10 chars): '$msg'"
-              exit 1
-            fi
-            if [ "$MSG_LEN" -gt 500 ]; then
-              echo "FAIL: Commit message line too long (max 500 chars): '$msg'"
-              exit 1
-            fi
+          # Length gate: every non-blank line of an AUTHORED commit message
+          # stays between 10 and 500 chars. GitHub squash merges generate
+          # commit bodies from the PR description (Markdown paragraphs,
+          # `## ` headings, gate reports) — that text is generated, not
+          # authored, so squash-generated commits are exempt here the same
+          # way they are from the prefix rule. Blank lines and
+          # Co-authored-by-style footers stay skipped; read the last line
+          # even when it has no newline.
+          #
+          # Process substitutions instead of nested pipelines so `exit 1`
+          # reaches the step instead of dying in a subshell.
+          mapfile -t COMMITS < <(git log --no-merges --format='%H;%s' ${BASE}..${HEAD})
+          for entry in "${COMMITS[@]}"; do
+            sha="${entry%%;*}"
+            subject="${entry#*;}"
+            if [[ "$subject" =~ $BULLET_RE || "$subject" =~ $SQUASH_RE ]]; then continue; fi
+            while IFS= read -r msg || [[ -n "$msg" ]]; do
+              if [[ -z "$msg" ]]; then continue; fi
+              # Skip Co-authored-by and other footers
+              if [[ "$msg" =~ ^[A-Z][a-z]+-.*: ]]; then continue; fi
+              MSG_LEN=${#msg}
+              if [ "$MSG_LEN" -lt 10 ]; then
+                echo "FAIL: Commit message line too short (min 10 chars): '$msg'"
+                exit 1
+              fi
+              if [ "$MSG_LEN" -gt 500 ]; then
+                echo "FAIL: Commit message line too long (max 500 chars): '$msg'"
+                exit 1
+              fi
+            done < <(git log -1 --format=%B "$sha")
           done
           echo "PASS: All commit messages are valid"
