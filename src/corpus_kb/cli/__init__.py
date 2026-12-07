@@ -247,15 +247,11 @@ def setup(
     backend: str = typer.Option(
         "duckdb",
         "--backend",
-        help=(
-            "Storage backend: duckdb (one local file, no Docker "
-            "-- the default) or postgres (docker compose stack, opt-in)"
-        ),
+        help="Storage backend: duckdb (one local file, no Docker "
+        "-- the default) or postgres (docker compose stack, opt-in)",
     ),
     dsn: str = typer.Option(
-        "",
-        "--dsn",
-        help="DuckDB file path or duckdb:/// DSN (with --backend duckdb)",
+        "", "--dsn", help="DuckDB file path or duckdb:/// DSN (with --backend duckdb)"
     ),
     build_local: bool = typer.Option(
         False, "--build-local", help="Postgres only. Build the image from the repo Dockerfile."
@@ -266,6 +262,7 @@ def setup(
     with_dev: bool = typer.Option(
         False, "--with-dev", help="Postgres only. Contributors: opt into the editable dev install."
     ),
+    yes: bool = typer.Option(False, "--yes", help="Assume yes at every confirm prompt (scripts)"),
 ) -> int:
     """One-line setup: docker stack + database + migrations + models.
 
@@ -296,6 +293,9 @@ def setup(
         argv.append("--skip-image-verify")
     if with_dev:
         argv.append("--with-dev")
+    # The --yes flag answers every confirm prompt for scripts and CI.
+    if yes:
+        argv.append("--yes")
     return install_main(argv)
 
 

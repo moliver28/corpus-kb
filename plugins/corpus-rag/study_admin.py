@@ -1,17 +1,15 @@
 """Study admin commands: provision, doctor, migrate, reembed (issue #351).
 
-``provision`` creates, migrates, and registers a study, and adopts an
-existing database or file. The 0.7.x raw-table ``provision`` now lives
-as ``raw-provision``; a ``provision`` call that carries ``--project-id``
-still routes there, so old scripts do not break silently.
-
-Stdlib only.
+``provision`` creates, migrates, and registers a study. A ``provision``
+call with ``--project-id`` routes to the 0.7.x raw-table flow, so old
+scripts do not break silently. Stdlib only.
 """
 
 from __future__ import annotations
 
 import json
 import subprocess
+import sys
 
 import op_client
 import op_runner
@@ -62,6 +60,9 @@ def _provision_study(args) -> int:
         db_file.parent.mkdir(parents=True, exist_ok=True)
         database_url = f"duckdb:///{db_file}"
         command = [cli, "setup", "--backend", "duckdb", "--dsn", str(db_file)]
+        if not sys.stdin.isatty():
+            # No TTY: pass --yes so the engine's confirm prompt cannot hang.
+            command.append("--yes")
     else:
         database_url = study_config.study_dsn(study_registry.database_name(slug))
         command = [
@@ -76,8 +77,7 @@ def _provision_study(args) -> int:
         slug, {"database_url": database_url, "backend": backend}
     )
     if backend == "postgres":
-        # The engine reads this fallback; argv would show the DSN to every
-        # process list for the whole provisioning run.
+        # The engine reads this fallback; argv would expose the DSN.
         env["CORPUS_KB_SUPERUSER_DSN"] = study_config.superuser_dsn()
     print(f"Provisioning study '{slug}' on the {backend} backend (port {port})...")
     result = subprocess.run(
@@ -175,11 +175,11 @@ def _migrate_one(cli: str, args, slug: str, study: dict) -> int:
     command = [cli, "migrate", "--json"]
     if getattr(args, "reset_embeddings", False):
         command.append("--reset-embeddings")
-    # Heavy migrations (015's dedupe, 025's retype) need the bigger
-    # session memory; the flags exist on the engine's migrate command.
-    command += ["--work-mem", "1GB", "--maintenance-work-mem", "1GB"]
     env = study_config.study_env(slug, study)
     if str(study.get("backend", "postgres")) == "postgres":
+        # Heavy migrations (015's dedupe, 025's retype) need the bigger
+        # session memory. These flags are Postgres-only; duckdb rejects them.
+        command += ["--work-mem", "1GB", "--maintenance-work-mem", "1GB"]
         # The engine reads this fallback; argv would show the DSN to every
         # process list for the whole (up to 30 minute) migration.
         env["CORPUS_KB_SUPERUSER_DSN"] = study_config.superuser_dsn()
@@ -217,9 +217,8 @@ def _print_migrate_report(slug: str, stdout: str) -> None:
 def cmd_reembed(args) -> int:
     """Rebuild missing vectors; DuckDB stops its server first.
 
-    Postgres runs the ``ingest_reembed`` op over HTTP. DuckDB runs the
-    engine CLI with the study env after the server stops, because the
-    file allows one writer.
+    Postgres sends the ``ingest_reembed`` op over HTTP; DuckDB runs the
+    engine CLI after the server stops, because the file allows one writer.
     """
     cli = study_commands.require_engine()
     duck_slug, duck_study = study_commands.scoped_study_off(args.study_slug)

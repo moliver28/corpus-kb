@@ -1113,6 +1113,7 @@ def test_setup_parser_accepts_with_dev(monkeypatch: pytest.MonkeyPatch, tmp_path
         backend: str = "postgres",
         dsn: str = "",
         with_dev: bool = False,
+        assume_yes: bool = False,
     ) -> int:
         seen["with_dev"] = with_dev
         return 0

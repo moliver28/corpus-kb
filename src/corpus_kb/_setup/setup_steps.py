@@ -1,15 +1,9 @@
 """Setup step implementations (zero-drift split of _setup/install.py).
-Subprocess/package/database/model steps, the confirmation prompt, the
-service probes, and the user-config writers. ``install.py`` re-exports
-these so its orchestrators (and the ``install_module.*`` test patches)
-keep working.
 
-Patch seam: the tests patch ``corpus_kb._setup.install.confirm`` /
-``install.check_extensions`` and then call some of these functions
-DIRECTLY (tests/test_f3_fixes.py). Consumers therefore resolve those two
-collaborators through the install module at CALL time, through the
-dynamic resolver in ``setup_common`` (see ``_confirm_fn`` /
-``_check_extensions_fn``), never at import time.
+Steps for subprocesses, packages, the database, models, and configs, plus
+the confirmation prompt and service probes. ``install.py`` re-exports them.
+Tests patch ``install.confirm`` / ``install.check_extensions``; consumers
+resolve both through ``setup_common`` at CALL time, never at import time.
 """
 
 from __future__ import annotations
@@ -137,8 +131,14 @@ async def check_extensions(connection_string: str) -> ExtensionMap | None:
     return {name: (name in versions, versions.get(name, "")) for name, _ in EXTENSIONS}
 
 
+# --yes state: when True, confirm() approves every step without a prompt.
+ASSUME_YES = False
+
+
 def confirm(step: str) -> bool:
     """Ask user for explicit confirmation before a mutating step."""
+    if ASSUME_YES:
+        return True
     answer = input(f"{step}\nProceed? [y/N] ").strip().lower()
     return answer in {"y", "yes"}
 

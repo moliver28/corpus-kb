@@ -92,8 +92,7 @@ async def doctor_cmd(config: dict[str, Any], json_output: bool = False) -> int:
 
     db_cfg = config.get("database", {})
     # Runtime precedence (review F-1): env wins over config so doctor probes
-    # the SAME deployment research commands do. install_cmd/setup_cmd keeps
-    # config-first (the installer targets the docker stack).
+    # the same deployment research commands do; setup stays config-first.
     conn_str = os.environ.get("CORPUS_KB_DATABASE_URL", "") or str(
         db_cfg.get("connection_string", "")
     )
