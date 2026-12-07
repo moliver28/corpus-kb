@@ -82,6 +82,9 @@ The run does five things:
 
 One confirmation covers the run. Re-running is safe.
 
+Scripts and CI can skip the prompt: add `--yes` to answer every
+confirmation. Interactive runs keep the prompt.
+
 Pick the file location with `--dsn` (a bare path or a `duckdb:///` DSN):
 
 ```bash

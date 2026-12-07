@@ -5,7 +5,7 @@ Sub-commands:
   corpus-kb setup       - one-flow guided installer (docker-compose + db + models)
   corpus-kb install     - legacy mutating installation (requires --apply + confirmation)
 
-All mutating actions require explicit user confirmation via input().
+Mutating actions need confirmation via input(); setup --yes skips it.
 
 Zero-drift split (Wave 3): this module keeps the doctor command, the
 setup/install orchestrators, and the argparse entry point. The moved
@@ -20,10 +20,9 @@ historical ``install.<name>`` surface (CLI wiring, tests that patch
   doctor_report.py    doctor text report + doctor --json report
   setup_pull_pair.py  stdout router + the concurrent pull pair stages
 
-The setup leaves resolve the patched collaborators through
-``setup_common.install_surface``, which loads this module dynamically.
-That keeps the module graph acyclic (issue #472). The ``_SetupPlan``
-record lives in ``setup_plan.py``.
+The setup leaves resolve the patched collaborators dynamically through
+``setup_common.install_surface`` (issue #472). ``_SetupPlan`` lives in
+``setup_plan.py``.
 """
 
 from __future__ import annotations
@@ -45,9 +44,8 @@ import psutil
 from corpus_kb._setup.deps_install import install_python_deps
 from corpus_kb._setup.doctor_report import print_doctor_report
 
-# NOTE: platform/shutil/subprocess/psutil are imported (not used directly) because the
-# installer tests patch them as attributes of THIS module
-# (patch.object(install_module.shutil, "which", ...) etc.). Do not remove.
+# NOTE: platform/shutil/subprocess/psutil are imported (unused here) because
+# installer tests patch them as attributes of THIS module. Do not remove.
 from corpus_kb._setup.install_state import (
     DEFAULT_CONFIG_DIR,
     DEFAULT_CONFIG_PATH,
@@ -82,6 +80,7 @@ from corpus_kb._setup.setup_stack import (
     setup_start_compose,
     setup_verify_extensions,
 )
+from corpus_kb._setup import setup_steps
 from corpus_kb._setup.setup_steps import (
     EXTENSION_REMEDIATION,
     EXTENSIONS,
@@ -341,6 +340,7 @@ async def setup_cmd(
     backend: str = "duckdb",
     dsn: str = "",
     with_dev: bool = False,
+    assume_yes: bool = False,
 ) -> int:
     """One-flow guided setup for Postgres compose or DuckDB local storage.
 
@@ -349,6 +349,9 @@ async def setup_cmd(
     and config write with checkpoint resume (``--fresh`` resets).
     ``backend="duckdb"`` routes to ``setup_duckdb.setup_duckdb_cmd``.
     """
+    # --yes serves scripts and CI: every confirm-gated step proceeds
+    # without a prompt. One seam: setup_steps.confirm reads this flag.
+    setup_steps.ASSUME_YES = bool(assume_yes)
     if backend == "duckdb":
         from corpus_kb._setup.setup_duckdb import setup_duckdb_cmd
 
@@ -410,11 +413,7 @@ def load_config() -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entry point for the installer.
-
-    Args:
-        argv: Optional argument list. When omitted, ``sys.argv`` is used.
-    """
+    """CLI entry point; ``argv`` defaults to ``sys.argv``."""
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
@@ -450,16 +449,18 @@ def main(argv: list[str] | None = None) -> int:
         "--backend",
         choices=("postgres", "duckdb"),
         default="duckdb",
-        help=(
-            "Storage backend. duckdb = one local file, no Docker: "
-            "creates the database file, migrations, event sidecar, and "
-            "writes the config pair"
-        ),
+        help="Storage backend. duckdb = one local file, no Docker: creates "
+        "the database file, migrations, event sidecar, and the config pair",
     )
     setup_parser.add_argument(
         "--dsn",
         default="",
         help="DuckDB file path or duckdb:/// DSN (used with --backend duckdb)",
+    )
+    setup_parser.add_argument(
+        "--yes",
+        action="store_true",
+        help="Assume yes at every confirm prompt (for scripts)",
     )
     setup_parser.add_argument(
         "--dry-run",
@@ -474,10 +475,8 @@ def main(argv: list[str] | None = None) -> int:
     setup_parser.add_argument(
         "--build-local",
         action="store_true",
-        help=(
-            "Build the Postgres image from docker/postgres/Dockerfile "
-            "instead of using the pre-built image"
-        ),
+        help="Build the Postgres image from docker/postgres/Dockerfile "
+        "instead of using the pre-built image",
     )
     setup_parser.add_argument(
         "--skip-image-verify",
@@ -508,6 +507,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.backend,
                 args.dsn,
                 args.with_dev,
+                args.yes,
             )
         )
     return 1
