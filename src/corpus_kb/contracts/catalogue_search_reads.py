@@ -34,7 +34,9 @@ SEARCH_READ_OPERATIONS: tuple[Operation, ...] = (
             ParamSpec("k", default=10),
             _TENANT,
         ),
-        envelope_keys=("status", "result"),
+        # One declared key-set on every envelope: the abstain shape (status
+        # "unavailable") carries reason + remedy; success carries them null.
+        envelope_keys=("status", "result", "reason", "remedy"),
         surfaces=(
             SurfaceSpec(MCP, "search_similar"),
             SurfaceSpec(CLI, "search-similar"),
@@ -65,8 +67,10 @@ SEARCH_READ_OPERATIONS: tuple[Operation, ...] = (
     ),
     # Degraded-mode wave 3 (G1): the vector-free lexical read pair. Both
     # ops rank stored chunk TEXT with an in-tree MinHash, so they answer
-    # while the vector store is degraded. The abstain envelope (status
-    # "unavailable" with reason + remedy) is part of the declared shape.
+    # while the vector store is degraded. One declared key-set on every
+    # envelope: reason/remedy are None on success, window_truncated is
+    # True when the corpus filled the working-set window. The abstain
+    # shape (status "unavailable", reason + remedy named) is declared.
     Operation(
         name="lexical_similar",
         family="search",
@@ -77,7 +81,7 @@ SEARCH_READ_OPERATIONS: tuple[Operation, ...] = (
             ParamSpec("k", default=10),
             _TENANT,
         ),
-        envelope_keys=("status", "result"),
+        envelope_keys=("status", "result", "reason", "remedy", "window_truncated"),
         surfaces=(
             SurfaceSpec(MCP, "lexical_similar"),
             SurfaceSpec(CLI, "lexical-similar"),
@@ -95,7 +99,7 @@ SEARCH_READ_OPERATIONS: tuple[Operation, ...] = (
             ParamSpec("k", default=10),
             _TENANT,
         ),
-        envelope_keys=("status", "result"),
+        envelope_keys=("status", "result", "reason", "remedy", "window_truncated"),
         surfaces=(
             SurfaceSpec(MCP, "lexical_duplicates"),
             SurfaceSpec(CLI, "lexical-duplicates"),

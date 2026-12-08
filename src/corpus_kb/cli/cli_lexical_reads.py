@@ -4,7 +4,8 @@ The two vector-free read ops (degraded-mode wave 3). The commands call
 the ONE shared tool functions, so the ``--json`` envelope matches every
 surface exactly. Talks to the configured database directly; no server
 needed. HONEST EXIT CODES: ``0`` answered (an empty list is still 0),
-``1`` failed, ``3`` not available or the database is unreachable.
+``1`` failed, ``3`` not available (lexical-similar: a missing seed) or
+the database is unreachable.
 """
 
 from __future__ import annotations
@@ -67,6 +68,11 @@ def _emit(result: dict[str, object], json_output: bool) -> None:
         print(f"{rank}. [{row.get('score', '?')}] {source}  chunk {row.get('chunk_id', '?')}")
     if not hits:
         print("no results")
+    if result.get("window_truncated"):
+        from corpus_kb.tools.lexical_similar_tools import MAX_CHUNK_WINDOW
+
+        print(f"Note: the corpus filled the chunk window ({MAX_CHUNK_WINDOW} chunks).")
+        print("The ranking covered a prefix only; results are partial.")
 
 
 def _exit_for(result: dict[str, object]) -> int:
@@ -85,7 +91,7 @@ def lexical_similar(
     """Find chunks with similar words to one stored chunk (no vectors).
 
     Runs without Ollama. Exit codes: 0 answered (an empty list is still
-    0), 1 failed, 3 not available (missing seed or unusable seed vector).
+    0), 1 failed, 3 not available (the seed chunk is not in the corpus).
     """
     return _run_sync(
         lambda: _lexical_flow("lexical_similar", {"chunk_id": chunk_id, "k": k}, json_output)
@@ -99,6 +105,6 @@ def lexical_duplicates(
     """Rank chunks by near-duplicate word overlap (no vectors).
 
     Runs without Ollama. Exit codes: 0 answered (an empty list is still
-    0), 1 failed, 3 not available or the database is unreachable.
+    0), 1 failed, 3 the database is unreachable.
     """
     return _run_sync(lambda: _lexical_flow("lexical_duplicates", {"k": k}, json_output))

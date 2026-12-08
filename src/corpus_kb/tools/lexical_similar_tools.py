@@ -8,11 +8,15 @@ fully degraded and both ops still answer. Deterministic outputs
 the rank is Jaccard descending with a chunk_id ascending tiebreak, and
 rows are ``{chunk_id, score, source}`` with ``k`` defaulting to 10.
 
-Honest outcomes: a ``lexical_similar`` seed chunk that is absent from
-the corpus returns the abstain envelope (status ``unavailable``, reason
-+ remedy named) — never an empty success. ``lexical_duplicates``
-answers an empty corpus with the empty success it is (nothing
-duplicated).
+Both ops return ONE declared key-set
+(``{status, result, reason, remedy, window_truncated}``): reason and
+remedy are ``None`` on success, and ``window_truncated`` is True when
+the corpus filled the working-set window, so the ranking saw a prefix
+only. Honest outcomes: a ``lexical_similar`` seed chunk that is absent
+from the corpus returns the abstain envelope (status ``unavailable``,
+reason + remedy named) — never an empty success.
+``lexical_duplicates`` answers an empty corpus with the empty success
+it is (nothing duplicated).
 """
 
 from __future__ import annotations
@@ -84,13 +88,25 @@ def similarity(first: tuple[int, ...], second: tuple[int, ...]) -> float:
     return agree / len(first)
 
 
-def _abstain() -> dict[str, object]:
-    """The honest no-op envelope on the result keys (reason + remedy)."""
+def _abstain(truncated: bool) -> dict[str, object]:
+    """The honest no-op envelope: one key-set, reason + remedy named."""
     return {
         "status": _UNAVAILABLE,
+        "result": [],
         "reason": LEXICAL_SEED_REASON,
         "remedy": LEXICAL_SEED_REMEDY,
-        "result": [],
+        "window_truncated": truncated,
+    }
+
+
+def _success(result: list[Row], truncated: bool) -> dict[str, object]:
+    """The success envelope: reason and remedy stay declared but null."""
+    return {
+        "status": "success",
+        "result": result,
+        "reason": None,
+        "remedy": None,
+        "window_truncated": truncated,
     }
 
 
@@ -106,12 +122,15 @@ async def lexical_similar(
     Deterministic: Jaccard descending, chunk_id ascending on ties. Rows
     carry ``{chunk_id, score, source}``; a seed chunk absent from the
     corpus gets the honest abstain envelope, not an empty success.
+    ``window_truncated`` is True when the corpus filled the working-set
+    window (MAX_CHUNK_WINDOW), so the ranking saw a prefix only.
     """
     from corpus_kb.handlers.query_lexical_reads import chunk_text_rows
 
     rows = await chunk_text_rows(
         pg_pool, tenant_id=str(uuid_arg(tenant_id, "tenant_id")), limit=MAX_CHUNK_WINDOW
     )
+    truncated = len(rows) >= MAX_CHUNK_WINDOW
     texts: dict[str, str] = {}
     sources: dict[str, str] = {}
     for row in rows:
@@ -121,7 +140,7 @@ async def lexical_similar(
     seed_id = str(uuid_arg(chunk_id, "chunk_id"))
     seed_text = texts.pop(seed_id, None)
     if seed_text is None:
-        return _abstain()
+        return _abstain(truncated)
     seed_signature = signature(seed_text)
     ranked: list[Row] = []
     for chunk_id_value, text in texts.items():
@@ -136,7 +155,7 @@ async def lexical_similar(
             }
         )
     ranked.sort(key=_rank_key)
-    return {"status": "success", "result": ranked[:k]}
+    return _success(ranked[:k], truncated)
 
 
 async def lexical_duplicates(
@@ -149,13 +168,15 @@ async def lexical_duplicates(
 
     Candidate pairs come from MinHash LSH banding (deterministic), and
     each row keeps one chunk's best overlap score. An empty corpus is
-    the empty success it is.
+    the empty success it is. ``window_truncated`` is True when the
+    corpus filled the working-set window, so the scan saw a prefix.
     """
     from corpus_kb.handlers.query_lexical_reads import chunk_text_rows
 
     rows = await chunk_text_rows(
         pg_pool, tenant_id=str(uuid_arg(tenant_id, "tenant_id")), limit=MAX_CHUNK_WINDOW
     )
+    truncated = len(rows) >= MAX_CHUNK_WINDOW
     signatures: dict[str, tuple[int, ...]] = {}
     sources: dict[str, str] = {}
     for row in rows:
@@ -177,7 +198,7 @@ async def lexical_duplicates(
         if score > 0.0
     ]
     ranked.sort(key=_rank_key)
-    return {"status": "success", "result": ranked[:k]}
+    return _success(ranked[:k], truncated)
 
 
 def _rank_key(row: Row) -> tuple[float, str]:

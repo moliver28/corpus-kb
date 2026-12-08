@@ -38,6 +38,16 @@ __all__ = [
 ]
 
 
+def _success(result: list[dict[str, object]]) -> dict[str, object]:
+    """The success envelope: reason and remedy stay declared but null."""
+    return {"status": "success", "result": result, "reason": None, "remedy": None}
+
+
+def _abstain(reason: str, remedy: str) -> dict[str, object]:
+    """The honest no-op envelope: one key-set, reason + remedy named."""
+    return {"status": "unavailable", "result": [], "reason": reason, "remedy": remedy}
+
+
 async def search(
     pg_pool: asyncpg.Pool,
     query: str,
@@ -95,10 +105,10 @@ async def search_similar(
     Delegates to ``QueryHandler.handle_search_similar`` — the same call
     POST /api/search/similar and the socket ``search_similar`` method
     make — so every surface returns the same envelope:
-    ``{"status", "result"[, "reason", "remedy"]}``. The seed chunk's
-    STORED vector drives the search, so no embedder is built. ``k``
-    mirrors the catalogue row's default of 10 (the typed request
-    model's default).
+    ``{"status", "result", "reason", "remedy"}`` (reason and remedy are
+    ``None`` on the success path). The seed chunk's STORED vector drives
+    the search, so no embedder is built. ``k`` mirrors the catalogue
+    row's default of 10 (the typed request model's default).
 
     Honest abstain (degraded-mode G1): a seed chunk with no usable
     stored vector — no vector row, or a degraded (zero-vector) one —
@@ -114,12 +124,7 @@ async def search_similar(
     tenant = uuid_arg(tenant_id, "tenant_id")
     seed_id = uuid_arg(chunk_id, "chunk_id")
     if not await seed_vector_usable(pg_pool, tenant_id=str(tenant), chunk_id=str(seed_id)):
-        return {
-            "status": "unavailable",
-            "reason": SIMILAR_SEED_REASON,
-            "remedy": SIMILAR_SEED_REMEDY,
-            "result": [],
-        }
+        return _abstain(SIMILAR_SEED_REASON, SIMILAR_SEED_REMEDY)
     similar_query = SearchSimilarQuery(
         tenant_id=tenant,
         chunk_id=seed_id,
@@ -127,7 +132,7 @@ async def search_similar(
     )
     handler = QueryHandler(pg_pool, config=cfg)
     results = await handler.handle_search_similar(similar_query)
-    return {"status": "success", "result": [r.model_dump(mode="json") for r in results]}
+    return _success([r.model_dump(mode="json") for r in results])
 
 
 async def search_context(

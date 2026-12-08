@@ -149,4 +149,4 @@ async def test_search_similar_success_shape_is_unchanged_on_a_usable_seed(
 
     envelope = await search_tools.search_similar(_FakePool(), str(uuid4()), config={}, k=5)
 
-    assert envelope == {"status": "success", "result": []}
+    assert envelope == {"status": "success", "result": [], "reason": None, "remedy": None}

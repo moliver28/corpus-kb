@@ -133,10 +133,37 @@ def test_lexical_helps_document_exit_codes() -> None:
     import re
 
     ansi = re.compile(r"\x1b\[[0-9;]*m")
-    for command in ("lexical-similar", "lexical-duplicates"):
+
+    def flat_help(command: str) -> str:
         result = runner.invoke(app, [command, "--help"])
         assert result.exit_code == 0
-        flat = " ".join(ansi.sub("", result.output).split())
-        assert "0 answered" in flat
-        assert "1 failed" in flat
-        assert "3 not available" in flat
+        return " ".join(ansi.sub("", result.output).split())
+
+    similar = flat_help("lexical-similar")
+    assert "0 answered" in similar
+    assert "1 failed" in similar
+    assert "3 not available (the seed chunk is not in the corpus)" in similar
+    duplicates = flat_help("lexical-duplicates")
+    assert "0 answered" in duplicates
+    assert "1 failed" in duplicates
+    assert "3 the database is unreachable" in duplicates
+    assert "not available" not in duplicates
+
+
+def test_window_truncated_prints_an_honest_note(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _RecordingTool(
+        {
+            "status": "success",
+            "result": [],
+            "reason": None,
+            "remedy": None,
+            "window_truncated": True,
+        }
+    )
+    _patch(monkeypatch, fake)
+
+    result = runner.invoke(app, ["lexical-similar", _CHUNK])
+
+    assert result.exit_code == 0, result.output
+    assert "filled the chunk window" in result.output
+    assert "results are partial" in result.output

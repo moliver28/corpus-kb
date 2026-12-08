@@ -149,7 +149,27 @@ async def test_duplicates_empty_corpus_is_an_empty_success(window) -> None:
 
     envelope = await lex.lexical_duplicates(_FakePool(), config={}, k=10)
 
-    assert envelope == {"status": "success", "result": []}
+    assert envelope == {
+        "status": "success",
+        "result": [],
+        "reason": None,
+        "remedy": None,
+        "window_truncated": False,
+    }
+
+
+async def test_window_truncated_flags_a_full_window(window, monkeypatch) -> None:
+    """A corpus that fills the window reports the prefix honestly."""
+    monkeypatch.setattr(lex, "MAX_CHUNK_WINDOW", 3)
+    window.rows = [
+        {"chunk_id": f"{i:08x}-0000-0000-0000-000000000000", "text": f"text {i}", "source": "s"}
+        for i in range(3)
+    ]
+
+    envelope = await lex.lexical_duplicates(_FakePool(), config={}, k=2)
+
+    assert envelope["window_truncated"] is True
+    assert envelope["status"] == "success"
 
 
 async def test_duplicates_k_caps_rows(window) -> None:
