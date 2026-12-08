@@ -203,12 +203,16 @@ def test_handoff_family_registration() -> None:
     """The handoff family is registered before any handler attaches it.
 
     The nine slice-named ops exist in the catalogue; the key family is
-    declared in ``envelopes.py`` (the conditional-key registry); the
-    value shape is the pinned five-key contract; every declared submit
-    op accepts work on a real catalogue row or is the op itself.
+    declared in ``envelopes.py`` (the conditional-key registry) and
+    derives from the one string the attach seam writes; the value shape
+    is the pinned five-key contract; the only store-backed submit op
+    keeps its ``resolved_by`` param. Deviation on record: eight of the
+    nine ops have a dead-generate site; ``usability_severity`` is
+    lexical-only and never fires the key (pinned below).
     """
     from corpus_kb.contracts import OPERATIONS
     from corpus_kb.contracts.envelopes import HANDOFF_KEYS
+    from corpus_kb.contracts.handoff import HANDOFF_ENVELOPE_KEY, attach_handoff
 
     names = {op.name for op in OPERATIONS}
     expected = {
@@ -223,7 +227,12 @@ def test_handoff_family_registration() -> None:
         "emotion_tag",
     }
     assert expected <= names
-    assert frozenset({"handoff"}) == HANDOFF_KEYS
+    # HANDOFF_KEYS is load-bearing: it derives from the attach seam's
+    # key, so the registry and the writers cannot drift apart.
+    assert frozenset({HANDOFF_ENVELOPE_KEY}) == HANDOFF_KEYS
+    envelope: dict[str, object] = {"status": "unavailable", "reason": "down"}
+    attached = attach_handoff(envelope, "nli_classify", [], "nli_classify")
+    assert HANDOFF_ENVELOPE_KEY in attached
 
     block = build_handoff("conflicts_scan", "The judge is down.", [{"a": 1}], "conflicts_resolve")
     assert set(block) == set(HANDOFF_VALUE_KEYS)
@@ -236,3 +245,44 @@ def test_handoff_family_registration() -> None:
 
     submit_ops = {"conflicts_resolve", "verify_answer", "nli_classify", "keyphrases_extract"}
     assert submit_ops <= names
+
+    # W10-3: the ONE store-backed submit op records the resolver. Its
+    # catalogue row must keep the resolved_by param on every surface.
+    resolve = next(op for op in OPERATIONS if op.name == "conflicts_resolve")
+    assert "resolved_by" in {spec.name for spec in resolve.params}
+
+
+async def test_usability_severity_never_fires_the_handoff(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The recorded W10 deviation: severity is lexical-only.
+
+    The nine-op family names it, but the rubric needs no model, so the
+    tree holds no dead-generate site for it. Pin BOTH honest outcomes —
+    scored and empty — to prove the key stays absent on every path.
+    """
+    from corpus_kb.labeling.engine import StoredChunk
+    from corpus_kb.tools import uxr_method_tools
+
+    def _chunk(chunk_id: str, text: str) -> StoredChunk:
+        return StoredChunk(chunk_id=chunk_id, text=text, metadata={})
+
+    async def scored(
+        pg_pool: object, tenant_id: str, config: dict[str, object] | None
+    ) -> list[StoredChunk]:
+        return [_chunk("c1", "The app crashes and loses data."), _chunk("c2", "slow wording")]
+
+    async def empty(
+        pg_pool: object, tenant_id: str, config: dict[str, object] | None
+    ) -> list[StoredChunk]:
+        return []
+
+    monkeypatch.setattr(uxr_method_tools, "_load_texts", scored)
+    out = await uxr_method_tools.usability_severity(None, config={}, tenant_id="t")
+    assert out["status"] == "success"
+    assert "handoff" not in out
+
+    monkeypatch.setattr(uxr_method_tools, "_load_texts", empty)
+    out = await uxr_method_tools.usability_severity(None, config={}, tenant_id="t")
+    assert out["status"] == "empty"
+    assert "handoff" not in out

@@ -142,11 +142,12 @@ async def verify_answer(
         if not seam_error:
             return _abstain()
         # The judge seam is dead (not a claim-free answer): hand off the
-        # cited chunks as the units to judge by hand.
+        # cited chunks as the units to judge by hand. The reason stays
+        # static like its sibling reasons; the seam detail rides the logs.
         return _abstain(
             build_handoff(
                 "verify_answer",
-                f"the groundedness judge could not run ({seam_error}).",
+                "The groundedness judge could not run.",
                 [
                     {"chunk_id": str(row.get("chunk_id", "")), "text": str(row.get("text", ""))}
                     for row in rows

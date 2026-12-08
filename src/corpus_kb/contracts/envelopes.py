@@ -7,6 +7,8 @@ parity gate's subset check holds for every outcome the surfaces return.
 
 from __future__ import annotations
 
+from corpus_kb.contracts.handoff import HANDOFF_ENVELOPE_KEY
+
 # Shared ingest pipeline (tools/ingest_common.py run_pipeline).
 # ``pg_chunk_total`` is the document's whole stored chunk count; it stays
 # honest when a re-run inserts nothing (issue #222). ``pg_chunk_count``
@@ -141,12 +143,17 @@ DEMO_ENVELOPE = ("status", "result")
 DEMO_KEYS = frozenset({"degraded", "failures"})
 
 # W10 (degraded program): the agent handoff rides the dead-generate
-# envelopes of the nine generate-step ops (the slice names the set).
-# The key appears ONLY when the op's generate step is dead, so it stays
-# off the guaranteed-on-success tuples (the rule at the top of this
-# file). The value is the pinned five-key contract built by
-# contracts/handoff.py. The shared handler adds the key on every
-# surface alike, so per the routing row's rule the family takes NO
-# per-surface extras. The parity pin (tests/test_surface_parity_deep.py)
-# holds the op set and the value shape.
-HANDOFF_KEYS = frozenset({"handoff"})
+# envelopes of the slice's pinned nine-op set. Eight of the nine have a
+# dead-generate site in the tree; ``usability_severity`` is lexical-only
+# (tools/uxr_severity.py) with NO generate step, so it never fires the
+# key — recorded here and pinned in
+# tests/test_handoff.py::test_handoff_family_registration (this file's
+# pin comment cites the gate; the parity file is ceiling-capped, so the
+# pin lives in tests/test_handoff.py). The key appears ONLY when the
+# op's generate step is dead, so it stays off the guaranteed-on-success
+# tuples (the rule at the top of this file). The value is the pinned
+# five-key contract built by contracts/handoff.py; HANDOFF_KEYS derives
+# from that module's HANDOFF_ENVELOPE_KEY, the one string every attach
+# site writes. The shared handler adds the key on every surface alike,
+# so per the routing row's rule the family takes NO per-surface extras.
+HANDOFF_KEYS = frozenset({HANDOFF_ENVELOPE_KEY})

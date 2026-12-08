@@ -11,8 +11,18 @@ design-authored (W10-2) and pinned:
 
 The key rides the dead-step envelope only; success and empty envelopes
 stay byte-identical. The engine never counts agent-submitted work as
-engine output (W10-4): receipts live on the submit op, for example the
-``resolved_by`` column the conflicts resolve path records.
+engine output (W10-4): receipts live on the submit op.
+
+Submit-path reality (W10-3), recorded so the tree and the design
+agree: exactly ONE submit target owns a store write —
+``conflicts_resolve``, whose ``resolved_by`` column predates this wave
+and persists verbatim on all four surfaces (MCP/CLI/HTTP/socket). The
+other eight ops' handoffs submit to the op itself (a re-run path); no
+store accepts their artifacts, so there is no column to adopt. The
+agent:<name> convention therefore rides the conflicts items'
+``resolved_by_hint`` field, and the registry pin
+(``tests/test_handoff.py::test_handoff_family_registration``) gates
+that the submit op's catalogue row keeps the ``resolved_by`` param.
 """
 
 from __future__ import annotations
@@ -21,6 +31,7 @@ from collections.abc import Iterable
 
 __all__ = [
     "AGENT_RESOLVED_BY_PREFIX",
+    "HANDOFF_ENVELOPE_KEY",
     "HANDOFF_ITEM_CAP",
     "HANDOFF_VALUE_KEYS",
     "attach_handoff",
@@ -28,10 +39,14 @@ __all__ = [
     "overflow_sentence",
 ]
 
+# The envelope key the block rides under. One definition; the
+# envelopes.py registry derives HANDOFF_KEYS from it, and the
+# attach seam writes it, so the pin and the writers cannot drift.
+HANDOFF_ENVELOPE_KEY = "handoff"
+
 # W10-3: an agent finalizing engine work through a submit op records
-# ``resolved_by=agent:<name>``. The conflicts resolve path already
-# persists the column verbatim on every surface (MCP/CLI/HTTP/socket),
-# so the convention needs no new plumbing — the caller names itself.
+# ``resolved_by=agent:<name>``. See the module docstring for where the
+# convention actually lands.
 AGENT_RESOLVED_BY_PREFIX = "agent:"
 
 # W10-2: the items list stays bounded; the overflow sentence names the
@@ -85,5 +100,7 @@ def attach_handoff(
     The envelope's status and keys are untouched (W10-4); the block rides
     the op's existing reason text, so the two never disagree.
     """
-    envelope["handoff"] = build_handoff(operation, str(envelope.get("reason", "")), items, submit)
+    envelope[HANDOFF_ENVELOPE_KEY] = build_handoff(
+        operation, str(envelope.get("reason", "")), items, submit
+    )
     return envelope
