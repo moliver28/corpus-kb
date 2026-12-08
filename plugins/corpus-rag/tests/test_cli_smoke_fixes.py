@@ -410,3 +410,152 @@ def test_ask_degraded_line_needs_a_count(
     out = capsys.readouterr().out
     assert code == 0
     assert "Some sources were skipped for missing vectors." in out
+
+
+# ---------------------------------------------------------------------------
+# Honesty reconciliation (adversarial review of wave 2)
+# ---------------------------------------------------------------------------
+
+
+def test_ingest_partial_without_missing_vectors_names_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A partial from a non-embed stage error must not claim missing vectors.
+
+    The producer flips to ``partial`` on ANY stage error (result.py), so
+    the gaps line only carries the no-vector claim when the envelope
+    shows it: the degrade flag, or fewer stored vectors than chunks.
+    """
+    doc = tmp_path / "report.txt"
+    doc.write_text("hello", encoding="utf-8")
+    _ingest_with_envelope(
+        monkeypatch,
+        {
+            "status": "partial",
+            "chunk_count": 12,
+            "entity_count": 5,
+            "degraded": False,
+            "pg_chunk_total": 12,
+            "pg_vector_count": 12,
+        },
+    )
+    code = study_query.cmd_ingest(SimpleNamespace(path=str(doc), study_slug="alpha"))
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "ok: ingested report.txt with gaps (chunks: 12)." in out
+    assert "no vector" not in out
+
+    _ingest_with_envelope(
+        monkeypatch,
+        {
+            "status": "partial",
+            "chunk_count": 12,
+            "entity_count": 5,
+            "degraded": False,
+            "pg_chunk_total": 12,
+            "pg_vector_count": 10,
+        },
+    )
+    code = study_query.cmd_ingest(SimpleNamespace(path=str(doc), study_slug="alpha"))
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "Some chunks have no vector." in out
+
+
+def test_since_ledger_counts_partial_as_ingested(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """One document is one unit: partial rows are ingested, errors fail.
+
+    Stage-error lists do not stack extra failed units, so one partial
+    with two recorded stage errors counts as one ingested document.
+    """
+    folder = tmp_path / "docs"
+    folder.mkdir()
+    _registry_with("alpha", "postgres")
+    monkeypatch.setattr(
+        study_commands, "scoped_study",
+        lambda slug_arg, ensure_server=True: (
+            "corpus-kb", "alpha", {"port": 8010, "database_url": "x", "backend": "postgres"}
+        ),
+    )
+    monkeypatch.setattr(
+        study_query.op_runner, "run_op",
+        lambda *a, **kw: {
+            "status": "success",
+            "results": [
+                {"status": "success"},
+                {"status": "partial"},
+                {"status": "error"},
+            ],
+            "errors": ["stage-a broke", "stage-b broke"],
+        },
+    )
+    code = study_query.cmd_ingest(SimpleNamespace(path=str(folder), study_slug="alpha"))
+    assert code == 0
+    since = json.loads(
+        (tmp_path / "data" / "since_status.json").read_text(encoding="utf-8")
+    )
+    assert since == {"ingested": 2, "failed": 1}
+
+
+def test_ingest_directory_prints_walk_totals(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A walk envelope prints walk totals, never per-file ``None`` counts."""
+    folder = tmp_path / "docs"
+    folder.mkdir()
+    _registry_with("alpha", "postgres")
+    monkeypatch.setattr(
+        study_commands, "scoped_study",
+        lambda slug_arg, ensure_server=True: (
+            "corpus-kb", "alpha", {"port": 8010, "database_url": "x", "backend": "postgres"}
+        ),
+    )
+    monkeypatch.setattr(
+        study_query.op_runner, "run_op",
+        lambda *a, **kw: {
+            "status": "success",
+            "files_processed": 3,
+            "total_documents": 2,
+            "total_entities": 7,
+            "results": [{"status": "success"}, {"status": "partial"},
+                        {"status": "error"}],
+            "skipped": ["notes.exe (unsupported extension)"],
+        },
+    )
+    code = study_query.cmd_ingest(SimpleNamespace(path=str(folder), study_slug="alpha"))
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "(files: 3, documents: 2, entities: 7, skipped: 1)." in out
+    assert "chunks: None" not in out
+
+
+def test_search_degraded_note_reads_reasons_too(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A reasons-only impairment prints; a clean envelope stays silent.
+
+    The producer documents an impairment with count 0 (query_integrity):
+    the vector arm was impaired but nothing was excluded. The note says
+    so instead of going quiet. An empty degraded search still prints the
+    note after ``No matches.``.
+    """
+    impaired = {
+        "result": [{"score": 0.9, "source": "a.txt", "chunk_id": "1", "snippet": "hi"}],
+        "degraded_excluded": {"count": 0, "reasons": ["zero-query-embedding"]},
+    }
+    with contextlib.redirect_stdout(io.StringIO()) as buffer:
+        assert study_query._print_hits(impaired) == 0
+    assert "Search ran degraded (zero-query-embedding); nothing was left out." in (
+        buffer.getvalue()
+    )
+
+    empty_degraded = {
+        "result": [],
+        "degraded_excluded": {"count": 3, "reasons": ["no-embedder"]},
+    }
+    with contextlib.redirect_stdout(io.StringIO()) as buffer:
+        assert study_query._print_hits(empty_degraded) == 0
+    assert "No matches." in buffer.getvalue()
+    assert "Degraded (no-vector) chunks excluded: 3" in buffer.getvalue()

@@ -23,8 +23,8 @@ import study_server
 from engine_paths import engine_cli, engine_root, plugin_data_dir
 
 NOT_FOUND = (
-    "Corpus-KB engine not found. Searched the engine_root userConfig, "
-    "$CORPUS_KB_REPO, a dev checkout two folders up, and <state>/engine. "
+    "Corpus-KB engine not found. Searched the engine_root userConfig, $CORPUS_KB_REPO, "
+    "a dev checkout two folders up, and <state>/engine. "
     "See docs/PLUGIN.md in the repository for install steps."
 )
 
@@ -42,8 +42,7 @@ def require_engine() -> str:
     if cli is None:
         raise CommandError(
             f"Engine checkout found at {root}, but no corpus-kb command in it "
-            "or on PATH.\nFix: run `uv sync --frozen --extra dev` inside that checkout."
-        )
+            "or on PATH.\nFix: run `uv sync --frozen --extra dev` inside that checkout.")
     return cli
 
 
@@ -65,8 +64,7 @@ def scoped_study(slug_arg: str | None, ensure_server: bool = True) -> tuple[str,
 
 def scoped_study_off(slug_arg: str | None) -> tuple[str, dict]:
     """The selected study without touching any server."""
-    registry = study_registry.load_registry()
-    return study_registry.resolve_study(registry, slug_arg)
+    return study_registry.resolve_study(study_registry.load_registry(), slug_arg)
 
 
 def mask_dsn(dsn: str) -> str:
@@ -95,19 +93,16 @@ def cmd_list(_args) -> int:
 
 
 def cmd_use(args) -> int:
-    def activate(registry: dict) -> None:
-        study_registry.set_active(registry, args.slug)
-
-    study_registry.mutate_registry(activate)
+    study_registry.mutate_registry(
+        lambda registry: study_registry.set_active(registry, args.slug)
+    )
     print(f"Active study: {args.slug}")
     return 0
 
 
 def cmd_serve(args) -> int:
     _cli, slug, study = scoped_study(args.study_slug)
-    print(
-        f"Study '{slug}' serves on http://127.0.0.1:{study.get('port')} (pid {study.get('pid')})."
-    )
+    print(f"Study '{slug}' serves on http://127.0.0.1:{study.get('port')} (pid {study.get('pid')}).")
     return 0
 
 
@@ -135,11 +130,8 @@ def cmd_connect(_args) -> int:
     }
     registry = study_registry.load_registry()
     for slug, study in sorted(registry.get("studies", {}).items()):
-        env = {
-            key: value
-            for key, value in study_config.study_env(slug, study).items()
-            if key.startswith("CORPUS_KB_")
-        }
+        child_env = study_config.study_env(slug, study)
+        env = {key: value for key, value in child_env.items() if key.startswith("CORPUS_KB_")}
         config["mcpServers"][f"corpus-kb-{slug}"] = {
             "command": command,
             "args": ["--transport", "stdio"],
@@ -180,10 +172,9 @@ def _print_since_last_status() -> None:
 def cmd_status(args) -> int:
     """Per-study status with the false-ok fix (issue #351).
 
-    The study's doctor decides the verdict; exit 3 means unreachable, and
-    the report says so. One exception (issue #638): the DuckDB file lock
-    held by this study's own server is expected for a served study, so
-    the holder PID decides. Counts come from /api/stats.
+    The study's doctor decides the verdict; exit 3 means unreachable and
+    the report says so. The DuckDB lock held by the study's own server is
+    expected (issue #638); the holder PID decides. Counts come from /api/stats.
     """
     cli = require_engine()
     registry = study_registry.load_registry()
@@ -230,8 +221,8 @@ def cmd_status(args) -> int:
 def _print_doctor_warnings(doctor_json: str) -> None:
     """Print the Ollama degrade line when the doctor report warns.
 
-    The doctor JSON lists checks (``doctor_json.py``); each check has a
-    name and a level. The Ollama check is WARN when the embedder is down.
+    The doctor JSON lists checks; the Ollama check is WARN when the
+    embedder is down.
     """
     try:
         report = json.loads(doctor_json)
@@ -239,9 +230,8 @@ def _print_doctor_warnings(doctor_json: str) -> None:
         return
     checks = report.get("checks") if isinstance(report, dict) else None
     for check in checks if isinstance(checks, list) else []:
-        if not isinstance(check, dict):
-            continue
-        if check.get("name") == "Ollama" and check.get("level") == "WARN":
+        if (isinstance(check, dict) and check.get("name") == "Ollama"
+                and check.get("level") == "WARN"):
             print("Ollama is down; keyword search only. Start it, then re-run status.")
             return
 

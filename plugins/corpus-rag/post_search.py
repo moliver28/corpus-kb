@@ -96,6 +96,20 @@ def degraded_count(excluded: object) -> int:
         return 0
 
 
+def degraded_reasons(excluded: object) -> list[str]:
+    """The reasons list of one ``degraded_excluded`` dict; [] when absent.
+
+    An impairment reason can be present with count 0 (query_integrity.py):
+    the vector arm was impaired but nothing was excluded.
+    """
+    if not isinstance(excluded, dict):
+        return []
+    raw = excluded.get("reasons")
+    if not isinstance(raw, list):
+        return []
+    return [str(reason) for reason in raw]
+
+
 def run_registered(slug: str, query: str, excluded: object = None) -> int:
     """Run every registered command; print what they print.
 
