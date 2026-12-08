@@ -74,18 +74,25 @@ def cmd_ingest(args) -> int:
         print(f"not ok: {exc}")
         return 1
     _record_since_status(envelope)
-    ok = envelope.get("status") == "success"
-    if ok:
+    status = envelope.get("status")
+    if status == "partial":
+        # A partial ingest stored its chunks; it is not a failure.
+        chunks = envelope.get("chunk_count")
+        print(f"ok: ingested {Path(path).name} with gaps (chunks: {chunks}). "
+              "Some chunks have no vector.")
+    elif status == "success":
         chunks = envelope.get("chunk_count")
         entities = envelope.get("entity_count")
         print(f"ok: ingested {Path(path).name} into '{slug}' "
               f"(chunks: {chunks}, entities: {entities}).")
-        if envelope.get("degraded"):
-            print("Some chunks have no vector (degraded). Run `corpus-rag reembed`.")
     else:
         print(f"not ok: ingest into '{slug}' failed.")
         print(json.dumps(envelope, indent=2, default=str)[:2000])
-    return 0 if ok else 1
+    # The degraded notice sits outside the success branch on purpose: it
+    # fires whenever the envelope says `degraded`, whatever the status is.
+    if envelope.get("degraded"):
+        print("Some chunks have no vector (degraded). Run `corpus-rag reembed`.")
+    return 0 if status in ("success", "partial") else 1
 
 
 def _print_hits(envelope: dict) -> int:
@@ -101,8 +108,10 @@ def _print_hits(envelope: dict) -> int:
         print(f"[{score}] {source}  chunk {hit.get('chunk_id', '?')}")
         snippet = str(hit.get("snippet") or hit.get("text") or "").strip()
         print(f"    {' '.join(snippet.split())[:240]}")
-    excluded = envelope.get("degraded_excluded")
-    if excluded:
+    # The producer always emits `{"count": 0, "reasons": []}`, so the dict
+    # is truthy on healthy searches too. The guard reads the count.
+    excluded = post_search.degraded_count(envelope.get("degraded_excluded"))
+    if excluded > 0:
         print(f"Degraded (no-vector) chunks excluded: {excluded}")
     return 0
 
@@ -131,8 +140,10 @@ def cmd_search(args) -> int:
     code = _print_hits(envelope)
     # The generic post_search extension point (issue #355): registered
     # commands may print more, like derived insights. Fail-open and quiet
-    # when nothing is registered or the study is not theirs.
-    post_search.run_registered(slug, args.query)
+    # when nothing is registered or the study is not theirs. The search
+    # envelope's degraded_excluded rides along so the degraded signal
+    # passes through this point when the count is above zero.
+    post_search.run_registered(slug, args.query, excluded=envelope.get("degraded_excluded"))
     return code
 
 
@@ -176,7 +187,7 @@ def cmd_ask(args) -> int:
             if isinstance(row, dict):
                 print(f"  [S:{row.get('source', row.get('doc_id', '?'))}] "
                       f"chunk {row.get('chunk_id', '?')}")
-    if envelope.get("degraded_excluded"):
+    if post_search.degraded_count(envelope.get("degraded_excluded")) > 0:
         print("Some sources were skipped for missing vectors.")
     return 0
 

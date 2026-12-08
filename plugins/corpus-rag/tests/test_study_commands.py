@@ -111,6 +111,8 @@ def test_status_ok_prints_counts_and_resets_since(
     assert "Since last status: 4 ingested, 1 failed." in out
     assert json.loads(since.read_text(encoding="utf-8")) == {"ingested": 0, "failed": 0}
     assert "ok:" in out
+    # An OK Ollama check prints no degrade hint.
+    assert "Ollama is down" not in out
 
 
 def test_status_ollama_down_line_dead_code_flip(
@@ -139,7 +141,10 @@ def test_status_ollama_down_line_dead_code_flip(
     monkeypatch.setattr(op_client, "get_json", lambda url, timeout=120: {})
     monkeypatch.setattr(op_client, "post_json", lambda url, payload, timeout=120: {})
     study_commands.cmd_status(Args())
-    assert "Ollama is down" in capsys.readouterr().out
+    # The hint contract, word for word (degraded-mode program, W2 R1-5).
+    assert "Ollama is down; keyword search only. Start it, then re-run status." in (
+        capsys.readouterr().out
+    )
 
 
 def test_status_without_study_prints_the_hint(

@@ -11,6 +11,8 @@ server or touches a real database.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import subprocess
 import sys
@@ -265,3 +267,146 @@ def test_codify_load_codebook_degrade_tells_the_user_to_retry(
     assert code == 1
     assert "refused the codebook" in out
     assert "schema rejected the codebook" in out
+
+
+# ---------------------------------------------------------------------------
+# Degraded ingest honesty (degraded-mode program, wave 2: R1-1, R1-2)
+# ---------------------------------------------------------------------------
+
+
+def _ingest_with_envelope(
+    monkeypatch: pytest.MonkeyPatch, envelope: dict
+) -> None:
+    """Point cmd_ingest at a file path and one fake op envelope."""
+    _registry_with("alpha", "postgres")
+    monkeypatch.setattr(
+        study_commands, "scoped_study",
+        lambda slug_arg, ensure_server=True: (
+            "corpus-kb", "alpha", {"port": 8010, "database_url": "x", "backend": "postgres"}
+        ),
+    )
+    monkeypatch.setattr(study_query.op_runner, "run_op", lambda *a, **kw: envelope)
+
+
+def test_ingest_partial_is_ok_with_gaps_not_a_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """R1-1: a partial ingest stored its chunks, so it is not a failure.
+
+    The status is ``partial`` and the output is the pinned gaps line with
+    the chunk count. Exit code 0; no ``not ok`` line appears.
+    """
+    doc = tmp_path / "report.txt"
+    doc.write_text("hello", encoding="utf-8")
+    _ingest_with_envelope(
+        monkeypatch,
+        {"status": "partial", "chunk_count": 12, "entity_count": 5, "degraded": True},
+    )
+    code = study_query.cmd_ingest(SimpleNamespace(path=str(doc), study_slug="alpha"))
+    out = capsys.readouterr().out
+    assert code == 0
+    assert (
+        "ok: ingested report.txt with gaps (chunks: 12). Some chunks have no vector." in out
+    )
+    assert "not ok" not in out
+
+
+def test_ingest_degraded_notice_fires_for_any_status(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """R1-2: the degraded notice is not bound to the success branch.
+
+    It prints whenever the envelope says ``degraded`` — on a success and
+    on a partial alike — and stays silent when the envelope is clean.
+    """
+    doc = tmp_path / "report.txt"
+    doc.write_text("hello", encoding="utf-8")
+    _ingest_with_envelope(
+        monkeypatch,
+        {"status": "success", "chunk_count": 3, "entity_count": 1, "degraded": True},
+    )
+    code = study_query.cmd_ingest(SimpleNamespace(path=str(doc), study_slug="alpha"))
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "Some chunks have no vector (degraded). Run `corpus-rag reembed`." in out
+
+    _ingest_with_envelope(
+        monkeypatch,
+        {"status": "success", "chunk_count": 3, "entity_count": 1, "degraded": False},
+    )
+    code = study_query.cmd_ingest(SimpleNamespace(path=str(doc), study_slug="alpha"))
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "no vector" not in out
+
+    _ingest_with_envelope(
+        monkeypatch,
+        {"status": "partial", "chunk_count": 2, "entity_count": 1, "degraded": True},
+    )
+    code = study_query.cmd_ingest(SimpleNamespace(path=str(doc), study_slug="alpha"))
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "Run `corpus-rag reembed`." in out
+
+
+# ---------------------------------------------------------------------------
+# Degraded search and ask honesty (wave 2: R1-3, R1-4)
+# ---------------------------------------------------------------------------
+
+
+def test_search_degraded_line_needs_a_count(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """R1-3: the producer's always-present dict must not read as degraded.
+
+    ``{"count": 0, "reasons": []}`` is truthy, so the old dict-truthiness
+    guard printed a degraded line on every healthy search. Now a healthy
+    envelope prints none, and a count prints the excluded number.
+    """
+    healthy = {
+        "result": [{"score": 0.9, "source": "a.txt", "chunk_id": "1", "snippet": "hello"}],
+        "degraded_excluded": {"count": 0, "reasons": []},
+    }
+    with contextlib.redirect_stdout(io.StringIO()) as buffer:
+        assert study_query._print_hits(healthy) == 0
+    assert "Degraded" not in buffer.getvalue()
+
+    excluded = {
+        "result": [{"score": 0.9, "source": "a.txt", "chunk_id": "1", "snippet": "hello"}],
+        "degraded_excluded": {"count": 2, "reasons": ["no-embedder"]},
+    }
+    with contextlib.redirect_stdout(io.StringIO()) as buffer:
+        assert study_query._print_hits(excluded) == 0
+    assert "Degraded (no-vector) chunks excluded: 2" in buffer.getvalue()
+
+
+def test_ask_degraded_line_needs_a_count(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """R1-4: the ask line keeps its pinned words but needs a count too."""
+    _registry_with("alpha", "postgres")
+    monkeypatch.setattr(
+        study_commands, "scoped_study",
+        lambda slug_arg, ensure_server=True: (
+            "corpus-kb", "alpha", {"port": 8010, "database_url": "x", "backend": "postgres"}
+        ),
+    )
+    healthy = {
+        "result": {"answer": "It moved."},
+        "degraded_excluded": {"count": 0, "reasons": []},
+    }
+    monkeypatch.setattr(study_query.op_runner, "run_op", lambda *a, **kw: healthy)
+    code = study_query.cmd_ask(SimpleNamespace(question="q", study_slug="alpha"))
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "skipped" not in out
+
+    excluded = {
+        "result": {"answer": "It moved."},
+        "degraded_excluded": {"count": 2, "reasons": ["no-embedder"]},
+    }
+    monkeypatch.setattr(study_query.op_runner, "run_op", lambda *a, **kw: excluded)
+    code = study_query.cmd_ask(SimpleNamespace(question="q", study_slug="alpha"))
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "Some sources were skipped for missing vectors." in out

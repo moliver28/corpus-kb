@@ -183,7 +183,7 @@ def test_search_calls_the_post_search_point(tmp_path: Path, monkeypatch) -> None
 
     calls: list[tuple[str, str]] = []
 
-    def fake_run(slug: str, query: str) -> int:
+    def fake_run(slug: str, query: str, excluded: object = None) -> int:
         calls.append((slug, query))
         return 0
 
@@ -200,6 +200,36 @@ def test_search_calls_the_post_search_point(tmp_path: Path, monkeypatch) -> None
     with contextlib.redirect_stdout(io.StringIO()):
         study_query.cmd_search(args)
     assert calls == [("x", "export")]
+
+
+def test_run_registered_passthrough_needs_a_count(tmp_path: Path, monkeypatch) -> None:
+    """The degraded passthrough prints only when the envelope count is > 0.
+
+    The producer always emits ``{"count": 0, "reasons": []}``, so dict
+    truthiness would print the line on every search. A zero count prints
+    nothing; a positive count prints the reembed remedy with the slug.
+    """
+    setup(tmp_path, monkeypatch)
+    buffer = io.StringIO()
+    with contextlib.redirect_stdout(buffer):
+        count = post_search.run_registered(
+            "ux1", "export", excluded={"count": 0, "reasons": []}
+        )
+    assert count == 0
+    assert buffer.getvalue() == ""
+
+    with contextlib.redirect_stdout(buffer):
+        post_search.run_registered("ux1", "export", excluded={"count": 2, "reasons": ["x"]})
+    assert "Some chunks miss vectors. Run `corpus-rag reembed -p ux1`." in buffer.getvalue()
+
+
+def test_run_registered_without_excluded_stays_quiet(tmp_path: Path, monkeypatch) -> None:
+    """Callers that pass no excluded dict get the old, quiet behaviour."""
+    setup(tmp_path, monkeypatch)
+    buffer = io.StringIO()
+    with contextlib.redirect_stdout(buffer):
+        assert post_search.run_registered("ux1", "export") == 0
+    assert buffer.getvalue() == ""
 
 
 def test_register_holds_one_lock_across_read_and_write(

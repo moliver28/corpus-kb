@@ -81,14 +81,35 @@ def _save(data: dict) -> None:
     registry_io.replace_with_retry(tmp, path)
 
 
-def run_registered(slug: str, query: str) -> int:
+def degraded_count(excluded: object) -> int:
+    """The count field of one ``degraded_excluded`` dict; 0 when absent.
+
+    The engine emits ``{"count": 0, "reasons": []}`` on every envelope,
+    even healthy ones, so the dict itself is always truthy. Guards read
+    this count, not the dict.
+    """
+    if not isinstance(excluded, dict):
+        return 0
+    try:
+        return int(excluded.get("count") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def run_registered(slug: str, query: str, excluded: object = None) -> int:
     """Run every registered command; print what they print.
+
+    ``excluded`` is the search envelope's ``degraded_excluded`` dict. When
+    its count is above zero, one degraded passthrough line prints first,
+    so the after-search output carries the signal.
 
     Returns how many commands produced output. A command that is not on
     the CLI (yet), raises, or prints nothing stays silent: search never
     breaks because of an extension.
     """
     produced = 0
+    if degraded_count(excluded) > 0:
+        print(f"Some chunks miss vectors. Run `corpus-rag reembed -p {slug}`.")
     for name in commands():
         try:
             output = _run_one(name, slug, query)
