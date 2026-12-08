@@ -73,6 +73,15 @@ def test_params_render_as_key_value_pairs() -> None:
     assert "k=5" in text
 
 
+def test_spaced_value_rides_quoted() -> None:
+    """A question-valued param stays one runnable quoted argument."""
+    text = hook_route_text.route_nudge_text(
+        route(row={"run_hint": {"op": "search", "params": {"query": "cluster the themes"}}}),
+        "q",
+    )
+    assert 'query="cluster the themes"' in text
+
+
 def test_missing_params_still_renders_command() -> None:
     text = hook_route_text.route_nudge_text(
         route(row={"run_hint": {"op": "outliers_rank"}}), "q"

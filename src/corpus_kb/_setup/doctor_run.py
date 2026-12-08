@@ -135,10 +135,15 @@ async def doctor_cmd(config: dict[str, Any], json_output: bool = False) -> int:
     master = await master_section(config, conn_str)
 
     # Capability table (F1): informational lists; the exit code only
-    # reads ``reachable``. The machine --json report gains no key (F-4).
+    # reads ``reachable``. The W4 runtime block rides the machine --json
+    # report's ``capability`` key; the text lists stay the same lines.
     from corpus_kb._setup.doctor_capabilities import capability_lists
+    from corpus_kb.registry.capabilities.capability_block import capability_block
 
     capability_lists = await capability_lists(config, conn_str, bool(info["ollama_ok"]))
+    runtime_block = await capability_block(
+        config, conn_str=conn_str, ollama_ok=bool(info["ollama_ok"])
+    )
 
     _emit_report(
         json_output,
@@ -151,6 +156,7 @@ async def doctor_cmd(config: dict[str, Any], json_output: bool = False) -> int:
         journey,
         master,
         capability_lists,
+        runtime_block,
     )
     return 0 if reachable else 3
 
@@ -166,13 +172,14 @@ def _emit_report(
     journey: list[Any] | None,
     master: list[Any] | None,
     capability_lists: object,
+    capability: dict[str, Any] | None,
 ) -> None:
     """Print the text report or the machine one (the doctor's tail)."""
     from corpus_kb._setup.doctor_report import doctor_json_report, print_doctor_report
 
     if json_output:
         report = doctor_json_report(
-            info, env_check, research, storage, config, conn_str, journey, master
+            info, env_check, research, storage, config, conn_str, journey, master, capability
         )
         print(json.dumps(report, indent=2))
     else:

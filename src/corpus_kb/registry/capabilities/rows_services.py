@@ -31,6 +31,8 @@ def build_rows() -> tuple[Row, ...]:
             reuse="the shared embedder client talks to it",
             trigger="first-use:rag.embedder",
             owner="F1",
+            ollama_class=None,
+            needs_vectors=None,
             hint="install Ollama, then start it: ollama serve",
         ),
         Row(
@@ -41,6 +43,8 @@ def build_rows() -> tuple[Row, ...]:
             reuse="the plugin CLI runs the engine from that tree",
             trigger="explicit",
             owner="F1",
+            ollama_class=None,
+            needs_vectors=None,
             hint="run the plugin engine install (docs/PLUGIN.md)",
         ),
         Row(
@@ -51,6 +55,8 @@ def build_rows() -> tuple[Row, ...]:
             reuse="the partitioner reads file types through it",
             trigger="first-use:partitioning",
             owner="F1",
+            ollama_class=None,
+            needs_vectors=None,
             hint="the dev extra python-magic-bin carries it on Windows",
         ),
         Row(
@@ -61,6 +67,8 @@ def build_rows() -> tuple[Row, ...]:
             reuse="torch and the OCR stack see it through their own stacks",
             trigger="explicit",
             owner="F1",
+            ollama_class=None,
+            needs_vectors=None,
             hint="probe only (the design names it probe-only)",
         ),
         Row(
@@ -71,6 +79,8 @@ def build_rows() -> tuple[Row, ...]:
             reuse="the ml, ocr-vl, quality, and setfit stacks import it",
             trigger="explicit",
             owner="F1",
+            ollama_class=None,
+            needs_vectors=None,
             hint="it arrives with [ml], [ocr-vl], [quality], or [setfit]",
         ),
         Row(
@@ -81,6 +91,8 @@ def build_rows() -> tuple[Row, ...]:
             reuse="the Postgres stack runs through it",
             trigger="explicit",
             owner="F1",
+            ollama_class=None,
+            needs_vectors=None,
             hint="needed only for the Postgres path",
         ),
         Row(
@@ -91,6 +103,8 @@ def build_rows() -> tuple[Row, ...]:
             reuse="setup verifies the image signature with it",
             trigger="explicit",
             owner="F1",
+            ollama_class=None,
+            needs_vectors=None,
             hint="optional; setup skips verification without it",
         ),
         Row(
@@ -103,6 +117,8 @@ def build_rows() -> tuple[Row, ...]:
             reuse="the reranker client talks to it",
             trigger="first-use:rag.reranker",
             owner="F1",
+            ollama_class="rerank",
+            needs_vectors=None,
             hint="only when reranking points at a llama-server URL",
         ),
         Row(
@@ -115,6 +131,8 @@ def build_rows() -> tuple[Row, ...]:
             reuse="start opens the tab once (decision E8)",
             trigger="explicit",
             owner="F1",
+            ollama_class=None,
+            needs_vectors=None,
             hint="opened by corpus-kb start",
         ),
         Row(
@@ -125,6 +143,8 @@ def build_rows() -> tuple[Row, ...]:
             reuse="CLI and MCP route to it (F3)",
             trigger="first-use:api",
             owner="F1",
+            ollama_class=None,
+            needs_vectors=None,
             hint="run: corpus-kb start",
         ),
         Row(
@@ -137,6 +157,8 @@ def build_rows() -> tuple[Row, ...]:
             reuse="launchd keeps the HTTP server alive (L8: user-started only)",
             trigger="explicit",
             owner="F1",
+            ollama_class=None,
+            needs_vectors=None,
             hint="optional; run scripts/install-daemon.sh yourself",
         ),
     )

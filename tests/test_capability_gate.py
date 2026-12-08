@@ -9,10 +9,17 @@ sql), the scope (capabilities/ excluded), and the ratchet direction
 from __future__ import annotations
 
 import json
+import tempfile
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from scripts import capability_gate as gate
+
+import _capability_lockstep as lock  # isort: skip  (same instance gate imported)
+
+_BASE_PY = lock.CAPABILITIES_DIR / "base.py"
 
 
 def test_argv_call_site_counts_once() -> None:
@@ -109,3 +116,93 @@ def test_committed_baseline_pins_the_live_count() -> None:
     ceiling = int(baseline["capability_gate"]["call_sites_max"])
     total = sum(sum(gate.count_file(path).values()) for path in gate.iter_py_files())
     assert total == ceiling
+
+
+# ---------------------------------------------------------------------------
+# The W4 key lockstep (degraded program W4-6): both directions.
+# The lockstep lives in ``scripts/_capability_lockstep.py``; the tests
+# patch that module's constants.
+# ---------------------------------------------------------------------------
+
+
+def test_live_rows_pass_the_key_lockstep() -> None:
+    """Every shipped Row construction declares both keys with valid values."""
+    assert gate.row_key_lockstep_failures() == []
+
+
+def test_live_bridge_names_are_catalogue_ops() -> None:
+    """The pinned bridge ops all exist in the catalogue (no stray name)."""
+    assert gate.bridge_lockstep_failures() == []
+
+
+def test_lockstep_fails_on_an_undeclared_row() -> None:
+    """A Row construction missing a W4 key fails (undeclared row)."""
+    source = (
+        "from corpus_kb.registry.capabilities.base import Row\n"
+        "Row(id='x', kind='service', probe=None, provision=None, reuse='r',\n"
+        "    trigger='explicit', owner='F1', ollama_class=None)\n"
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "base.py").write_text(_BASE_PY.read_text(encoding="utf-8"), encoding="utf-8")
+        (root / "row_mod.py").write_text(source, encoding="utf-8")
+        monkey = pytest.MonkeyPatch()
+        with monkey.context() as m:
+            m.setattr(lock, "CAPABILITIES_DIR", root)
+            failures = gate.row_key_lockstep_failures()
+        assert any("undeclared row" in line for line in failures)
+
+
+def test_lockstep_fails_on_a_stray_key() -> None:
+    """A Row construction with a key outside the contract fails (stray key)."""
+    source = (
+        "from corpus_kb.registry.capabilities.base import Row\n"
+        "Row(id='x', kind='service', probe=None, provision=None, reuse='r',\n"
+        "    trigger='explicit', owner='F1', ollama_class=None,\n"
+        "    needs_vectors=None, bogus_key=1)\n"
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "base.py").write_text(_BASE_PY.read_text(encoding="utf-8"), encoding="utf-8")
+        (root / "row_mod.py").write_text(source, encoding="utf-8")
+        monkey = pytest.MonkeyPatch()
+        with monkey.context() as m:
+            m.setattr(lock, "CAPABILITIES_DIR", root)
+            failures = gate.row_key_lockstep_failures()
+        assert any("stray key" in line for line in failures)
+
+
+def test_lockstep_fails_on_an_invalid_class_value() -> None:
+    """A class outside embed/generate/rerank/None fails (invalid value)."""
+    source = (
+        "from corpus_kb.registry.capabilities.base import Row\n"
+        "Row(id='x', kind='service', probe=None, provision=None, reuse='r',\n"
+        "    trigger='explicit', owner='F1', ollama_class='summarize',\n"
+        "    needs_vectors=None)\n"
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "base.py").write_text(_BASE_PY.read_text(encoding="utf-8"), encoding="utf-8")
+        (root / "row_mod.py").write_text(source, encoding="utf-8")
+        monkey = pytest.MonkeyPatch()
+        with monkey.context() as m:
+            m.setattr(lock, "CAPABILITIES_DIR", root)
+            failures = gate.row_key_lockstep_failures()
+        assert any("invalid ollama_class value" in line for line in failures)
+
+
+def test_bridge_lockstep_fails_on_a_stray_name() -> None:
+    """A bridge op name outside the catalogue fails (stray bridge name)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        target = root / lock.OP_CLASSES_REL
+        target.parent.mkdir(parents=True)
+        target.write_text(
+            '_BRIDGE: dict[str, tuple[str | None, bool]] = {"no_such_op": ("embed", True)}\n',
+            encoding="utf-8",
+        )
+        monkey = pytest.MonkeyPatch()
+        with monkey.context() as m:
+            m.setattr(lock, "PACKAGE_ROOT", root)
+            failures = gate.bridge_lockstep_failures()
+        assert any("stray bridge op" in line for line in failures)

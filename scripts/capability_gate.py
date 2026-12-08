@@ -1,29 +1,23 @@
-"""Law 2 gate (moving-parts F1): count provision call sites in the AST.
+"""Law 2 gate (moving-parts F1) + the W4 key lockstep (degraded W4-6).
 
-The design's Law 2: no provision call runs outside the capability
-table. Text matching alone hits fix-line strings that must stay, so
-this gate reads the syntax tree: it counts CALL SITES of the section-5
-verbs outside ``src/corpus_kb/registry/capabilities/``. The count is a ratchet:
-its ceiling lives in ``scripts/quality-baselines.json``
-(``capability_gate.call_sites_max``) and moves DOWN only — recorded
-when F1 lands, 0 at the end.
+Law 2: no provision call runs outside the capability table. This gate
+reads the AST (text matching hits fix-line strings), counts CALL SITES
+of the section-5 verbs outside ``src/corpus_kb/registry/capabilities/``,
+and compares with ``capability_gate.call_sites_max`` in
+``scripts/quality-baselines.json`` — down only, 19 at F1 landing, 0 at
+the end. Patterns: ``pip install`` (argv + pip API form), ``ollama
+pull``, ``docker pull``, ``docker compose up``, ``apt-get install``,
+``git clone``, ``uv sync``, ``snapshot_download``, ``hf_hub_download``,
+``from_pretrained``, and an ``INSTALL``-prefixed string in ``execute``.
+Scope: shipped runtime Python — ``src/corpus_kb/`` (minus
+``registry/capabilities/``) plus ``plugins/corpus-rag/`` minus tests.
 
-Patterns (design section 5, Law 2; the pip family splits into its
-subprocess argv form and its Python-API form, which is the design's
-"12 patterns"):
-
-- argv tokens: ``pip install``, ``ollama pull``, ``docker pull``,
-  ``docker compose up``, ``apt-get install``, ``git clone``, ``uv sync``
-- call names: ``snapshot_download``, ``hf_hub_download``,
-  ``from_pretrained``, ``pip.main``/``pip._internal.main`` (the API form)
-- SQL: a string literal starting with ``INSTALL`` passed to ``execute``
-
-Scope: the shipped runtime Python — ``src/corpus_kb/`` (minus
-``registry/capabilities/``) plus ``plugins/corpus-rag/``. Tests and the
-measuring scripts are not shipped behavior; their fakes and probes
-never provision on a user machine.
-
-Stdlib only.
+W4 lockstep (stdlib AST, ``_capability_lockstep.py``): every ``Row(...)``
+in the capability package declares ``ollama_class``/``needs_vectors``
+with valid values (missing key = undeclared row, a stray key or an
+invalid value fails); the pinned ``_BRIDGE`` names in ``op_classes.py``
+must be catalogue op names. The full per-op set equality rides the unit
+tests. Stdlib only.
 """
 
 from __future__ import annotations
@@ -206,6 +200,15 @@ def iter_py_files() -> list[Path]:
     return files
 
 
+# The W4 key lockstep lives in its own module (250-line soft limit);
+# the names re-export here for main() and the gate tests.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from _capability_lockstep import bridge_lockstep_failures, row_key_lockstep_failures  # noqa: E402
+
+__all__ = ["bridge_lockstep_failures", "count_source", "main", "row_key_lockstep_failures"]
+
+
 def main(argv: list[str] | None = None) -> int:
     """Count, compare with the ceiling, print one line per hit."""
     total_counts: dict[str, int] = {}
@@ -225,6 +228,7 @@ def main(argv: list[str] | None = None) -> int:
     for file_name in sorted(per_file):
         detail = ", ".join(f"{p} x{n}" for p, n in sorted(per_file[file_name].items()))
         print(f"  {file_name}: {detail}")
+    failures = row_key_lockstep_failures() + bridge_lockstep_failures()
     if total > ceiling:
         print(
             f"capability-gate: FAIL - {total} call site(s) exceed the"
@@ -232,6 +236,11 @@ def main(argv: list[str] | None = None) -> int:
             " src/corpus_kb/registry/capabilities/, or lower the ceiling in the"
             " PR that shrinks the code."
         )
+        return 1
+    if failures:
+        print("capability-gate: FAIL - key lockstep:")
+        for line in failures:
+            print(f"  {line}")
         return 1
     print(f"capability-gate: OK (ceiling {ceiling}; it moves down only)")
     return 0

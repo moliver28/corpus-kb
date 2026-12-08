@@ -51,8 +51,20 @@ def route_nudge_text(route: object, question: str) -> str:
 
 
 def _params_text(params: object) -> str:
-    """The run_hint params as key=value pairs; empty when absent."""
+    """The run_hint params as key=value pairs; empty when absent.
+
+    A value with whitespace rides double-quoted, so a question-valued
+    hint stays one runnable command.
+    """
     if not isinstance(params, dict):
         return ""
-    pairs = [f"{key}={value}" for key, value in params.items()]
+    pairs = [f"{key}={_value_text(value)}" for key, value in params.items()]
     return (" " + " ".join(pairs)) if pairs else ""
+
+
+def _value_text(value: object) -> str:
+    """One param value as command text; quoted when it holds spaces."""
+    text = str(value)
+    if any(ch.isspace() for ch in text):
+        return f'"{text}"'
+    return text

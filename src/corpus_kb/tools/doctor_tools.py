@@ -133,6 +133,18 @@ async def doctor_snapshot(config: dict[str, Any] | None = None) -> dict[str, Any
     embedder = embedder_check(cfg, pgml_installed=pgml_installed)
     rerank = load_rerank_settings(cast("dict[str, object]", cfg))
 
+    # Degraded program W4-2/W4-3: the runtime capability block and the
+    # per-op class annotations. ONE builder each; the route and the MCP
+    # doctor tool read this same envelope.
+    from corpus_kb.registry.capabilities.capability_block import capability_block
+    from corpus_kb.registry.capabilities.op_classes import op_annotations
+
+    block = await capability_block(cfg, conn_str=conn_str, ollama_ok=ollama_ok)
+    ops = {
+        name: {"ollama_class": row.ollama_class, "needs_vectors": row.needs_vectors}
+        for name, row in op_annotations().items()
+    }
+
     return {
         "status": "success",
         "result": {
@@ -171,5 +183,7 @@ async def doctor_snapshot(config: dict[str, Any] | None = None) -> dict[str, Any
             "research_checks": ([] if research is None else _check_dicts(research))
             + _check_dicts(journey),
             "storage_checks": _check_dicts(storage),
+            "capability": block,
+            "ops": ops,
         },
     }
