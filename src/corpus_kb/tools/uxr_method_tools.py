@@ -32,7 +32,8 @@ from ..analysis import nli_contract as contract
 from ..analysis import vectors
 from ..coding.uncertainty.nli_client import NLI_MODEL
 from ..errors import ValidationError
-from .ingest_common import DEFAULT_TENANT_ID
+from ..utils.config_sections import section_base_url
+from .ingest_common import DEFAULT_TENANT_ID, load_config_or_pass
 from .nli_tools import _empty_classify, _unavailable
 
 __all__ = ["emotion_tag", "usability_severity"]
@@ -165,7 +166,7 @@ async def usability_severity(
     }
 
 
-async def _score_emotion(chunk_id: str, text: str, model: str) -> dict[str, object]:
+async def _score_emotion(chunk_id: str, text: str, model: str, base_url: str) -> dict[str, object]:
     """Judge one chunk against the eight statements in ONE call.
 
     One batched judgment replaces eight sequential calls (issue #538).
@@ -174,9 +175,7 @@ async def _score_emotion(chunk_id: str, text: str, model: str) -> dict[str, obje
     labels.
     """
     prompt = contract.build_batch_classification_prompt(text, EMOTION_STATEMENTS)
-    verdicts = await contract.judge_batch_verdicts(
-        prompt, EMOTION_STATEMENTS, model, contract.NLI_BASE_URL
-    )
+    verdicts = await contract.judge_batch_verdicts(prompt, EMOTION_STATEMENTS, model, base_url)
     scored = [(contract.VERDICT_SCORES[verdicts[label]], label) for label in EMOTION_LABELS]
     ranked = sorted(scored, key=lambda entry: (-entry[0], entry[1]))
     return {
@@ -206,6 +205,9 @@ async def emotion_tag(
     if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
         raise ValidationError("limit must be a whole number of 1 or more.")
     effective_model = model if model is not None else NLI_MODEL
+    # W9b-4: the judge reads the configured URL; NLI_BASE_URL stays the
+    # last-resort default.
+    base_url = section_base_url(load_config_or_pass(config), "llm", contract.NLI_BASE_URL)
     space, texts = await _load_space(pg_pool, tenant_id, config)
     if not space.ids:
         return _empty_classify(_NO_CORPUS_REASON, _NO_CORPUS_REMEDY, 0, effective_model)
@@ -230,7 +232,7 @@ async def emotion_tag(
 
     async def _score(target: str) -> dict[str, object]:
         async with semaphore:
-            return await _score_emotion(target, texts[target], effective_model)
+            return await _score_emotion(target, texts[target], effective_model, base_url)
 
     try:
         predictions = list(await asyncio.gather(*[_score(target) for target in targets]))

@@ -102,14 +102,23 @@ def parse_llm_keyphrases(raw: str, limit: int) -> list[str] | None:
     return phrases
 
 
-async def llm_variant(texts: list[str], limit: int, screened: int) -> dict[str, object]:
-    """One temperature-0 call; honest empty on a parse failure."""
+async def llm_variant(
+    texts: list[str],
+    limit: int,
+    screened: int,
+    base_url: str = LLM_BASE_URL,
+) -> dict[str, object]:
+    """One temperature-0 call; honest empty on a parse failure.
+
+    ``base_url`` rides the configured ``llm.base_url`` (W9b-2); the
+    module constant stays the last-resort default.
+    """
     import httpx
 
     joined = " ".join(text[:MAX_CHUNK_CHARS] for text in texts)[:MAX_TOTAL_CHARS]
     prompt = KEYPHRASE_PROMPT.format(limit=limit, text=joined)
     try:
-        raw = await asyncio.to_thread(_generate, prompt, LLM_MODEL, LLM_BASE_URL)
+        raw = await asyncio.to_thread(_generate, prompt, LLM_MODEL, base_url)
     except (ConnectionError, OSError, httpx.TransportError) as exc:
         return honest_envelope(
             "unavailable",

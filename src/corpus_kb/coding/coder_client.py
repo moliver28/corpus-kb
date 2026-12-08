@@ -24,6 +24,10 @@ logger = logging.getLogger(__name__)
 # DEGRADE ({"error": ...}) per the contract in call_ollama, never hang.
 CODER_GENERATE_TIMEOUT_SECONDS = 120.0
 
+# The shipped Ollama URL. Callers pass the configured ``llm.base_url``
+# (W9b-3); this constant stays the last-resort function default.
+DEFAULT_OLLAMA_URL = "http://localhost:11434"
+
 
 def _generate(
     window: str,
@@ -70,7 +74,7 @@ def _generate(
 async def call_ollama(
     window: str,
     model: str,
-    base_url: str = "http://localhost:11434",
+    base_url: str = DEFAULT_OLLAMA_URL,
     temperature: float = 0,
     seed: int | None = None,
 ) -> dict[str, Any]:

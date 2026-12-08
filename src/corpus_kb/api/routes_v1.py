@@ -54,6 +54,7 @@ from corpus_kb.api._v1_wire import (
     validation_error,
 )
 from corpus_kb.config import load_config
+from corpus_kb.errors import EmbedderUnavailable
 
 # ---------------------------------------------------------------------------
 # Route handlers (tool imports INSIDE the bodies — the house test seam)
@@ -102,7 +103,12 @@ async def chat_completions(request: Request) -> Response:
             answer = str(result.get("answer", "") or "")
         if not answer.strip():
             # Degraded with no usable answer keeps the retryable shape.
-            return openai_error(503, note, "service_unavailable", "service_unavailable")
+            # W9a-2: the 503 marshals the EmbedderUnavailable contract
+            # (one class = one status); the note keeps the real cause.
+            error = EmbedderUnavailable(note)
+            return openai_error(
+                error.http_status, str(error), "service_unavailable", "service_unavailable"
+            )
         # Degraded WITH an extractive answer serves it; the model field
         # carries the degraded note as the honest marker (W3).
         content = completion_content(envelope)
@@ -166,7 +172,12 @@ async def _chat_stream_response(query: str, cfg: dict[str, Any], model: str) -> 
     if isinstance(first, AskStreamFinal) and first.bundle.status == STATUS_DEGRADED:
         await events.aclose()
         note = str(first.bundle.note or "generation unavailable")
-        return openai_error(503, note, "service_unavailable", "service_unavailable")
+        # W9a-2: the 503 marshals the EmbedderUnavailable contract; the
+        # note keeps the real cause.
+        error = EmbedderUnavailable(note)
+        return openai_error(
+            error.http_status, str(error), "service_unavailable", "service_unavailable"
+        )
     return StreamingResponse(
         sse_body(events, first, model),
         media_type=SSE_MEDIA_TYPE,

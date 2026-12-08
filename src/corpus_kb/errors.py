@@ -30,6 +30,9 @@ ERROR_MAP: dict[str, tuple[int, int, int]] = {
     "database_unavailable": (503, -32003, 3),
     "migration_missing": (503, -32004, 3),
     "dependency_missing": (503, -32005, 3),
+    # W9a: the query embed cannot answer inside its deadline, or the
+    # embedder is dead; the serve falls back to the lexical arm.
+    "embedder_unavailable": (503, -32007, 3),
     # W5-a: store_newer = conflict triple; package_not_published = dependency triple.
     "store_newer": (409, -32002, 3),
     "package_not_published": (503, -32005, 3),
@@ -232,6 +235,16 @@ class SourceTypeUnknownError(CorpusError):
     error_type = "source_type_unknown"
     http_status, socket_code, cli_exit = ERROR_MAP["source_type_unknown"]
     remediation = "Use a registered source type. See the source registry in docs/INGESTION.md."
+
+
+# The design (degraded program v3.1 R11) names this class without the
+# Error suffix; every surface reads it as the 503 house class.
+class EmbedderUnavailable(CorpusError):  # noqa: N818
+    """The embedder cannot serve a query inside its deadline (W9a)."""
+
+    error_type = "embedder_unavailable"
+    http_status, socket_code, cli_exit = ERROR_MAP["embedder_unavailable"]
+    remediation = "Start Ollama and pull the model. The next query warms it in the background."
 
 
 class InternalError(CorpusError):

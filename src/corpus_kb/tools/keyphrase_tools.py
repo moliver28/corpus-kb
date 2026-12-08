@@ -33,8 +33,9 @@ if TYPE_CHECKING:
 from ..classification import engine as classification_engine
 from ..errors import ValidationError
 from ..labeling import engine as labeling_engine
+from ..utils.config_sections import section_base_url
 from .ingest_common import DEFAULT_TENANT_ID, load_config_or_pass
-from .keyphrase_llm import honest_envelope, llm_variant
+from .keyphrase_llm import LLM_BASE_URL, honest_envelope, llm_variant
 
 __all__ = ["SUPPORTED_VARIANTS", "keyphrases_extract"]
 
@@ -198,7 +199,10 @@ async def keyphrases_extract(
         )
     texts = [chunk.text for chunk in chunks]
     if variant == "llm":
-        return await llm_variant(texts, bounded, len(chunks))
+        # W9b-2: the model call reads the configured URL (llm.base_url).
+        return await llm_variant(
+            texts, bounded, len(chunks), base_url=section_base_url(cfg, "llm", LLM_BASE_URL)
+        )
     candidates = _candidate_phrases(texts)
     if not candidates:
         return honest_envelope(
