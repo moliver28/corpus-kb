@@ -1,10 +1,9 @@
 """Read-model state for the inductive engine (todo 15).
 
 Engine-owned operational tables (migration 017): research_observations,
-research_proposed_codes, research_noise_queue. Same ownership class as the
-content-addressed turn store — written by the inductive run under the
-tenant GUC, excluded from the event-rebuild drop-set. Every write is
-idempotent (ON CONFLICT) so re-runs are safe.
+research_proposed_codes, research_noise_queue. Written by the inductive
+run under the tenant GUC, excluded from the event-rebuild drop-set. Every
+write is idempotent (ON CONFLICT) so re-runs are safe.
 
 Declared DuckDB divergences: vector/json casts (``::JSON``, fixed
 ``FLOAT[1024]``), list-membership reads (``list_contains``), and the JSON
@@ -32,12 +31,6 @@ def _vec_cast(duck: bool, idx: str) -> str:
 
 def _json_cast(duck: bool, idx: str) -> str:
     return f"{idx}::JSON" if duck else f"{idx}::jsonb"
-
-
-def _ids_member(duck: bool, idx: str, column: str) -> str:
-    if duck:
-        return f"list_contains({idx}::BIGINT[], {column})"
-    return f"{column} = ANY({idx}::bigint[])"
 
 
 async def load_codable_pairs(
@@ -252,47 +245,6 @@ async def upsert_proposal(
         len(member_unit_ids),
         dbcv_relative_validity,
     )
-
-
-async def load_unit_views_by_ids(
-    conn: Any, tenant_id: UUID, unit_ids: list[int], duck: bool = False
-) -> dict[int, tuple[list[float], list[float], list[float]]]:
-    """A/QA/Q view vectors for specific units (promotion re-derivation input).
-
-    Mirrors run_inputs' three-view SQL (answer unit + exchange QA + question
-    unit) filtered to the given unit ids; units with incomplete views are
-    omitted from the result.
-    """
-    if not unit_ids:
-        return {}
-    rows = await conn.fetch(
-        f"""
-        SELECT u.unit_id, u.embedding AS a_vec, x.embedding AS qa_vec,
-               q.embedding AS q_vec
-        FROM research_units u
-        JOIN research_exchanges x
-          ON x.exchange_id = u.exchange_id AND x.tenant_id = u.tenant_id
-            LEFT JOIN LATERAL (
-                SELECT embedding FROM research_units
-                WHERE exchange_id = u.exchange_id AND tenant_id = u.tenant_id
-                  AND role_in_exchange IN ('question', 'main_question')
-                  AND embedding IS NOT NULL
-                ORDER BY seq LIMIT 1
-            ) q ON TRUE
-            WHERE u.tenant_id = $1 AND {_ids_member(duck, "$2", "u.unit_id")}
-              AND u.embedding IS NOT NULL AND x.embedding IS NOT NULL
-        """,
-        str(tenant_id),
-        unit_ids,
-    )
-    result: dict[int, tuple[list[float], list[float], list[float]]] = {}
-    for row in rows:
-        a_vec = _parse_pg_vector(row["a_vec"]) if row["a_vec"] else None
-        qa_vec = _parse_pg_vector(row["qa_vec"]) if row["qa_vec"] else None
-        q_vec = _parse_pg_vector(row["q_vec"]) if row["q_vec"] else None
-        if a_vec and qa_vec and q_vec:
-            result[int(row["unit_id"])] = (a_vec, qa_vec, q_vec)
-    return result
 
 
 async def latest_baseline_dbcv(

@@ -12,6 +12,8 @@ from __future__ import annotations
 from contextlib import AbstractAsyncContextManager
 from typing import Any, Protocol
 
+from corpus_kb.dimensions import RESEARCH_EMBEDDING_DIMENSIONS
+from corpus_kb.rag.vector_check import is_usable_vector
 from corpus_kb.research.analytics_sql import (
     _FETCH_CHUNK,
     EXCHANGE_ANSWER_UNITS_SQL,
@@ -124,9 +126,12 @@ async def residual_scan(
     if not candidate_ids or not prototype_vectors:
         return {}
     rows = await _fetch_in_chunks(conn, sql_map["unit_vectors"], sorted(candidate_ids))
-    vectors_by_id: dict[int, list[float]] = {
-        int(row["unit_id"]): _parse_vector(row["embedding"]) for row in rows
-    }
+    vectors_by_id: dict[int, list[float]] = {}
+    for row in rows:
+        parsed = _parse_vector(row["embedding"])
+        # Zero vectors fail is_usable_vector and drop like NULL rows do.
+        if is_usable_vector(parsed, RESEARCH_EMBEDDING_DIMENSIONS):
+            vectors_by_id[int(row["unit_id"])] = parsed
     return max_cos_by_id(vectors_by_id, prototype_vectors)
 
 
@@ -149,11 +154,12 @@ async def residual_scan_exchanges(
     ordered = sorted(candidate_ids)
     xrows = await _fetch_in_chunks(conn, sql_map["exchange_vectors"], ordered)
     urows = await _fetch_in_chunks(conn, sql_map["exchange_answer_units"], ordered)
-    vectors = {
-        int(row["exchange_id"]): _parse_vector(row["embedding"])
-        for row in xrows
-        if row["embedding"]
-    }
+    vectors: dict[int, list[float]] = {}
+    for row in xrows:
+        parsed = _parse_vector(row["embedding"])
+        # Zero vectors fail is_usable_vector and drop like NULL rows do.
+        if row["embedding"] and is_usable_vector(parsed, RESEARCH_EMBEDDING_DIMENSIONS):
+            vectors[int(row["exchange_id"])] = parsed
     sims = max_cos_by_id(vectors, qa_prototypes)
     best: dict[int, float] = {}
     for row in urows:
@@ -185,9 +191,12 @@ async def uncoded_units_ranking(
     if not candidate_ids:
         return []
     rows = await _fetch_in_chunks(conn, sql_map["unit_text_vectors"], sorted(candidate_ids))
-    vectors_by_id = {
-        int(row["unit_id"]): _parse_vector(row["embedding"]) for row in rows if row["embedding"]
-    }
+    vectors_by_id: dict[int, list[float]] = {}
+    for row in rows:
+        parsed = _parse_vector(row["embedding"])
+        # Zero vectors fail is_usable_vector and drop like NULL rows do.
+        if row["embedding"] and is_usable_vector(parsed, RESEARCH_EMBEDDING_DIMENSIONS):
+            vectors_by_id[int(row["unit_id"])] = parsed
     residuals = max_cos_by_id(vectors_by_id, prototype_vectors)
     texts = {int(row["unit_id"]): str(row["text"] or "") for row in rows}
     ranked = sorted(

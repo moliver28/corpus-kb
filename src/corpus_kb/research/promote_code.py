@@ -109,7 +109,7 @@ async def promote_proposal(
     (None keeps the env/config resolution).
     """
     from corpus_kb.handlers.research_handler import ResearchHandler
-    from corpus_kb.research.inductive_store import load_unit_views_by_ids
+    from corpus_kb.research.run_inputs import load_unit_views_by_ids
 
     async with tenant_connection(pool, tenant_id) as conn:
         proposal = await _load_proposal(conn, tenant_id, proposed_id)

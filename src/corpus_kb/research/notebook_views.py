@@ -21,6 +21,7 @@ from uuid import UUID
 if TYPE_CHECKING:
     import asyncpg
 
+from corpus_kb.dimensions import RESEARCH_EMBEDDING_DIMENSIONS
 from corpus_kb.projections.research._embed import ResearchEmbedder
 from corpus_kb.research.analytics_aggregates import (
     code_centroids_256,
@@ -48,6 +49,46 @@ from corpus_kb.storage.gateway import SqlGateway, is_gateway
 from corpus_kb.storage.tenant_conn import tenant_connection
 
 __all__ = ["DEFAULT_DELTA_AMB", "evidence_for_code", "overlap_view", "uncoded_units"]
+
+# Zero-vector guards for the two COUNT probes below. A zero vector fails
+# is_usable_vector, so the COUNTs exclude it like a NULL row. The zero
+# literal is exact on both dialects (Postgres l2 over the vector cast,
+# migration-022 pattern; DuckDB array equality on the FLOAT[k] column).
+_ZERO_LITERAL = "[" + ",".join(["0"] * RESEARCH_EMBEDDING_DIMENSIONS) + "]"
+
+_CODABLE_COUNT_SQL = f"""
+SELECT COUNT(*) FROM research_units ru
+JOIN documents d ON d.doc_id = ru.doc_id
+WHERE ru.tenant_id = $1 AND ru.is_codable
+  AND ru.role_in_exchange = 'answer' AND ru.embedding IS NOT NULL
+  AND l2_distance(ru.embedding::vector, '{_ZERO_LITERAL}'::vector) > 0
+"""
+
+_CODABLE_COUNT_SQL_DUCK = f"""
+SELECT COUNT(*) FROM research_units ru
+JOIN documents d ON d.doc_id = ru.doc_id
+WHERE ru.tenant_id = $1 AND ru.is_codable
+  AND ru.role_in_exchange = 'answer' AND ru.embedding IS NOT NULL
+  AND ru.embedding <> '{_ZERO_LITERAL}'::FLOAT[{RESEARCH_EMBEDDING_DIMENSIONS}]
+"""
+
+_CODED_COUNT_SQL = f"""
+SELECT COUNT(DISTINCT ra.unit_id) FROM research_assignments ra
+JOIN research_units ru ON ru.unit_id = ra.unit_id
+  AND ru.tenant_id = ra.tenant_id
+WHERE ra.tenant_id = $1 AND ru.is_codable
+  AND ru.role_in_exchange = 'answer' AND ru.embedding IS NOT NULL
+  AND l2_distance(ru.embedding::vector, '{_ZERO_LITERAL}'::vector) > 0
+"""
+
+_CODED_COUNT_SQL_DUCK = f"""
+SELECT COUNT(DISTINCT ra.unit_id) FROM research_assignments ra
+JOIN research_units ru ON ru.unit_id = ra.unit_id
+  AND ru.tenant_id = ra.tenant_id
+WHERE ra.tenant_id = $1 AND ru.is_codable
+  AND ru.role_in_exchange = 'answer' AND ru.embedding IS NOT NULL
+  AND ru.embedding <> '{_ZERO_LITERAL}'::FLOAT[{RESEARCH_EMBEDDING_DIMENSIONS}]
+"""
 
 
 async def uncoded_units(
@@ -86,39 +127,17 @@ async def uncoded_units(
                 "status": "empty",
                 "message": "no gold prototypes for this codebook version; cannot rank residuals",
             }
-        n_codable = int(
-            await conn.fetchval(
-                """
-                SELECT COUNT(*) FROM research_units ru
-                JOIN documents d ON d.doc_id = ru.doc_id
-                WHERE ru.tenant_id = $1 AND ru.is_codable
-                  AND ru.role_in_exchange = 'answer' AND ru.embedding IS NOT NULL
-                """,
-                str(tenant_id),
-            )
-            or 0
-        )
-        n_uncoded = n_codable - int(
-            await conn.fetchval(
-                """
-                SELECT COUNT(DISTINCT ra.unit_id) FROM research_assignments ra
-                JOIN research_units ru ON ru.unit_id = ra.unit_id
-                    AND ru.tenant_id = ra.tenant_id
-                WHERE ra.tenant_id = $1 AND ru.is_codable
-                  AND ru.role_in_exchange = 'answer' AND ru.embedding IS NOT NULL
-                """,
-                str(tenant_id),
-            )
-            or 0
-        )
+        duck = is_gateway(pool)
+        codable_sql = _CODABLE_COUNT_SQL_DUCK if duck else _CODABLE_COUNT_SQL
+        coded_sql = _CODED_COUNT_SQL_DUCK if duck else _CODED_COUNT_SQL
+        n_codable = int(await conn.fetchval(codable_sql, str(tenant_id)) or 0)
+        n_uncoded = n_codable - int(await conn.fetchval(coded_sql, str(tenant_id)) or 0)
         if n_uncoded <= 0:
             return {"status": "empty", "message": "no uncoded units", "version_id": str(resolved)}
         # Scan depth = ALL codable units: a filtered kNN scan can return
         # fewer rows than LIMIT (filtered-search gotcha), so the radar must
         # over-fetch the full codable set before the NOT EXISTS filter.
-        ranked = await uncoded_units_ranking(
-            conn, prototypes, max(n_codable, k), duck=is_gateway(pool)
-        )
+        ranked = await uncoded_units_ranking(conn, prototypes, max(n_codable, k), duck=duck)
         scoped = ranked
         if project_id is not None:
             project_ids = {
