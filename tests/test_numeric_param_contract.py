@@ -43,9 +43,11 @@ class _FakeQueryHandler:
         self.seen.append(query)
         return []
 
-    async def handle_search_context(self, query: Any) -> list[dict[str, Any]]:
+    async def handle_search_context_with_meta(self, query: Any) -> Any:
+        from corpus_kb.handlers.query_integrity import DegradedExcluded, SearchEnvelope
+
         self.seen.append(query)
-        return []
+        return SearchEnvelope(status="success", results=[], degraded_excluded=DegradedExcluded())
 
     async def handle_list_documents(self, query: Any) -> list[dict[str, Any]]:
         self.seen.append(query)

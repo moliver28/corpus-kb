@@ -56,7 +56,9 @@ SEARCH_READ_OPERATIONS: tuple[Operation, ...] = (
             ParamSpec("context_chunks", default=2),
             _TENANT,
         ),
-        envelope_keys=("status", "result"),
+        # W8-3: the degraded key family rides the envelope (never the rows);
+        # ``remedy`` stays conditional (the degraded_empty case only).
+        envelope_keys=("status", "result", "degraded_excluded"),
         surfaces=(
             SurfaceSpec(MCP, "search_context"),
             SurfaceSpec(CLI, "search-context"),

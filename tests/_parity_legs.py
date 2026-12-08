@@ -1,9 +1,8 @@
 """Shared parity legs for the deep surface-parity gate (test helper).
 
 The ONE shared function per catalogue operation, the leg specs, and the
-LEGS table (moved from tests/test_surface_parity_deep.py, W4-1). A test
-helper, NOT a collected module: no test_ prefix. The gate file imports
-the names it needs.
+LEGS table (moved from test_surface_parity_deep.py, W4-1). A test helper,
+NOT a collected module: no test_ prefix. The gate file imports the names.
 """
 
 from __future__ import annotations
@@ -138,17 +137,18 @@ _TRANSCRIPT = {
     "source_type": "transcript",
     "parse_quality": "good",
     "file_sha256": "abc",
+    "degraded_excluded": {"count": 0, "reasons": []},
 }
 _ASK = {"status": "answer", "sentences": ["parity sentence."], "evidence": [], "llm_calls": 1}
 
-# Canned envelopes for promoted research ops (key = to_payload()).
-_INGEST_PATH = {
+_INGEST_PATH = {  # canned promoted-research envelope (key = to_payload())
     "status": "success",
     "files_found": 1,
     "ingested": 1,
     "skipped": 0,
     "errors": 0,
     "results": [],
+    "degraded_excluded": {"count": 0, "reasons": []},
     "profile": None,
 }
 _CODING = {

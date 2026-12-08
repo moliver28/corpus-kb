@@ -21,7 +21,14 @@ if TYPE_CHECKING:
 from corpus_kb.rag.vector_check import is_usable_vector
 from corpus_kb.storage.tenant_conn import tenant_connection
 
-__all__ = ["StoredVector", "read_stored_vectors"]
+__all__ = [
+    "ZERO_VECTOR_REASON",
+    "ZERO_VECTOR_REMEDY",
+    "StoredVector",
+    "read_stored_vectors",
+    "usable_vector_count",
+    "zero_vector_guard",
+]
 
 # Rows per read batch (20k halfvec(2560) rows is a bounded working set).
 READ_BATCH = 20000
@@ -29,6 +36,28 @@ READ_BATCH = 20000
 # The zero uuid sorts first, so COALESCE makes one query serve both the
 # first batch and every keyset-continuation batch.
 _UUID_FLOOR = "00000000-0000-0000-0000-000000000000"
+
+# W8-4 shared guard strings: the reason names what failed, the remedy names
+# one repair command (the search family's reembed remedy, verbatim).
+ZERO_VECTOR_REASON = "No stored vector for this tenant is usable (missing, degraded, or all zero)."
+ZERO_VECTOR_REMEDY = "Start Ollama, then run: corpus-kb ingest --reembed"
+
+# The count probe behind the W8-4 guard. Same filters as the row read
+# below (NOT NULL, not stamped degraded) plus migration 022's exact-zero
+# test, so the count IS the W7 predicate translated to SQL. The literal
+# is built per row from vector_dims, exactly like the migration's.
+_COUNT_SQL = """
+SELECT count(*) FROM chunks_vectors cv
+WHERE cv.tenant_id = $1::uuid
+  AND cv.embedding IS NOT NULL
+  AND cv.degraded = FALSE
+  AND l2_distance(
+      cv.embedding::vector,
+      ('[' || array_to_string(
+          array_fill(0::float8, ARRAY[vector_dims(cv.embedding::vector)]), ','
+      ) || ']')::vector
+  ) > 0
+"""
 
 _VECTOR_QUERY = f"""
 SELECT cv.chunk_id::text AS chunk_id, c.text, cv.embedding::text AS embedding
@@ -50,6 +79,30 @@ class StoredVector:
     chunk_id: str
     text: str
     vector: np.ndarray  # float32, the parsed halfvec
+
+
+async def usable_vector_count(pg_pool: asyncpg.Pool, tenant_id: str) -> int:
+    """How many stored vectors pass the W7 predicate for one tenant.
+
+    The cheap probe behind the shared guard: the ops that never read the
+    vectors (active learning, the EECS section) ask this instead, so a
+    degraded vector store answers honestly without a full read.
+    """
+    async with tenant_connection(pg_pool, tenant_id) as conn:
+        count = await conn.fetchval(_COUNT_SQL, tenant_id)
+        return int(count or 0)
+
+
+def zero_vector_guard(count: int) -> dict[str, str] | None:
+    """The W8-4 guard: reason/remedy when NO stored vector is usable, else None.
+
+    One guard serves ``classification_build``, ``active_learn_next``, and
+    the EECS section of ``analyze_run``; ``is_usable_vector`` is the
+    definition of usable, and this probe is its SQL translation.
+    """
+    if count > 0:
+        return None
+    return {"reason": ZERO_VECTOR_REASON, "remedy": ZERO_VECTOR_REMEDY}
 
 
 async def read_stored_vectors(pg_pool: asyncpg.Pool, tenant_id: str) -> list[StoredVector]:

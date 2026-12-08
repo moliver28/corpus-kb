@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     import asyncpg
 
-from corpus_kb.handlers.query_integrity import envelope_to_payload
+from corpus_kb.handlers.query_integrity import SearchEnvelope, envelope_to_payload
 from corpus_kb.tools._uuid_input import uuid_arg
 from corpus_kb.tools.ingest_common import DEFAULT_TENANT_ID, load_config_or_pass
 
@@ -32,6 +32,7 @@ SIMILAR_SEED_REMEDY = "Start Ollama, then run: corpus-kb ingest --reembed"
 __all__ = [
     "SIMILAR_SEED_REASON",
     "SIMILAR_SEED_REMEDY",
+    "context_payload",
     "search",
     "search_context",
     "search_similar",
@@ -46,6 +47,24 @@ def _success(result: list[dict[str, object]]) -> dict[str, object]:
 def _abstain(reason: str, remedy: str) -> dict[str, object]:
     """The honest no-op envelope: one key-set, reason + remedy named."""
     return {"status": "unavailable", "result": [], "reason": reason, "remedy": remedy}
+
+
+def context_payload(envelope: SearchEnvelope) -> dict[str, object]:
+    """Serialize the search_context envelope: declared keys only (W8-3).
+
+    The context op's catalogue row declares ``status``, ``result``, and
+    ``degraded_excluded``; ``remedy`` rides only the degraded_empty case
+    (the search family's contract shape). The rows themselves never grow a
+    degraded flag — the envelope carries the honesty (Law 3).
+    """
+    payload: dict[str, object] = {
+        "status": envelope.status,
+        "result": [r.model_dump(mode="json") for r in envelope.results],
+        "degraded_excluded": envelope.degraded_excluded.to_dict(),
+    }
+    if envelope.remedy is not None:
+        payload["remedy"] = envelope.remedy
+    return payload
 
 
 async def search(
@@ -145,13 +164,15 @@ async def search_context(
 ) -> dict[str, Any]:
     """Search with the surrounding context chunks attached.
 
-    Delegates to ``QueryHandler.handle_search_context`` — the same call
-    POST /api/search/context and the socket ``search_context`` method
-    make — so every surface returns the same envelope:
-    ``{"status", "result"}``. The context search runs the hybrid search
-    arms, so the config-driven embedder is built per call like ``search``
-    does. ``k`` and ``context_chunks`` mirror the catalogue row's
-    defaults of 5 and 2 (the typed request model's defaults).
+    Delegates to ``QueryHandler.handle_search_context_with_meta`` — the
+    same call POST /api/search/context and the socket ``search_context``
+    method make — so every surface returns the same envelope via
+    :func:`context_payload`: ``{"status", "result", "degraded_excluded"}``
+    (plus ``remedy`` only in the degraded_empty case). The context search
+    runs the hybrid search arms, so the config-driven embedder is built
+    per call like ``search`` does. ``k`` and ``context_chunks`` mirror the
+    catalogue row's defaults of 5 and 2 (the typed request model's
+    defaults).
     """
     from corpus_kb.domain.models import SearchContextQuery
     from corpus_kb.handlers.query_handler import QueryHandler
@@ -166,5 +187,5 @@ async def search_context(
         context_chunks=context_chunks,
     )
     handler = QueryHandler(pg_pool, embedder, config=cfg)
-    results = await handler.handle_search_context(context_query)
-    return {"status": "success", "result": [r.model_dump(mode="json") for r in results]}
+    envelope = await handler.handle_search_context_with_meta(context_query)
+    return context_payload(envelope)

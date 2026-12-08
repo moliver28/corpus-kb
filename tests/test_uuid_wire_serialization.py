@@ -71,9 +71,9 @@ class _FakeQueryHandler:
         self.calls.append("handle_search_similar")
         return [_search_hit()]
 
-    async def handle_search_context(self, query: object) -> list[SearchResult]:
-        self.calls.append("handle_search_context")
-        return [_search_hit()]
+    async def handle_search_context_with_meta(self, query: object) -> object:
+        self.calls.append("handle_search_context_with_meta")
+        return query_integrity_module.finalize_envelope([_search_hit()], [])
 
 
 def _client_with_fake_handler(monkeypatch: pytest.MonkeyPatch) -> TestClient:

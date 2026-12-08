@@ -289,8 +289,8 @@ _HANDLER_ROUTES = [
         "POST",
         "/api/search/context",
         "query",
-        "handle_search_context",
-        "dumpable_list",
+        "handle_search_context_with_meta",
+        "dict",
         {"query": "q"},
         id="POST /api/search/context",
     ),
@@ -499,6 +499,12 @@ def test_handler_route_returns_live_json(
             "envelope_to_payload",
             lambda envelope: dict(_CANNED),
         )
+    if path == "/api/search/context":
+        # W8-3: the route serializes through the tool layer's payload
+        # builder; stub it so the canned dict envelope suffices.
+        import corpus_kb.tools.search_tools as search_tools_module
+
+        monkeypatch.setattr(search_tools_module, "context_payload", lambda env: dict(_CANNED))
 
     client = TestClient(create_http_app())
     response = client.request(method, path, json=body or None)

@@ -43,6 +43,7 @@ from corpus_kb.domain.models import (
 )
 from corpus_kb.errors import DependencyMissingError
 from corpus_kb.handlers import query_crud, query_crud_reads, query_pipeline, query_stages
+from corpus_kb.handlers.query_context import search_context_meta as _search_context_meta
 from corpus_kb.handlers.query_integrity import SearchEnvelope
 from corpus_kb.handlers.query_multiquery import build_rewriter
 from corpus_kb.rag.embedder import OllamaEmbedder, PgmlEmbedder
@@ -81,9 +82,7 @@ class QueryHandler:
         self._search_backend: SearchBackend = query_pipeline.select_search_backend(
             pool, embedder, self._config, search_backend
         )
-        # U30 production wiring: ``search.rerank.enabled`` takes precedence
-        # over the legacy ``search.reranker`` selection (rationale in
-        # query_pipeline.resolve_reranker).
+        # U30: ``search.rerank.enabled`` wins over legacy ``search.reranker``.
         self._reranker = (
             reranker
             if reranker is not None
@@ -99,27 +98,24 @@ class QueryHandler:
         self._retrieval_settings = load_retrieval_settings(self._config)
         self._exclude_degraded = self._retrieval_settings.exclude_degraded
         self._self_query_enabled = bool(self._retrieval_settings.self_query.get("enabled", False))
-        # U20: transaction-local HNSW scan settings (retrieval.hnsw.*).
-        # U48/P6: the ingest-side hierarchy keys are owned by the pipeline;
-        # the query-time expand_to_parent arm lives on retrieval settings.
+        # U20: transaction-local HNSW scan settings. U48/P6: the query-time
+        # expand_to_parent arm lives on retrieval settings (ingest keys are
+        # the pipeline's).
         self._hnsw_settings: HnswSettings = load_hnsw_settings(self._config)
-        # Issue #136: multi-query rewriting (retrieval.multi_query,
-        # default OFF); the rewriter builds only when the flag is on.
+        # Issue #136: multi-query rewriting (retrieval.multi_query, default OFF).
         self._multi_query_settings = load_multi_query_settings(self._config)
         self._rewriter = build_rewriter(self._multi_query_settings)
 
     async def handle_search(self, query: SearchQuery) -> list[SearchResult]:
-        """Hybrid search: self-query filtering -> vector (matryoshka two-tier or
-        pgml exact) + contextual FTS -> RRF fusion -> post-RRF reranking.
-        """
+        """Hybrid search: self-query -> vector + contextual FTS -> RRF -> rerank."""
         return (await self.handle_search_with_meta(query)).results
 
     async def handle_search_with_meta(self, query: SearchQuery) -> SearchEnvelope:
         """Hybrid search with the degraded-honesty envelope attached.
 
         Delegates to :func:`query_pipeline.search_with_meta` — the same
-        call POST /api/search and the socket method make. Default k
-        (W3 contract): ``k=None`` resolves to ``reranking.return_top_k``.
+        call POST /api/search and the socket ``search`` method make.
+        ``k=None`` resolves to ``reranking.return_top_k`` (W3 default-k).
         """
         return await query_pipeline.search_with_meta(
             pool=self._pool,
@@ -174,11 +170,9 @@ class QueryHandler:
             self._pool, self._retrieval_settings, results, tenant_id
         )
 
-    # -- Small CRUD-ish handlers (moved to handlers/query_crud.py and
-    #    query_crud_reads.py; the delegating methods keep the public
-    #    surface byte-identical). The widened union is type-truth: the
-    #    modules dispatch the engine at runtime (is_gateway), so no cast
-    #    may hide the gateway arm.
+    # -- Small CRUD-ish handlers (moved to query_crud/query_crud_reads;
+    #    delegating methods keep the public surface byte-identical; the
+    #    modules dispatch the engine at runtime).
 
     async def handle_sql_query(self, query: SQLQuery) -> list[dict[str, Any]]:
         """Execute a read-only SQL query."""
@@ -204,10 +198,17 @@ class QueryHandler:
             query=query,
         )
 
-    async def handle_search_context(self, query: SearchContextQuery) -> list[SearchResult]:
-        """Search with surrounding context chunks."""
-        return await query_crud.search_context(
-            cast("asyncpg.Pool | SqlGateway", self._pool), self.handle_search, query
+    async def handle_search_context_with_meta(self, query: SearchContextQuery) -> SearchEnvelope:
+        """Context search with the degraded-honesty envelope (W8-3).
+
+        Delegates to :func:`query_context.search_context_meta` (the same
+        call every surface makes); the base ranking rides
+        ``handle_search_with_meta`` — the ONE search seam.
+        """
+        return await _search_context_meta(
+            cast("asyncpg.Pool | SqlGateway", self._pool),
+            self.handle_search_with_meta,
+            query,
         )
 
     async def handle_verify_answer(self, query: VerifyAnswerQuery) -> VerifyAnswerResult:
@@ -217,9 +218,7 @@ class QueryHandler:
         )
 
 
-# ============================================================================
-# Singleton
-# ============================================================================
+# -- Singleton ----------------------------------------------------------------
 
 _query_handler: QueryHandler | None = None
 

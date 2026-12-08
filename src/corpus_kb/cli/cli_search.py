@@ -10,8 +10,8 @@ Top-level commands registered on the main app (see ``register``):
     ``remedy`` only in the ``degraded_empty`` case).
   * ``corpus-kb search-similar CHUNK_ID`` — chunks nearest to one stored
     chunk (issue #182 read pair).
-  * ``corpus-kb search-context QUERY`` — search with surrounding context
-    chunks attached (issue #182 read pair).
+  * ``corpus-kb search-context QUERY`` — context search; the envelope
+    carries ``degraded_excluded`` like ``search`` does (W8-3, rows never do).
 
 HONEST EXIT CODES (stable for scripting, documented in the command's
 help): ``0`` the search answered — including ``degraded_empty``, whose
@@ -230,7 +230,7 @@ def _emit_rows(result: dict[str, object], json_output: bool, label: str) -> None
         print(json.dumps(result, indent=2, default=str))
         return
     status = str(result.get("status", "error"))
-    if status != "success":
+    if status not in ("success", "degraded_empty"):
         print(f"{label}: {status}")
         reason = result.get("reason")
         if reason:
@@ -244,3 +244,7 @@ def _emit_rows(result: dict[str, object], json_output: bool, label: str) -> None
         _print_hit(rank, hit)
     if not hits:
         print("no results")
+    if status == "degraded_empty":
+        remedy = result.get("remedy")
+        tail = f"  remedy: {remedy}" if remedy else ""
+        print(f"{label}: {status}{tail}")

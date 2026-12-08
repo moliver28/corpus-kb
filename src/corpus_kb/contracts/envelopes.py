@@ -69,6 +69,26 @@ MULTI_QUERY_KEYS = frozenset({"query_rewrites"})
 # failed after a successful pipeline.
 AGGREGATE_EXTRA = frozenset({"aggregate_id", "aggregate_version", "event_sourcing_error"})
 
+# W8-2: the degraded key family rides the research batch envelope and the
+# cycle receipt (the search family's {count, reasons} shape).
+RESEARCH_INGEST_KEYS = (
+    "status",
+    "files_found",
+    "ingested",
+    "skipped",
+    "errors",
+    "results",
+    "degraded_excluded",
+)
+RESEARCH_CYCLE_KEYS = (
+    "status",
+    "exit_code",
+    "gate",
+    "checkpoint_kind",
+    "resume_hint",
+    "degraded_excluded",
+)
+
 # Wave 4 validation modes (tools/pipeline/validate.py): the ``validation``
 # summary key appears ONLY when a caller passes validate="advisory" (the
 # default "off" keeps the envelope byte-identical). Calibrate records the

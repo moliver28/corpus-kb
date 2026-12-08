@@ -460,6 +460,7 @@ def test_every_score_order_by_in_query_handler_carries_tiebreaker() -> None:
         "src/corpus_kb/handlers/query_search_pg.py",
         "src/corpus_kb/handlers/query_handler.py",
         "src/corpus_kb/handlers/query_crud.py",
+        "src/corpus_kb/handlers/query_context.py",
         "src/corpus_kb/handlers/query_fusion.py",
         "src/corpus_kb/handlers/query_stages.py",
         "src/corpus_kb/handlers/query_pipeline.py",
@@ -521,9 +522,9 @@ def _asc_order_by_clauses(path: Path) -> list[str]:
 
 def test_context_proximity_order_carries_tiebreaker() -> None:
     """The /api/search/context distance ordering also ties (chunk n-1 vs n+1)
-    and must carry the chunk-id tiebreaker. (handle_search_context lives in
-    handlers/query_crud.py since the Wave-3 split.)"""
-    source = (ROOT / "src/corpus_kb/handlers/query_crud.py").read_text(encoding="utf-8")
+    and must carry the chunk-id tiebreaker. (handle_search_context moved to
+    handlers/query_context.py in W8-3.)"""
+    source = (ROOT / "src/corpus_kb/handlers/query_context.py").read_text(encoding="utf-8")
     assert re.search(
         r"ORDER BY ABS\(c\.chunk_index - \(\s*"
         r"SELECT chunk_index FROM chunks WHERE chunk_id = \$1\s*\)\) ASC, c\.chunk_id ASC",

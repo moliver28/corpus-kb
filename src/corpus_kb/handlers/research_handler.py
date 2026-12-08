@@ -11,7 +11,7 @@ event-derivable).
 
 LEGACY COEXISTENCE (r9, durable design decision): the legacy repo-ingest
 path (command_handler.run_pipeline) stays direct-write under the IS-4
-freeze; retirement of that dual path is a named post-pivot follow-up.
+freeze; retiring that dual path is a named post-pivot follow-up.
 """
 
 from __future__ import annotations
@@ -32,9 +32,19 @@ from corpus_kb.domain.aggregates import Document
 from corpus_kb.domain.application import get_app
 from corpus_kb.domain.codebook import CodebookVersion
 from corpus_kb.domain.coding import CodingAssignment, CodingRun
-from corpus_kb.errors import ConflictError, CorpusError, NotFoundError, ValidationError
+from corpus_kb.errors import NotFoundError, ValidationError
 from corpus_kb.handlers._singleton import SingletonSlot
+from corpus_kb.handlers.query_integrity import REASON_NO_EMBEDDER
+from corpus_kb.handlers.research_ingest_helpers import (
+    aggregate_degraded,
+    batches,
+    error_entry,
+    link_embed_health,
+    save_conflict,
+    zero_degraded,
+)
 from corpus_kb.rag.embedder_usage import UsageTally, embed_usage_section
+from corpus_kb.rag.vector_check import is_usable_vector
 from corpus_kb.research.batching import gather_bounded
 from corpus_kb.research.dynamic_ingest import (
     documents_source_doc_id,
@@ -117,31 +127,37 @@ class ResearchHandler:
                 self._default_embed_fn = embedder.embed
         return self._default_embed_fn
 
-    def _link_embed_tallied(self) -> tuple[Callable[[str], list[float]] | None, UsageTally]:
-        """The link embed fn plus the run's usage tally (issue #198).
+    def _link_embed_tallied(
+        self,
+    ) -> tuple[Callable[[str], list[float]] | None, UsageTally, int]:
+        """The link embed fn plus the run's usage tally and degraded count.
 
         The wrapper pops the embedder's per-call snapshot right after each
         embed (``pop_usage`` — take and clear, so no spend is counted
-        twice; momus F9). ``link_exchanges`` is synchronous (no await
-        points), so one file's embeds never interleave with another
-        task's: the per-file attribution is exact. An injected
-        ``embed_fn`` carries no snapshot — the tally stays empty and the
-        receipt key stays honestly absent.
+        twice; momus F9). ``link_exchanges`` is synchronous, so one file's
+        embeds never interleave with another task's: per-file attribution
+        is exact. An injected ``embed_fn`` carries no snapshot — the tally
+        stays empty. W8-2: each returned vector that fails the W7 predicate
+        counts as a degraded link embed (the envelope's degraded note).
         """
         tally = UsageTally()
         base = self._link_embed()
         embedder = self._default_embedder
+        degraded_calls = 0
         if base is None or embedder is None:
-            return base, tally
+            return base, tally, degraded_calls
 
         def _embed(text: str) -> list[float]:
+            nonlocal degraded_calls
             vectors = base(text)
             usage = embedder.pop_usage()
             if usage is not None:
                 tally.add(usage)
+            if not is_usable_vector(vectors):
+                degraded_calls += 1
             return vectors
 
-        return _embed, tally
+        return _embed, tally, degraded_calls
 
     async def ingest_transcript(
         self,
@@ -186,31 +202,26 @@ class ResearchHandler:
         canonical = research_document(str(file_path), parsed.source_type, parsed.turns)
         if project_id is not None:
             # Link the run to its project (migration 036), best effort. The
-            # research path keeps no corpus ingest_runs row (r9, the events
-            # are the ledger), so the write targets this path's run identity
-            # (the document id, per the UnitSink port) and matches zero rows
-            # when no ledger row carries it. set_run_project never raises;
-            # the guard keeps that contract local so ingest can never fail
-            # because of this link.
+            # write targets the document id and matches zero rows when no
+            # ledger row carries it; the guard keeps set_run_project's
+            # never-raises contract local so ingest never fails on the link.
             try:
                 await PostgresIngestStore(self._pool, str(tenant_id)).set_run_project(
                     str(canonical.document.document_id), str(project_id)
                 )
             except Exception as exc:
                 logger.warning("Could not link ingest run to project %s: %s", project_id, exc)
-        # Wave 4 validation gate: read-only, pre-write. resolve_mode raises
-        # the typed ValidationError for an unknown mode before anything runs.
+        # Wave 4 validation gate: read-only, pre-write; an unknown mode
+        # raises the typed ValidationError before anything runs.
         validation_report: dict[str, Any] | None = None
         mode = resolve_mode(validate_mode)
         if mode != "off":
             validation_report = validate_document(canonical, mode)
         role_mapping = map_roles(parsed.turns)
-        embed_fn, usage_tally = self._link_embed_tallied()
+        embed_fn, usage_tally, degraded_calls = self._link_embed_tallied()
         exchanges = link_exchanges(parsed.turns, embed=embed_fn)
 
-        texts_by_sha: dict[str, str] = {
-            str(chunk.chunk_id): chunk.text for chunk in canonical.chunks
-        }
+        texts_by_sha = {str(chunk.chunk_id): chunk.text for chunk in canonical.chunks}
         sink = UnitSink(self._pool, tenant_id)
         await sink.store_turn_texts(texts_by_sha, media_type=parsed.source_type)
 
@@ -227,18 +238,15 @@ class ResearchHandler:
             "role_mapping": role_mapping,
         }
         # ONE STREAM PER SOURCE (issue #363): the ledger's previous doc id
-        # names the aggregate this path already owns. Reuse it, so the
-        # documents row, the child rows, and the ledger agree on one id.
-        # Minting a second aggregate orphans the new copy into the DLQ and
-        # re-points the ledger at a phantom id. Mint only on a first ingest,
-        # or when the ledger names a stream the event store lost.
+        # names the aggregate this path already owns; reuse it so the
+        # documents row, child rows, and ledger agree on one id (a second
+        # aggregate orphans the copy). Mint only on a first ingest, or when
+        # the ledger names a stream the event store lost.
         previous_doc_id = await ledger_last_doc_id(self._pool, tenant_id, file_path)
         if previous_doc_id is None:
             # FALLBACK (issue #370): a pre-#366 ledger row can key a
-            # non-resolved spelling, while the documents row keys the
-            # resolved source. Reuse that document id, so the stale row
-            # cannot mint a phantom stream. The probe only matches the
-            # research transcript rows this path owns.
+            # non-resolved spelling; reuse the documents row's id so the
+            # stale row cannot mint a phantom stream.
             previous_doc_id = await documents_source_doc_id(self._pool, tenant_id, str(file_path))
         doc = self._reused_document(previous_doc_id) if previous_doc_id is not None else None
         if doc is None:
@@ -264,12 +272,12 @@ class ResearchHandler:
                 metadata=metadata,
                 replace=True,
             )
-        for batch in _batches(parsed.turns, MAX_TURNS_PER_EVENT):
+        for batch in batches(parsed.turns, MAX_TURNS_PER_EVENT):
             doc.add_turn_batch(
                 tenant_id=tenant_id,
                 turns=[turn.to_payload() for turn in batch],
             )
-        for batch in _batches(exchanges, MAX_EXCHANGES_PER_EVENT):
+        for batch in batches(exchanges, MAX_EXCHANGES_PER_EVENT):
             doc.add_exchange_batch(tenant_id=tenant_id, exchanges=[e.to_payload() for e in batch])
         try:
             self.app.save(doc)
@@ -277,7 +285,7 @@ class ResearchHandler:
             # Concurrent re-ingest of one source: the second save hits the
             # stream-version conflict (close-out F-3). Map it through the
             # taxonomy instead of surfacing a raw 500-class failure.
-            raise _save_conflict() from exc
+            raise save_conflict() from exc
 
         await sink.record_ledger(
             file_path,
@@ -299,6 +307,13 @@ class ResearchHandler:
         # research path): the result dict IS the run metadata Wave 7 reads.
         if validation_report is not None:
             result["validation"] = validation_report
+        # W8-2: the degraded key family (count + reasons). An unavailable
+        # link embedder and degraded zero-vector link embeds are the two
+        # recorded impairments; a healthy run carries the empty note.
+        if embed_fn is None:
+            result["degraded_excluded"] = {"count": 0, "reasons": [REASON_NO_EMBEDDER]}
+        else:
+            result["degraded_excluded"] = link_embed_health(degraded_calls)
         # Per-run token accounting (issue #198): the link embeds' spend,
         # only when the embedder reported it — otherwise the key stays
         # absent, never an invented zero. The tally arms only for
@@ -326,7 +341,7 @@ class ResearchHandler:
                 )
             except Exception as exc:
                 logger.warning("ingest failed for %s: %s", file_path, exc)
-                return _error_entry(file_path, exc)
+                return error_entry(file_path, exc)
 
         results = await gather_bounded(files, _ingest_one, concurrency)
         return {
@@ -336,6 +351,7 @@ class ResearchHandler:
             "skipped": sum(1 for r in results if r.get("status") == "skipped"),
             "errors": sum(1 for r in results if r.get("status") == "error"),
             "results": results,
+            "degraded_excluded": aggregate_degraded(results),
         }
 
     def create_codebook_version(
@@ -345,7 +361,13 @@ class ResearchHandler:
         version = CodebookVersion(tenant_id=tenant_id, label=label, sha256=sha, notes=notes)
         version.add_codes(tenant_id=tenant_id, codes=codes)
         self.app.save(version)
-        return {"status": "success", "version_id": str(version.id), "label": label, "sha256": sha}
+        return {
+            "status": "success",
+            "version_id": str(version.id),
+            "label": label,
+            "sha256": sha,
+            "degraded_excluded": zero_degraded(),
+        }
 
     def start_coding_run(
         self,
@@ -363,7 +385,7 @@ class ResearchHandler:
             params=params or {},
         )
         self.app.save(run)
-        return {"status": "success", "run_id": str(run.id)}
+        return {"status": "success", "run_id": str(run.id), "degraded_excluded": zero_degraded()}
 
     def checkpoint_coding_run(
         self, tenant_id: UUID, run_id: UUID, payload: dict[str, Any]
@@ -371,7 +393,12 @@ class ResearchHandler:
         run = self._load_run(run_id)
         run.add_checkpoint(tenant_id=tenant_id, payload=payload)
         self.app.save(run)
-        return {"status": "success", "run_id": str(run_id), "state": run.state}
+        return {
+            "status": "success",
+            "run_id": str(run_id),
+            "state": run.state,
+            "degraded_excluded": zero_degraded(),
+        }
 
     def stop_coding_run(self, tenant_id: UUID, run_id: UUID) -> dict[str, Any]:
         run = self._load_run(run_id)
@@ -485,34 +512,6 @@ class ResearchHandler:
             )
             return None
         return aggregate if isinstance(aggregate, Document) else None
-
-
-def _batches(items: list, size: int) -> list[list]:
-    return [items[i : i + size] for i in range(0, len(items), size)]
-
-
-def _save_conflict() -> ConflictError:
-    """The taxonomy conflict for a lost same-source save race (close-out F-3)."""
-    return ConflictError(
-        "Another ingest of this source saved first. Retry the ingest.",
-        remediation="Wait for the running ingest to finish. Then try again.",
-    )
-
-
-def _error_entry(file_path: Path, exc: Exception) -> dict[str, Any]:
-    """One batch error entry; one file's failure never aborts the batch.
-
-    A raw stream-version conflict maps to the taxonomy's ConflictError.
-    That is the same mapping the single-file path applies (issue #371).
-    Typed failures carry their taxonomy class in ``error_type``. Other
-    failures keep the plain entry shape.
-    """
-    if isinstance(exc, IntegrityError):
-        exc = _save_conflict()
-    entry: dict[str, Any] = {"status": "error", "path": str(file_path), "error": str(exc)}
-    if isinstance(exc, CorpusError):
-        entry["error_type"] = exc.error_type
-    return entry
 
 
 _handler = SingletonSlot[ResearchHandler]("ResearchHandler requires an asyncpg pool")

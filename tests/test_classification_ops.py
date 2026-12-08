@@ -168,6 +168,64 @@ async def test_pre_migration_tables_answer_unavailable() -> None:
     assert listed["status"] == "unavailable"
 
 
+async def test_zero_vector_world_build_answers_unavailable(tmp_path: Path) -> None:
+    """W8-4: no usable stored vector -> honest unavailable, never a fit.
+
+    The guard fires before ``seeds.resolve``, so the degraded world cannot
+    surface as ``insufficient_labels`` (which blames the seed file).
+    """
+    seed = _seed_file(tmp_path, _rows())
+    pool = FakePool([])
+    result = await classification_tools.classification_build(
+        pool, config=HEAD_ON, tenant_id=TENANT, seed_file=str(seed)
+    )
+    assert result["status"] == "unavailable"
+    assert "No stored vector" in str(result["reason"])
+    assert "ingest --reembed" in str(result["remedy"])
+    assert result["prediction_count"] == 0 and result["class_count"] == 0
+    assert result["review_count"] == 0 and result["params"] == {}
+
+
+async def test_zero_vector_world_active_learn_answers_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """W8-4: the shared guard serves active_learn_next too."""
+    from corpus_kb.tools import active_learn_tools
+
+    async def fake_count(pool: object, tenant_id: str) -> int:
+        return 0
+
+    monkeypatch.setattr(active_learn_tools.engine, "usable_vector_count", fake_count)
+    result = await active_learn_tools.active_learn_next(FakePool([]), tenant_id=TENANT)
+    assert result["status"] == "unavailable"
+    assert "No stored vector" in str(result["reason"])
+    assert "ingest --reembed" in str(result["remedy"])
+
+
+async def test_zero_vector_world_eecs_section_answers_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """W8-4: the shared guard serves the EECS section of analyze_run."""
+    from corpus_kb.tools import matrix_tools
+
+    async def fake_count(pool: object, tenant_id: str) -> int:
+        return 0
+
+    async def fake_tables(pool: object) -> bool:
+        return True
+
+    monkeypatch.setattr(
+        matrix_tools.classification_store, "classification_tables_present", fake_tables
+    )
+    monkeypatch.setattr(matrix_tools.writer, "labeling_tables_present", fake_tables)
+    monkeypatch.setattr(matrix_tools.classification_engine, "usable_vector_count", fake_count)
+    section = await matrix_tools.eecs_section(None, {}, TENANT)
+    assert section.name == "eecs"
+    assert section.status == "unavailable"
+    assert "No stored vector" in str(section.detail["reason"])
+    assert "ingest --reembed" in str(section.detail["remedy"])
+
+
 async def test_missing_seed_file_is_insufficient_and_names_the_schema() -> None:
     pool = FakePool([])
     result = await classification_tools.classification_build(

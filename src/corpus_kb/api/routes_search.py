@@ -105,8 +105,14 @@ async def lexical_duplicates(request: Request) -> JSONResponse:
 
 @route_errors
 async def search_context(request: Request) -> JSONResponse:
-    """POST /api/search/context — search with surrounding context chunks."""
+    """POST /api/search/context — search with surrounding context chunks.
+
+    W8-3: the envelope (never the rows) carries the degraded record; the
+    payload builder is the tool layer's ``context_payload`` (Law 1), so
+    every surface serializes the declared key-set identically.
+    """
     from corpus_kb.handlers.query_handler import get_query_handler
+    from corpus_kb.tools.search_tools import context_payload
 
     body = await parse_body(request)
     query = SearchContextQuery(
@@ -116,10 +122,8 @@ async def search_context(request: Request) -> JSONResponse:
         context_chunks=opt_int(body.get("context_chunks"), 2, name="context_chunks"),
     )
     handler = get_query_handler()
-    results = await handler.handle_search_context(query)
-    return JSONResponse(
-        {"status": "success", "result": [r.model_dump(mode="json") for r in results]}
-    )
+    envelope = await handler.handle_search_context_with_meta(query)
+    return JSONResponse(context_payload(envelope))
 
 
 @route_errors
