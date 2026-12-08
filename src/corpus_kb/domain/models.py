@@ -225,11 +225,12 @@ class ClaimVerdict(BaseModel):
 
 
 class VerifyAnswerResult(BaseModel):
-    """Result of verifying an answer's claims against cited chunks."""
+    """Result of verifying an answer's claims; ``handoff`` rides the W10 dead-judge path only."""
 
     verdicts: list[ClaimVerdict]
     groundedness: float
     abstained: bool
+    handoff: dict[str, object] | None = None
 
 
 class RouteDecision(BaseModel):

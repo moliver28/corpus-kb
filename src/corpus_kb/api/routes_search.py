@@ -139,8 +139,12 @@ async def verify(request: Request) -> JSONResponse:
     # matches the MCP leg's key-set exactly.
     with span(SPAN_VERIFY_ANSWER):
         result = await get_query_handler().handle_verify_answer(query)
+        # exclude_none: the W10 handoff rides the dead-judge path only,
+        # so the success and honest-abstain shapes stay byte-identical.
         return JSONResponse(
-            attach_trace_id({"status": "success", "result": result.model_dump(mode="json")})
+            attach_trace_id(
+                {"status": "success", "result": result.model_dump(mode="json", exclude_none=True)}
+            )
         )
 
 

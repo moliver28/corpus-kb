@@ -26,10 +26,10 @@ The same :class:`AnswerBundle` payload reaches all four surfaces:
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
 from typing import cast
 from uuid import UUID
 
+from corpus_kb.ask.bundle import AnswerBundle
 from corpus_kb.ask.extractive import (
     ANSWER_MODE_EXTRACTIVE,
     ANSWER_MODE_NONE,
@@ -43,6 +43,7 @@ from corpus_kb.ask.steps import (
     verify_claims,
     verify_with_span,
 )
+from corpus_kb.contracts.handoff import build_handoff
 from corpus_kb.contracts.model import DEFAULT_TENANT_ID
 from corpus_kb.research.notebook import cite_sentences
 
@@ -88,48 +89,6 @@ __all__ = [
     "verify_claims",
     "verify_with_span",
 ]
-
-
-@dataclass(frozen=True)
-class AnswerBundle:
-    """The ask operation's outcome, serialized identically on every surface."""
-
-    status: str
-    answer: str
-    sentences: list[dict[str, object]]
-    sources: list[dict[str, object]]
-    verify: dict[str, object]
-    model: str
-    note: str | None
-    degraded_excluded: dict[str, object]
-    # Issue #136: the multi-query rewrites actually used (the honest
-    # receipt that fusion ran). Emitted under ``result`` only when set, so
-    # the flag-off ask payload shape is unchanged.
-    query_rewrites: list[str] | None = None
-    # Design v3.1 D2/W3: how ``result.answer`` was produced. Emitted under
-    # ``result`` only when set (the degraded path), so success and empty
-    # payloads stay byte-identical.
-    answer_mode: str | None = None
-
-    def to_payload(self) -> dict[str, object]:
-        """The uniform envelope: ``{status, result, degraded_excluded}``."""
-        result: dict[str, object] = {
-            "answer": self.answer,
-            "sentences": [dict(sentence) for sentence in self.sentences],
-            "sources": [dict(source) for source in self.sources],
-            "verify": dict(self.verify),
-            "model": self.model,
-            "note": self.note,
-        }
-        if self.query_rewrites:
-            result["query_rewrites"] = list(self.query_rewrites)
-        if self.answer_mode is not None:
-            result["answer_mode"] = self.answer_mode
-        return {
-            "status": self.status,
-            "result": result,
-            "degraded_excluded": dict(self.degraded_excluded),
-        }
 
 
 def model_name(llm: object) -> str:
@@ -217,11 +176,31 @@ async def compose_answer(
         )
 
     def _degraded(note: str) -> AnswerBundle:
-        """Generation died: ship the evidence plus its deterministic extract."""
+        """Generation died: ship the evidence plus its deterministic extract.
+
+        W10: the handoff rides the dead-seam note only (the model never
+        answered). A citable-sentence degrade means the model answered,
+        so that path carries no handoff.
+        """
         extract = extractive_answer(sources)
         mode = ANSWER_MODE_EXTRACTIVE if extract else ANSWER_MODE_NONE
+        handoff = (
+            build_handoff("ask", note, sources, "verify_answer")
+            if note == GENERATION_UNAVAILABLE
+            else None
+        )
         return AnswerBundle(
-            STATUS_DEGRADED, extract, [], sources, abstain(), model, note, degraded, rewrites, mode
+            STATUS_DEGRADED,
+            extract,
+            [],
+            sources,
+            abstain(),
+            model,
+            note,
+            degraded,
+            rewrites,
+            mode,
+            handoff=handoff,
         )
 
     with span(SPAN_ASK_GENERATE) as current:

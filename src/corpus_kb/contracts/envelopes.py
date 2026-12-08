@@ -139,3 +139,14 @@ DEMO_ENVELOPE = ("status", "result")
 # conditional key outside DEMO_KEYS fails the parity gate's declaration
 # pin (tests/test_surface_parity_deep.py).
 DEMO_KEYS = frozenset({"degraded", "failures"})
+
+# W10 (degraded program): the agent handoff rides the dead-generate
+# envelopes of the nine generate-step ops (the slice names the set).
+# The key appears ONLY when the op's generate step is dead, so it stays
+# off the guaranteed-on-success tuples (the rule at the top of this
+# file). The value is the pinned five-key contract built by
+# contracts/handoff.py. The shared handler adds the key on every
+# surface alike, so per the routing row's rule the family takes NO
+# per-surface extras. The parity pin (tests/test_surface_parity_deep.py)
+# holds the op set and the value shape.
+HANDOFF_KEYS = frozenset({"handoff"})

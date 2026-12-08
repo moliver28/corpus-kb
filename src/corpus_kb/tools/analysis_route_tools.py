@@ -35,6 +35,7 @@ if TYPE_CHECKING:
 from ..analysis.method_register import MethodRecord, MethodRegister
 from ..analysis.method_register_loader import load_method_register
 from ..analysis.question_router import RouteResult, RoutingEmbedder, route_question
+from ..contracts.handoff import build_handoff
 from ..errors import NoMethodMatchesError, QuestionTooShortError, ValidationError
 from ..utils.config_sections import mapping_section
 from .analysis_route_envelope import build_envelope, build_override_envelope, record_for
@@ -113,24 +114,25 @@ async def _maybe_llm_fallback(
     question: str,
     register: MethodRegister,
     result: RouteResult,
-) -> RouteResult:
+) -> tuple[RouteResult, bool]:
     """The flag-gated LLM attempt on an ambiguous tie. Best-effort, logged.
 
     Flag off (or no routing block): the result passes through untouched,
-    no seam is built, no file is written. Flag on: exactly one attempt;
-    a pass swaps the intent, a fail keeps the ladder. The audit row
-    lands either way.
+    no seam is built, no file is written, and the failed flag is False.
+    Flag on: exactly one attempt; a pass swaps the intent, a fail keeps
+    the ladder and answers ``True`` for the failed flag (the W10 handoff
+    reads it). The audit row lands either way.
     """
     if settings is None:
-        return result
+        return result, False
     enabled, log_path = fallback_settings(settings)
     if not enabled:
-        return result
+        return result, False
     attempt = await attempt_fallback(_route_llm(cfg), question, register, result.intent)
     append_fallback_log(log_path, question=question, attempt=attempt)
     if attempt.intent is not None:
-        return replace(result, intent=attempt.intent, status="resolved")
-    return result
+        return replace(result, intent=attempt.intent, status="resolved"), False
+    return result, True
 
 
 async def analysis_route(
@@ -161,6 +163,42 @@ async def analysis_route(
         return build_override_envelope(question, register, result, override)
     if result.status == "insufficient":
         raise NoMethodMatchesError(_NO_MATCH_MESSAGE)
+    fallback_failed = False
     if result.status == "ambiguous":
-        result = await _maybe_llm_fallback(cfg, settings, question, register, result)
-    return build_envelope(question, register, result)
+        result, fallback_failed = await _maybe_llm_fallback(
+            cfg, settings, question, register, result
+        )
+    envelope = build_envelope(question, register, result)
+    if result.degraded or fallback_failed:
+        # W10: the dead-step handoff. The ranked rows are the units the
+        # caller reviews; the submit is the op that accepts the choice —
+        # the chosen method's run op, or this op (the method_id override)
+        # while the question is still unresolved.
+        envelope["handoff"] = build_handoff(
+            "analysis_route",
+            (
+                "The embedding service is down, so the route matched by words."
+                if result.degraded
+                else "The router's model call failed, so the question is still unresolved."
+            ),
+            cast_ranked(envelope),
+            _route_submit(register, result),
+        )
+    return envelope
+
+
+def cast_ranked(envelope: dict[str, object]) -> list[dict[str, object]]:
+    """The built ranked rows, typed for the handoff items list."""
+    ranked = envelope.get("ranked")
+    return list(ranked) if isinstance(ranked, list) else []
+
+
+def _route_submit(register: MethodRegister, result: RouteResult) -> str:
+    """The op that accepts the routed work: the chosen run op, else this op."""
+    chosen = result.intent.method_id
+    if chosen is None:
+        return "analysis_route"
+    record = record_for(register, chosen)
+    if record is not None and record.op:
+        return record.op
+    return "analysis_route"

@@ -109,11 +109,21 @@ def _entities(rows: list[Any]) -> list[EntityResult]:
 async def verify_answer(
     pool: asyncpg.Pool | SqlGateway, *, judge: object | None, query: VerifyAnswerQuery
 ) -> VerifyAnswerResult:
-    """Verify an LLM-generated answer's claims against cited chunks."""
+    """Verify an LLM-generated answer's claims against cited chunks.
+
+    W10: a wired judge whose decompose call failed no longer hides
+    behind the abstain. The result carries the W10 handoff — the cited
+    chunks are the units the caller can judge itself; verify-answer is
+    the op that accepts the work again when the judge is warm.
+    """
+    from corpus_kb.contracts.handoff import build_handoff
     from corpus_kb.domain.models import ClaimVerdict
 
+    def _abstain(handoff: dict[str, object] | None = None) -> VerifyAnswerResult:
+        return VerifyAnswerResult(verdicts=[], groundedness=0.0, abstained=True, handoff=handoff)
+
     if not query.chunk_ids or judge is None:
-        return VerifyAnswerResult(verdicts=[], groundedness=0.0, abstained=True)
+        return _abstain()
     args = (str(query.tenant_id), [str(cid) for cid in query.chunk_ids])
     if is_gateway(pool):
         # The gateway arm carries the explicit array cast (DuckDB binds a
@@ -123,12 +133,27 @@ async def verify_answer(
     else:
         async with tenant_connection(pool, str(query.tenant_id)) as conn:
             rows = await conn.fetch(_VERIFY_CHUNKS_SQL, *args)
-    cited_texts = [row["text"] for row in rows]
-    if not cited_texts:
-        return VerifyAnswerResult(verdicts=[], groundedness=0.0, abstained=True)
+    if not rows:
+        return _abstain()
+    cited_texts = [str(row["text"]) for row in rows]
     claims = cast("OllamaJudge", judge).decompose(query.answer)
     if not claims:
-        return VerifyAnswerResult(verdicts=[], groundedness=0.0, abstained=True)
+        seam_error = getattr(judge, "seam_error", None)
+        if not seam_error:
+            return _abstain()
+        # The judge seam is dead (not a claim-free answer): hand off the
+        # cited chunks as the units to judge by hand.
+        return _abstain(
+            build_handoff(
+                "verify_answer",
+                f"the groundedness judge could not run ({seam_error}).",
+                [
+                    {"chunk_id": str(row.get("chunk_id", "")), "text": str(row.get("text", ""))}
+                    for row in rows
+                ],
+                "verify_answer",
+            )
+        )
     verdicts: list[ClaimVerdict] = []
     for claim in claims:
         label, confidence = cast("OllamaJudge", judge).entail(claim, cited_texts)

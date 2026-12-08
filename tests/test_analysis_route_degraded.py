@@ -10,7 +10,11 @@ accepts the call end-to-end.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, cast
+
+import asyncpg
+import pytest
 
 from corpus_kb.analysis.method_register import MethodRecommendation, MethodRecord
 from corpus_kb.analysis.method_register_loader import load_method_register
@@ -120,3 +124,77 @@ def test_swap_does_not_duplicate_the_sibling_row() -> None:
 
 # The W4-5 end-to-end op_runner.validate proof lives in the slice's
 # cited suite: tests/test_cli_analysis_route.py.
+
+# ---------------------------------------------------------------------------
+# W10: the dead-step handoff on the route envelope (status stays honest)
+
+
+async def test_w10_degraded_route_carries_the_handoff(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A degraded route hands the ranked rows to the caller.
+
+    The embed class is dead (no embedder, stage 1 undecided): status
+    stays ``degraded`` and the handoff carries the ranked rows as the
+    review units. The tie stays unresolved, so the submit is this op
+    (the method_id override accepts the caller's choice).
+    """
+    from tests.test_analysis_route_tools import (
+        _TIE_QUESTION,
+        _fallback_config,
+        _record,
+        _register,
+        analysis_route_tools,
+    )
+
+    register = _register(
+        _record(
+            "05",
+            "Cluster method",
+            ["How do I cluster my documents by theme?"],
+            suggests=["Which cluster count fits these interviews?"],
+        ),
+        _record(
+            "01",
+            "Codebook method",
+            ["How do I build a codebook for my interviews?"],
+            suggests=["Which first codes anchor the book?"],
+        ),
+    )
+    monkeypatch.setattr(analysis_route_tools, "load_method_register", lambda _cfg: register)
+    monkeypatch.setattr(analysis_route_tools, "_router_embedder", lambda _cfg: None)
+    result = await analysis_route_tools.analysis_route(
+        cast("asyncpg.Pool", None),
+        config=_fallback_config(tmp_path / "fallbacks.jsonl", enabled=False),
+        question=_TIE_QUESTION,
+    )
+    assert result["status"] == "degraded"
+    block = result["handoff"]
+    assert set(block) == {"operation", "reason", "items", "overflow", "submit"}
+    assert block["operation"] == "analysis_route"
+    assert "embedding" in str(block["reason"]).lower()
+    assert block["items"] == result["ranked"]
+    assert block["submit"] == "analysis_route"
+
+
+async def test_w10_failed_fallback_carries_the_handoff(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failed LLM fallback hands the ladder to the caller.
+
+    The embed leg is healthy (the flat embedder ties the rows); the
+    flag-on model call fails the sanity gate, so the question stays
+    unresolved. Status stays ``ambiguous`` and the submit is this op.
+    """
+    from tests.test_analysis_route_tools import _ambiguous_run, _fallback_config, _ScriptedChat
+
+    chat = _ScriptedChat(error="Ollama request failed: connection refused")
+    result = await _ambiguous_run(
+        monkeypatch, chat, _fallback_config(tmp_path / "f.jsonl", enabled=True)
+    )
+    assert result["status"] == "ambiguous"
+    block = result["handoff"]
+    assert set(block) == {"operation", "reason", "items", "overflow", "submit"}
+    assert block["operation"] == "analysis_route"
+    assert block["submit"] == "analysis_route"
+    assert "model call" in str(block["reason"])

@@ -236,6 +236,39 @@ async def test_nli_classify_unusable_reply_is_honest(monkeypatch: pytest.MonkeyP
     assert "verdict" in str(out["reason"])
 
 
+async def test_nli_classify_dead_judge_carries_the_handoff(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """W10: the unavailable envelope hands the texts to the caller.
+
+    The status stays ``unavailable``; the items are the exact chunk rows
+    against the caller's labels; the submit is the op itself (no store
+    accepts free-label verdicts). A live judge carries no handoff.
+    """
+
+    async def down(prompt: str, model: str, base_url: str) -> str:
+        raise httpx.ConnectError("connection refused")
+
+    monkeypatch.setattr(contract, "judge_raw", down)
+    _patch_space(monkeypatch, {"t1": [1.0, 0.0]}, TEXTS)
+    out = await nli_tools.nli_classify(None, None, "t", labels=["billing"])
+    assert out["status"] == "unavailable"
+    block = out["handoff"]
+    assert set(block) == {"operation", "reason", "items", "overflow", "submit"}
+    assert block["operation"] == "nli_classify"
+    assert block["submit"] == "nli_classify"
+    assert block["items"] == [{"chunk_id": "t1", "text": TEXTS["t1"], "labels": ["billing"]}]
+    assert block["overflow"] == "The one item is shown."
+
+    async def live(prompt: str, model: str, base_url: str) -> str:
+        return "ENTAIL"
+
+    monkeypatch.setattr(contract, "judge_raw", live)
+    out = await nli_tools.nli_classify(None, None, "t", labels=["billing"])
+    assert out["status"] == "success"
+    assert "handoff" not in out
+
+
 async def test_nli_classify_rejects_bad_labels(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ValidationError):
         await nli_tools.nli_classify(None, None, "t", labels=[])

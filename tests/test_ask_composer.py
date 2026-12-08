@@ -213,21 +213,43 @@ async def test_empty_evidence_is_empty_without_any_llm_call() -> None:
 
 
 async def test_degraded_envelope_keeps_the_pinned_key_set() -> None:
-    """answer_mode is the ONE additive degraded key; nothing else moves."""
+    """answer_mode + handoff are the additive degraded keys; nothing else moves.
+
+    W10: the handoff rides the dead-generate path (the model seam
+    failed), never the citable-sentence degrade (the model answered).
+    """
     handler = _FakeHandler(_envelope([_result("alpha evidence. Second sentence.")]))
     llm = _FakeLlm(error="connection refused")
 
     payload = (await compose_answer("q", handler, llm)).to_payload()
 
     assert set(payload) == ENVELOPE_KEYS
-    assert set(payload["result"]) == RESULT_KEYS | {"answer_mode"}
+    assert set(payload["result"]) == RESULT_KEYS | {"answer_mode", "handoff"}
     assert payload["degraded_excluded"] == {"count": 0, "reasons": []}
+    block = payload["result"]["handoff"]
+    assert set(block) == {"operation", "reason", "items", "overflow", "submit"}
+    assert block["operation"] == "ask"
+    assert block["submit"] == "verify_answer"
+    assert block["items"] == payload["result"]["sources"]
+
+
+async def test_citable_sentence_degrade_carries_no_handoff() -> None:
+    """The model answered (no citable sentences): no dead step, no handoff."""
+    handler = _FakeHandler(_envelope([_result("alpha evidence words. More words here.")]))
+    llm = _FakeLlm(text="A fluent answer with zero citations.")
+
+    payload = (await compose_answer("q", handler, llm)).to_payload()
+
+    assert payload["status"] == STATUS_DEGRADED
+    assert payload["result"]["note"] == NO_CITABLE_SENTENCES
+    assert "handoff" not in payload["result"]
 
 
 async def test_empty_and_success_envelopes_carry_no_answer_mode() -> None:
-    """The additive key appears on the degraded path only."""
+    """The additive keys appear on the degraded path only."""
     empty = (await compose_answer("q", _FakeHandler(_envelope([])), _FakeLlm())).to_payload()
     assert "answer_mode" not in empty["result"]
+    assert "handoff" not in empty["result"]
 
     success = (
         await compose_answer(
@@ -235,6 +257,7 @@ async def test_empty_and_success_envelopes_carry_no_answer_mode() -> None:
         )
     ).to_payload()
     assert "answer_mode" not in success["result"]
+    assert "handoff" not in success["result"]
 
 
 async def test_extractive_answer_ranks_and_truncates_deterministically() -> None:

@@ -42,6 +42,7 @@ from corpus_kb.ask.extractive import (
     extractive_answer,
 )
 from corpus_kb.ask.steps import SearchHandler, abstain, retrieve_evidence, verify_with_span
+from corpus_kb.contracts.handoff import build_handoff
 from corpus_kb.research.notebook import _SENTENCE_SPLIT_RE, cite_sentences
 
 
@@ -206,6 +207,11 @@ async def compose_answer_stream(
                     degraded,
                     rewrites,
                     mode,
+                    # W10: the handoff rides the failed-seam path only;
+                    # the evidence rows are the caller's answer units.
+                    handoff=(
+                        build_handoff("ask", note, sources, "verify_answer") if failed else None
+                    ),
                 )
             )
             return

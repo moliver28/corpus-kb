@@ -55,8 +55,10 @@ class OllamaJudge:
         self.base_url = str(cfg.get("base_url", "http://localhost:11434"))
         self.max_claims = int(cfg.get("max_claims", 20))
         self._client = Client(host=self.base_url, timeout=JUDGE_TIMEOUT_SECONDS)
+        self.seam_error: str | None = None  # W10: last failure; cleared per call; verify reads it
 
     def decompose(self, answer: str) -> list[str]:
+        self.seam_error = None
         try:
             raw = self._client_chat(
                 "Decompose the following answer into a JSON list of short atomic factual claims. "
@@ -83,6 +85,7 @@ class OllamaJudge:
         ) as exc:
             # ResponseError covers "model not found" (chat model not pulled).
             logger.warning("Judge decompose unavailable: %s", exc)
+            self.seam_error = str(exc)
             return []
 
     def entail(self, claim: str, cited_texts: list[str]) -> tuple[str, float]:

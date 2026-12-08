@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import asyncpg
 
+from ..contracts.handoff import AGENT_RESOLVED_BY_PREFIX, build_handoff
 from ..errors import ValidationError
 from ..utils.config_sections import mapping_section
 from .ingest_common import DEFAULT_TENANT_ID
@@ -54,12 +55,43 @@ async def conflicts_scan(
     counts: dict[str, int] = {}
     for verdict in verdicts:
         counts[verdict.verdict] = counts.get(verdict.verdict, 0) + 1
-    return {
+    envelope: dict[str, object] = {
         "status": "success",
         "scanned": len(raw),
         "flagged": written,
         "verdicts": dict(sorted(counts.items())),
     }
+    # W10: a Gate C pair the judge could not answer stays ``uncertain``
+    # (its nli_verdict is None). The pairs are the exact units the
+    # caller can review itself; conflicts-resolve is the op that
+    # accepts the verdict, with resolved_by=agent:<name> recording who
+    # decided (W10-3; the column persists verbatim on every surface).
+    dead_judge = [
+        verdict
+        for verdict in verdicts
+        if verdict.gate_reached == "C" and verdict.nli_verdict is None
+    ]
+    if dead_judge:
+        texts = {str(row.get("statement_id")): str(row.get("text", "")) for row in raw}
+        envelope["handoff"] = build_handoff(
+            "conflicts_scan",
+            "The contradiction judge could not run.",
+            [
+                {
+                    "statement_a_id": verdict.statement_a_id,
+                    "statement_b_id": verdict.statement_b_id,
+                    "anchor_name": verdict.anchor_name,
+                    "kind": verdict.kind,
+                    "gate_reached": verdict.gate_reached,
+                    "statement_a_text": texts.get(verdict.statement_a_id, ""),
+                    "statement_b_text": texts.get(verdict.statement_b_id, ""),
+                    "resolved_by_hint": f"{AGENT_RESOLVED_BY_PREFIX}<name>",
+                }
+                for verdict in dead_judge
+            ],
+            "conflicts_resolve",
+        )
+    return envelope
 
 
 async def conflicts_list(
