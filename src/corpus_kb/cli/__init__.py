@@ -91,8 +91,7 @@ from corpus_kb.cli.cli_analysis_route import (  # noqa: E402
 
 register_analysis_route_commands(app)
 
-# Living Corpus W2 statement-atom front doors: cli_statements mirrors
-# cli_analysis_methods (same cli_ingest plumbing, no corpus_kb.cli import).
+# Living Corpus W2 statement-atom front doors (same cli_ingest plumbing).
 from corpus_kb.cli.cli_statements import (  # noqa: E402
     register as register_statement_commands,
 )
@@ -137,19 +136,20 @@ from corpus_kb.cli.cli_textbook import register as register_textbook_commands  #
 
 register_textbook_commands(app)
 
-# The core search op's CLI leg: cli_search mirrors cli_topics (it reuses
-# the cli_ingest plumbing and imports corpus_kb.cli nowhere), so this
-# import stays acyclic.
+# The core search op's CLI leg (reuses the cli_ingest plumbing; acyclic).
 from corpus_kb.cli.cli_search import register as register_search_commands  # noqa: E402
 
 register_search_commands(app)
 
-# UX Wave 1 ask front door: cli_ask mirrors cli_search (it reuses the
-# cli_ingest plumbing and imports corpus_kb.cli nowhere), so this import
-# stays acyclic.
+# UX Wave 1 ask front door (same acyclic shape as the search leg).
 from corpus_kb.cli.cli_ask import register as register_ask_command  # noqa: E402
 
 register_ask_command(app)
+
+# Degraded-mode wave 3: the vector-free lexical read pair (same shape).
+from corpus_kb.cli.cli_lexical_reads import register as register_lexical_reads  # noqa: E402
+
+register_lexical_reads(app)
 
 # Full-surface parity front doors: the graph/documents commands, the
 # query/verify commands, the tags/metadata read commands, and the

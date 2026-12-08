@@ -35,7 +35,7 @@
     "src/corpus_kb/_setup/setup_steps.py": 310,
     "src/corpus_kb/analysis/meta_build.py": 260,
     "src/corpus_kb/analysis/settings.py": 412,
-    "src/corpus_kb/api/_socket_rows.py": 287,
+    "src/corpus_kb/api/_socket_rows.py": 285,
     "src/corpus_kb/api/http.py": 328,
     "src/corpus_kb/api/research_http.py": 415,
     "src/corpus_kb/api/routes_analysis_methods.py": 313,

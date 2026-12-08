@@ -23,8 +23,9 @@ Documented protocol deviations from the OpenAI wire format (see also
     ``[DONE]``. A degraded envelope before the first content frame keeps
     the 503 retryable shape; a failure after content started emits the
     OpenAI mid-stream error frame and stops — never a fake completion.
-  * A ``degraded`` ask envelope (generation unavailable) answers 503 —
-    the retryable-service shape — with the note as the error message.
+  * A ``degraded`` ask envelope answers 503 only when it carries no
+    answer. A degraded envelope WITH an extractive answer serves 200;
+    the ``model`` field then carries the degraded note as the marker.
   * ``temperature`` is accepted but ignored: generation runs at
     temperature 0 (the ask operation's groundedness contract).
 """
@@ -95,9 +96,31 @@ async def chat_completions(request: Request) -> Response:
     result = envelope.get("result")
     if envelope.get("status") == "degraded":
         note = "generation unavailable"
+        answer = ""
         if isinstance(result, dict):
             note = str(result.get("note", "") or note)
-        return openai_error(503, note, "service_unavailable", "service_unavailable")
+            answer = str(result.get("answer", "") or "")
+        if not answer.strip():
+            # Degraded with no usable answer keeps the retryable shape.
+            return openai_error(503, note, "service_unavailable", "service_unavailable")
+        # Degraded WITH an extractive answer serves it; the model field
+        # carries the degraded note as the honest marker (W3).
+        content = completion_content(envelope)
+        return JSONResponse(
+            {
+                "id": f"chatcmpl-{uuid4()}",
+                "object": "chat.completion",
+                "created": int(time.time()),
+                "model": f"{model} (degraded: {note})",
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {"role": "assistant", "content": content},
+                        "finish_reason": "stop",
+                    }
+                ],
+            }
+        )
     content = completion_content(envelope)
     return JSONResponse(
         {

@@ -9,16 +9,15 @@ Every route is wrapped in ``@route_errors`` (api._body): ONE error path; a
 Route families (the Route order below is the original single-file order):
   api/routes_ingest.py         POST /api/ingest/{file,text,directory,url}
                                GET /api/ingest/status  POST /api/ingest/reembed
-  api/routes_search.py         POST /api/search, /api/search/similar,
-                               /api/search/context, /api/verify, /api/query,
-                               /api/query/sql, /api/embed
+  api/routes_search.py         POST /api/search, /api/search/similar, lexical-similar,
+                               lexical-duplicates, /api/search/context, /api/verify,
+                               /api/query, /api/query/sql, /api/embed
   api/routes_ask.py            POST /api/ask
   api/routes_coding.py         POST /api/coding/* (seven routes)
   api/routes_meta.py           GET /api/documents, /api/entities, /api/versions,
                                /api/stats, /api/tables, /api/document-stats
   api/routes_graph.py          POST /api/entities, /api/relations
-                               DELETE /api/documents/{doc_id}
-                               POST /api/graph/{search,bfs}
+                               DELETE /api/documents/{doc_id}  POST /api/graph/{search,bfs}
                                GET  /api/graph/relations/{entity_id}
   api/routes_tags_metadata.py  POST /api/tags, /api/metadata  GET /api/metadata
                                POST+GET /api/documents/{doc_id}/tags
@@ -27,16 +26,13 @@ Route families (the Route order below is the original single-file order):
                                POST /api/topics/trends
   api/routes_labeling.py       POST /api/labeling/build  GET /api/labeling
                                GET  /api/labeling/lfs
-                               POST /api/labeling/triage
-                               POST /api/labeling/gold-check
+                               POST /api/labeling/triage  POST /api/labeling/gold-check
   api/routes_classification.py POST /api/classification/build  GET /api/classification
   api/routes_analysis.py       POST /api/analysis/backfill-dates  POST /api/analyze
-  api/routes_analysis_methods.py  POST /api/analysis/{select-method,
-                               keyphrases-extract, lexical-classify,
-                               neighbors-classify, centroids-classify,
-                               clusters-inspect, duplicates-screen,
-                               outliers-rank, nli-classify,
-                               contradictions-screen, sentiment-screen,
+  api/routes_analysis_methods.py  POST /api/analysis/{select-method, keyphrases-extract,
+                               lexical-classify, neighbors-classify, centroids-classify,
+                               clusters-inspect, duplicates-screen, outliers-rank,
+                               nli-classify, contradictions-screen, sentiment-screen,
                                active-learn-next, survey-openend-codes,
                                usability-severity, emotion-tag} (AMR)
   api/routes_v1.py             OpenAI-compatible /v1/* (gate: server.openai_compat)
@@ -155,6 +151,8 @@ from corpus_kb.api.routes_queue import (
 from corpus_kb.api.routes_reingest import ingest_reingest_route
 from corpus_kb.api.routes_search import (
     embed_text,
+    lexical_duplicates,
+    lexical_similar,
     query_sql,
     route_query,
     search,
@@ -267,6 +265,8 @@ def create_http_app() -> FastAPI:
         Route("/api/beliefs/compare", beliefs_compare_route, methods=["POST"]),
         Route("/api/search", search, methods=["POST"]),
         Route("/api/search/similar", search_similar, methods=["POST"]),
+        Route("/api/search/lexical-similar", lexical_similar, methods=["POST"]),
+        Route("/api/search/lexical-duplicates", lexical_duplicates, methods=["POST"]),
         Route("/api/search/context", search_context, methods=["POST"]),
         Route("/api/verify", verify, methods=["POST"]),
         Route("/api/query", route_query, methods=["POST"]),

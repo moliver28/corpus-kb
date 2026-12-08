@@ -63,4 +63,45 @@ SEARCH_READ_OPERATIONS: tuple[Operation, ...] = (
         ),
         exit_codes=(0, 1, 3),
     ),
+    # Degraded-mode wave 3 (G1): the vector-free lexical read pair. Both
+    # ops rank stored chunk TEXT with an in-tree MinHash, so they answer
+    # while the vector store is degraded. The abstain envelope (status
+    # "unavailable" with reason + remedy) is part of the declared shape.
+    Operation(
+        name="lexical_similar",
+        family="search",
+        description="Find chunks with similar words to one stored chunk (no vectors).",
+        handler="corpus_kb.tools.lexical_similar_tools:lexical_similar",
+        params=(
+            ParamSpec("chunk_id", required=True),
+            ParamSpec("k", default=10),
+            _TENANT,
+        ),
+        envelope_keys=("status", "result"),
+        surfaces=(
+            SurfaceSpec(MCP, "lexical_similar"),
+            SurfaceSpec(CLI, "lexical-similar"),
+            SurfaceSpec(HTTP, "/api/search/lexical-similar", "POST"),
+            SurfaceSpec(SOCKET, "lexical_similar"),
+        ),
+        exit_codes=(0, 1, 3),
+    ),
+    Operation(
+        name="lexical_duplicates",
+        family="search",
+        description="Rank chunks by near-duplicate word overlap (no vectors).",
+        handler="corpus_kb.tools.lexical_similar_tools:lexical_duplicates",
+        params=(
+            ParamSpec("k", default=10),
+            _TENANT,
+        ),
+        envelope_keys=("status", "result"),
+        surfaces=(
+            SurfaceSpec(MCP, "lexical_duplicates"),
+            SurfaceSpec(CLI, "lexical-duplicates"),
+            SurfaceSpec(HTTP, "/api/search/lexical-duplicates", "POST"),
+            SurfaceSpec(SOCKET, "lexical_duplicates"),
+        ),
+        exit_codes=(0, 1, 3),
+    ),
 )

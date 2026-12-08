@@ -163,7 +163,8 @@ async def test_generation_error_degrades_to_evidence_with_note() -> None:
     payload = (await compose_answer("q", handler, llm)).to_payload()
 
     assert payload["status"] == STATUS_DEGRADED
-    assert payload["result"]["answer"] == ""
+    assert payload["result"]["answer"] == "alpha"
+    assert payload["result"]["answer_mode"] == "extractive"
     assert payload["result"]["sentences"] == []
     assert [s["text"] for s in payload["result"]["sources"]] == ["alpha"]
     assert payload["result"]["note"] == "generation unavailable; returning evidence only"
@@ -187,6 +188,8 @@ async def test_uncitable_generation_degrades_with_note() -> None:
     payload = (await compose_answer("q", handler, llm)).to_payload()
 
     assert payload["status"] == STATUS_DEGRADED
+    assert payload["result"]["answer"] == "alpha"
+    assert payload["result"]["answer_mode"] == "extractive"
     assert payload["result"]["note"] == NO_CITABLE_SENTENCES
     assert payload["result"]["verify"] == ABSTAINED
 
@@ -207,6 +210,77 @@ async def test_empty_evidence_is_empty_without_any_llm_call() -> None:
         "model": "fake-model",
         "note": NO_EVIDENCE,
     }
+
+
+async def test_degraded_envelope_keeps_the_pinned_key_set() -> None:
+    """answer_mode is the ONE additive degraded key; nothing else moves."""
+    handler = _FakeHandler(_envelope([_result("alpha evidence. Second sentence.")]))
+    llm = _FakeLlm(error="connection refused")
+
+    payload = (await compose_answer("q", handler, llm)).to_payload()
+
+    assert set(payload) == ENVELOPE_KEYS
+    assert set(payload["result"]) == RESULT_KEYS | {"answer_mode"}
+    assert payload["degraded_excluded"] == {"count": 0, "reasons": []}
+
+
+async def test_empty_and_success_envelopes_carry_no_answer_mode() -> None:
+    """The additive key appears on the degraded path only."""
+    empty = (await compose_answer("q", _FakeHandler(_envelope([])), _FakeLlm())).to_payload()
+    assert "answer_mode" not in empty["result"]
+
+    success = (
+        await compose_answer(
+            "q", _FakeHandler(_envelope([_result("alpha")])), _FakeLlm(text="Alpha holds [1].")
+        )
+    ).to_payload()
+    assert "answer_mode" not in success["result"]
+
+
+async def test_extractive_answer_ranks_and_truncates_deterministically() -> None:
+    """Top 3 blocks, 2 lead sentences each, score desc, chunk_id tiebreak."""
+    results = [
+        _result("low block words", score=0.1),
+        _result("Top one. Second sentence. Third dropped.", score=0.9),
+        _result("top two words", score=0.8),
+    ]
+    handler = _FakeHandler(_envelope(results))
+    llm = _FakeLlm(error="down")
+
+    payload = (await compose_answer("q", handler, llm)).to_payload()
+
+    answer = payload["result"]["answer"]
+    assert answer == "Top one. Second sentence.\n\ntop two words\n\nlow block words"
+    assert payload["result"]["answer_mode"] == "extractive"
+
+
+async def test_extractive_tiebreak_is_chunk_id_ascending() -> None:
+    """Equal scores rank by chunk_id ascending (the pinned tiebreak)."""
+    first = _result("alpha text", score=0.5)
+    second = _result("beta text", score=0.5)
+    first_id = str(first.chunk_id)
+    second_id = str(second.chunk_id)
+    handler = _FakeHandler(_envelope([second, first]))
+    llm = _FakeLlm(error="down")
+
+    payload = (await compose_answer("q", handler, llm)).to_payload()
+
+    texts = [block.strip() for block in payload["result"]["answer"].split("\n\n")]
+    if first_id < second_id:
+        assert texts == ["alpha text", "beta text"]
+    else:
+        assert texts == ["beta text", "alpha text"]
+
+
+async def test_degraded_with_wordless_evidence_answers_none_mode() -> None:
+    """No citable text in the evidence: answer stays empty, mode is none."""
+    handler = _FakeHandler(_envelope([_result("   ")]))
+    llm = _FakeLlm(error="down")
+
+    payload = (await compose_answer("q", handler, llm)).to_payload()
+
+    assert payload["result"]["answer"] == ""
+    assert payload["result"]["answer_mode"] == "none"
 
 
 async def test_degraded_excluded_rides_every_outcome() -> None:
@@ -527,9 +601,11 @@ async def test_stream_without_chat_stream_degrades_to_evidence_only() -> None:
         _BatchOnlyLlm(),
     )
 
-    assert deltas == []
+    assert deltas == ["stored fact"], "the extractive answer streams as one delta"
     assert isinstance(final, AskStreamFinal)
     assert final.bundle.status == STATUS_DEGRADED
+    assert final.bundle.answer == "stored fact"
+    assert final.bundle.answer_mode == "extractive"
     assert final.bundle.note == GENERATION_UNAVAILABLE
     assert final.bundle.sources, "the degraded envelope still ships the evidence"
 
@@ -548,6 +624,8 @@ async def test_stream_midstream_failure_keeps_deltas_then_degrades() -> None:
     assert deltas == ["Stored fact [1]."], "complete grounded sentences before the break stay"
     assert isinstance(final, AskStreamFinal)
     assert final.bundle.status == STATUS_DEGRADED
+    assert final.bundle.answer_mode == "generated"
+    assert final.bundle.answer == "Stored fact [1]."
     assert "boom" not in (final.bundle.note or ""), "the note stays within the short-note contract"
 
 
@@ -560,9 +638,11 @@ async def test_stream_uncitable_generation_degrades_without_deltas() -> None:
         _StreamingLlm(["Nothing cited here."]),
     )
 
-    assert deltas == []
+    assert deltas == ["stored fact"], "the extractive answer streams instead"
     assert isinstance(final, AskStreamFinal)
     assert final.bundle.status == STATUS_DEGRADED
+    assert final.bundle.answer == "stored fact"
+    assert final.bundle.answer_mode == "extractive"
     assert final.bundle.note == NO_CITABLE_SENTENCES
 
 

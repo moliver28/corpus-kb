@@ -29,7 +29,7 @@ import typer
 
 # Reuse the ingest front door's shared plumbing (same honest-sync rule);
 # cli_ingest imports corpus_kb.cli only lazily, so this import is acyclic.
-from corpus_kb.cli._plumbing import EXIT_FAILED, EXIT_OK
+from corpus_kb.cli._plumbing import EXIT_CONFIG, EXIT_FAILED, EXIT_OK
 from corpus_kb.cli.cli_ingest import _load_config, _open_pool, _run_sync
 
 _SNIPPET_LIMIT = 160
@@ -46,6 +46,8 @@ def register(app: typer.Typer) -> None:
 def _exit_for(result: dict[str, object]) -> int:
     """Map a search envelope to the honest exit code."""
     status = str(result.get("status", "error"))
+    if status == "unavailable":
+        return EXIT_CONFIG
     return EXIT_OK if status in ("success", "degraded_empty") else EXIT_FAILED
 
 
@@ -200,8 +202,9 @@ def search_similar(
     """Find chunks similar to one stored chunk (vector distance).
 
     Talks to the configured database directly; no server needed. Exit
-    codes: 0 answered (an empty list is still 0), 1 failed, 3 the
-    database is unreachable.
+    codes: 0 answered (an empty list is still 0), 1 failed, 3 not
+    available (a seed chunk with no usable vector) or the database is
+    unreachable.
     """
     return _run_sync(lambda: _search_similar_flow(chunk_id, k, json_output))
 
@@ -229,6 +232,12 @@ def _emit_rows(result: dict[str, object], json_output: bool, label: str) -> None
     status = str(result.get("status", "error"))
     if status != "success":
         print(f"{label}: {status}")
+        reason = result.get("reason")
+        if reason:
+            print(f"  reason: {reason}")
+        remedy = result.get("remedy")
+        if reason and remedy:
+            print(f"  remedy: {remedy}")
         return
     hits = _hits(result)
     for rank, hit in enumerate(hits, start=1):

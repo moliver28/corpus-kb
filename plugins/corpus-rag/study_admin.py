@@ -2,9 +2,8 @@
 
 ``provision`` creates, migrates, and registers a study. A ``provision``
 call with ``--project-id`` routes to the 0.7.x raw-table flow, so old
-scripts do not break silently. ``reembed`` lives in ``study_reembed``;
-this module re-exports it, so ``study_admin.cmd_reembed`` keeps working.
-Stdlib only.
+scripts do not break silently. ``reembed`` re-exports from
+``study_reembed`` below. Stdlib only.
 """
 
 from __future__ import annotations
@@ -16,11 +15,13 @@ import sys
 import study_commands
 import study_config
 import study_registry
+import study_reembed
 import study_server
-from study_reembed import cmd_reembed  # re-export; cli_spec binds it here
 
 PROVISION_TIMEOUT = 3600
 MIGRATE_TIMEOUT = 1800
+
+cmd_reembed = study_reembed.cmd_reembed
 
 
 def cmd_provision(args) -> int:

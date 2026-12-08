@@ -189,6 +189,26 @@ def test_chat_degraded_status_maps_to_503_openai_error(gate_on: None, monkeypatc
     assert "code" in error
 
 
+def test_chat_degraded_with_answer_serves_200_and_marks_the_model(
+    gate_on: None, monkeypatch: Any
+) -> None:
+    """W3: a degraded envelope WITH an extractive answer serves the answer."""
+    note = "generation unavailable; returning evidence only"
+    _stub_ask(
+        monkeypatch, _envelope(status="degraded", answer="Stored fact sentence.", note=note), {}
+    )
+
+    response = _client().post("/v1/chat/completions", json=_CHAT_BODY)
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["object"] == "chat.completion"
+    assert payload["choices"][0]["finish_reason"] == "stop"
+    assert payload["choices"][0]["message"]["content"].startswith("Stored fact sentence.")
+    assert "(degraded:" in payload["model"]
+    assert note in payload["model"]
+
+
 @pytest.mark.parametrize(
     ("body", "status"),
     [
@@ -344,8 +364,9 @@ def test_chat_stream_degraded_before_content_maps_to_503(gate_on: None, monkeypa
     error = response.json()["error"]
     assert "generation unavailable" in error["message"]
     assert error["type"] == "service_unavailable"
-    # Byte-identical with the non-streaming degraded error body.
-    _stub_ask(monkeypatch, _envelope(status="degraded", note=note), {})
+    # Byte-identical with the non-streaming degraded error body (the
+    # no-answer degraded case: answer stays empty).
+    _stub_ask(monkeypatch, _envelope(status="degraded", answer="", note=note), {})
     plain = _client().post("/v1/chat/completions", json=_CHAT_BODY)
     assert response.text == plain.text
 

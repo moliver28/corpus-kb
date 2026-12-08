@@ -36,8 +36,9 @@ def _record_since_status(envelope: dict) -> None:
     results = envelope.get("results")
     if isinstance(results, list) and results:
         counts["ingested"] += sum(
-            1 for row in results if isinstance(row, dict)
-            and row.get("status") in ("success", "partial")
+            1
+            for row in results
+            if isinstance(row, dict) and row.get("status") in ("success", "partial")
         )
         counts["failed"] += sum(
             1 for row in results if isinstance(row, dict) and row.get("status") == "error"
@@ -91,8 +92,10 @@ def cmd_ingest(args) -> int:
         # missing vectors unless the envelope itself shows them.
         chunks = envelope.get("chunk_count")
         if _vectors_missing(envelope):
-            print(f"ok: ingested {Path(path).name} with gaps (chunks: {chunks}). "
-                  "Some chunks have no vector.")
+            print(
+                f"ok: ingested {Path(path).name} with gaps (chunks: {chunks}). "
+                "Some chunks have no vector."
+            )
         else:
             print(f"ok: ingested {Path(path).name} with gaps (chunks: {chunks}).")
     elif status == "success":
@@ -100,15 +103,19 @@ def cmd_ingest(args) -> int:
             # The walk envelope carries totals, not per-file counts.
             skipped = envelope.get("skipped")
             skip = len(skipped) if isinstance(skipped, list) else 0
-            print(f"ok: ingested {Path(path).name} into '{slug}' "
-                  f"(files: {envelope.get('files_processed')}, "
-                  f"documents: {envelope.get('total_documents')}, "
-                  f"entities: {envelope.get('total_entities')}, skipped: {skip}).")
+            print(
+                f"ok: ingested {Path(path).name} into '{slug}' "
+                f"(files: {envelope.get('files_processed')}, "
+                f"documents: {envelope.get('total_documents')}, "
+                f"entities: {envelope.get('total_entities')}, skipped: {skip})."
+            )
         else:
             chunks = envelope.get("chunk_count")
             entities = envelope.get("entity_count")
-            print(f"ok: ingested {Path(path).name} into '{slug}' "
-                  f"(chunks: {chunks}, entities: {entities}).")
+            print(
+                f"ok: ingested {Path(path).name} into '{slug}' "
+                f"(chunks: {chunks}, entities: {entities})."
+            )
     else:
         print(f"not ok: ingest into '{slug}' failed.")
         print(json.dumps(envelope, indent=2, default=str)[:2000])
@@ -133,6 +140,13 @@ def _vectors_missing(envelope: dict) -> bool:
 
 
 def _print_hits(envelope: dict) -> int:
+    if envelope.get("status") == "unavailable":
+        # The op abstained (design G1): reason and remedy, not "No matches.".
+        print(f"not available: {envelope.get('reason', 'unknown')}")
+        remedy = envelope.get("remedy")
+        if remedy:
+            print(f"  remedy: {remedy}")
+        return 0
     hits = envelope.get("result")
     if not isinstance(hits, list) or not hits:
         print("No matches.")
@@ -214,13 +228,6 @@ def cmd_ask(args) -> int:
         print(str(answer))
     else:
         print(json.dumps(envelope, indent=2, default=str)[:2000])
-    citations = result.get("citations") if isinstance(result, dict) else None
-    if isinstance(citations, list) and citations:
-        print("\nCitations:")
-        for row in citations:
-            if isinstance(row, dict):
-                print(f"  [S:{row.get('source', row.get('doc_id', '?'))}] "
-                      f"chunk {row.get('chunk_id', '?')}")
     if post_search.degraded_count(envelope.get("degraded_excluded")) > 0:
         print("Some sources were skipped for missing vectors.")
     return 0

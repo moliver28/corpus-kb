@@ -559,3 +559,21 @@ def test_search_degraded_note_reads_reasons_too(
         assert study_query._print_hits(empty_degraded) == 0
     assert "No matches." in buffer.getvalue()
     assert "Degraded (no-vector) chunks excluded: 3" in buffer.getvalue()
+
+
+def test_similar_unavailable_prints_reason_and_remedy(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The abstain envelope names the reason and remedy, not "No matches."."""
+    abstain = {
+        "status": "unavailable",
+        "reason": "the seed chunk has no usable stored vector",
+        "remedy": "Start Ollama, then run: corpus-kb ingest --reembed",
+        "result": [],
+    }
+    with contextlib.redirect_stdout(io.StringIO()) as buffer:
+        assert study_query._print_hits(abstain) == 0
+    out = buffer.getvalue()
+    assert "not available: the seed chunk has no usable stored vector" in out
+    assert "remedy: Start Ollama" in out
+    assert "No matches." not in out

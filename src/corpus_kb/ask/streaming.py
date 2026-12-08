@@ -35,6 +35,12 @@ from corpus_kb.ask.composer import (
     build_prompt,
     model_name,
 )
+from corpus_kb.ask.extractive import (
+    ANSWER_MODE_EXTRACTIVE,
+    ANSWER_MODE_GENERATED,
+    ANSWER_MODE_NONE,
+    extractive_answer,
+)
 from corpus_kb.ask.steps import SearchHandler, abstain, retrieve_evidence, verify_with_span
 from corpus_kb.research.notebook import _SENTENCE_SPLIT_RE, cite_sentences
 
@@ -182,9 +188,40 @@ async def compose_answer_stream(
         current.set_attribute(ATTR_MODEL, model)
     if failed or not emitter.sentences:
         note = GENERATION_UNAVAILABLE if failed else NO_CITABLE_SENTENCES
+        if not emitter.sentences:
+            # Generation never produced grounded content: extraction answers.
+            extract = extractive_answer(sources)
+            mode = ANSWER_MODE_EXTRACTIVE if extract else ANSWER_MODE_NONE
+            if extract:
+                yield AskStreamDelta(extract)
+            yield AskStreamFinal(
+                AnswerBundle(
+                    STATUS_DEGRADED,
+                    extract,
+                    [],
+                    sources,
+                    abstain(),
+                    model,
+                    note,
+                    degraded,
+                    rewrites,
+                    mode,
+                )
+            )
+            return
+        # Partial generated content already streamed: the final keeps it.
         yield AskStreamFinal(
             AnswerBundle(
-                STATUS_DEGRADED, "", [], sources, abstain(), model, note, degraded, rewrites
+                STATUS_DEGRADED,
+                emitter.answer_text(),
+                emitter.sentences,
+                sources,
+                abstain(),
+                model,
+                note,
+                degraded,
+                rewrites,
+                ANSWER_MODE_GENERATED,
             )
         )
         return

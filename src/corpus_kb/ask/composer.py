@@ -12,8 +12,10 @@ Every step on the way to an answer is an HONEST envelope, never a raise:
 
   * no evidence          -> status ``empty`` (no LLM call is made);
   * generation failure   -> status ``degraded`` with the evidence list
-                            and a ``note`` (the model is down or answered
-                            nothing citable — the evidence still ships);
+                            and a ``note``; the note says why, and the
+                            answer carries the deterministic extract
+                            (ask/extractive.py: top 3 blocks, 2 lead
+                            sentences each, score desc, chunk_id asc);
   * no judge / no claims -> the verifier ``abstains`` (groundedness 0.0
                             with empty verdicts), never a fake score.
 
@@ -28,6 +30,11 @@ from dataclasses import dataclass
 from typing import cast
 from uuid import UUID
 
+from corpus_kb.ask.extractive import (
+    ANSWER_MODE_EXTRACTIVE,
+    ANSWER_MODE_NONE,
+    extractive_answer,
+)
 from corpus_kb.ask.steps import (
     SearchHandler,
     abstain,
@@ -99,6 +106,10 @@ class AnswerBundle:
     # receipt that fusion ran). Emitted under ``result`` only when set, so
     # the flag-off ask payload shape is unchanged.
     query_rewrites: list[str] | None = None
+    # Design v3.1 D2/W3: how ``result.answer`` was produced. Emitted under
+    # ``result`` only when set (the degraded path), so success and empty
+    # payloads stay byte-identical.
+    answer_mode: str | None = None
 
     def to_payload(self) -> dict[str, object]:
         """The uniform envelope: ``{status, result, degraded_excluded}``."""
@@ -112,6 +123,8 @@ class AnswerBundle:
         }
         if self.query_rewrites:
             result["query_rewrites"] = list(self.query_rewrites)
+        if self.answer_mode is not None:
+            result["answer_mode"] = self.answer_mode
         return {
             "status": self.status,
             "result": result,
@@ -202,35 +215,24 @@ async def compose_answer(
         return AnswerBundle(
             STATUS_EMPTY, "", [], sources, abstain(), model, NO_EVIDENCE, degraded, rewrites
         )
+
+    def _degraded(note: str) -> AnswerBundle:
+        """Generation died: ship the evidence plus its deterministic extract."""
+        extract = extractive_answer(sources)
+        mode = ANSWER_MODE_EXTRACTIVE if extract else ANSWER_MODE_NONE
+        return AnswerBundle(
+            STATUS_DEGRADED, extract, [], sources, abstain(), model, note, degraded, rewrites, mode
+        )
+
     with span(SPAN_ASK_GENERATE) as current:
         text, gen_model, failed = await _generate(llm, question, sources)
         current.set_attribute(ATTR_MODEL, gen_model)
     model = gen_model or model
     if failed:
-        return AnswerBundle(
-            STATUS_DEGRADED,
-            "",
-            [],
-            sources,
-            abstain(),
-            model,
-            GENERATION_UNAVAILABLE,
-            degraded,
-            rewrites,
-        )
+        return _degraded(GENERATION_UNAVAILABLE)
     sentences = cite_sentences(text, len(sources))
     if not sentences:
-        return AnswerBundle(
-            STATUS_DEGRADED,
-            "",
-            [],
-            sources,
-            abstain(),
-            model,
-            NO_CITABLE_SENTENCES,
-            degraded,
-            rewrites,
-        )
+        return _degraded(NO_CITABLE_SENTENCES)
     answer = " ".join(str(sentence["text"]) for sentence in sentences)
     verify = await verify_with_span(judge, answer, sources)
     return AnswerBundle(

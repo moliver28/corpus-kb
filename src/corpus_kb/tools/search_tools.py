@@ -24,7 +24,18 @@ from corpus_kb.handlers.query_integrity import envelope_to_payload
 from corpus_kb.tools._uuid_input import uuid_arg
 from corpus_kb.tools.ingest_common import DEFAULT_TENANT_ID, load_config_or_pass
 
-__all__ = ["search", "search_context", "search_similar"]
+# The honest abstain envelope's strings (degraded-mode G1): the reason
+# names the missing capability, the remedy names one repair command.
+SIMILAR_SEED_REASON = "the seed chunk has no usable stored vector"
+SIMILAR_SEED_REMEDY = "Start Ollama, then run: corpus-kb ingest --reembed"
+
+__all__ = [
+    "SIMILAR_SEED_REASON",
+    "SIMILAR_SEED_REMEDY",
+    "search",
+    "search_context",
+    "search_similar",
+]
 
 
 async def search(
@@ -84,17 +95,34 @@ async def search_similar(
     Delegates to ``QueryHandler.handle_search_similar`` — the same call
     POST /api/search/similar and the socket ``search_similar`` method
     make — so every surface returns the same envelope:
-    ``{"status", "result"}``. The seed chunk's STORED vector drives the
-    search, so no embedder is built. ``k`` mirrors the catalogue row's
-    default of 10 (the typed request model's default).
+    ``{"status", "result"[, "reason", "remedy"]}``. The seed chunk's
+    STORED vector drives the search, so no embedder is built. ``k``
+    mirrors the catalogue row's default of 10 (the typed request
+    model's default).
+
+    Honest abstain (degraded-mode G1): a seed chunk with no usable
+    stored vector — no vector row, or a degraded (zero-vector) one —
+    cannot drive a distance rank. The op then returns the abstain
+    envelope (``status`` ``unavailable`` with reason + remedy) instead
+    of a fake ranking or an empty success.
     """
     from corpus_kb.domain.models import SearchSimilarQuery
     from corpus_kb.handlers.query_handler import QueryHandler
+    from corpus_kb.handlers.query_lexical_reads import seed_vector_usable
 
     cfg = load_config_or_pass(config)
+    tenant = uuid_arg(tenant_id, "tenant_id")
+    seed_id = uuid_arg(chunk_id, "chunk_id")
+    if not await seed_vector_usable(pg_pool, tenant_id=str(tenant), chunk_id=str(seed_id)):
+        return {
+            "status": "unavailable",
+            "reason": SIMILAR_SEED_REASON,
+            "remedy": SIMILAR_SEED_REMEDY,
+            "result": [],
+        }
     similar_query = SearchSimilarQuery(
-        tenant_id=uuid_arg(tenant_id, "tenant_id"),
-        chunk_id=uuid_arg(chunk_id, "chunk_id"),
+        tenant_id=tenant,
+        chunk_id=seed_id,
         k=k,
     )
     handler = QueryHandler(pg_pool, config=cfg)
