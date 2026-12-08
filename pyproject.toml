@@ -637,6 +637,11 @@ DEP004 = [
 # tests/ so a bare pytest at the repo root scans the same tree as before the
 # import (no test_*.py exists outside tests/ today).
 testpaths = ["tests"]
+# The gate-script tests import `from scripts import ...`; scripts/ has no
+# __init__.py, so that import needs the repo root on sys.path. Only
+# `python -m pytest` adds the CWD; the bare `pytest` entry point does not.
+# This entry makes both invocation styles collect the same tree.
+pythonpath = ["."]
 # The ONE marker registry (issue 235): every marker lives here, nowhere
 # else. The conftest skip hook (pytest_runtest_setup) consumes
 # requires_hi_res/requires_postgres; it no longer registers markers.

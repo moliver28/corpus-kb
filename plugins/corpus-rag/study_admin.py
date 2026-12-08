@@ -29,6 +29,11 @@ def cmd_provision(args) -> int:
 
 
 def _cleanup_hint(backend: str, slug: str) -> str:
+    """The cleanup line for a database-stage failure only.
+
+    The engine exits nonzero only when a database-stage step failed, so
+    this hint never names data cleanup for a missing model.
+    """
     if backend == "duckdb":
         db_file = study_registry.duckdb_file(slug)
         return (
@@ -40,6 +45,37 @@ def _cleanup_hint(backend: str, slug: str) -> str:
         "Cleanup: drop the database with:\n"
         f'  psql "{dsn}" '
         f"-c 'DROP DATABASE IF EXISTS {study_registry.database_name(slug)};'"
+    )
+
+
+def _models_stage_failed(engine_output: str) -> bool:
+    """True when the quickstart JSON reports FAIL on the models step."""
+    try:
+        report = json.loads(engine_output)
+    except ValueError:
+        return False
+    if not isinstance(report, dict):
+        return False
+    steps = report.get("steps")
+    if not isinstance(steps, list):
+        return False
+    return any(
+        isinstance(step, dict)
+        and step.get("name") == "models"
+        and step.get("state") == "FAIL"
+        for step in steps
+    )
+
+
+def _models_hint() -> str:
+    """The degrade fix, worded like the engine's ``start_ollama_steps``.
+
+    The quickstart JSON carries no model names, so the pull line names
+    the command shape instead of one line per model.
+    """
+    return (
+        "Start Ollama.\n"
+        "Then run: corpus-kb models pull <model> for each configured model."
     )
 
 
@@ -85,16 +121,22 @@ def _provision_study(args) -> int:
         timeout=PROVISION_TIMEOUT, check=False,
     )
     output = (result.stdout or result.stderr).strip()
+    models_failed = backend == "postgres" and _models_stage_failed(output)
     if result.returncode != 0:
         print("not ok: provisioning failed. The engine said:")
         if output:
             print("\n".join(output.splitlines()[-12:]))
         print(_cleanup_hint(backend, slug))
+        if models_failed:
+            print(_models_hint())
         return 1
     study_registry.register_study(registry, slug, database_url, port, backend)
     study_registry.save_registry(registry)
     print(f"ok: study '{slug}' is ready on the {backend} backend, port {port}.")
     print(f"Database: {study_commands.mask_dsn(database_url)}")
+    if models_failed:
+        # Degrade, not a failure: the study serves keyword search only.
+        print(_models_hint())
     print(f"Make it active: corpus-rag use {slug}")
     return 0
 

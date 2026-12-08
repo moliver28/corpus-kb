@@ -113,11 +113,14 @@ class QuickstartRunner:
             # Law 3 (F2c): no tags answer, no pull. Name the fix instead.
             from corpus_kb.registry.capabilities.provisions import start_ollama_steps
 
+            # Degrade, not a crash: lexical-only search serves, so the
+            # models step reports FAIL but never gates the exit.
             self._add(
                 "models",
                 STATE_FAIL,
                 f"{detail}; cannot check the models",
                 start_ollama_steps(self._wanted_models()),
+                gates_exit=False,
             )
             return
         listed = answer[1].get("models")
@@ -140,7 +143,13 @@ class QuickstartRunner:
         failed = [name for name in missing if self._deps.pull_model(name) != 0]
         if failed:
             extra = tuple(f"ollama pull {name}" for name in failed) + note
-            self._add("models", STATE_FAIL, f"Pull failed: {', '.join(failed)}", extra)
+            self._add(
+                "models",
+                STATE_FAIL,
+                f"Pull failed: {', '.join(failed)}",
+                extra,
+                gates_exit=False,
+            )
             return
         self._add(
             "models",

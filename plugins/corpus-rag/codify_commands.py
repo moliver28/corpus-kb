@@ -122,6 +122,9 @@ def cmd_codify_load_codebook(args) -> int:
     codify_common.parse_json(text, args.file)
     envelope = codify_common.send(cli, "coding_embed_codebook", [], study, json_blob=text)
     if envelope.get("status") != "success":
+        if envelope.get("error_type") == "embedding_degraded" or envelope.get("retryable"):
+            print("The embedder is down. Start Ollama, then run the command again.")
+            return 2
         print(f"not ok: the engine refused the codebook for '{slug}'.")
         print(json.dumps(envelope, indent=2, default=str)[:2000])
         return 1

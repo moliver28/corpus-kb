@@ -228,14 +228,22 @@ def cmd_status(args) -> int:
 
 
 def _print_doctor_warnings(doctor_json: str) -> None:
+    """Print the Ollama degrade line when the doctor report warns.
+
+    The doctor JSON lists checks (``doctor_json.py``); each check has a
+    name and a level. The Ollama check is WARN when the embedder is down.
+    """
     try:
         report = json.loads(doctor_json)
     except ValueError:
         return
     checks = report.get("checks") if isinstance(report, dict) else None
-    ollama = checks.get("ollama") if isinstance(checks, dict) else None
-    if isinstance(ollama, dict) and ollama.get("reachable") is False:
-        print("Ollama is down; keyword search only. Start it, then re-run status.")
+    for check in checks if isinstance(checks, list) else []:
+        if not isinstance(check, dict):
+            continue
+        if check.get("name") == "Ollama" and check.get("level") == "WARN":
+            print("Ollama is down; keyword search only. Start it, then re-run status.")
+            return
 
 
 def _print_queue_count(study: dict) -> None:

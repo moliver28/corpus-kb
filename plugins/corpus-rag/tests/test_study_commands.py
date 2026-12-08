@@ -86,7 +86,9 @@ def test_status_ok_prints_counts_and_resets_since(
 ) -> None:
     _registry_with("alpha")
     monkeypatch.setattr(study_commands, "require_engine", lambda: "corpus-kb")
-    doctor = json.dumps({"checks": {"ollama": {"reachable": True}}})
+    doctor = json.dumps(
+        {"checks": [{"name": "Ollama", "level": "OK", "detail": "version 0.6.9"}]}
+    )
     monkeypatch.setattr(
         study_commands, "_run_doctor_json",
         lambda cli, slug, study: _fake_completed(0, stdout=doctor),
@@ -111,12 +113,24 @@ def test_status_ok_prints_counts_and_resets_since(
     assert "ok:" in out
 
 
-def test_status_ollama_down_line(
+def test_status_ollama_down_line_dead_code_flip(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """The doctor emits a checks LIST; the dict seed here was dead code.
+
+    Seeded with the real shape (name ``Ollama``, level ``WARN``), the
+    degrade hint now prints where it never could before.
+    """
     _registry_with("alpha")
     monkeypatch.setattr(study_commands, "require_engine", lambda: "corpus-kb")
-    doctor = json.dumps({"checks": {"ollama": {"reachable": False}}})
+    doctor = json.dumps(
+        {
+            "checks": [
+                {"name": "Postgres", "level": "OK", "detail": "up"},
+                {"name": "Ollama", "level": "WARN", "detail": "unreachable"},
+            ]
+        }
+    )
     monkeypatch.setattr(
         study_commands, "_run_doctor_json",
         lambda cli, slug, study: _fake_completed(0, stdout=doctor),

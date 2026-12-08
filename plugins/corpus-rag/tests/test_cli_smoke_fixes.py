@@ -2,12 +2,16 @@
 
 Covers the first live smoke findings: the ask op sends ``query=``, the
 migrate memory flags run on Postgres only, and duckdb provision passes
-``--yes`` when stdin is not a TTY. Subprocess and op seams are replaced;
-no test starts a server or touches a real database.
+``--yes`` when stdin is not a TTY. The degraded-mode trap pins live here
+too: a models-stage provision failure prints start steps, not a cleanup
+hint, and a codify degrade tells the user to retry instead of reading
+like a refusal. Subprocess and op seams are replaced; no test starts a
+server or touches a real database.
 """
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -18,6 +22,8 @@ import pytest
 PLUGIN = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PLUGIN))
 
+import codify_commands  # noqa: E402
+import codify_common  # noqa: E402
 import study_admin  # noqa: E402
 import study_commands  # noqa: E402
 import study_query  # noqa: E402
@@ -149,3 +155,113 @@ def test_provision_keeps_the_prompt_for_a_tty(
     assert code == 0
     assert "--yes" not in seen["command"]
     assert "study 'alpha' is ready" in capsys.readouterr().out
+
+
+def _provision_with_quickstart_json(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    steps: list[dict],
+    exit_code: int,
+) -> tuple[int, str]:
+    """Run cmd_provision for postgres against a canned quickstart JSON."""
+    monkeypatch.setattr(study_commands, "require_engine", lambda: "corpus-kb")
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: False))
+    report = json.dumps(
+        {
+            "status": "ok" if exit_code == 0 else "failed",
+            "exit_code": exit_code,
+            "adopted_dsn": "postgresql://corpus_user:pw@localhost:5432/corpus_kb_alpha",
+            "steps": steps,
+        }
+    )
+    seen: dict = {}
+    monkeypatch.setattr(
+        study_admin, "subprocess", _fake_run(seen, returncode=exit_code, stdout=report)
+    )
+    args = SimpleNamespace(slug="alpha", backend="postgres", project_id=None)
+    code = study_admin.cmd_provision(args)
+    return code, capsys.readouterr().out
+
+
+def test_provision_models_down_prints_start_steps_not_cleanup_hint(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A models-stage failure must never read like a data-destruction hint.
+
+    The engine exits 0 with a FAIL models step (the degraded state
+    serves), so the study registers and the output carries the start and
+    pull steps. No "Cleanup:" line appears.
+    """
+    steps = [
+        {"name": "preflight-ollama", "state": "FAIL", "detail": "Ollama unreachable"},
+        {"name": "postgres", "state": "OK", "detail": "adopted"},
+        {"name": "schema", "state": "OK", "detail": "6 migrations applied, 2 skipped"},
+        {"name": "models", "state": "FAIL", "detail": "cannot check the models"},
+    ]
+    code, out = _provision_with_quickstart_json(monkeypatch, capsys, steps, exit_code=0)
+    assert code == 0
+    assert "study 'alpha' is ready" in out
+    assert "Cleanup" not in out
+    assert "DROP DATABASE" not in out
+    assert "Start Ollama." in out
+    assert "Then run: corpus-kb models pull <model> for each configured model." in out
+
+
+def test_provision_database_failure_keeps_the_cleanup_hint(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A database-stage failure still prints the cleanup hint, not pull steps."""
+    steps = [
+        {"name": "postgres", "state": "FAIL", "detail": "No reachable Postgres."},
+        {"name": "models", "state": "OK", "detail": "All configured models are present"},
+    ]
+    code, out = _provision_with_quickstart_json(monkeypatch, capsys, steps, exit_code=1)
+    assert code == 1
+    assert "DROP DATABASE" in out
+    assert "Start Ollama." not in out
+
+
+def test_codify_load_codebook_degrade_tells_the_user_to_retry(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """A retryable embed degrade is not 'the engine refused the codebook'.
+
+    The degrade prints the retry line and exits 2; a real refusal keeps
+    the envelope dump and exit 1.
+    """
+    _registry_with("alpha", "postgres")
+    monkeypatch.setattr(
+        study_commands, "scoped_study",
+        lambda slug_arg, ensure_server=True: (
+            "corpus-kb", "alpha", {"port": 8010, "database_url": "x", "backend": "postgres"}
+        ),
+    )
+    book = {"codes": [{"code_id": "k1", "name": "Trust"}]}
+    path = tmp_path / "codebook.json"
+    path.write_text(json.dumps(book), encoding="utf-8")
+    degrade = {
+        "status": "error",
+        "error": "OllamaEmbedder is degraded; embedding returned zero vectors",
+        "error_type": "embedding_degraded",
+        "retryable": True,
+        "codes_embedded": 0,
+    }
+
+    def fake_run_op(cli, name, pairs, base_url, json_blob=None, **kw):
+        return degrade
+
+    monkeypatch.setattr(codify_common.op_runner, "run_op", fake_run_op)
+    args = SimpleNamespace(codify_command="load-codebook", file=str(path), study_slug=None)
+    code = codify_commands.cmd_codify(args)
+    out = capsys.readouterr().out
+    assert code == 2
+    assert "The embedder is down. Start Ollama, then run the command again." in out
+    assert "refused" not in out
+
+    refusal = {"status": "error", "error": "schema rejected the codebook"}
+    monkeypatch.setattr(codify_common.op_runner, "run_op", lambda *a, **kw: refusal)
+    code = codify_commands.cmd_codify(args)
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "refused the codebook" in out
+    assert "schema rejected the codebook" in out
