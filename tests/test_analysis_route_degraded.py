@@ -10,8 +10,6 @@ accepts the call end-to-end.
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
 from typing import Any, cast
 
 from corpus_kb.analysis.method_register import MethodRecommendation, MethodRecord
@@ -22,7 +20,6 @@ from corpus_kb.tools.analysis_route_envelope import build_envelope, build_overri
 
 _QUESTION = "Which phrases best describe what each document says?"
 _SWAP_WHY = "The embedding service is down, so the route uses {name} instead."
-_PLUGIN_PATH = str(Path(__file__).resolve().parents[1] / "plugins" / "corpus-rag")
 
 
 def _register() -> Any:
@@ -121,28 +118,5 @@ def test_swap_does_not_duplicate_the_sibling_row() -> None:
     assert ids == ["05"]
 
 
-def test_op_runner_accepts_the_keyphrase_hints_end_to_end() -> None:
-    """The hints' params pass the plugin's validate against the live inventory."""
-    if _PLUGIN_PATH not in sys.path:
-        sys.path.insert(0, _PLUGIN_PATH)
-        added = True
-    else:
-        added = False  # another module (the plugin's own tests) inserted it
-    try:
-        import op_runner
-
-        from corpus_kb.cli.cli_operations import build_inventory
-
-        inventory = build_inventory()
-        for method_id, expected_variant in (("06", "embedding"), ("07", "llm")):
-            envelope = build_envelope(_QUESTION, _register(), _result(method_id, degraded=False))
-            rows = cast("list[dict[str, Any]]", envelope["ranked"])
-            hint = cast("dict[str, Any]", rows[0]["run_hint"])
-            assert hint["op"] == "keyphrases_extract"
-            assert hint["params"] == {"variant": expected_variant}
-            op_row = op_runner.find_op(inventory, "keyphrases_extract")
-            assert op_row is not None
-            op_runner.validate(op_row, "keyphrases_extract", hint["params"])
-    finally:
-        if added:
-            sys.path.remove(_PLUGIN_PATH)
+# The W4-5 end-to-end op_runner.validate proof lives in the slice's
+# cited suite: tests/test_cli_analysis_route.py.
