@@ -12,9 +12,10 @@ import { useLongOp } from "../../hooks/useLongOp";
 import { strings } from "../../strings";
 import { loadHistory, saveHistory, type HistoryEntry } from "./askHistory";
 import EvidenceList from "./EvidenceList";
+import ImpairmentNotes from "./ImpairmentNotes";
 import {
+  answerModeOf,
   askEvidence,
-  excludedCount,
   isAskEnvelope,
   noteOf,
   toCitations,
@@ -96,7 +97,6 @@ export default function AskCard() {
       resultView = <UnavailablePanel result={settled} onRetry={retry} />;
     } else if (settled.ok && isAskEnvelope(settled.data)) {
       const env = settled.data;
-      const excluded = excludedCount(env.degraded_excluded);
       if (env.status === "success") {
         resultView = (
           <div className="ui-stack">
@@ -110,11 +110,7 @@ export default function AskCard() {
                 {strings.askNoteLabel}: {noteOf(env)}
               </StatusBanner>
             )}
-            {excluded > 0 && (
-              <StatusBanner kind="warn">
-                {strings.askDegradedExcluded.replace("{count}", String(excluded))}
-              </StatusBanner>
-            )}
+            <ImpairmentNotes excluded={env.degraded_excluded} />
           </div>
         );
       } else if (env.status === "empty") {
@@ -126,23 +122,25 @@ export default function AskCard() {
                 {strings.askNoteLabel}: {noteOf(env)}
               </StatusBanner>
             )}
+            <ImpairmentNotes excluded={env.degraded_excluded} />
           </div>
         );
       } else if (env.status === "degraded") {
+        const mode = answerModeOf(env);
         resultView = (
           <div className="ui-stack">
             <StatusBanner kind="warn">{strings.askDegradedState}</StatusBanner>
             <EvidenceList items={askEvidence(env)} />
+            {mode === "extractive" && (
+              <StatusBanner kind="info">{strings.askAnswerModeExtractive}</StatusBanner>
+            )}
+            {mode === "none" && <StatusBanner kind="info">{strings.askAnswerModeNone}</StatusBanner>}
             {noteOf(env) !== "" && (
               <StatusBanner kind="info">
                 {strings.askNoteLabel}: {noteOf(env)}
               </StatusBanner>
             )}
-            {excluded > 0 && (
-              <StatusBanner kind="warn">
-                {strings.askDegradedExcluded.replace("{count}", String(excluded))}
-              </StatusBanner>
-            )}
+            <ImpairmentNotes excluded={env.degraded_excluded} />
           </div>
         );
       } else {

@@ -57,6 +57,60 @@ describe("Setup page", () => {
     expect(await screen.findByText(strings.setupEmbeddingDimsLow)).toBeTruthy();
   });
 
+  it("renders the model-ability rows from the capability block", async () => {
+    stubFetch([{ method: "GET", path: "/api/doctor", reply: respond(200, doctorOk.response.body) }]);
+    render(<Setup />, { wrapper: makeWrapper() });
+    // The fixture's block answers all-False classes (the model server is
+    // down), so every ability reads Missing and the summary warns.
+    expect(await screen.findByText(strings.setupCapabilityHeading)).toBeTruthy();
+    expect(
+      screen.getByText(`${strings.setupCapabilityEmbed}: ${strings.setupCapabilityMissing}`),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(`${strings.setupCapabilityGenerate}: ${strings.setupCapabilityMissing}`),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(`${strings.setupCapabilityRerank}: ${strings.setupCapabilityMissing}`),
+    ).toBeTruthy();
+    // The summary banner joins the per-class sentences into one line.
+    expect(
+      screen.getByText(
+        [
+          strings.setupCapabilityEmbedMissing,
+          strings.setupCapabilityGenerateMissing,
+          strings.setupCapabilityRerankMissing,
+        ].join(" "),
+      ),
+    ).toBeTruthy();
+  });
+
+  it("answers all abilities working when every class is present", async () => {
+    const body = JSON.parse(JSON.stringify(doctorOk.response.body));
+    body.result.capability.ollama.reachable = true;
+    body.result.capability.ollama.classes = { embed: true, generate: true, rerank: true };
+    stubFetch([{ method: "GET", path: "/api/doctor", reply: respond(200, body) }]);
+    render(<Setup />, { wrapper: makeWrapper() });
+    expect(await screen.findByText(strings.setupCapabilityHeading)).toBeTruthy();
+    expect(
+      screen.getByText(`${strings.setupCapabilityEmbed}: ${strings.setupCapabilityOk}`),
+    ).toBeTruthy();
+    expect(screen.getByText(strings.setupCapabilityAllOk)).toBeTruthy();
+    expect(screen.queryByText(strings.setupCapabilityEmbedMissing)).toBeNull();
+  });
+
+  it("keeps the old honest fallback when the capability block is absent", async () => {
+    const body = JSON.parse(JSON.stringify(doctorOk.response.body));
+    delete body.result.capability;
+    stubFetch([{ method: "GET", path: "/api/doctor", reply: respond(200, body) }]);
+    render(<Setup />, { wrapper: makeWrapper() });
+    // Older servers: the reachability banner still stands, and the
+    // capability section never renders a fake state.
+    expect(
+      (await screen.findAllByText(/model server is not reachable/)).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText(strings.setupCapabilityHeading)).toBeNull();
+  });
+
   it("does not warn when the embedding width is unknown", async () => {
     const body = JSON.parse(JSON.stringify(doctorOk.response.body));
     body.result.embedding.dimensions = null;

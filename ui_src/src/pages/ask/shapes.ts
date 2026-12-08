@@ -3,6 +3,7 @@
 // or unknown payload on the honest fallback path (DoctorCard pattern)
 // instead of crashing the screen.
 import type { Citation } from "../../components/CitedAnswer";
+import type { DegradedExcludedBlock } from "../../api/degraded";
 import type { VerifySummary } from "../../api/verify";
 import type { EvidenceItem } from "./EvidenceList";
 import { strings } from "../../strings";
@@ -27,12 +28,14 @@ interface AskResult {
   sources: SourceBlock[];
   verify: unknown;
   note: unknown;
+  /** The W3 receipt under ``result``: how the answer was produced. */
+  answer_mode?: unknown;
 }
 
 interface AskEnvelope {
   status: string;
   result: AskResult;
-  degraded_excluded: { count: unknown };
+  degraded_excluded: DegradedExcludedBlock;
 }
 
 function isSentence(value: unknown): value is Sentence {
@@ -78,10 +81,9 @@ export function noteOf(env: AskEnvelope): string {
   return typeof env.result.note === "string" ? env.result.note : "";
 }
 
-/** The honest count of chunks the impaired index left out. */
-export function excludedCount(block: { count: unknown } | null | undefined): number {
-  const count = block?.count;
-  return typeof count === "number" && Number.isFinite(count) ? count : 0;
+/** The W3 receipt: how the answer was produced ("" when absent). */
+export function answerModeOf(env: AskEnvelope): string {
+  return typeof env.result.answer_mode === "string" ? env.result.answer_mode : "";
 }
 
 /** Map the answer sentences onto CitedAnswer citations (source labels). */
@@ -115,7 +117,7 @@ export interface SearchRow {
 interface SearchEnvelope {
   status: string;
   result: SearchRow[];
-  degraded_excluded: { count: unknown };
+  degraded_excluded: DegradedExcludedBlock;
 }
 
 export function isSearchEnvelope(value: unknown): value is SearchEnvelope {

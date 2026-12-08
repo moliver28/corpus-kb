@@ -33,7 +33,8 @@
           "abstained": true
         },
         "model": "test-model",
-        "note": "generation unavailable; returning evidence only"
+        "note": "generation unavailable; returning evidence only",
+        "answer_mode": "extractive"
       },
       "degraded_excluded": {
         "count": 2,
