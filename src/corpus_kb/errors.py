@@ -3,13 +3,12 @@
 One failure class maps to ONE HTTP status, ONE JSON-RPC socket code, and
 ONE CLI exit code (program standard 4); every surface adapter reads it.
 
-Socket codes follow JSON-RPC 2.0: -32602 invalid params, -32603 internal,
-plus server-defined -32001 not found, -32002 conflict, -32003 database
-unavailable, -32004 migration missing, -32005 dependency missing, -32006
-unknown name, -32007 embedder unavailable. CLI exits: 1 bad input, 3
-environment problem. Do not renumber: scripts depend on these values. ``ERROR_MAP`` also carries the
-plain exception class names the legacy envelopes used as ``error_type``
-strings. All user-facing strings follow ASD-STE100.
+Socket codes follow JSON-RPC 2.0: -32602 invalid params, -32603 internal, plus server-defined
+-32001 not found, -32002 conflict, -32003 database unavailable, -32004 migration missing,
+-32005 dependency missing, -32006 unknown name, -32007 embedder unavailable. CLI exits: 1 bad
+input, 3 environment problem. Do not renumber: scripts depend on these values. ``ERROR_MAP``
+also carries the plain exception class names the legacy envelopes used as ``error_type`` strings.
+All user-facing strings follow ASD-STE100.
 """
 
 from __future__ import annotations
@@ -41,6 +40,7 @@ ERROR_MAP: dict[str, tuple[int, int, int]] = {
     "internal_error": (500, -32603, 1),
     # Legacy ``type(exc).__name__`` strings seen in HTTP envelopes.
     "ValueError": (400, -32602, 1),
+    "CodebookError": (400, -32602, 1),
     "KeyError": (400, -32602, 1),
     "TypeError": (400, -32602, 1),
     "JSONDecodeError": (400, -32602, 1),

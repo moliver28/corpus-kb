@@ -15,7 +15,7 @@ installer once used; this module owns URL parsing from now on.
 
 from __future__ import annotations
 
-from urllib.parse import quote, unquote, urlparse
+from urllib.parse import quote, unquote, urlparse, urlunparse
 
 from corpus_kb._setup.quickstart_types import DsnParts, PgProbe
 from corpus_kb.storage.sql_ident import sql_identifier
@@ -23,6 +23,7 @@ from corpus_kb.storage.sql_ident import sql_identifier
 __all__ = [
     "DsnParts",
     "PgProbe",
+    "ensure_extensions",
     "ensure_role_and_database",
     "fallback_dsn",
     "parse_dsn",
@@ -50,6 +51,43 @@ def fallback_dsn(parts: DsnParts) -> str:
         f"postgresql://{quote(parts.user, '')}:{quote(parts.password, '')}"
         f"@localhost:5432/{quote(parts.database, '')}"
     )
+
+
+def _dsn_for_database(superuser_dsn: str, database: str) -> str:
+    """The superuser DSN re-targeted at ``database`` (same server, same login).
+
+    ``CREATE EXTENSION`` runs inside one database, so the grant must
+    open the target database, not the superuser DSN's own path.
+    """
+    parsed = urlparse(superuser_dsn)
+    if parsed.scheme not in ("postgresql", "postgres") or not parsed.hostname:
+        raise ValueError(f"Not a postgresql:// URL DSN: {superuser_dsn!r}")
+    return urlunparse(parsed._replace(path="/" + quote(database, "")))
+
+
+async def ensure_extensions(superuser_dsn: str, parts: DsnParts) -> str:
+    """Pre-create the pgvector extension in the target database (#534 D3).
+
+    ``storage/schema.sql`` runs ``CREATE EXTENSION IF NOT EXISTS vector``
+    as the app role. pgvector is not a trusted extension upstream, so a
+    non-superuser app role gets ``permission denied`` there on first
+    run. The same superuser DSN that provisions the role and database
+    pre-creates the extension, so the schema apply never needs the
+    grant. Idempotent: an existing extension answers without a write.
+    """
+    from corpus_kb.utils.pg_driver import require_asyncpg
+
+    asyncpg = require_asyncpg()
+    dsn = _dsn_for_database(superuser_dsn, parts.database)
+    conn = await asyncpg.connect(dsn, timeout=5)
+    try:
+        present = await conn.fetchval("SELECT 1 FROM pg_extension WHERE extname = 'vector'")
+        if present:
+            return f"the vector extension is already in {parts.database}"
+        await conn.execute("CREATE EXTENSION vector")
+    finally:
+        await conn.close()
+    return f"created the vector extension in {parts.database}"
 
 
 async def probe_dsn(dsn: str, timeout: int = 3) -> PgProbe:

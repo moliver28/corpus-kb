@@ -140,3 +140,115 @@ def test_cli_doctor_duckdb_backend_runs_without_the_driver(
     report = json.loads(result.output)
     levels = {check["name"]: check["level"] for check in report["checks"]}
     assert levels["Postgres"] == "INFO"
+
+
+# ---------------------------------------------------------------------------
+# The configured URL probes (#701)
+# ---------------------------------------------------------------------------
+
+
+def test_doctor_conn_str_accepts_a_bare_duckdb_path() -> None:
+    """A schema-less (bare) DuckDB file path is the supported shape (#701).
+
+    The engine opens ``backend: duckdb`` with a bare file path everywhere;
+    the doctor must probe that same DSN, not fail the pair.
+    """
+    from corpus_kb._setup.doctor_run import doctor_conn_str
+
+    config: dict[str, Any] = {
+        "database": {"backend": "duckdb", "connection_string": "data/kb.duckdb"}
+    }
+    assert doctor_conn_str(config) == "duckdb:///data/kb.duckdb"
+
+
+def test_doctor_conn_str_keeps_postgres_urls_unchanged() -> None:
+    """A Postgres DSN passes through the doctor's resolution untouched."""
+    from corpus_kb._setup.doctor_run import doctor_conn_str
+
+    dsn = "postgresql://corpus_user:pw@localhost:5433/corpus_kb"
+    config: dict[str, Any] = {"database": {"backend": "postgres", "connection_string": dsn}}
+    assert doctor_conn_str(config) == dsn
+
+
+def test_doctor_conn_str_env_override_wins(monkeypatch: Any) -> None:
+    """``CORPUS_KB_DATABASE_URL`` wins over the config DSN (the F-1 order, #701)."""
+    from corpus_kb._setup.doctor_run import doctor_conn_str
+
+    monkeypatch.setenv("CORPUS_KB_DATABASE_URL", "duckdb:///env-path/env.duckdb")
+    config: dict[str, Any] = {
+        "database": {"backend": "duckdb", "connection_string": "data/kb.duckdb"}
+    }
+    assert doctor_conn_str(config) == "duckdb:///env-path/env.duckdb"
+
+
+def test_doctor_conn_str_env_bare_path_gets_the_scheme(monkeypatch: Any) -> None:
+    """A bare env path under backend duckdb gets the same scheme rule."""
+    from corpus_kb._setup.doctor_run import doctor_conn_str
+
+    monkeypatch.setenv("CORPUS_KB_DATABASE_URL", "env-path/env.duckdb")
+    config: dict[str, Any] = {"database": {"backend": "duckdb"}}
+    assert doctor_conn_str(config) == "duckdb:///env-path/env.duckdb"
+
+
+def test_doctor_ollama_url_env_override_wins(monkeypatch: Any) -> None:
+    """``CORPUS_KB_OLLAMA_HOST`` is the probe target, not the default (#701).
+
+    Production resolves the URL through ``load_config`` (the env merge);
+    the test replays that merge with ``apply_env_overrides``.
+    """
+    from corpus_kb._setup.doctor_run import doctor_ollama_url
+    from corpus_kb.config import apply_env_overrides
+
+    monkeypatch.setenv("CORPUS_KB_OLLAMA_HOST", "http://192.168.1.50:11434")
+    config: dict[str, Any] = {
+        "database": {"backend": "duckdb", "connection_string": "kb.duckdb"},
+        "embedding": {"base_url": "http://localhost:11434"},
+    }
+    apply_env_overrides(config)
+    assert doctor_ollama_url(config) == "http://192.168.1.50:11434"
+
+
+def test_doctor_ollama_url_falls_back_to_the_shipped_default() -> None:
+    """No configured base_url answers the shipped default Ollama URL."""
+    from corpus_kb._setup.doctor_run import doctor_ollama_url
+    from corpus_kb._setup.install import DEFAULT_OLLAMA_URL
+
+    assert doctor_ollama_url({}) == str(DEFAULT_OLLAMA_URL)
+
+
+def test_cli_doctor_accepts_bare_duckdb_file_path(monkeypatch: Any, tmp_path: Path) -> None:
+    """End to end: ``backend: duckdb`` with a bare file path probes green (#701).
+
+    Regression for the false FAIL ``database.backend is duckdb, but the
+    connection string is not a duckdb:/// file``: the runtime accepts the
+    bare path (``config_conn_str`` prefixes the scheme), so the doctor
+    must reach the file instead of failing the pair.
+    """
+    import duckdb
+
+    monkeypatch.chdir(tmp_path)
+    for name in (
+        "CORPUS_KB_DATABASE_URL",
+        "CORPUS_KB_DATABASE_BACKEND",
+        "CORPUS_KB_CONFIG",
+        "CORPUS_KB_CONFIG_OVERLAY",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+    async def down_ollama(base_url: str) -> tuple[bool, str]:
+        return False, "status 000"
+
+    monkeypatch.setattr(install, "check_ollama", down_ollama)
+    db_file = tmp_path / "kb.duckdb"
+    with duckdb.connect(str(db_file)):
+        pass
+    (tmp_path / "config.yaml").write_text(
+        "database:\n  backend: duckdb\n  connection_string: kb.duckdb\n",
+        encoding="utf-8",
+    )
+    result = runner.invoke(app, ["doctor", "--json"])
+    assert result.exit_code == 0, result.output
+    report = json.loads(result.output)
+    levels = {check["name"]: check["level"] for check in report["checks"]}
+    assert "database config pair" not in levels
+    assert levels["DuckDB file lock"] == "OK"

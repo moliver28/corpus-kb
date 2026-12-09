@@ -42,7 +42,8 @@ def require_engine() -> str:
     if cli is None:
         raise CommandError(
             f"Engine checkout found at {root}, but no corpus-kb command in it "
-            "or on PATH.\nFix: run `uv sync --frozen --extra dev` inside that checkout.")
+            "or on PATH.\nFix: run `uv sync --frozen --extra dev` inside that checkout."
+        )
     return cli
 
 
@@ -92,17 +93,39 @@ def cmd_list(_args) -> int:
     return 0
 
 
+def resolve_slug_arg(args) -> bool:
+    """Fill the slug positional from ``-p/--study-slug``; False when both empty (#638 F13).
+
+    The provision/use/raw-provision/backup verbs accept both forms: the
+    positional stays for back-compat, the flag matches the other data
+    verbs. ``study_slug_flag`` does not exist on verbs without the flag,
+    so every read is a getattr default. The caller answers the usage
+    exit when this returns False.
+    """
+    flag = getattr(args, "study_slug_flag", None)
+    slug = flag or getattr(args, "slug", None) or getattr(args, "study_slug", None)
+    if flag and getattr(args, "slug", None) is None:
+        args.slug = flag
+    if flag and getattr(args, "study_slug", None) is None:
+        args.study_slug = flag
+    if not slug:
+        print("not ok: give a study slug (positional or -p/--study-slug).")
+    return bool(slug)
+
+
 def cmd_use(args) -> int:
-    study_registry.mutate_registry(
-        lambda registry: study_registry.set_active(registry, args.slug)
-    )
+    if not resolve_slug_arg(args):
+        return 2
+    study_registry.mutate_registry(lambda registry: study_registry.set_active(registry, args.slug))
     print(f"Active study: {args.slug}")
     return 0
 
 
 def cmd_serve(args) -> int:
     _cli, slug, study = scoped_study(args.study_slug)
-    print(f"Study '{slug}' serves on http://127.0.0.1:{study.get('port')} (pid {study.get('pid')}).")
+    print(
+        f"Study '{slug}' serves on http://127.0.0.1:{study.get('port')} (pid {study.get('pid')})."
+    )
     return 0
 
 
@@ -143,8 +166,12 @@ def cmd_connect(_args) -> int:
 
 def _run_doctor_json(cli: str, slug: str, study: dict) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [cli, "doctor", "--json"], env=study_config.study_env(slug, study),
-        capture_output=True, text=True, timeout=180, check=False,
+        [cli, "doctor", "--json"],
+        env=study_config.study_env(slug, study),
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=False,
     )
 
 
@@ -230,8 +257,11 @@ def _print_doctor_warnings(doctor_json: str) -> None:
         return
     checks = report.get("checks") if isinstance(report, dict) else None
     for check in checks if isinstance(checks, list) else []:
-        if (isinstance(check, dict) and check.get("name") == "Ollama"
-                and check.get("level") == "WARN"):
+        if (
+            isinstance(check, dict)
+            and check.get("name") == "Ollama"
+            and check.get("level") == "WARN"
+        ):
             print("Ollama is down; keyword search only. Start it, then re-run status.")
             return
 

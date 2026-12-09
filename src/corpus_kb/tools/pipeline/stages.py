@@ -90,6 +90,14 @@ async def _run_document_stages(
     """
     ingest_store = _ic().PostgresIngestStore(pg_pool, tenant_id)
     ingest_sink: IngestSink = ChunkSink(ingest_store)
+    # Per-chunk source provenance (#638 F9): the plain file-ingest path
+    # stamps the source path into each chunk's metadata, so the store's
+    # chunks.file_path column persists on both engines (ingest_batch
+    # reads chunk.metadata["file_path"]). A text ingest has no file and
+    # stays unstamped. setdefault keeps any strategy-provided value.
+    if doc.is_file:
+        for chunk in doc.chunks:
+            chunk.metadata.setdefault("file_path", doc.path)
     if project_id:
         # The project link (migrations 016/036) rides metadata into the
         # document row's JSON, next to the column stamps below (Track C3).
