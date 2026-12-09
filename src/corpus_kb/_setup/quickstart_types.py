@@ -92,6 +92,7 @@ OllamaGet = Callable[[str, str], Awaitable[tuple[int, dict[str, object]] | None]
 PgProbeFn = Callable[[str], Awaitable[PgProbe]]
 ProvisionFn = Callable[[str, DsnParts], Awaitable[str]]
 ApplySchemaFn = Callable[[str], Awaitable["SchemaApplyResult"]]
+EnsureExtensionsFn = Callable[[str, DsnParts], Awaitable[str]]
 PullFn = Callable[[str], int]
 DoctorFn = Callable[[dict[str, object]], Awaitable[int]]
 
@@ -110,6 +111,8 @@ class QuickstartDeps:
     pull_model: PullFn
     run_doctor: DoctorFn
     set_env_dsn: Callable[[str], None]
+    #: The pgvector pre-grant via the superuser DSN (#534 D3); None = DuckDB.
+    ensure_extensions: EnsureExtensionsFn | None = None
 
 
 class RouteRunner(Protocol):

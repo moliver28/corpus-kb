@@ -25,6 +25,8 @@ cmd_reembed = study_reembed.cmd_reembed
 
 
 def cmd_provision(args) -> int:
+    if not study_commands.resolve_slug_arg(args):
+        return 2
     if getattr(args, "project_id", None):
         return cmd_raw_provision(args)
     return _provision_study(args)
@@ -56,15 +58,9 @@ def _models_stage_failed(engine_output: str) -> bool:
         report = json.loads(engine_output)
     except ValueError:
         return False
-    if not isinstance(report, dict):
-        return False
-    steps = report.get("steps")
-    if not isinstance(steps, list):
-        return False
-    return any(
-        isinstance(step, dict)
-        and step.get("name") == "models"
-        and step.get("state") == "FAIL"
+    steps = report.get("steps") if isinstance(report, dict) else None
+    return isinstance(steps, list) and any(
+        isinstance(step, dict) and step.get("name") == "models" and step.get("state") == "FAIL"
         for step in steps
     )
 
@@ -75,10 +71,7 @@ def _models_hint() -> str:
     The quickstart JSON carries no model names, so the pull line names
     the command shape instead of one line per model.
     """
-    return (
-        "Start Ollama.\n"
-        "Then run: corpus-kb models pull <model> for each configured model."
-    )
+    return "Start Ollama.\nThen run: corpus-kb models pull <model> for each configured model."
 
 
 def _provision_study(args) -> int:
@@ -111,16 +104,18 @@ def _provision_study(args) -> int:
             "--no-write",
             "--json",
         ]
-    env = study_config.study_env(
-        slug, {"database_url": database_url, "backend": backend}
-    )
+    env = study_config.study_env(slug, {"database_url": database_url, "backend": backend})
     if backend == "postgres":
         # The engine reads this fallback; argv would expose the DSN.
         env["CORPUS_KB_SUPERUSER_DSN"] = study_config.superuser_dsn()
     print(f"Provisioning study '{slug}' on the {backend} backend (port {port})...")
     result = subprocess.run(
-        command, env=env, capture_output=True, text=True,
-        timeout=PROVISION_TIMEOUT, check=False,
+        command,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=PROVISION_TIMEOUT,
+        check=False,
     )
     output = (result.stdout or result.stderr).strip()
     models_failed = backend == "postgres" and _models_stage_failed(output)
@@ -145,13 +140,13 @@ def _provision_study(args) -> int:
 
 def cmd_raw_provision(args) -> int:
     """The 0.7.x Track C raw table, renamed from ``provision``."""
+    if not study_commands.resolve_slug_arg(args):
+        return 2
     cli = study_commands.require_engine()
     command = [cli, "project-provision", args.slug, "--json"]
     if args.project_id:
         command += ["--project-id", args.project_id]
-    result = subprocess.run(
-        command, capture_output=True, text=True, timeout=120, check=False
-    )
+    result = subprocess.run(command, capture_output=True, text=True, timeout=120, check=False)
     output = (result.stdout or result.stderr).strip()
     if result.returncode != 0:
         print("not ok: project-provision failed.")
@@ -160,7 +155,7 @@ def cmd_raw_provision(args) -> int:
         print("Fix: run `corpus-kb doctor` and read the lines above.")
         return 1
     try:
-        envelope = json.loads(output[output.index("{"):])
+        envelope = json.loads(output[output.index("{") :])
     except (ValueError, IndexError):
         print(output)
         return 0
@@ -256,4 +251,3 @@ def _print_migrate_report(slug: str, stdout: str) -> None:
     print(f"{slug}: applied now {len(applied_now)}; pending {len(pending)}.")
     if pending:
         print(f"  Pending: {', '.join(map(str, pending))}")
-

@@ -82,6 +82,8 @@ ONTOLOGY_PACKAGE_FILE = PACKAGE / "config" / "ontology.yaml"
 ONTOLOGY_REPO_FILE = REPO / "config" / "ontology.yaml"
 TEMPLATES_PACKAGE_DIR = PACKAGE / "config" / "claim_templates"
 TEMPLATES_REPO_DIR = REPO / "config" / "claim_templates"
+LEXICON_PACKAGE_FILE = PACKAGE / "config" / "sentiment_lexicon.yaml"
+LEXICON_REPO_FILE = REPO / "config" / "sentiment_lexicon.yaml"
 
 
 def test_ingest_resources_are_declared_package_data() -> None:
@@ -97,6 +99,15 @@ def test_packaged_ontology_matches_the_checkout_file() -> None:
     assert ONTOLOGY_PACKAGE_FILE.is_file(), "src/corpus_kb/config/ontology.yaml is missing"
     assert ONTOLOGY_PACKAGE_FILE.read_bytes() == ONTOLOGY_REPO_FILE.read_bytes(), (
         "src/corpus_kb/config/ontology.yaml differs from config/ontology.yaml"
+    )
+
+
+def test_packaged_sentiment_lexicon_matches_the_checkout_file() -> None:
+    """The packaged lexicon copy must stay byte-equal to the checkout file (#534 D1)."""
+    assert LEXICON_REPO_FILE.is_file(), "config/sentiment_lexicon.yaml is missing"
+    assert LEXICON_PACKAGE_FILE.is_file(), "src/corpus_kb/config/sentiment_lexicon.yaml is missing"
+    assert LEXICON_PACKAGE_FILE.read_bytes() == LEXICON_REPO_FILE.read_bytes(), (
+        "src/corpus_kb/config/sentiment_lexicon.yaml differs from config/sentiment_lexicon.yaml"
     )
 
 
