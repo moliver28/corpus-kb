@@ -8,6 +8,7 @@ ONE warm mechanism (``warm_pass.start_warm_pass``) — no second one.
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 import pytest
@@ -28,6 +29,29 @@ class _EmbedderDouble:
 def _reset_fire_state(monkeypatch: pytest.MonkeyPatch) -> None:
     """One process-wide timestamp; every test starts unfired."""
     monkeypatch.setattr(warm_pass, "_last_degraded_fire", None)
+
+
+@pytest.fixture(autouse=True)
+def _no_probe_arming(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Arming the #655 probe is pinned per test; the rest run without it."""
+    monkeypatch.setattr("corpus_kb.degraded_probe.arm_probe", lambda: False)
+
+
+async def test_warm_on_degraded_arms_the_probe(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A1: every degraded signal arms the idle self-heal probe, throttled or not."""
+    arms = {"n": 0}
+
+    def _counting_arm() -> bool:
+        arms["n"] += 1
+        return True
+
+    monkeypatch.setattr("corpus_kb.degraded_probe.arm_probe", _counting_arm)
+    fires: list[Any] = []
+    _stub_start(monkeypatch, fires)
+    assert warm_on_degraded() is True
+    monkeypatch.setattr(warm_pass, "_last_degraded_fire", time.monotonic())
+    assert warm_on_degraded() is False  # the warm pass is throttled inside the interval
+    assert arms["n"] == 2, "the probe still arms on a throttled signal"
 
 
 def _stub_start(monkeypatch: pytest.MonkeyPatch, fires: list[Any]) -> None:

@@ -132,10 +132,12 @@ def test_budget_constants_exist() -> None:
     assert warm_pass.TIER2_TIMEOUT_SECONDS > 0
 
 
-def test_run_all_wires_the_warm_pass_once() -> None:
-    """Source-inspection pin (the uvicorn seam is too heavy for the unit tier)."""
+def test_run_all_wires_the_recovery_cycle() -> None:
+    """Source-inspection pin: run_all composes the #655 cycle, not a bare pass."""
     source = (
         Path(__file__).resolve().parent.parent / "src" / "corpus_kb" / "server_wiring.py"
     ).read_text(encoding="utf-8")
-    assert "warm_task = start_warm_pass(config)" in source
-    assert "stop_warm_pass(warm_task)" in source
+    assert (
+        'warm_task = start_recovery(config, services["pool"] or services.get("gateway"))' in source
+    )
+    assert "stop_recovery(warm_task)" in source

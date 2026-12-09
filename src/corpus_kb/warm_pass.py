@@ -176,6 +176,12 @@ def warm_on_degraded() -> bool:
     a ``False``, never an exception.
     """
     global _last_degraded_fire
+    with contextlib.suppress(Exception):
+        # A1 (issue #655): every degraded signal arms the idle self-heal
+        # probe, throttled or not. Arming never raises into the request.
+        from corpus_kb.degraded_probe import arm_probe
+
+        arm_probe()
     now = time.monotonic()
     if _last_degraded_fire is not None and (
         now - _last_degraded_fire < WARM_DEGRADED_INTERVAL_SECONDS

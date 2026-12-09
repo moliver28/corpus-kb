@@ -30,6 +30,7 @@ from .embedder_cache import sha256_key as _sha256_key
 from .embedder_math import _slice_normalize as _slice_normalize
 from .embedder_math import assert_unit_or_zero as assert_unit_or_zero
 from .embedder_math import l2_normalize as l2_normalize
+from .embedder_note import note_recovered
 from .embedder_pgml import PgmlEmbedder as PgmlEmbedder
 from .embedder_pgml import _int_or_default
 from .embedder_pgml import _str_or_default as _str_or_default
@@ -51,7 +52,6 @@ DEFAULT_EMBEDDING_DIMENSIONS = EMBEDDING_DIMENSIONS
 # never answers blocks the caller forever. 120s covers a cold model load on
 # CPU; slower than that must DEGRADE (zero vectors) per the contract below.
 EMBED_TIMEOUT_SECONDS = 120.0
-
 # Hard cap on the ``input`` array per /api/embed call (issue #468): one
 # giant batch can hold a worker far past any read timeout. The
 # ``embedding.max_batch_texts`` config key overrides this default.
@@ -178,7 +178,7 @@ class OllamaEmbedder:
 
         keys = [_sha256_key(text) for text in texts]
         results: list[list[float]] = [[] for _ in texts]
-        self.last_note = None
+        previous_note, self.last_note = self.last_note, None
 
         missing = self._fill_from_ram_cache(keys, texts, results)
         if self._persist_cache is not None:
@@ -187,7 +187,7 @@ class OllamaEmbedder:
             return self._all_cached_usage(len(texts), results)
 
         missing_texts = [text for _, text in missing]
-        batched_results, reported = self._embed_missing_in_batches(missing_texts)
+        batched_results, reported = self._embed_missing_in_batches(missing_texts, previous_note)
         self.last_usage = summarize_usage(len(texts), len(missing), reported)
         self._admit_to_ram_cache(missing, batched_results, results)
         if self._persist_cache is not None:
@@ -226,7 +226,7 @@ class OllamaEmbedder:
             results[idx] = vector
 
     def _embed_missing_in_batches(
-        self, missing_texts: list[str]
+        self, missing_texts: list[str], previous_note: str | None
     ) -> tuple[list[list[float]], list[int | None]]:
         """Embed the misses in sub-batches; return vectors and token counts.
 
@@ -245,7 +245,7 @@ class OllamaEmbedder:
                 self.last_note = "Embed deadline reached; remaining texts return zero vectors."
                 break
             batch = missing_texts[start : start + batch_size]
-            batched_results.extend(self._embed_batch(batch))
+            batched_results.extend(self._embed_batch(batch, previous_note))
             reported.append(self._api_prompt_tokens)
         return batched_results, reported
 
@@ -301,7 +301,7 @@ class OllamaEmbedder:
                     ),
                 )
 
-    def _embed_batch(self, texts: list[str]) -> list[list[float]]:
+    def _embed_batch(self, texts: list[str], previous_note: str | None) -> list[list[float]]:
         # The snapshot reader reads this after the call; reset first so a
         # failed call can never leak the previous batch's count.
         self._api_prompt_tokens = None
@@ -347,7 +347,7 @@ class OllamaEmbedder:
         # Honest usage accounting (issue #198): keep what the response
         # reported; a missing count stays None (unknown, not zero).
         self._api_prompt_tokens = response.prompt_eval_count
-        self.last_note = None
+        self.last_note, previous_note = note_recovered(previous_note, self.last_note)
         vectors = [list(vector) for vector in response.embeddings]
         self._validate_returned_width(vectors)
         return vectors
