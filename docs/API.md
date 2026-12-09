@@ -501,8 +501,8 @@ placeholder.
 
 The `/api/notebook/*` routes serve the research-notes console — the ask,
 evidence, uncoded, and overlap views of your coded corpus. The name
-"notebook" is a compatibility keepsake: the URL paths and tool names
-stay as shipped so callers do not break. Think "research notes", not
+"notebook" is a compatibility keepsake. The URL paths and tool names
+stay as shipped, so callers do not break. Think "research notes", not
 "code notebook".
 
 The cycle and the demo are long-running and synchronous. One POST runs the

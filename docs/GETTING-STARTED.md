@@ -16,10 +16,10 @@ everyone else. Pick one; you can switch at any time.
 
 ## The browser path
 
-The browser app is built once from `ui_src/`. Install the package, then
-build the app (Node 24 — get it from
-[nodejs.org](https://nodejs.org/en/download) — and pnpm are build-time
-tools only), then run two commands:
+The browser app is built once from `ui_src/`. You build it once. Node 24
+and pnpm are build-time tools only; get Node from
+[nodejs.org](https://nodejs.org/en/download). Install the package, build
+the app, then run two commands:
 
 ```bash
 pip install -e .
@@ -84,10 +84,10 @@ command. Each command says what it does and what success looks like.
    ollama pull qwen3-embedding:4b
    ```
 
-   Any qwen3 embedding model works. The width is picked automatically:
-   setup builds the store at the configured `embedding.dimensions`, and
-   the embedder asks the model for that width. A mismatch with an
-   already-built store is caught at boot; `corpus-kb doctor` prints the
+   Any qwen3 embedding model works. The width is picked automatically.
+   Setup builds the store at the configured `embedding.dimensions`; the
+   embedder asks the model for that width. A mismatch with an
+   already-built store is caught at boot. `corpus-kb doctor` prints the
    fix. The model↔schema matrix is in [ADMIN.md](ADMIN.md).
 
 6. Start the server.
@@ -151,9 +151,9 @@ your machine:
   SCHEMA public` line is required).
 
 **2. A research-grade embedder.** Any qwen3 embedding model works. The
-width is picked automatically: setup builds the store at the configured
-`embedding.dimensions`, and the embedder asks the model for that width
-(qwen3 models are trained to answer an exact-width request). The default
+width is picked automatically. Setup builds the store at the configured
+`embedding.dimensions`; the embedder asks the model for that width.
+Qwen3 models are trained to answer an exact-width request. The default
 `qwen3-embedding:4b` matches the default width, so the common path needs
 no config edit. The research pipeline needs models of 1024 dimensions or
 more; every qwen3 embedding model qualifies. Pull the default:
