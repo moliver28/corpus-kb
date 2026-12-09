@@ -35,7 +35,7 @@ async def _lexical_flow(op: str, kwargs: dict[str, object], json_output: bool) -
     cfg = _load_config()
     pool = await _open_pool(cfg)
     try:
-        result = await getattr(lexical_similar_tools, op)(pool, config=cfg, **kwargs)
+        result = await getattr(lexical_similar_tools, op)(pool, **kwargs)
     except CorpusError as exc:
         print(f"ERROR: {exc}")
         return 1

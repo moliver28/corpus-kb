@@ -736,3 +736,11 @@ rrf_pure
 # provision, reuse, trigger, owner), so the dataclass fields the text
 # doctor does not print stay declared contract, not dead code.
 trigger
+
+# Degraded W10 (contracts/envelopes.py): HANDOFF_KEYS is the handoff
+# family's declared key-set registry row, derived from
+# contracts/handoff.HANDOFF_ENVELOPE_KEY and pinned by
+# tests/test_handoff.py (imports at :214, asserts at :232). The vulture
+# scan covers src/ plus this whitelist only, so the test-only use sits
+# outside its reach — same class as the last_note entry above.
+HANDOFF_KEYS

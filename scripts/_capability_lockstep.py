@@ -36,13 +36,13 @@ CONTRACTS_DIR = PACKAGE_ROOT / "src" / "corpus_kb" / "contracts"
 OP_CLASSES_REL = Path("src") / "corpus_kb" / "registry" / "capabilities" / "op_classes.py"
 
 __all__ = [
-    "LOCKSTEP_KEYS",
-    "VALID_CLASSES",
-    "VALID_VECTORS",
-    "PACKAGE_ROOT",
     "CAPABILITIES_DIR",
     "CONTRACTS_DIR",
+    "LOCKSTEP_KEYS",
     "OP_CLASSES_REL",
+    "PACKAGE_ROOT",
+    "VALID_CLASSES",
+    "VALID_VECTORS",
     "bridge_lockstep_failures",
     "row_key_lockstep_failures",
 ]
@@ -73,13 +73,16 @@ def _module_dict_values(tree: ast.Module, name: str) -> list[object] | None:
         elif isinstance(node, ast.AnnAssign):
             targets = [node.target]
         for target in targets:
-            if isinstance(target, ast.Name) and target.id == name:
-                if isinstance(node.value, ast.Dict):
-                    return [
-                        element.value
-                        for element in node.value.values
-                        if isinstance(element, ast.Constant)
-                    ]
+            if (
+                isinstance(target, ast.Name)
+                and target.id == name
+                and isinstance(node.value, ast.Dict)
+            ):
+                return [
+                    element.value
+                    for element in node.value.values
+                    if isinstance(element, ast.Constant)
+                ]
     return None
 
 
@@ -175,11 +178,14 @@ def _literal_dict_keys(source: str, assign_name: str) -> list[str]:
         elif isinstance(node, ast.AnnAssign) and node.value is not None:
             targets = [node.target]
         for target in targets:
-            if isinstance(target, ast.Name) and target.id == assign_name:
-                if isinstance(node.value, ast.Dict):
-                    for key in node.value.keys:
-                        if isinstance(key, ast.Constant) and isinstance(key.value, str):
-                            keys.append(key.value)
+            if (
+                isinstance(target, ast.Name)
+                and target.id == assign_name
+                and isinstance(node.value, ast.Dict)
+            ):
+                for key in node.value.keys:
+                    if isinstance(key, ast.Constant) and isinstance(key.value, str):
+                        keys.append(key.value)
     return keys
 
 

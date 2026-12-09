@@ -11,8 +11,7 @@ Gated by ``server.openai_compat`` (default true): ``v1_routes()`` reads
 the config at app-build time and returns an empty tuple when the flag is
 off, so the routes are simply never registered (no 404 handler needed).
 
-Documented protocol deviations from the OpenAI wire format (see also
-``api/_v1_wire.py``, the wire plumbing this module builds on):
+Documented protocol deviations from the OpenAI wire format (see ``api/_v1_wire.py``):
   * Errors use the OpenAI error object ``{"error": {"message", "type",
     "code"}}`` — NOT the house ``{status, error, error_type}`` envelope
     (api/_body.py). These routes therefore bypass ``@route_errors``.
@@ -20,12 +19,11 @@ Documented protocol deviations from the OpenAI wire format (see also
   * SSE streaming (issue #131): ``stream: true`` streams the grounded
     answer as ``chat.completion.chunk`` frames WHILE it generates (TTFT
     below total generation time), then the Sources block, then
-    ``[DONE]``. A degraded envelope before the first content frame keeps
-    the 503 retryable shape; a failure after content started emits the
-    OpenAI mid-stream error frame and stops — never a fake completion.
-  * A ``degraded`` ask envelope answers 503 only when it carries no
-    answer. A degraded envelope WITH an extractive answer serves 200;
-    the ``model`` field then carries the degraded note as the marker.
+    ``[DONE]``. The degraded verdict mirrors the JSON path: no answer
+    keeps the retryable 503 or the mid-stream error frame; with an
+    answer the stream completes, marked via ``model``.
+  * A ``degraded`` envelope answers 503 only with no answer; with an
+    answer it serves 200, marked via ``model``.
   * ``temperature`` is accepted but ignored: generation runs at
     temperature 0 (the ask operation's groundedness contract).
 """
@@ -148,11 +146,9 @@ async def chat_completions(request: Request) -> Response:
 async def _chat_stream_response(query: str, cfg: dict[str, Any], model: str) -> Response:
     """``stream: true``: SSE over the ask operation's delta events.
 
-    The route awaits the FIRST event so a degraded envelope before any
-    content keeps the 503 retryable shape (the same byte-identical error
-    response the non-streaming path returns). Anything else streams:
-    content frames as grounded sentences complete, then the Sources
-    block, then ``[DONE]`` (see ``_v1_wire.sse_body``).
+    The route awaits the FIRST event so a no-answer degraded envelope
+    keeps the 503 shape (byte-identical with the JSON error). The rest
+    streams (see ``_v1_wire.sse_body``).
     """
     from corpus_kb.ask.composer import STATUS_DEGRADED
     from corpus_kb.ask.streaming import AskStreamFinal
@@ -169,12 +165,16 @@ async def _chat_stream_response(query: str, cfg: dict[str, Any], model: str) -> 
         return openai_error(
             500, "internal error: bad ask stream", "internal_error", "internal_error"
         )
-    if isinstance(first, AskStreamFinal) and first.bundle.status == STATUS_DEGRADED:
+    if (
+        isinstance(first, AskStreamFinal)
+        and first.bundle.status == STATUS_DEGRADED
+        and not str(first.bundle.answer or "").strip()
+    ):
+        # W3 parity with the JSON path: only the no-answer degraded
+        # envelope keeps the retryable 503 (an answer streams instead).
         await events.aclose()
-        note = str(first.bundle.note or "generation unavailable")
-        # W9a-2: the 503 marshals the EmbedderUnavailable contract; the
-        # note keeps the real cause.
-        error = EmbedderUnavailable(note)
+        # W9a-2: the 503 marshals EmbedderUnavailable; note = cause.
+        error = EmbedderUnavailable(str(first.bundle.note or "generation unavailable"))
         return openai_error(
             error.http_status, str(error), "service_unavailable", "service_unavailable"
         )

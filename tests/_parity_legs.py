@@ -827,7 +827,7 @@ async def _shared_lexical_similar(ctx: dict[str, Any]) -> dict[str, Any]:
 
 
 async def _shared_lexical_duplicates(ctx: dict[str, Any]) -> dict[str, Any]:
-    return await lexical_similar_tools_module.lexical_duplicates(ctx["pool"], config=ctx["config"])
+    return await lexical_similar_tools_module.lexical_duplicates(ctx["pool"])
 
 
 async def _shared_search_context(ctx: dict[str, Any]) -> dict[str, Any]:

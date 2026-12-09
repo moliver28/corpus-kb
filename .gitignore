@@ -83,8 +83,9 @@ plugins/corpus-rag/**/__pycache__/
 graphify-out/
 .serena/
 
-# Local DuckDB scratch store (W1-c flip default DSN)
-/corpus.duckdb
+# Local DuckDB scratch store (W1-c flip default DSN): the corpus file plus
+# its events-store suffix and WAL/SHM sidecars — all live-write targets.
+/corpus.duckdb*
 
 # Footprint probe local reports (moving-parts F0): the gate writes one
 # report JSON per leg; CI uploads them as artifacts, never commits them.

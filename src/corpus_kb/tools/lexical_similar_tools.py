@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import hashlib
 from itertools import pairwise
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     import asyncpg
@@ -113,7 +113,6 @@ def _success(result: list[Row], truncated: bool) -> dict[str, object]:
 async def lexical_similar(
     pg_pool: asyncpg.Pool,
     chunk_id: str,
-    config: dict[str, Any] | None = None,
     tenant_id: str = DEFAULT_TENANT_ID,
     k: int = 10,
 ) -> dict[str, object]:
@@ -160,7 +159,6 @@ async def lexical_similar(
 
 async def lexical_duplicates(
     pg_pool: asyncpg.Pool,
-    config: dict[str, Any] | None = None,
     tenant_id: str = DEFAULT_TENANT_ID,
     k: int = 10,
 ) -> dict[str, object]:

@@ -34,16 +34,16 @@ from corpus_kb.domain.codebook import CodebookVersion
 from corpus_kb.domain.coding import CodingAssignment, CodingRun
 from corpus_kb.errors import NotFoundError, ValidationError
 from corpus_kb.handlers._singleton import SingletonSlot
-from corpus_kb.handlers.query_integrity import REASON_NO_EMBEDDER
 from corpus_kb.handlers.research_ingest_helpers import (
     aggregate_degraded,
-    batches,
     error_entry,
-    link_embed_health,
+    mint_or_reingest,
     save_conflict,
+    transcript_metadata,
+    transcript_result,
     zero_degraded,
 )
-from corpus_kb.rag.embedder_usage import UsageTally, embed_usage_section
+from corpus_kb.rag.embedder_usage import UsageTally
 from corpus_kb.rag.vector_check import is_usable_vector
 from corpus_kb.research.batching import gather_bounded
 from corpus_kb.research.dynamic_ingest import (
@@ -53,7 +53,7 @@ from corpus_kb.research.dynamic_ingest import (
     scan_path,
 )
 from corpus_kb.research.linking import link_exchanges
-from corpus_kb.research.roles import map_roles, speaker_role_basis
+from corpus_kb.research.roles import map_roles
 from corpus_kb.research.transcript_parser import parse_transcript
 from corpus_kb.storage.gateway import SqlGateway
 from corpus_kb.tools.ingest_common import file_ingest_concurrency
@@ -225,18 +225,7 @@ class ResearchHandler:
         sink = UnitSink(self._pool, tenant_id)
         await sink.store_turn_texts(texts_by_sha, media_type=parsed.source_type)
 
-        metadata: dict[str, Any] = {
-            "project_id": str(project_id) if project_id else None,
-            "title": title or file_path.stem,
-            "source_hash": decision.file_sha256,
-            "parser_name": "research.transcript_parser",
-            "parser_version": "1",
-            "parser_format": parsed.format_name,
-            "parse_quality": parsed.parse_quality,
-            "project_name": title or file_path.stem,
-            "role_basis": speaker_role_basis(parsed.turns),
-            "role_mapping": role_mapping,
-        }
+        metadata = transcript_metadata(project_id, title, file_path, decision, parsed, role_mapping)
         # ONE STREAM PER SOURCE (issue #363): the ledger's previous doc id
         # names the aggregate this path already owns; reuse it so the
         # documents row, child rows, and ledger agree on one id (a second
@@ -248,37 +237,16 @@ class ResearchHandler:
             # non-resolved spelling; reuse the documents row's id so the
             # stale row cannot mint a phantom stream.
             previous_doc_id = await documents_source_doc_id(self._pool, tenant_id, str(file_path))
-        doc = self._reused_document(previous_doc_id) if previous_doc_id is not None else None
-        if doc is None:
-            doc = Document(
-                tenant_id=tenant_id,
-                source=str(file_path.resolve()),
-                source_type="transcript",
-                file_size=file_path.stat().st_size,
-                file_hash=decision.file_sha256,
-                metadata=metadata,
-            )
-        else:
-            # The replace marker rides the Reingested event (close-out F-2):
-            # it is the guaranteed-first event of a reused stream, so the
-            # projector drops the old derived rows even when the new parse
-            # yields zero turns and emits no TurnsParsed batch.
-            doc.reingest(
-                tenant_id=tenant_id,
-                source=str(doc.source),
-                source_type="transcript",
-                file_size=file_path.stat().st_size,
-                file_hash=decision.file_sha256,
-                metadata=metadata,
-                replace=True,
-            )
-        for batch in batches(parsed.turns, MAX_TURNS_PER_EVENT):
-            doc.add_turn_batch(
-                tenant_id=tenant_id,
-                turns=[turn.to_payload() for turn in batch],
-            )
-        for batch in batches(exchanges, MAX_EXCHANGES_PER_EVENT):
-            doc.add_exchange_batch(tenant_id=tenant_id, exchanges=[e.to_payload() for e in batch])
+        existing = self._reused_document(previous_doc_id) if previous_doc_id is not None else None
+        doc = mint_or_reingest(
+            existing,
+            tenant_id=tenant_id,
+            file_path=file_path,
+            file_hash=decision.file_sha256,
+            metadata=metadata,
+            turns=parsed.turns,
+            exchanges=exchanges,
+        )
         try:
             self.app.save(doc)
         except IntegrityError as exc:
@@ -293,34 +261,17 @@ class ResearchHandler:
             decision.source_type,
             UUID(str(doc.id)),
         )
-        result: dict[str, Any] = {
-            "status": "success",
-            "doc_id": str(doc.id),
-            "path": path,
-            "n_turns": len(parsed.turns),
-            "n_exchanges": len(exchanges),
-            "source_type": decision.source_type,
-            "parse_quality": parsed.parse_quality,
-            "file_sha256": decision.file_sha256,
-        }
-        # Advisory and calibrate both attach here (no stages ledger on the
-        # research path): the result dict IS the run metadata Wave 7 reads.
-        if validation_report is not None:
-            result["validation"] = validation_report
-        # W8-2: the degraded key family (count + reasons). An unavailable
-        # link embedder and degraded zero-vector link embeds are the two
-        # recorded impairments; a healthy run carries the empty note.
-        if embed_fn is None:
-            result["degraded_excluded"] = {"count": 0, "reasons": [REASON_NO_EMBEDDER]}
-        else:
-            result["degraded_excluded"] = link_embed_health(degraded_calls)
-        # Per-run token accounting (issue #198): the link embeds' spend,
-        # only when the embedder reported it — otherwise the key stays
-        # absent, never an invented zero. The tally arms only for
-        # OllamaEmbedder, so the provider name is exact here.
-        if usage_tally.usage is not None:
-            result["token_usage"] = {"embed": embed_usage_section(usage_tally.usage, "ollama")}
-        return result
+        return transcript_result(
+            doc,
+            path,
+            parsed,
+            exchanges,
+            decision,
+            validation_report,
+            embed_fn,
+            degraded_calls,
+            usage_tally,
+        )
 
     async def ingest_path(
         self,

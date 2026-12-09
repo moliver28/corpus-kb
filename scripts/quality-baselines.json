@@ -64,7 +64,7 @@
     "src/corpus_kb/handlers/migrate_events.py": 261,
     "src/corpus_kb/handlers/query_search_pg.py": 320,
     "src/corpus_kb/handlers/release_handlers.py": 755,
-    "src/corpus_kb/handlers/research_handler.py": 532,
+    "src/corpus_kb/handlers/research_handler.py": 482,
     "src/corpus_kb/ingest_watch.py": 371,
     "src/corpus_kb/ingestion/strategies/_pptx_parts.py": 319,
     "src/corpus_kb/ingestion/strategies/textbook_paddle.py": 257,

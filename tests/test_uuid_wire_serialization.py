@@ -18,10 +18,12 @@ from uuid import UUID, uuid4
 import pytest
 from starlette.testclient import TestClient
 
+import corpus_kb.api.research_http as research_http
 import corpus_kb.api.socket_ops as socket_ops
 import corpus_kb.handlers.query_crud_reads as query_crud
 import corpus_kb.handlers.query_handler as query_handler_module
 import corpus_kb.handlers.query_integrity as query_integrity_module
+import corpus_kb.handlers.query_lexical_reads as query_lexical_module
 import corpus_kb.tools.ingest_tools as ingest_tools
 from corpus_kb.api.http import create_http_app
 from corpus_kb.domain.models import DocumentResult, SearchResult, SQLQuery
@@ -77,7 +79,18 @@ class _FakeQueryHandler:
 
 
 def _client_with_fake_handler(monkeypatch: pytest.MonkeyPatch) -> TestClient:
-    monkeypatch.setattr(query_handler_module, "get_query_handler", lambda: _FakeQueryHandler())
+    fake = _FakeQueryHandler()
+    monkeypatch.setattr(query_handler_module, "get_query_handler", lambda: fake)
+
+    # The similar route reaches the handler through the tool layer: the
+    # seed probe answers canned-True, the pool stays a stub, and the
+    # tool's direct QueryHandler construction resolves to this fake.
+    async def _seed_usable(*args: object, **kwargs: object) -> bool:
+        return True
+
+    monkeypatch.setattr(query_lexical_module, "seed_vector_usable", _seed_usable)
+    monkeypatch.setattr(research_http, "_pool", object())
+    monkeypatch.setattr(query_handler_module, "QueryHandler", lambda *args, **kwargs: fake)
     return TestClient(create_http_app())
 
 

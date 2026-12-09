@@ -20,6 +20,7 @@ import corpus_kb.api.research_http as research_http_module
 import corpus_kb.handlers.graph_handler as graph_handler_module
 import corpus_kb.handlers.query_handler as query_handler_module
 import corpus_kb.handlers.query_integrity as query_integrity_module
+import corpus_kb.handlers.query_lexical_reads as query_lexical_module
 import corpus_kb.handlers.router_handler as router_handler_module
 import corpus_kb.tools.cluster_tools as cluster_tools_module
 import corpus_kb.tools.statements_tools as statements_tools_module
@@ -78,6 +79,15 @@ class _FakeGraphHandler:
 def _install_http(monkeypatch: Any) -> tuple[TestClient, _FakeQueryHandler]:
     query_handler = _FakeQueryHandler()
     monkeypatch.setattr(query_handler_module, "get_query_handler", lambda: query_handler)
+
+    # The similar route reaches the handler through the tool layer: the
+    # seed probe answers canned-True and the tool's direct QueryHandler
+    # construction resolves to this world's fake.
+    async def _seed_usable(*args: Any, **kwargs: Any) -> bool:
+        return True
+
+    monkeypatch.setattr(query_lexical_module, "seed_vector_usable", _seed_usable)
+    monkeypatch.setattr(query_handler_module, "QueryHandler", lambda *args, **kwargs: query_handler)
     monkeypatch.setattr(router_handler_module, "get_router_handler", lambda: _FakeRouterHandler())
     # The param contract is what this file pins; the real envelope
     # serialization is the flagship gate's job (test_surface_parity_deep).

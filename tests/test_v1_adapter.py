@@ -260,6 +260,7 @@ def _bundle(
     answer: str = _ANSWER,
     sources: list[dict[str, Any]] | None = None,
     note: str | None = None,
+    degraded_answer: str = "",
 ) -> Any:
     """The ask stream's terminal bundle (composer.AnswerBundle)."""
     if status == STATUS_EMPTY:
@@ -268,7 +269,14 @@ def _bundle(
         )
     if status == STATUS_DEGRADED:
         return AnswerBundle(
-            STATUS_DEGRADED, "", [], _SOURCES, {"abstained": True}, "qwen3:4b", note, {}
+            STATUS_DEGRADED,
+            degraded_answer,
+            [],
+            _SOURCES,
+            {"abstained": True},
+            "qwen3:4b",
+            note,
+            {},
         )
     return AnswerBundle(
         STATUS_SUCCESS,
@@ -374,7 +382,7 @@ def test_chat_stream_degraded_before_content_maps_to_503(gate_on: None, monkeypa
 def test_chat_stream_degraded_after_content_emits_openai_error_frame(
     gate_on: None, monkeypatch: Any
 ) -> None:
-    """A failure after content started is the mid-stream error convention."""
+    """A failure after content started, with NO answer, is the error convention."""
     _stub_ask_stream(
         monkeypatch,
         [
@@ -391,6 +399,64 @@ def test_chat_stream_degraded_after_content_emits_openai_error_frame(
     assert error_payload["error"]["type"] == "service_unavailable"
     assert "generation unavailable" in error_payload["error"]["message"]
     assert not any(p == "[DONE]" for p in payloads)
+
+
+def test_chat_stream_degraded_with_answer_completes_like_the_plain_path(
+    gate_on: None, monkeypatch: Any
+) -> None:
+    """W3 parity: a degraded bundle WITH an answer is a served completion.
+
+    The stream mirrors the non-streaming verdict (200 + marked model):
+    the deltas carry the answer, the Sources block closes it, the stop
+    frame's model field carries the degraded marker, and [DONE] ends the
+    stream — never an error frame for a served answer.
+    """
+    note = "generation unavailable; returning evidence only"
+    _stub_ask_stream(
+        monkeypatch,
+        [
+            _Delta("Startup works in stages. [1]"),
+            _Final(_bundle(status="degraded", degraded_answer=_ANSWER, note=note)),
+        ],
+    )
+
+    response = _client().post("/v1/chat/completions", json={**_CHAT_BODY, "stream": True})
+
+    assert response.status_code == 200
+    payloads = _sse_payloads(response.text)
+    frames = _chunk_frames(payloads)
+    final = frames[-1]
+    assert final["choices"][0]["finish_reason"] == "stop"
+    assert "(degraded:" in final["model"]
+    assert note in final["model"]
+    assert not any("error" in json.loads(payload) for payload in payloads[:-1])
+    joined = "".join(
+        json.loads(payload)["choices"][0]["delta"].get("content", "") for payload in payloads[:-1]
+    )
+    assert _ANSWER in joined
+    assert "Sources:" in joined
+    assert joined.index(_ANSWER) < joined.index("Sources:")
+
+
+def test_chat_stream_degraded_first_event_with_answer_streams_the_answer(
+    gate_on: None, monkeypatch: Any
+) -> None:
+    """A degraded final that carries an answer never maps to the 503."""
+    note = "generation unavailable; returning evidence only"
+    _stub_ask_stream(
+        monkeypatch,
+        [_Final(_bundle(status="degraded", degraded_answer=_ANSWER, note=note))],
+    )
+
+    response = _client().post("/v1/chat/completions", json={**_CHAT_BODY, "stream": True})
+
+    assert response.status_code == 200
+    payloads = _sse_payloads(response.text)
+    joined = "".join(
+        json.loads(payload)["choices"][0]["delta"].get("content", "") for payload in payloads[:-1]
+    )
+    assert _ANSWER in joined
+    assert payloads[-1] == "[DONE]"
 
 
 def test_chat_stream_seam_crash_emits_internal_error_frame(gate_on: None, monkeypatch: Any) -> None:

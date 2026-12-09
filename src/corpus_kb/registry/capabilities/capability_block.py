@@ -41,9 +41,11 @@ def _configured_model(config: dict[str, Any], section: str) -> str:
 async def capability_block(
     config: dict[str, Any], conn_str: str = "", ollama_ok: bool | None = None
 ) -> dict[str, object]:
-    """The pinned runtime block for one deployment (computes once per process).
+    """The pinned runtime block for one deployment (probes on every call).
 
-    ``ollama_ok`` rides the caller's own doctor answer (the same
+    The builder holds no cache: each call re-probes, so a doctor run
+    answers with the state it saw, not a stale snapshot. ``ollama_ok``
+    rides the caller's own doctor answer (the same
     ``ProbeContext.ollama_ok`` rule): ``None`` means the builder probes
     it itself; otherwise the answer seeds the context. The probes are
     the table's own, so a machine report can never disagree with

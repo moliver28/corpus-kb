@@ -98,6 +98,9 @@ def test_classification_stamp_sits_next_to_is_not_null() -> None:
 
 
 async def test_classification_zero_corpus_matches_empty_corpus(tmp_path) -> None:
+    # W7 parity holds at the W8-4 guard: both pools refuse before the fit,
+    # so both read as the same honest "unavailable" envelope. The fit must
+    # not blame the seed file for a degraded world.
     ids = [_uuid(i) for i in range(1, 5)]
     seed = _seed_file(tmp_path, ids)
     zero_rows = [{"chunk_id": cid, "text": "t", "embedding": json.dumps(ZERO2)} for cid in ids]
@@ -108,7 +111,9 @@ async def test_classification_zero_corpus_matches_empty_corpus(tmp_path) -> None
         FakePool([]), config=HEAD_ON, tenant_id=TENANT, seed_file=seed
     )
     assert zero == empty
-    assert zero["status"] == "insufficient_labels"
+    assert zero["status"] == "unavailable"
+    assert zero["reason"] == cls_engine.ZERO_VECTOR_REASON
+    assert zero["remedy"] == cls_engine.ZERO_VECTOR_REMEDY
 
 
 # ---------------------------------------------------------------------------

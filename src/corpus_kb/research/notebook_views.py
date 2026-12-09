@@ -91,6 +91,46 @@ WHERE ra.tenant_id = $1 AND ru.is_codable
 """
 
 
+async def _gold_prototypes(
+    conn: Any, tenant_id: UUID, codes: list[tuple[str, dict[str, Any]]]
+) -> list[Any]:
+    """The gold-view prototypes for every code (the residual ranking's anchors)."""
+    gold_by_code = {
+        code_id: await load_gold_views_typed(
+            conn, tenant_id, list(theory.get("exemplar_text_sha256") or [])
+        )
+        for code_id, theory in codes
+    }
+    return [
+        proto
+        for code_id, _ in codes
+        for proto in build_view_prototypes(
+            [g["answer"] for g in gold_by_code.get(code_id, []) if g["answer"]]
+        )
+    ]
+
+
+async def _scope_to_project(
+    conn: Any, tenant_id: UUID, project_id: UUID, ranked: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The ranked rows whose unit belongs to the project (the radar's scope)."""
+    project_ids = {
+        int(row["unit_id"])
+        for row in await conn.fetch(
+            """
+            SELECT ru.unit_id FROM research_units ru
+            JOIN documents d ON d.doc_id = ru.doc_id
+            WHERE ru.tenant_id = $1 AND d.project_id = $2
+              AND ru.unit_id = ANY($3::bigint[])
+            """,
+            str(tenant_id),
+            str(project_id),
+            [int(r["unit_id"]) for r in ranked] or [0],
+        )
+    }
+    return [r for r in ranked if int(r["unit_id"]) in project_ids]
+
+
 async def uncoded_units(
     pool: asyncpg.Pool | SqlGateway,
     embedder: ResearchEmbedder,
@@ -109,19 +149,7 @@ async def uncoded_units(
             UUID(str(version_id)) if version_id is not None else UUID(versions[-1]["version_id"])
         )
         codes = await _codes_of(conn, tenant_id, resolved)
-        gold_by_code = {
-            code_id: await load_gold_views_typed(
-                conn, tenant_id, list(theory.get("exemplar_text_sha256") or [])
-            )
-            for code_id, theory in codes
-        }
-        prototypes = [
-            proto
-            for code_id, _ in codes
-            for proto in build_view_prototypes(
-                [g["answer"] for g in gold_by_code.get(code_id, []) if g["answer"]]
-            )
-        ]
+        prototypes = await _gold_prototypes(conn, tenant_id, codes)
         if not prototypes:
             return {
                 "status": "empty",
@@ -138,23 +166,11 @@ async def uncoded_units(
         # fewer rows than LIMIT (filtered-search gotcha), so the radar must
         # over-fetch the full codable set before the NOT EXISTS filter.
         ranked = await uncoded_units_ranking(conn, prototypes, max(n_codable, k), duck=duck)
-        scoped = ranked
-        if project_id is not None:
-            project_ids = {
-                int(row["unit_id"])
-                for row in await conn.fetch(
-                    """
-                    SELECT ru.unit_id FROM research_units ru
-                    JOIN documents d ON d.doc_id = ru.doc_id
-                    WHERE ru.tenant_id = $1 AND d.project_id = $2
-                      AND ru.unit_id = ANY($3::bigint[])
-                    """,
-                    str(tenant_id),
-                    str(project_id),
-                    [int(r["unit_id"]) for r in ranked] or [0],
-                )
-            }
-            scoped = [r for r in ranked if int(r["unit_id"]) in project_ids]
+        scoped = (
+            ranked
+            if project_id is None
+            else await _scope_to_project(conn, tenant_id, project_id, ranked)
+        )
     out = [
         {
             "unit_id": int(r["unit_id"]),

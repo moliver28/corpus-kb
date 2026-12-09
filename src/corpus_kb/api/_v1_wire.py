@@ -11,11 +11,12 @@ three routes share:
   * the ask-envelope -> content mapping (answer + portable ``Sources:``
     block; honest no-evidence sentence when retrieval found nothing);
   * the SSE machinery (``ChunkFramer`` + ``sse_body``): valid
-    ``chat.completion.chunk`` frames streamed from the ask operation's
-    delta events (issue #131), then ``data: [DONE]``. Content frames
-    carry grounded sentences as they complete; the Sources block lands
-    with the envelope; degraded-after-content emits the OpenAI error
-    frame and stops — never a fake completion.
+    ``chat.completion.chunk`` frames over the ask operation's delta
+    events (issue #131), then ``data: [DONE]``. Content frames carry
+    grounded sentences as they complete; the Sources block lands with
+    the envelope; the degraded verdict mirrors the JSON path — an
+    answered degraded envelope completes the stream, else the error
+    frame and no ``[DONE]`` (never a fake completion).
 """
 
 from __future__ import annotations
@@ -29,6 +30,8 @@ from uuid import uuid4
 from pydantic import BaseModel, ValidationError
 from starlette.requests import Request
 from starlette.responses import JSONResponse
+
+from corpus_kb.ask.stream_pieces import split_pieces
 
 _DONE = "[DONE]"
 _NO_EVIDENCE_CONTENT = "No evidence matched this question in the knowledge base."
@@ -129,8 +132,8 @@ def completion_content(envelope: dict[str, Any]) -> str:
     """The assistant content for a success or empty ask envelope.
 
     ``success`` ships the answer plus the Sources block; ``empty`` ships
-    one honest no-evidence sentence. Nothing is appended about grounding —
-    the verify verdicts stay inside corpus-kb, keeping the wire clean.
+    one honest no-evidence sentence. Verify verdicts stay inside
+    corpus-kb, keeping the wire clean.
     """
     if envelope.get("status") == "empty":
         return _NO_EVIDENCE_CONTENT
@@ -142,22 +145,8 @@ def completion_content(envelope: dict[str, Any]) -> str:
 
 
 # ---------------------------------------------------------------------------
-# SSE machinery — delta frames over the ask operation's stream events
+# SSE machinery — chunk frames over the ask stream events
 # ---------------------------------------------------------------------------
-
-
-async def split_pieces(text: str, limit: int = 40) -> AsyncIterator[str]:
-    """Yield ``text`` as word-boundary pieces whose join equals ``text``."""
-    piece = ""
-    for word in text.split(" "):
-        candidate = f"{piece} {word}" if piece else word
-        if len(candidate) > limit and piece:
-            yield f"{piece} "
-            piece = word
-        else:
-            piece = candidate
-    if piece:
-        yield piece
 
 
 class ChunkFramer:
@@ -205,9 +194,9 @@ async def sse_body(events: AsyncGenerator[Any, None], first: Any, model: str) ->
     ``first`` is the event the route already awaited (it decides between
     this stream and an error response before headers start). Content
     frames carry the grounded sentences as they complete; the Sources
-    block lands once the final envelope is known. A degraded envelope
-    after content frames emits the OpenAI error frame and stops — the
-    mid-stream error convention: no fake completion, no ``[DONE]``.
+    block lands once the final envelope is known. The degraded verdict
+    mirrors the JSON path (W3 parity): an answered envelope completes
+    the stream (marked stop frame); the error frame closes the rest.
     """
     from corpus_kb.ask.composer import STATUS_DEGRADED, STATUS_EMPTY, STATUS_SUCCESS
     from corpus_kb.ask.streaming import AskStreamDelta, AskStreamFinal
@@ -229,10 +218,21 @@ async def sse_body(events: AsyncGenerator[Any, None], first: Any, model: str) ->
                 elif bundle.status == STATUS_EMPTY:
                     yield framer.content(_NO_EVIDENCE_CONTENT)
                     yield framer.stop()
-                elif bundle.status == STATUS_DEGRADED and content_seen:
+                elif bundle.status == STATUS_DEGRADED:
                     note = str(bundle.note or "generation unavailable")
-                    yield framer.error(note, "service_unavailable", "service_unavailable")
-                    return
+                    if str(bundle.answer or "").strip():
+                        if not content_seen:
+                            async for piece in split_pieces(str(bundle.answer)):
+                                yield framer.content(piece)
+                        async for piece in split_pieces(sources_block(bundle.sources)):
+                            yield framer.content(piece)
+                        framer.model = f"{framer.model} (degraded: {note})"
+                        yield framer.stop()
+                    else:
+                        # Degraded with nothing served: the retryable
+                        # mid-stream error convention.
+                        yield framer.error(note, "service_unavailable", "service_unavailable")
+                        return
             event = await anext(events, None)
     except Exception as exc:  # the seam never raises by contract; belt and braces
         yield framer.error(f"internal error: {exc}", "internal_error", "internal_error")

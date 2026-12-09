@@ -36,13 +36,11 @@ from corpus_kb.ask.composer import (
     model_name,
 )
 from corpus_kb.ask.extractive import (
-    ANSWER_MODE_EXTRACTIVE,
     ANSWER_MODE_GENERATED,
-    ANSWER_MODE_NONE,
     extractive_answer,
 )
 from corpus_kb.ask.steps import SearchHandler, abstain, retrieve_evidence, verify_with_span
-from corpus_kb.contracts.handoff import build_handoff
+from corpus_kb.ask.stream_pieces import capped_sources, extractive_final, llm_stream_piece
 from corpus_kb.research.notebook import _SENTENCE_SPLIT_RE, cite_sentences
 
 
@@ -137,8 +135,7 @@ async def compose_answer_stream(
     from corpus_kb.utils.tracing import ATTR_MODEL, SPAN_ASK_GENERATE, span
 
     envelope, sources, degraded = await retrieve_evidence(question, handler, tenant_id, k)
-    if max_sources is not None and max_sources < len(sources):
-        sources = sources[:max_sources]
+    sources = capped_sources(sources, max_sources)
     # Issue #136 receipt: the multi-query rewrites, when the flag ran
     # (the streamed envelope carries the same receipt as the batch one).
     rewrites = envelope.query_rewrites
@@ -164,16 +161,12 @@ async def compose_answer_stream(
                     ],
                     options={"temperature": 0},
                 ):
-                    if not isinstance(event, dict):
-                        continue
-                    if event.get("error"):
-                        reported = str(event.get("model", "") or "")
+                    piece, reported, errored = llm_stream_piece(event)
+                    if errored:
                         model = reported or model
                         failed = True
                         break
-                    message = event.get("message")
-                    piece = message.get("content", "") if isinstance(message, dict) else ""
-                    if isinstance(piece, str) and piece:
+                    if piece:
                         text = emitter.feed(piece)
                         if text:
                             yield AskStreamDelta(text)
@@ -187,34 +180,15 @@ async def compose_answer_stream(
             if text:
                 yield AskStreamDelta(text)
         current.set_attribute(ATTR_MODEL, model)
-    if failed or not emitter.sentences:
-        note = GENERATION_UNAVAILABLE if failed else NO_CITABLE_SENTENCES
-        if not emitter.sentences:
-            # Generation never produced grounded content: extraction answers.
-            extract = extractive_answer(sources)
-            mode = ANSWER_MODE_EXTRACTIVE if extract else ANSWER_MODE_NONE
-            if extract:
-                yield AskStreamDelta(extract)
-            yield AskStreamFinal(
-                AnswerBundle(
-                    STATUS_DEGRADED,
-                    extract,
-                    [],
-                    sources,
-                    abstain(),
-                    model,
-                    note,
-                    degraded,
-                    rewrites,
-                    mode,
-                    # W10: the handoff rides the failed-seam path only;
-                    # the evidence rows are the caller's answer units.
-                    handoff=(
-                        build_handoff("ask", note, sources, "verify_answer") if failed else None
-                    ),
-                )
-            )
-            return
+    note = GENERATION_UNAVAILABLE if failed else NO_CITABLE_SENTENCES
+    if not emitter.sentences:
+        # Generation never produced grounded content: extraction answers.
+        extract = extractive_answer(sources)
+        if extract:
+            yield AskStreamDelta(extract)
+        yield extractive_final(sources, model, note, degraded, rewrites, failed)
+        return
+    if failed:
         # Partial generated content already streamed: the final keeps it.
         yield AskStreamFinal(
             AnswerBundle(

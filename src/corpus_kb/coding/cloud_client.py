@@ -107,7 +107,7 @@ async def cloud_complete(
     restricted: bool = False,
     table: str = "",
     n_units: int = 1,
-    transport: httpx.AsyncTransport | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
     timeout_seconds: float = 120.0,
 ) -> dict[str, Any]:
     """Guarded call; payload never carries logprobs/seed/n>1, temperature floored at 1."""

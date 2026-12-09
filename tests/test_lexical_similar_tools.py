@@ -75,7 +75,7 @@ async def test_similar_ranks_by_overlap_desc_and_pins_the_row_shape(window) -> N
         (_THIRD, "nothing alike at all", "c.txt"),
     )
 
-    envelope = await lex.lexical_similar(_FakePool(), _SEED, config={}, k=10)
+    envelope = await lex.lexical_similar(_FakePool(), _SEED, k=10)
 
     assert envelope["status"] == "success"
     rows = envelope["result"]
@@ -94,7 +94,7 @@ async def test_similar_tiebreak_is_chunk_id_ascending(window) -> None:
         (_OTHER, "alpha beta gamma delta", "a.txt"),
     )
 
-    envelope = await lex.lexical_similar(_FakePool(), _SEED, config={}, k=10)
+    envelope = await lex.lexical_similar(_FakePool(), _SEED, k=10)
 
     rows = envelope["result"]
     assert [row["chunk_id"] for row in rows] == [_OTHER, _THIRD], "identical scores tie by id"
@@ -107,7 +107,7 @@ async def test_similar_respects_k(window) -> None:
         (_THIRD, "alpha beta delta epsilon", "c.txt"),
     )
 
-    envelope = await lex.lexical_similar(_FakePool(), _SEED, config={}, k=1)
+    envelope = await lex.lexical_similar(_FakePool(), _SEED, k=1)
 
     assert len(envelope["result"]) == 1
 
@@ -115,7 +115,7 @@ async def test_similar_respects_k(window) -> None:
 async def test_similar_abstains_when_the_seed_is_absent(window) -> None:
     window.rows = _rows((_OTHER, "alpha beta gamma delta", "a.txt"))
 
-    envelope = await lex.lexical_similar(_FakePool(), _SEED, config={}, k=10)
+    envelope = await lex.lexical_similar(_FakePool(), _SEED, k=10)
 
     assert envelope["status"] == "unavailable"
     assert envelope["reason"] == lex.LEXICAL_SEED_REASON
@@ -135,7 +135,7 @@ async def test_duplicates_ranks_pair_overlap_with_sources(window) -> None:
         (_THIRD, "nothing alike at all here", "doc3.txt"),
     )
 
-    envelope = await lex.lexical_duplicates(_FakePool(), config={}, k=10)
+    envelope = await lex.lexical_duplicates(_FakePool(), k=10)
 
     rows = envelope["result"]
     assert envelope["status"] == "success"
@@ -147,7 +147,7 @@ async def test_duplicates_ranks_pair_overlap_with_sources(window) -> None:
 async def test_duplicates_empty_corpus_is_an_empty_success(window) -> None:
     window.rows = []
 
-    envelope = await lex.lexical_duplicates(_FakePool(), config={}, k=10)
+    envelope = await lex.lexical_duplicates(_FakePool(), k=10)
 
     assert envelope == {
         "status": "success",
@@ -166,7 +166,7 @@ async def test_window_truncated_flags_a_full_window(window, monkeypatch) -> None
         for i in range(3)
     ]
 
-    envelope = await lex.lexical_duplicates(_FakePool(), config={}, k=2)
+    envelope = await lex.lexical_duplicates(_FakePool(), k=2)
 
     assert envelope["window_truncated"] is True
     assert envelope["status"] == "success"
@@ -179,6 +179,6 @@ async def test_duplicates_k_caps_rows(window) -> None:
         (_THIRD, "alpha beta gamma delta", "doc3.txt"),
     )
 
-    envelope = await lex.lexical_duplicates(_FakePool(), config={}, k=2)
+    envelope = await lex.lexical_duplicates(_FakePool(), k=2)
 
     assert len(envelope["result"]) == 2

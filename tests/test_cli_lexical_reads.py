@@ -72,7 +72,9 @@ def test_lexical_similar_json_is_the_tool_envelope(monkeypatch: pytest.MonkeyPat
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout) == _ROWS
     assert fake.calls[0]["k"] == 10
-    assert fake.calls[0]["config"] == dict(_CFG)
+    # The lexical ops read nothing from config; the CLI opens the pool
+    # with it and passes the tool no config (the dead param is gone).
+    assert "config" not in fake.calls[0]
     assert pool.closed is True
 
 
