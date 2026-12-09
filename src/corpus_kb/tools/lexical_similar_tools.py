@@ -3,7 +3,8 @@
 One handler per operation, shared by every surface — the
 ``tools/search_tools.py`` pattern. Both ops rank stored chunk TEXT with
 an in-tree MinHash (no vectors, no Ollama): the vector store can be
-fully degraded and both ops still answer. Deterministic outputs
+fully degraded and both ops still answer; the scoring runs in a worker
+thread, so the event loop never blocks. Deterministic outputs
 (zero-drift rule 9): the MinHash permutations are fixed (keyed BLAKE2b),
 the rank is Jaccard descending with a chunk_id ascending tiebreak, and
 rows are ``{chunk_id, score, source}`` with ``k`` defaulting to 10.
@@ -21,6 +22,7 @@ it is (nothing duplicated).
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 from itertools import pairwise
 from typing import TYPE_CHECKING
@@ -110,6 +112,46 @@ def _success(result: list[Row], truncated: bool) -> dict[str, object]:
     }
 
 
+def _rank_similar(seed_text: str, texts: dict[str, str], sources: dict[str, str]) -> list[Row]:
+    """Score every chunk against the seed. CPU-bound: run in a thread."""
+    seed_signature = signature(seed_text)
+    ranked: list[Row] = []
+    for chunk_id_value, text in texts.items():
+        score = similarity(seed_signature, signature(text))
+        if score <= 0.0:
+            continue
+        ranked.append(
+            {
+                "chunk_id": chunk_id_value,
+                "score": round(score, _ROUND),
+                "source": sources[chunk_id_value],
+            }
+        )
+    ranked.sort(key=_rank_key)
+    return ranked
+
+
+def _rank_duplicates(texts: dict[str, str], sources: dict[str, str]) -> list[Row]:
+    """Sign each chunk, score LSH pairs, keep best overlaps. Run in a thread."""
+    signatures = {chunk_id_value: signature(text) for chunk_id_value, text in texts.items()}
+    best: dict[str, float] = {}
+    for first, second in _candidate_pairs(signatures):
+        score = similarity(signatures[first], signatures[second])
+        best[first] = max(best.get(first, 0.0), score)
+        best[second] = max(best.get(second, 0.0), score)
+    ranked = [
+        {
+            "chunk_id": chunk_id_value,
+            "score": round(score, _ROUND),
+            "source": sources[chunk_id_value],
+        }
+        for chunk_id_value, score in best.items()
+        if score > 0.0
+    ]
+    ranked.sort(key=_rank_key)
+    return ranked
+
+
 async def lexical_similar(
     pg_pool: asyncpg.Pool,
     chunk_id: str,
@@ -140,20 +182,7 @@ async def lexical_similar(
     seed_text = texts.pop(seed_id, None)
     if seed_text is None:
         return _abstain(truncated)
-    seed_signature = signature(seed_text)
-    ranked: list[Row] = []
-    for chunk_id_value, text in texts.items():
-        score = similarity(seed_signature, signature(text))
-        if score <= 0.0:
-            continue
-        ranked.append(
-            {
-                "chunk_id": chunk_id_value,
-                "score": round(score, _ROUND),
-                "source": sources[chunk_id_value],
-            }
-        )
-    ranked.sort(key=_rank_key)
+    ranked = await asyncio.to_thread(_rank_similar, seed_text, texts, sources)
     return _success(ranked[:k], truncated)
 
 
@@ -175,27 +204,13 @@ async def lexical_duplicates(
         pg_pool, tenant_id=str(uuid_arg(tenant_id, "tenant_id")), limit=MAX_CHUNK_WINDOW
     )
     truncated = len(rows) >= MAX_CHUNK_WINDOW
-    signatures: dict[str, tuple[int, ...]] = {}
+    texts: dict[str, str] = {}
     sources: dict[str, str] = {}
     for row in rows:
         chunk_id_value = str(row["chunk_id"])
-        signatures[chunk_id_value] = signature(str(row.get("text", "")))
+        texts[chunk_id_value] = str(row.get("text", ""))
         sources[chunk_id_value] = str(row.get("source", ""))
-    best: dict[str, float] = {}
-    for first, second in _candidate_pairs(signatures):
-        score = similarity(signatures[first], signatures[second])
-        best[first] = max(best.get(first, 0.0), score)
-        best[second] = max(best.get(second, 0.0), score)
-    ranked = [
-        {
-            "chunk_id": chunk_id_value,
-            "score": round(score, _ROUND),
-            "source": sources[chunk_id_value],
-        }
-        for chunk_id_value, score in best.items()
-        if score > 0.0
-    ]
-    ranked.sort(key=_rank_key)
+    ranked = await asyncio.to_thread(_rank_duplicates, texts, sources)
     return _success(ranked[:k], truncated)
 
 
