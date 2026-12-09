@@ -1,21 +1,24 @@
 """Spec rows for the mechanical socket arms (pure data): one row per
-pool-and-call op (lazy import target, pool slot, strict coercion per
-parameter, issue #238 helpers). ``socket_ops`` builds the arms at import.
+pool-and-call op (lazy import, pool slot, strict coercion, issue #238).
 """
 
 from __future__ import annotations
 
 from corpus_kb.api._socket_rows_coding import CODING_SPECS, EVENTS_SPECS
+from corpus_kb.api._socket_rows_labeling import LABELING_SPECS
 from corpus_kb.api._socket_rows_query import QUERY_SPECS
 from corpus_kb.api._socket_rows_reingest import REINGEST_SPECS
-from corpus_kb.api._socket_specs import _INGEST_URL_OPTS, _Opt, _Spec
+from corpus_kb.api._socket_specs import (
+    _INGEST_URL_OPTS,
+    _INGEST_WALK_OPTS,
+    INGEST_RUNS_SPEC,
+    _Opt,
+    _Spec,
+)
 
-# Lazy-import targets for the spec rows (one short name per tool module).
 _INGEST = "corpus_kb.tools.ingest_tools"
 _INGEST_S = "corpus_kb.tools.ingest_surface_tools"
 _TOPICS = "corpus_kb.tools.topics_tools"
-_LABEL = "corpus_kb.tools.labeling_tools"
-_GOLD = "corpus_kb.tools.labeling_gold_tools"
 _CLASS = "corpus_kb.tools.classification_tools"
 _ANALYSIS = "corpus_kb.tools.analysis_tools"
 _STMT = "corpus_kb.tools.statements_tools"
@@ -48,14 +51,14 @@ _SPECS: dict[str, _Spec] = {
         "ingest_directory",
         pool_pos=1,
         positional=(_Opt("directory_path", "req"),),
-        opts=(_Opt("source_type", "raw"), _Opt("recursive", "bool", True), _Opt("validate", "str")),
+        opts=(*_INGEST_WALK_OPTS, _Opt("wait", "bool", True)),
     ),
     "ingest_url": _Spec(
         _INGEST,
         "ingest_url",
         pool_pos=1,
         positional=(_Opt("url", "req"),),
-        opts=_INGEST_URL_OPTS,
+        opts=(*_INGEST_URL_OPTS, _Opt("wait", "bool", True)),
     ),
     "ingest_status": _Spec(
         _INGEST_S, "ingest_status", opts=(_Opt("limit", "int", 20), _Opt("project_id", "str"))
@@ -69,14 +72,6 @@ _SPECS: dict[str, _Spec] = {
     "topics_build": _Spec(_TOPICS, "topics_build"),
     "topics_list": _Spec(_TOPICS, "topics_list", opts=(_Opt("limit", "int", 50),)),
     "topics_trends": _Spec(_TOPICS, "topics_trends", opts=(_Opt("bins", "int"),)),
-    "labeling_build": _Spec(_LABEL, "labeling_build"),
-    "labeling_list": _Spec(_LABEL, "labeling_list", opts=(_Opt("limit", "int", 50),)),
-    "labeling_lfs": _Spec(_LABEL, "labeling_lfs", opts=(_Opt("limit", "int", 50),)),
-    "labeling_gold_check": _Spec(
-        _GOLD,
-        "labeling_gold_check",
-        opts=(_Opt("gold_file", "sdef", ""), _Opt("confidence_level", "float", 0.95)),
-    ),
     "classification_build": _Spec(_CLASS, "classification_build", opts=(_Opt("seed_file", "str"),)),
     "classification_list": _Spec(_CLASS, "classification_list", opts=(_Opt("limit", "int", 50),)),
     "analysis_backfill_dates": _Spec(_ANALYSIS, "analysis_backfill_dates"),
@@ -279,6 +274,9 @@ _SPECS: dict[str, _Spec] = {
     ),
 }
 
+# Issue #716: the async run poll's spec lives in _socket_specs (line ceiling).
+_SPECS["ingest_run_status"] = INGEST_RUNS_SPEC
+_SPECS.update(LABELING_SPECS)
 _SPECS.update(CODING_SPECS)
 _SPECS.update(EVENTS_SPECS)
 _SPECS.update(REINGEST_SPECS)  # U3 (#202): split module keeps this file small

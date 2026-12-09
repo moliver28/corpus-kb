@@ -24,6 +24,7 @@ async def test_tool_signatures_unchanged() -> None:
             "source_type",
             "validate",
             "project_id",
+            "wait",
         },
         "ingest_text": {
             "text",
@@ -33,6 +34,7 @@ async def test_tool_signatures_unchanged() -> None:
             "tenant_id",
             "source",
             "validate",
+            "wait",
         },
         # W3A unification: recursive joined the signature (default True) so
         # the HTTP recursive flag rides the ONE shared directory walk.
@@ -45,6 +47,8 @@ async def test_tool_signatures_unchanged() -> None:
             "recursive",
             # Wave 4: the optional validation gate (off | advisory | enforce | calibrate).
             "validate",
+            # Issue #716: wait=false starts a background run; run-status polls.
+            "wait",
         },
         # W1B honesty wave: list_documents delegates to QueryHandler, so it
         # takes the same pagination + tenant arguments as the HTTP/socket

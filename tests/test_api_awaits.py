@@ -352,6 +352,7 @@ async def test_socket_ingest_url_awaits_tool(monkeypatch: Any) -> None:
         source_type: str | None = None,
         validate: str = "off",
         visibility: str | None = None,
+        wait: bool = True,
     ) -> dict[str, object]:
         seen.append((url, crawl))
         return {"status": "success", "handler": "ingest_url"}

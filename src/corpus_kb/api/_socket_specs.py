@@ -73,6 +73,23 @@ _INGEST_URL_OPTS = (
 )
 
 
+# The directory-walk arm's option list; wait rides every ingest arm (#716).
+_INGEST_WALK_OPTS = (
+    _Opt("source_type", "raw"),
+    _Opt("recursive", "bool", True),
+    _Opt("validate", "str"),
+)
+
+
+# The async ingest run poll (issue #716); pool slot 1, run_id positional.
+INGEST_RUNS_SPEC = _Spec(
+    "corpus_kb.tools.ingest_runs",
+    "ingest_run_status",
+    pool_pos=1,
+    positional=(_Opt("run_id", "req"),),
+)
+
+
 def _spec_arm(spec: _Spec) -> Arm:
     """Build one mechanical arm: lazy import, pool fetch, strict params."""
 

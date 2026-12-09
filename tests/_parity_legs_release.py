@@ -19,6 +19,60 @@ from _parity_legs import CV, RELEASE_ID, _mcp, _sock
 
 import corpus_kb.tools.release_tools as release_tools_module
 
+# Canned release payloads: the key sets each to_payload() return.
+_ASSESS = {
+    "status": "assessed",
+    "codebook_version_id": CV,
+    "profile": None,
+    "enforcement": "enforce",
+    "gate_results": [],
+    "required_gate_ids": [],
+    "required_failing": [],
+    "required_not_evaluable": [],
+    "all_required_pass_without_waivers": True,
+    "data_sufficiency": {},
+}
+_REQUEST = {
+    "status": "draft_candidate",
+    "release_id": RELEASE_ID,
+    "manifest_sha256": "abc",
+    "profile": None,
+}
+_REVIEW = {
+    "status": "review_packet",
+    "release_id": RELEASE_ID,
+    "release_state": "draft_candidate",
+    "profile": None,
+    "enforcement": "enforce",
+    "evidence": [],
+    "failing_gates": [],
+    "not_evaluable_gates": [],
+    "waived_gates": [],
+    "unmet_required_gates": [],
+    "next_actions": [],
+}
+_EXECUTE = {
+    "status": "released",
+    "release_id": RELEASE_ID,
+    "approver": "parity",
+    "enforcement": "enforce",
+    "unmet_required_gates": [],
+    "warnings": [],
+    "reason": None,
+}
+_STATUS = {
+    "status": "ok",
+    "codebook_version_id": CV,
+    "current_stage": "assess",
+    "release_state": "idle",
+    "blocking_criteria": [],
+    "recommended_next_action": "release assess",
+    "active_release": None,
+    "draft": None,
+    "pending_change_proposals": [],
+    "data_sufficiency": {},
+}
+
 
 def _release_leg(
     fn_name: str, http: str, body: dict[str, Any], mcp_args: dict[str, Any], **tool_kwargs: Any

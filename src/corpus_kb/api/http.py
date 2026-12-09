@@ -8,25 +8,23 @@ Every route is wrapped in ``@route_errors`` (api._body): ONE error path; a
 
 Route families (the Route order below is the original single-file order):
   api/routes_ingest.py         POST /api/ingest/{file,text,directory,url}
-                               GET /api/ingest/status  POST /api/ingest/reembed
-  api/routes_search.py         POST /api/search, /api/search/similar, lexical-similar,
-                               lexical-duplicates, /api/search/context, /api/verify,
-                               /api/query, /api/query/sql, /api/embed
+                               GET /api/ingest/status POST reembed
+                               GET /api/ingest/runs/{run_id}
+  api/routes_search.py         POST /api/search /similar /context /verify
+                               /api/query /sql /embed, lexical-similar/duplicates
   api/routes_ask.py            POST /api/ask
   api/routes_coding.py         POST /api/coding/* (seven routes)
   api/routes_meta.py           GET /api/documents, /api/entities, /api/versions,
                                /api/stats, /api/tables, /api/document-stats
-  api/routes_graph.py          POST /api/entities, /api/relations
-                               DELETE /api/documents/{doc_id}  POST /api/graph/{search,bfs}
-                               GET  /api/graph/relations/{entity_id}
+  api/routes_graph.py          POST /api/entities /relations
+                               DELETE /api/documents/{doc_id} /graph/{search,bfs}
+                               GET /api/graph/relations/{entity_id}
   api/routes_tags_metadata.py  POST /api/tags, /api/metadata  GET /api/metadata
                                POST+GET /api/documents/{doc_id}/tags
   api/research_http.py         research + release surfaces (U5/P7)
-  api/routes_topics.py         POST /api/topics/build  GET /api/topics
-                               POST /api/topics/trends
-  api/routes_labeling.py       POST /api/labeling/build  GET /api/labeling
-                               GET  /api/labeling/lfs
-                               POST /api/labeling/triage  POST /api/labeling/gold-check
+  api/routes_topics.py         POST /api/topics/{build,trends}  GET /api/topics
+  api/routes_labeling.py       POST /api/labeling/{build,triage,gold-check}
+                               GET  /api/labeling /lfs
   api/routes_classification.py POST /api/classification/build  GET /api/classification
   api/routes_analysis.py       POST /api/analysis/backfill-dates  POST /api/analyze
   api/routes_analysis_methods.py  POST /api/analysis/{select-method, keyphrases-extract,
@@ -45,6 +43,7 @@ from fastapi import FastAPI
 from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import BaseRoute, Route
 
+from corpus_kb.api._ingest_async import ingest_run_status_route
 from corpus_kb.api.research_http import research_routes
 from corpus_kb.api.routes_analysis import (
     analysis_backfill_dates_route,
@@ -199,6 +198,7 @@ def create_http_app() -> FastAPI:
         # UI SPA Task 5a (B3): the browser upload front door (multipart).
         Route("/api/ingest/upload", ingest_upload_route, methods=["POST"]),
         # Stage-5 ingest front door: status + reembed surfaces.
+        Route("/api/ingest/runs/{run_id}", ingest_run_status_route, methods=["GET"]),
         Route("/api/ingest/status", ingest_status_route, methods=["GET"]),
         Route("/api/ingest/reembed", ingest_reembed_route, methods=["POST"]),
         # U3 (#202): the bulk re-embed front door for model switches.

@@ -15,6 +15,12 @@ from corpus_kb.api._body import opt_bool, opt_float, opt_int, opt_str
 
 
 async def _ingest_file(params: dict[str, Any], tenant_id: str) -> dict[str, Any]:
+    if not opt_bool(params.get("wait"), True):
+        # Async run (issue #716): the fast path lives with the HTTP one.
+        from corpus_kb.api._ingest_async import async_ingest_file
+        from corpus_kb.api.research_http import research_pool
+
+        return await async_ingest_file(params, await research_pool(), tenant_id=tenant_id)
     from corpus_kb.domain.models import IngestFileCommand
     from corpus_kb.handlers.command_handler import get_command_handler
 
@@ -29,6 +35,12 @@ async def _ingest_file(params: dict[str, Any], tenant_id: str) -> dict[str, Any]
 
 
 async def _ingest_text(params: dict[str, Any], tenant_id: str) -> dict[str, Any]:
+    if not opt_bool(params.get("wait"), True):
+        # Async run (issue #716): the fast path lives with the HTTP one.
+        from corpus_kb.api._ingest_async import async_ingest_text
+        from corpus_kb.api.research_http import research_pool
+
+        return await async_ingest_text(params, await research_pool(), tenant_id=tenant_id)
     from corpus_kb.domain.models import IngestTextCommand
     from corpus_kb.handlers.command_handler import get_command_handler
 

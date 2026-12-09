@@ -123,9 +123,7 @@ SURFACES: tuple[Surface, ...] = (
         name="research-cycle",
         cli_path="research cycle",
         mcp_tool="research_cycle",
-        description=(
-            "Research cycle: the full pipeline with halt gates; promotion is human-gated."
-        ),
+        description="Research cycle: the full pipeline with halt gates; promotion is human-gated.",
         http_route="/api/research/cycle",
     ),
     # The narrated demo: every surface runs the same pipeline; the CLI
@@ -218,16 +216,20 @@ SURFACES: tuple[Surface, ...] = (
         description="Fetch (or crawl) a website and ingest its HTML pages.",
         http_route="/api/ingest/url",
     ),
-    # Multipart upload (ruling 4a): the HTTP wire shape stays multipart;
-    # F3b adds the socket method over the SAME ingest_upload handler.
+    # Issue #716 async runs: poll one accepted run; runs live in server memory.
+    Surface(
+        name="ingest-run-status",
+        cli_path="ingest-run-status",
+        mcp_tool="ingest_run_status",
+        description="Read one async ingest run: live state plus the final envelope.",
+        http_route="/api/ingest/runs/{run_id}",
+    ),
+    # Multipart upload (ruling 4a): HTTP wire shape multipart; F3b socket method.
     Surface(
         name="ingest-upload",
         cli_path="",
         mcp_tool="",
-        description=(
-            "Upload one file by multipart form (field name file); the receipt is the "
-            "standard file-ingest envelope."
-        ),
+        description="Upload one file by multipart form; the receipt is the standard envelope.",
         http_route="/api/ingest/upload",
         surfaces=("http", "socket"),
     ),
@@ -720,10 +722,7 @@ SURFACES: tuple[Surface, ...] = (
         name="events-summary",
         cli_path="events",
         mcp_tool="events_summary",
-        description=(
-            "Event counts by topic, latest notification id, checkpoints, dead letters, "
-            "recent ingest runs (read-only)."
-        ),
+        description="Event counts by topic, checkpoints, dead letters, runs (read-only).",
         http_route="/api/events/summary",
     ),
 )
@@ -854,6 +853,7 @@ SERVER_AUTO_APPROVE: tuple[str, ...] = (
     "get_metadata",
     "graph_neighbors",
     "graph_traverse",
+    "ingest_run_status",
     "ingest_status",
     "keyphrases_extract",
     "labeling_gold_check",

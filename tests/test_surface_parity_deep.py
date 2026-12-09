@@ -41,7 +41,6 @@ import numpy as np
 import pytest
 from _parity_legs import (
     _ASK,
-    _ASSESS,
     _CALIBRATE,
     _CODE_BATCH,
     _CODING,
@@ -49,7 +48,6 @@ from _parity_legs import (
     _DIR_PATH,
     _EMBED_CODEBOOK,
     _EVIDENCE,
-    _EXECUTE,
     _FILE_PATH,
     _GOLD_PATH,
     _INDUCTIVE,
@@ -60,13 +58,10 @@ from _parity_legs import (
     _QUEUE_ROW,
     _RELIABILITY,
     _REPORT,
-    _REQUEST,
-    _REVIEW,
     _REVIEWED,
     _ROUTE_QUESTION,
     _ROUTED_RESULT,
     _SATURATION,
-    _STATUS,
     _TRANSCRIPT,
     _UNCODED,
     _URL_HTML,
@@ -78,6 +73,7 @@ from _parity_legs import (
     TEXT_BODY,
     _shared_demo_load,
 )
+from _parity_legs_release import _ASSESS, _EXECUTE, _REQUEST, _REVIEW, _STATUS
 from starlette.testclient import TestClient
 
 import corpus_kb.analysis.nli_contract as nli_contract_module
