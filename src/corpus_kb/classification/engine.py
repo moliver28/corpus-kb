@@ -19,6 +19,8 @@ if TYPE_CHECKING:
     import asyncpg
 
 from corpus_kb.rag.vector_check import is_usable_vector
+from corpus_kb.storage.dialect import DUCKDB
+from corpus_kb.storage.gateway import SqlGateway, is_gateway
 from corpus_kb.storage.tenant_conn import tenant_connection
 
 __all__ = [
@@ -59,6 +61,17 @@ WHERE cv.tenant_id = $1::uuid
   ) > 0
 """
 
+# The DuckDB twin of the probe (no l2_distance there): the same W7
+# predicate, with the dialect's zero guard doing the all-zero test on
+# the FLOAT[k] list (the L2 norm via the inner product, W0-verified).
+_COUNT_SQL_DUCK = f"""
+SELECT count(*) FROM chunks_vectors cv
+WHERE cv.tenant_id = $1
+  AND cv.embedding IS NOT NULL
+  AND cv.degraded = FALSE
+  AND {DUCKDB.zero_vector_guard("cv.embedding")}
+"""
+
 _VECTOR_QUERY = f"""
 SELECT cv.chunk_id::text AS chunk_id, c.text, cv.embedding::text AS embedding
 FROM chunks_vectors cv
@@ -81,15 +94,18 @@ class StoredVector:
     vector: np.ndarray  # float32, the parsed halfvec
 
 
-async def usable_vector_count(pg_pool: asyncpg.Pool, tenant_id: str) -> int:
+async def usable_vector_count(pg_pool: asyncpg.Pool | SqlGateway, tenant_id: str) -> int:
     """How many stored vectors pass the W7 predicate for one tenant.
 
     The cheap probe behind the shared guard: the ops that never read the
     vectors (active learning, the EECS section) ask this instead, so a
-    degraded vector store answers honestly without a full read.
+    degraded vector store answers honestly without a full read. Each
+    backend counts with its own zero test: Postgres keeps the
+    l2_distance form; DuckDB gets the dialect's L2-norm guard.
     """
+    count_sql = _COUNT_SQL_DUCK if is_gateway(pg_pool) else _COUNT_SQL
     async with tenant_connection(pg_pool, tenant_id) as conn:
-        count = await conn.fetchval(_COUNT_SQL, tenant_id)
+        count = await conn.fetchval(count_sql, tenant_id)
         return int(count or 0)
 
 
