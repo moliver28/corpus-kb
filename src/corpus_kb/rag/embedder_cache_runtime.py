@@ -23,9 +23,11 @@ from __future__ import annotations
 import asyncio
 import logging
 import threading
+import time
 from collections.abc import Callable, Coroutine
 from typing import Any
 
+from corpus_kb.errors import DatabaseUnavailableError
 from corpus_kb.storage.gateway import PostgresGateway, SqlGateway
 
 logger = logging.getLogger(__name__)
@@ -39,6 +41,15 @@ CACHE_CALL_TIMEOUT_SECONDS = 120.0
 _CACHE_POOL_MIN = 0
 _CACHE_POOL_MAX = 2
 
+#: The breaker opens after this many straight cache-call failures and
+#: stops touching the store (issue #551). Fixed constants (K1: no
+#: config leaf).
+BREAKER_FAILURE_THRESHOLD = 3
+
+#: Seconds an open breaker waits before one half-open probe call may
+#: try the store again. A probe win closes it; a probe loss re-opens it.
+BREAKER_COOLDOWN_SECONDS = 60.0
+
 _LOOP: asyncio.AbstractEventLoop | None = None
 _LOOP_LOCK = threading.Lock()
 
@@ -51,6 +62,50 @@ def cache_loop() -> asyncio.AbstractEventLoop:
             _LOOP = asyncio.new_event_loop()
             threading.Thread(target=_LOOP.run_forever, name="embedding-cache", daemon=True).start()
         return _LOOP
+
+
+class _Breaker:
+    """A small breaker for the cache store (issue #551).
+
+    Straight cache failures open it: it then refuses calls without
+    touching the store. After the cooldown one half-open probe call
+    decides: a probe win closes the breaker, a probe loss re-opens it.
+    One success resets the failure count. Calls arrive from worker
+    threads, so the state sits behind a lock.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._failures = 0
+        self._opened_at: float | None = None
+        self._probe = False
+
+    def allow(self) -> bool:
+        """True when a call may run; False refuses the call outright."""
+        with self._lock:
+            self._probe = False
+            if self._opened_at is None:
+                return True
+            if time.monotonic() - self._opened_at >= BREAKER_COOLDOWN_SECONDS:
+                self._probe = True  # one call decides; a loss re-opens
+                return True
+            return False
+
+    def record_success(self) -> None:
+        """Close the breaker and clear the count."""
+        with self._lock:
+            self._failures = 0
+            self._opened_at = None
+            self._probe = False
+
+    def record_failure(self) -> None:
+        """Count the failure; a threshold run (or a lost probe) opens it."""
+        with self._lock:
+            self._failures += 1
+            if self._probe or self._failures >= BREAKER_FAILURE_THRESHOLD:
+                self._opened_at = time.monotonic()
+                self._failures = 0
+            self._probe = False
 
 
 class CacheRuntime:
@@ -70,6 +125,7 @@ class CacheRuntime:
         self._own: SqlGateway | None = None
         self._own_lock = threading.Lock()
         self._own_error: str | None = None
+        self._breaker = _Breaker()
 
     def run(self, make_coro: Callable[[SqlGateway], Coroutine[Any, Any, Any]]) -> Any:
         """Run one cache coroutine to completion; raise on any failure.
@@ -78,11 +134,41 @@ class CacheRuntime:
         never touches the caller's shared pool. The coroutine object is
         built only after the pool is ready, so a skipped or failed
         preparation never leaks an un-awaited coroutine.
+
+        A call that outlives its bound is CANCELLED on the cache loop,
+        not left to burn the bound again (issue #551). Straight cache
+        failures arm a small breaker: after the threshold it refuses
+        calls without touching the store, one probe call after the
+        cooldown decides, and a refused call raises the typed
+        ``DatabaseUnavailableError``. The caller's degrade-to-miss
+        handling is unchanged.
         """
+        if not self._breaker.allow():
+            raise DatabaseUnavailableError(
+                "The embedding cache store keeps failing.",
+                remediation=(
+                    "Nothing to do. The cache is skipped, embeddings still compute, "
+                    "and the cache tries the store again soon."
+                ),
+            )
         loop = cache_loop()
-        gateway = self._ready_gateway(loop)
+        try:
+            gateway = self._ready_gateway(loop)
+        except Exception:
+            self._breaker.record_failure()
+            raise
         future = asyncio.run_coroutine_threadsafe(make_coro(gateway), loop)
-        return future.result(CACHE_CALL_TIMEOUT_SECONDS)
+        try:
+            result = future.result(CACHE_CALL_TIMEOUT_SECONDS)
+        except TimeoutError:
+            future.cancel()  # stop the wedged call on the cache loop
+            self._breaker.record_failure()
+            raise
+        except BaseException:
+            self._breaker.record_failure()
+            raise
+        self._breaker.record_success()
+        return result
 
     def _ready_gateway(self, loop: asyncio.AbstractEventLoop) -> SqlGateway:
         """Return the gateway this call must use, prepared for the loop."""
