@@ -7,6 +7,11 @@ embedding column). The verdict gate is the incidence coverage score,
 never a raw new-claim count (Heaps: counts never plateau). Thin data
 is an honest ``insufficient_data`` row, never a guess.
 
+Live-set policy for ``superseded_by`` (issue #635): superseded rows are
+EXCLUDED. The scan reads live atoms only, so a retired claim never
+inflates the richness counts. Pinned by
+``tests/test_statements_liveset_policy.py``.
+
 Scopes: the fetched universe, then per master-topology project
 (documents.project_id, migration 049; unlinked rows ride the explicit
 ``none`` bucket), then per claim template.
@@ -22,8 +27,9 @@ from . import saturation_report as report
 EmbedFn = Callable[[str], Awaitable[list[float] | None]]
 Row = dict[str, Any]
 
-# Deterministic scan: live atoms only, observed order, bounded like the
-# beliefs scan (2000). The LEFT JOIN carries the project lens.
+# Deterministic scan: live atoms only (the #635 live-set policy: superseded
+# rows are excluded at SQL), observed order, bounded like the beliefs scan
+# (2000). The LEFT JOIN carries the project lens.
 SATURATION_SQL = """
 SELECT s.statement_id::text, s.document_id::text, s.text,
        s.template_id, s.observed_at,

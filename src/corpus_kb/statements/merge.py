@@ -178,7 +178,10 @@ async def build_merge_plan(
                 )
     n_absorbed = len(absorbed_ids)
     note = "Dry run only. No rows changed."
-    note += " Write mode is refused until the live-set policy and the tau_dup re-fit land."
+    note += (
+        " Write mode is refused until the #635 (AM-08) live-set policy"
+        " and the #636 (AM-10) tau_dup re-fit land."
+    )
     if any(u["reason"] == "competing" for u in unresolved):
         note += " Run conflicts-scan on the competing pairs."
     if nli is None and len(pool) > 1:

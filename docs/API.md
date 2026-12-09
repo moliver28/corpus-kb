@@ -499,6 +499,12 @@ placeholder.
 | `/api/research/cycle` | POST | `research_cycle` | mode, `project_id`, `ingest_dir`, question, `codebook_version_id`, guide, approve, `halt_on`, `tenant_id` |
 | `/api/research/demo` | POST | `research_demo` | (no body) |
 
+The `/api/notebook/*` routes serve the research-notes console — the ask,
+evidence, uncoded, and overlap views of your coded corpus. The name
+"notebook" is a compatibility keepsake: the URL paths and tool names
+stay as shipped so callers do not break. Think "research notes", not
+"code notebook".
+
 The cycle and the demo are long-running and synchronous. One POST runs the
 whole pipeline and returns the receipt when it ends. This is the same call
 the CLI makes. The cycle's `codebook_promotion` gate stays hard-floored.

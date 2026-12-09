@@ -206,6 +206,8 @@
   "routeUseReading": "Use this reading",
   "routeSuggestionsTitle": "Suggested next questions",
   "routeSuggestionsHint": "Pick one to fill the box. Then press Route.",
+  "routeNextTitle": "Try next",
+  "routeNextHint": "The steps the router points at after this answer. Run them in a terminal.",
   "routeOverrideLabel": "Pick a method instead",
   "routeTopWhyLabel": "Why this method",
   "routeTraceSummary": "Mode {mode}. Threshold {threshold}. Margin {margin}.",

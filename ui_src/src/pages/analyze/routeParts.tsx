@@ -5,6 +5,7 @@ import { getOp } from "../../api/ops";
 import { strings } from "../../strings";
 import {
   manifestOpId,
+  routeNextMethods,
   routeNote,
   routeScores,
   routeSuggestions,
@@ -163,6 +164,35 @@ export function suggestionChips(
           <Button key={`${index}-${question}`} size="small" onClick={() => onPickQuestion(question)}>
             {question}
           </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The chosen method's next-step chain: one run command plus its why
+    per row (issue #432). A chip never sends; the commands are the
+    terminal steps the analyst runs outside the app. */
+export function nextMethodRows(envelope: RouteEnvelope): ReactNode {
+  const rows = routeNextMethods(envelope);
+  if (rows.length === 0) {
+    return null;
+  }
+  return (
+    <div className="ui-stack">
+      <strong>{strings.routeNextTitle}</strong>
+      <Typography.Text type="secondary">{strings.routeNextHint}</Typography.Text>
+      <div className="ui-stack">
+        {rows.map((row) => (
+          <div key={`${row.method_id}-${row.run}`} className="ui-actions">
+            <div>
+              <div>
+                {row.method_id} — {row.title}
+              </div>
+              <Typography.Text type="secondary">{row.why}</Typography.Text>
+              <Typography.Text code>{row.run}</Typography.Text>
+            </div>
+          </div>
         ))}
       </div>
     </div>

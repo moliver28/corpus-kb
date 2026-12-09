@@ -235,8 +235,11 @@ One click on the **Add** page (**Load sample knowledge**) or one command
 receipt lists every file and its chunk count. The folder ships with the
 repository; installed wheels report its absence with a fix.
 
-**Notebooks console**: with the `[notebook]` extra, the running server
-serves marimo notebooks at `/notebooks`. Three examples ship:
+**Notebooks console**: this is the research-notes console — the place to
+ask questions over your coded corpus and read cited notes. The name is a
+compatibility keepsake; the paths and tool names stay as shipped. With
+the `[notebook]` extra, the running server serves marimo notebooks at
+`/notebooks`. Three examples ship:
 topic exploration, a retrieval ablation (FTS vs vector vs RRF ranks),
 and an evaluation-report chart. The console is lazy: no extra or no
 folder logs one line, and the server runs on. See

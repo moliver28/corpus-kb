@@ -10,14 +10,16 @@ everyone else. Pick one; you can switch at any time.
 - [The terminal quickstart](#the-terminal-quickstart)
 - [Before you start: a database and an embedder](#before-you-start-a-database-and-an-embedder)
 - [Run the demo](#run-the-demo)
+- [Search and the graph](#search-and-the-graph)
 - [Your own transcripts](#your-own-transcripts)
 - [Where to go next](#where-to-go-next)
 
 ## The browser path
 
 The browser app is built once from `ui_src/`. Install the package, then
-build the app (Node 24 and pnpm are build-time tools only), then run two
-commands:
+build the app (Node 24 — get it from
+[nodejs.org](https://nodejs.org/en/download) — and pnpm are build-time
+tools only), then run two commands:
 
 ```bash
 pip install -e .
@@ -82,11 +84,11 @@ command. Each command says what it does and what success looks like.
    ollama pull qwen3-embedding:4b
    ```
 
-   The bundled schema stores `halfvec(2560)` vectors. `qwen3-embedding:4b`
-   (2560 dimensions) matches it. Another model width needs a schema
-   migration first. The ingest guard and `corpus-kb doctor` catch a
-   mismatch and print the fix. The model↔schema matrix is in
-   [ADMIN.md](ADMIN.md).
+   Any qwen3 embedding model works. The width is picked automatically:
+   setup builds the store at the configured `embedding.dimensions`, and
+   the embedder asks the model for that width. A mismatch with an
+   already-built store is caught at boot; `corpus-kb doctor` prints the
+   fix. The model↔schema matrix is in [ADMIN.md](ADMIN.md).
 
 6. Start the server.
 
@@ -94,18 +96,25 @@ command. Each command says what it does and what success looks like.
    corpus-kb start --transport http --port 8010
    ```
 
-7. Ingest one file from another terminal.
+7. Ingest the demo corpus from another terminal.
+
+   The repo ships a two-interview demo corpus under `docs/demo-corpus/`.
+   Ingest it through the standard pipeline:
 
    ```bash
    curl -X POST http://localhost:8010/api/ingest/file \
      -H "Content-Type: application/json" \
-     -d '{"file_path": "src/corpus_kb/server_wiring.py"}'
+     -d '{"file_path": "docs/demo-corpus/interview_eastside.txt"}'
    ```
+
+   Prefer one guided command? Stop here and run `corpus-kb research demo`.
+   It ingests the same corpus, then codes it, reviews it, and answers one
+   cited question (~5 minutes).
 
 8. Search it.
 
    ```bash
-   corpus-kb search "how does startup work"
+   corpus-kb search "transportation food access"
    ```
 
    Success: ranked scored results. Add `--json` for the machine
@@ -141,14 +150,21 @@ your machine:
   [INSTALL.md step 2](INSTALL.md) (on Postgres 15+ the `GRANT CREATE ON
   SCHEMA public` line is required).
 
-**2. A research-grade embedder.** Research embeddings require at least
-1024 dimensions. The shipped `qwen3-embedding:4b` (2560) qualifies: the
-pipeline MRL-slices it to the research width, never padding. Pull it and
-point the config at it:
+**2. A research-grade embedder.** Any qwen3 embedding model works. The
+width is picked automatically: setup builds the store at the configured
+`embedding.dimensions`, and the embedder asks the model for that width
+(qwen3 models are trained to answer an exact-width request). The default
+`qwen3-embedding:4b` matches the default width, so the common path needs
+no config edit. The research pipeline needs models of 1024 dimensions or
+more; every qwen3 embedding model qualifies. Pull the default:
 
 ```bash
 ollama pull qwen3-embedding:4b
 ```
+
+Switch models? Set `embedding.dimensions` to the new model's width
+before setup, or let `corpus-kb doctor` name the fix when the pair
+disagrees. The model↔schema matrix is in [ADMIN.md](ADMIN.md).
 
 `corpus-kb doctor` reports the embedder config status with the exact fix
 when something is off. It also counts degraded (zero-vector) chunks and
@@ -169,6 +185,23 @@ corpus-kb research demo
 With the database and embedder from the previous section in place, no other
 arguments are needed. Re-runs are safe: file and text hashes make
 already-ingested files no-ops.
+
+## Search and the graph
+
+Two views answer questions after you ingest. Both are read-only.
+
+**Search** finds passages. You type words; you get ranked text with
+scores. Search mixes two signals. A word match is exact. A meaning match
+finds rewords. Search runs in the browser app on the Ask page, in the
+terminal with `corpus-kb search`, and through the MCP tools.
+
+**The graph** shows claims as a map. An entity — a person, a place, an
+idea — is a node. A stated link between two entities is an edge. From
+one node you can walk outward: person → linked → place. The walk visits
+near nodes first. You never write a query by hand; the tools build it.
+The graph answers "who is connected to what". Search answers "where is
+this said". Browser pages and details: [UI.md](UI.md) and
+[FEATURES.md](FEATURES.md).
 
 ## Your own transcripts
 

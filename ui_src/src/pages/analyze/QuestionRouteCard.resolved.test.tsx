@@ -133,4 +133,27 @@ describe("QuestionRouteCard", () => {
     expect(box.value).toBe("How do thresholds split review from merge?");
     expect(routeCalls().length).toBe(1);
   });
+
+  it("renders the next-step chain rows the envelope carries", async () => {
+    const withNext: Record<string, unknown> = {
+      ...RESOLVED,
+      next_methods: [
+        {
+          method_id: "05",
+          title: "Cluster structure inspector",
+          why: "The screening step feeds the cluster inspector.",
+          run: "corpus-kb clusters-inspect",
+        },
+      ],
+    };
+    stubBoth(withNext);
+    render(<QuestionRouteCard onRunMethod={vi.fn()} />, { wrapper: makeWrapper(false) });
+    await ask("How do I find duplicate records in my corpus?");
+    expect(await screen.findByText(strings.routeNextTitle)).toBeTruthy();
+    expect(screen.getByText(strings.routeNextHint)).toBeTruthy();
+    // The run command rides its own code node; the why rides a
+    // secondary text node.
+    expect(screen.getByText("corpus-kb clusters-inspect")).toBeTruthy();
+    expect(screen.getByText("The screening step feeds the cluster inspector.")).toBeTruthy();
+  });
 });

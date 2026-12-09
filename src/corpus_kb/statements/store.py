@@ -5,6 +5,13 @@ One SQL surface for both gateways (the DuckDB gateway translates the
 read paths for the two catalogue ops. Statements are never updated in
 place — the W3 cascade supersedes them by writing ``superseded_by``.
 Row tuples are built by ``atomize.statement_row`` (pure, no SQL).
+
+Live-set policy for ``superseded_by`` (issue #635): both read paths
+show superseded rows WITH their state. A superseded row stays in the
+page, and its ``superseded_by`` column carries the superseding row's
+id, so callers filter or group as they need. No read path here hides
+a superseded row, and none treats one as live: the column is the
+state marker. Pinned by ``tests/test_statements_liveset_policy.py``.
 """
 
 from __future__ import annotations
@@ -31,6 +38,8 @@ RETURNING statement_id
 """
 
 LIST_SQL = """
+-- Live-set policy (#635): SHOW-WITH-STATE — superseded rows stay in the
+-- page and carry their supersede state; nothing is hidden or reordered.
 SELECT statement_id::text, chunk_id::text, document_id::text, statement_hash,
        text, template_id, template_version, start_char, end_char, entities,
        exchange_id, valid_at, observed_at, confidence, superseded_by::text, metadata
@@ -43,6 +52,8 @@ LIMIT $4
 """
 
 TIMELINE_SQL = """
+-- Live-set policy (#635): SHOW-WITH-STATE — the history view keeps
+-- superseded rows and carries the supersede state on every row.
 SELECT statement_id::text, chunk_id::text, document_id::text, statement_hash,
        text, template_id, template_version, entities,
        exchange_id, valid_at, observed_at, confidence, superseded_by::text, metadata
