@@ -1,15 +1,15 @@
 """The codify command group: chunk coding over the coding ops (issue #354).
 
 Every command picks its study like the rest of the plugin (4-step
-selection), reaps idle servers, and turns the study server up, then
-sends ONE coding op through the op runner. ``codify cells`` builds the
-next cells file from read-only SQL instead (see ``codify_cells``).
+selection), reaps idle servers, and turns the study server up, then sends
+ONE coding op through the op runner. ``codify cells`` builds the next
+cells file from read-only SQL instead (see ``codify_cells``).
 
-The paradigm gate: ``codify provision`` records the study's paradigm,
-and ``reliability`` refuses for any study whose paradigm is not
-``codebook`` BEFORE it touches a server. Reflexive thematic analysis
-rejects inter-coder reliability: coders are expected to differ, so an
-alpha or kappa would hide that, not prove quality.
+The paradigm gate: ``codify provision`` records the study's paradigm, and
+``reliability`` refuses for any study whose paradigm is not ``codebook``
+before it touches a server. Reflexive thematic analysis rejects inter-coder
+reliability: coders are expected to differ, so an alpha or kappa would
+hide that, not prove quality.
 
 Stdlib only.
 """
@@ -57,8 +57,7 @@ def _validated_bands(raw: str) -> str:
         bands = json.loads(raw)
     except ValueError as exc:
         raise codify_common.CodifyError(
-            1,
-            '--bands must be a JSON object with the keys high, mid, low, '
+            1, '--bands must be a JSON object with the keys high, mid, low, '
             'like {"high":0.9,"mid":0.7,"low":0.5}.',
         ) from exc
     if not isinstance(bands, dict) or not bands:
@@ -68,10 +67,8 @@ def _validated_bands(raw: str) -> str:
     unknown = sorted(set(bands) - set(BAND_KEYS))
     if unknown:
         raise codify_common.CodifyError(
-            1,
-            "--bands accepts only the keys high, mid, low. Unknown: "
-            + ", ".join(unknown)
-            + ".",
+            1, "--bands accepts only the keys high, mid, low. Unknown: "
+            + ", ".join(unknown) + ".",
         )
     for key in sorted(bands):
         value = bands[key]
@@ -122,6 +119,9 @@ def cmd_codify_load_codebook(args) -> int:
     codify_common.parse_json(text, args.file)
     envelope = codify_common.send(cli, "coding_embed_codebook", [], study, json_blob=text)
     if envelope.get("status") != "success":
+        if envelope.get("error_type") == "embedding_degraded" or envelope.get("retryable"):
+            print("The embedder is down. Start Ollama, then run the command again.")
+            return 2
         print(f"not ok: the engine refused the codebook for '{slug}'.")
         print(json.dumps(envelope, indent=2, default=str)[:2000])
         return 1
@@ -293,9 +293,7 @@ def cmd_codify_export(args) -> int:
 def cmd_codify_cells(args) -> int:
     """Build the next cells file: uncoded chunks with up to five candidates."""
     _cli, slug, study = study_commands.scoped_study(args.study_slug)
-    return codify_cells.build_cells_file(
-        slug, study, args.coder, args.limit, args.out
-    )
+    return codify_cells.build_cells_file(slug, study, args.coder, args.limit, args.out)
 
 
 CODIFY_HANDLERS = {

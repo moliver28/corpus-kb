@@ -51,6 +51,19 @@ _UNAVAILABLE_REASON = "classification tables absent (migration 029 not applied)"
 _UNAVAILABLE_REMEDY = "run corpus-kb setup"
 
 
+def _zero_vector_build() -> dict[str, object]:
+    """The honest degraded envelope (build keys) for an empty vector pool."""
+    return {
+        "status": "unavailable",
+        "reason": engine.ZERO_VECTOR_REASON,
+        "remedy": engine.ZERO_VECTOR_REMEDY,
+        "prediction_count": 0,
+        "class_count": 0,
+        "review_count": 0,
+        "params": {},
+    }
+
+
 def _disabled_build() -> dict[str, object]:
     """The honest no-op envelope (build keys) for the dormant default."""
     return {
@@ -144,6 +157,11 @@ async def classification_build(
             f"The seed set holds {len(seed_set.classes)} class; classification needs at least 2."
         )
     vectors = await engine.read_stored_vectors(pg_pool, tenant_id)
+    # W8-4 guard: the fit consumes stored vectors, so an empty usable pool
+    # (every vector missing, degraded, or zero) must refuse before the fit
+    # blames the seed file for the degraded world.
+    if engine.zero_vector_guard(len(vectors)) is not None:
+        return _zero_vector_build()
     try:
         features, labels = seeds.resolve(seed_set, vectors)
     except ValueError as exc:

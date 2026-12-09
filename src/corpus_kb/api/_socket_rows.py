@@ -6,6 +6,7 @@ parameter, issue #238 helpers). ``socket_ops`` builds the arms at import.
 from __future__ import annotations
 
 from corpus_kb.api._socket_rows_coding import CODING_SPECS, EVENTS_SPECS
+from corpus_kb.api._socket_rows_query import QUERY_SPECS
 from corpus_kb.api._socket_rows_reingest import REINGEST_SPECS
 from corpus_kb.api._socket_specs import _INGEST_URL_OPTS, _Opt, _Spec
 
@@ -245,11 +246,7 @@ _SPECS: dict[str, _Spec] = {
         positional=(_Opt("query", "sdef", ""),),
         opts=(_Opt("k", "int", 5), _Opt("context_chunks", "int", 2)),
     ),
-    "get_document_tags": _Spec(
-        _TAG,
-        "get_document_tags",
-        positional=(_Opt("doc_id", "req"),),
-    ),
+    "get_document_tags": _Spec(_TAG, "get_document_tags", positional=(_Opt("doc_id", "req"),)),
     "get_metadata": _Spec(_TAG, "get_metadata", opts=(_Opt("key", "str"), _Opt("doc_id", "raw"))),
     "get_entity_relations": _Spec(
         _GRAPH,
@@ -285,3 +282,4 @@ _SPECS: dict[str, _Spec] = {
 _SPECS.update(CODING_SPECS)
 _SPECS.update(EVENTS_SPECS)
 _SPECS.update(REINGEST_SPECS)  # U3 (#202): split module keeps this file small
+_SPECS.update(QUERY_SPECS)  # degraded-mode W3: the lexical read pair

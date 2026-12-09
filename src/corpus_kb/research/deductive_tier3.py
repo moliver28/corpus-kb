@@ -42,13 +42,14 @@ def _uncertainty_settings(cfg: dict[str, Any] | None) -> dict[str, Any]:
     Read from the loaded config with the same fallback pattern the conflict
     ops use; ``tier3_enabled`` defaults to False, so the deductive engine
     keeps its documented deterministic no-LLM contract until the owner
-    turns escalation on.
+    turns escalation on. The URL is the declared ``llm.base_url`` leaf (W9b-1).
     """
     section = mapping_section(mapping_section(cfg if cfg else {}, "coding"), "uncertainty")
+    llm = mapping_section(cfg if cfg else {}, "llm")
     return {
         "tier3_enabled": bool(section.get("tier3_enabled", False)),
         "model": str(section.get("model") or "qwen3:4b"),
-        "base_url": str(section.get("base_url") or "http://localhost:11434"),
+        "base_url": str(llm.get("base_url") or "http://localhost:11434"),
     }
 
 

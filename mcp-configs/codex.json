@@ -46,6 +46,8 @@
         "labeling_list",
         "labeling_triage",
         "lexical_classify",
+        "lexical_duplicates",
+        "lexical_similar",
         "list_documents",
         "models_list",
         "neighbors_classify",

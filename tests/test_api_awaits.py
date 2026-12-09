@@ -142,7 +142,9 @@ class _Dump:
     def __init__(self, payload: dict[str, object]) -> None:
         self._payload = payload
 
-    def model_dump(self, mode: str = "python") -> dict[str, object]:
+    def model_dump(self, mode: str = "python", **kwargs: object) -> dict[str, object]:
+        # The W10 verify arm serializes with mode="json", exclude_none=True;
+        # the fake must accept the real pydantic keyword set.
         return dict(self._payload)
 
 

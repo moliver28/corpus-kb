@@ -16,7 +16,9 @@ from uuid import UUID
 if TYPE_CHECKING:
     import asyncpg
 
+from corpus_kb.dimensions import RESEARCH_EMBEDDING_DIMENSIONS
 from corpus_kb.projections.research._embed import _parse_pg_vector
+from corpus_kb.rag.vector_check import is_usable_vector
 from corpus_kb.storage.gateway import SqlConn, SqlGateway
 
 
@@ -80,19 +82,32 @@ async def load_unit_views(
     conn: SqlConn, tenant_id: UUID, project_id: UUID | None
 ) -> list[UnitViews]:
     rows = await conn.fetch(_UNIT_VIEW_SQL, str(tenant_id), str(project_id) if project_id else None)
-    return [
-        UnitViews(
-            unit_id=int(row["unit_id"]),
-            answer=_vecs(row["a_vec"]),
-            qa=_vecs(row["qa_vec"]),
-            question=_vecs(row["q_vec"]),
-            stance=row["stance"],
-            term_origin=row["term_origin"],
-            source_type=row["source_type"],
-            text=row["text"],
+    views: list[UnitViews] = []
+    for row in rows:
+        answer = _vecs(row["a_vec"])
+        qa = _vecs(row["qa_vec"])
+        # Zero vectors fail is_usable_vector and drop like NULL rows do.
+        usable = is_usable_vector(answer, RESEARCH_EMBEDDING_DIMENSIONS) and is_usable_vector(
+            qa, RESEARCH_EMBEDDING_DIMENSIONS
         )
-        for row in rows
-    ]
+        if not usable:
+            continue
+        question = _vecs(row["q_vec"])
+        if question and not is_usable_vector(question, RESEARCH_EMBEDDING_DIMENSIONS):
+            question = []  # a zero optional view counts as absent, like NULL
+        views.append(
+            UnitViews(
+                unit_id=int(row["unit_id"]),
+                answer=answer,
+                qa=qa,
+                question=question,
+                stance=row["stance"],
+                term_origin=row["term_origin"],
+                source_type=row["source_type"],
+                text=row["text"],
+            )
+        )
+    return views
 
 
 async def load_codes(
@@ -129,12 +144,74 @@ async def load_gold_views(
     if not refs:
         return []
     rows = await conn.fetch(_GOLD_VIEW_SQL, str(tenant_id), refs)
-    return [
-        (
-            _vecs(r["a_vec"]),
-            _vecs(r["qa_vec"]),
-            _vecs(r["q_vec"]),
-            str(r["source_type"]),
+    gold: list[tuple[list[float], list[float], list[float], str]] = []
+    for r in rows:
+        answer = _vecs(r["a_vec"])
+        qa = _vecs(r["qa_vec"])
+        # Zero vectors fail is_usable_vector and drop like NULL rows do.
+        usable = is_usable_vector(answer, RESEARCH_EMBEDDING_DIMENSIONS) and is_usable_vector(
+            qa, RESEARCH_EMBEDDING_DIMENSIONS
         )
-        for r in rows
-    ]
+        if not usable:
+            continue
+        question = _vecs(r["q_vec"])
+        if question and not is_usable_vector(question, RESEARCH_EMBEDDING_DIMENSIONS):
+            question = []  # a zero optional view counts as absent, like NULL
+        gold.append((answer, qa, question, str(r["source_type"])))
+    return gold
+
+
+def _ids_member(duck: bool, idx: str, column: str) -> str:
+    """The id-set membership predicate per dialect (ANY vs list_contains)."""
+    if duck:
+        return f"list_contains({idx}::BIGINT[], {column})"
+    return f"{column} = ANY({idx}::bigint[])"
+
+
+async def load_unit_views_by_ids(
+    conn: Any, tenant_id: UUID, unit_ids: list[int], duck: bool = False
+) -> dict[int, tuple[list[float], list[float], list[float]]]:
+    """A/QA/Q view vectors for specific units (promotion re-derivation input).
+
+    The three-view SQL of this module filtered to given unit ids; units
+    with incomplete (NULL or zero) views are omitted from the result.
+    """
+    if not unit_ids:
+        return {}
+    rows = await conn.fetch(
+        f"""
+        SELECT u.unit_id, u.embedding AS a_vec, x.embedding AS qa_vec,
+               q.embedding AS q_vec
+        FROM research_units u
+        JOIN research_exchanges x
+          ON x.exchange_id = u.exchange_id AND x.tenant_id = u.tenant_id
+            LEFT JOIN LATERAL (
+                SELECT embedding FROM research_units
+                WHERE exchange_id = u.exchange_id AND tenant_id = u.tenant_id
+                  AND role_in_exchange IN ('question', 'main_question')
+                  AND embedding IS NOT NULL
+                ORDER BY seq LIMIT 1
+            ) q ON TRUE
+            WHERE u.tenant_id = $1 AND {_ids_member(duck, "$2", "u.unit_id")}
+              AND u.embedding IS NOT NULL AND x.embedding IS NOT NULL
+        """,
+        str(tenant_id),
+        unit_ids,
+    )
+    result: dict[int, tuple[list[float], list[float], list[float]]] = {}
+    for row in rows:
+        a_vec = _parse_pg_vector(row["a_vec"]) if row["a_vec"] else None
+        qa_vec = _parse_pg_vector(row["qa_vec"]) if row["qa_vec"] else None
+        q_vec = _parse_pg_vector(row["q_vec"]) if row["q_vec"] else None
+        # Zero vectors fail is_usable_vector and drop like NULL views do.
+        # (No width test: the fixed-width embedding column pins the width.)
+        if (
+            a_vec
+            and is_usable_vector(a_vec)
+            and qa_vec
+            and is_usable_vector(qa_vec)
+            and q_vec
+            and is_usable_vector(q_vec)
+        ):
+            result[int(row["unit_id"])] = (a_vec, qa_vec, q_vec)
+    return result

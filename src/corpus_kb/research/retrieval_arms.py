@@ -42,14 +42,20 @@ from corpus_kb.research.retrieval_settings import (
 # the index cast and the query probe share the research width constant.
 _HALFVEC = f"::halfvec({RESEARCH_EMBEDDING_DIMENSIONS})"
 
+# Zero-vector guard (Wave 7): a zero embedding fails is_usable_vector, so
+# the dense arm and the selectivity probe exclude it like a NULL row. The
+# l2-over-vector-cast literal is the migration-022 exact-zero test.
+_ZERO_LITERAL = "[" + ",".join(["0"] * RESEARCH_EMBEDDING_DIMENSIONS) + "]"
+
 # U21: paired-count selectivity probe, same join shape + parameter
 # numbering as the dense arms ($1 tenant, $2 project, filters $3+).
-_COUNT_SQL = """
+_COUNT_SQL = f"""
 SELECT count(*)::float8 AS total,
-       count(*) FILTER (WHERE TRUE {filters})::float8 AS matched
-FROM {table}
-{joins}
-WHERE {al}.tenant_id = $1 AND d.project_id = $2 AND {al}.embedding IS NOT NULL
+       count(*) FILTER (WHERE TRUE {{filters}})::float8 AS matched
+FROM {{table}}
+{{joins}}
+WHERE {{al}}.tenant_id = $1 AND d.project_id = $2 AND {{al}}.embedding IS NOT NULL
+  AND l2_distance({{al}}.embedding::vector, '{_ZERO_LITERAL}'::vector) > 0
 """
 
 # Identity of a retrieval child: uuid5 over a fixed namespace, so chunk ids
@@ -118,7 +124,8 @@ async def _child_arms(
                 FROM {grain.table}
                 {grain.joins}
                 WHERE {grain.alias}.tenant_id = $1 AND d.project_id = $2
-                  AND {grain.embedding} IS NOT NULL{filters}
+                  AND {grain.embedding} IS NOT NULL
+                  AND l2_distance({grain.embedding}::vector, '{_ZERO_LITERAL}'::vector) > 0{filters}
                 {inner}
             )
             SELECT {grain.outer_cols},

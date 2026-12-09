@@ -49,6 +49,15 @@ _REUSE_BY_PROVIDER: dict[str, str] = {
     "extra": "imported when the feature runs",
 }
 
+#: The W4 Ollama class per model-family kind (degraded program). A kind
+#: outside the map binds no class; the class rows are the table's
+#: machine-readable answer for "which class does this model serve".
+_CLASS_BY_MODEL_KIND: dict[str, str | None] = {
+    "embedding": "embed",
+    "llm": "generate",
+    "reranker": "rerank",
+}
+
 
 def _model_probe(spec: ModelSpec) -> ProbeFn:
     """The probe for one registry row, per provider (call-time imports)."""
@@ -91,6 +100,8 @@ def _model_rows() -> tuple[Row, ...]:
                 owner="W1-d",
                 required=spec.id in _REGISTRY_REQUIRED,
                 hint=f"run: corpus-kb models pull {spec.id}",
+                ollama_class=_CLASS_BY_MODEL_KIND.get(spec.kind),
+                needs_vectors=None,
             )
         )
     return tuple(rows)

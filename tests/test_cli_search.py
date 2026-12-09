@@ -322,10 +322,17 @@ def test_search_context_corpus_error_exits_one(monkeypatch: pytest.MonkeyPatch) 
 
 def test_search_read_helps_document_exit_codes() -> None:
     ansi = re.compile(r"\x1b\[[0-9;]*m")
-    for command in ("search-similar", "search-context"):
+
+    def flat_help(command: str) -> str:
         result = runner.invoke(app, [command, "--help"])
         assert result.exit_code == 0
-        flat = " ".join(ansi.sub("", result.output).split())
-        assert "0 answered" in flat
-        assert "1 failed" in flat
-        assert "3 the database is unreachable" in flat
+        return " ".join(ansi.sub("", result.output).split())
+
+    similar = flat_help("search-similar")
+    assert "0 answered" in similar
+    assert "1 failed" in similar
+    assert "3 not available (a seed chunk with no usable vector)" in similar
+    context = flat_help("search-context")
+    assert "0 answered" in context
+    assert "1 failed" in context
+    assert "3 the database is unreachable" in context

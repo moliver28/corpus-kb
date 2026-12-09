@@ -4,7 +4,8 @@
 Every check carries its name, level (OK, INFO, WARN, FAIL) and fix
 text; the config block carries the resolved values a client needs. On
 a DuckDB backend the Postgres check is INFO ("not used"), never a
-FAIL. The capability table adds NO key here (cross-program K2/F-4).
+FAIL. The capability block rides the ``capability`` key (degraded
+program W4-2; the K2/F-4 hold lifts now that F1 landed).
 """
 
 from __future__ import annotations
@@ -75,13 +76,16 @@ def doctor_json_report(
     conn_str: str,
     journey: list[Any] | None = None,
     master: list[Any] | None = None,
+    capability: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The machine-readable doctor report (issue #348).
 
     Every check carries its name, level (OK, INFO, WARN, FAIL) and fix
     text; the config block carries the resolved values a client needs, so
     clients stop parsing config.yaml or the text output. On a DuckDB
-    backend the Postgres check is INFO ("not used"), never a FAIL.
+    backend the Postgres check is INFO ("not used"), never a FAIL. The
+    ``capability`` key carries the W4 runtime block when the caller
+    built it; the caller passes it so the builder runs once.
     """
     backend = resolved_backend(config)
     if backend == "duckdb":
@@ -118,7 +122,10 @@ def doctor_json_report(
     for group in (research, storage, journey, master):
         for check in group or []:
             checks.append(_check_entry(check))
-    return {
+    report: dict[str, Any] = {
         "checks": checks,
         "config": _resolved_config_summary(config, conn_str),
     }
+    if capability is not None:
+        report["capability"] = capability
+    return report

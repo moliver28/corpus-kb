@@ -1,8 +1,7 @@
 """Embedders for Corpus-KB.
 
 OllamaEmbedder: calls a local Ollama instance, caching results in memory.
-PgmlEmbedder: calls PostgresML for in-database embeddings (the class
-lives in ``embedder_pgml.py``; this module re-exports it).
+PgmlEmbedder: PostgresML embeddings (re-exported from ``embedder_pgml.py``).
 FakeEmbedder: deterministic embedder for CI / degraded mode.
 
 On connection failure all embedders log a warning and return zero-vectors
@@ -54,16 +53,16 @@ DEFAULT_EMBEDDING_DIMENSIONS = EMBEDDING_DIMENSIONS
 EMBED_TIMEOUT_SECONDS = 120.0
 
 # Hard cap on the ``input`` array per /api/embed call (issue #468): one
-# giant batch can hold a worker far past any read timeout, because the read
-# bound is per received chunk and keep-alive bytes can reset it. The
+# giant batch can hold a worker far past any read timeout. The
 # ``embedding.max_batch_texts`` config key overrides this default.
 EMBED_MAX_BATCH_TEXTS = 32
 
-# Query-side instruction for instruction-tuned embedding models (e.g.
-# Qwen3-Embedding). Applied to QUERIES only — documents are embedded raw.
-# Todo 13's G1 ablation tunes the wording here, not at call sites.
-# BYTE-IDENTICAL CONTRACT: the text is cache-keyed (sha256 of the instructed
-# text); changing it invalidates every recorded fixture and cache entry.
+# QUERY-side embed wall clock (seconds, W9a-1): a query never waits on a
+# wedged backend for the ingest budget; rag/query_embed.py applies it.
+QUERY_EMBED_DEADLINE_SECONDS = 5.0
+
+# Query-side instruction for instruction-tuned models. QUERIES only —
+# documents embed raw; the wording is BYTE-IDENTICAL (cache-keyed).
 QUERY_INSTRUCTION_PREFIX = (
     "Instruct: Given a qualitative research query, retrieve relevant interview exchanges\nQuery: "
 )

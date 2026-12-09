@@ -7,9 +7,10 @@ import JsonViewer from "../../components/JsonViewer";
 import StatusBanner from "../../components/StatusBanner";
 import UnavailablePanel from "../../components/UnavailablePanel";
 import { getOp } from "../../api/ops";
+import { excludedCount, excludedReasons } from "../../api/degraded";
 import { useOp } from "../../hooks/useOp";
 import { strings } from "../../strings";
-import { isSearchEnvelope, excludedCount, scoreText, type SearchRow } from "./shapes";
+import { isSearchEnvelope, scoreText, type SearchRow } from "./shapes";
 
 const COLUMNS: ColumnsType<SearchRow> = [
   { title: strings.askColumnSource, dataIndex: "source", key: "source" },
@@ -48,17 +49,22 @@ export default function SearchCard() {
     } else if (result.ok && isSearchEnvelope(result.data)) {
       const env = result.data;
       const rows = env.result;
+      const excluded = excludedCount(env.degraded_excluded);
+      const reasons = excludedReasons(env.degraded_excluded);
       body = (
         <div className="ui-stack">
           {rows.length === 0 && <StatusBanner kind="warn">{strings.askSearchEmpty}</StatusBanner>}
-          {excludedCount(env.degraded_excluded) > 0 && (
+          {excluded > 0 && (
             <StatusBanner kind="warn">
-              {strings.askDegradedExcluded.replace(
-                "{count}",
-                String(excludedCount(env.degraded_excluded)),
-              )}
+              {strings.askDegradedExcluded.replace("{count}", String(excluded))}
             </StatusBanner>
           )}
+          {reasons.map((reason) => (
+            <StatusBanner kind="warn" key={reason}>
+              {strings.askReasonLabel}
+              {reason}
+            </StatusBanner>
+          ))}
           <Table<SearchRow>
             size="small"
             rowKey="chunk_id"

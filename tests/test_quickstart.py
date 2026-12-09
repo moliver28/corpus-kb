@@ -276,7 +276,9 @@ def test_ollama_down_fails_preflight_but_not_everything() -> None:
     assert _step(result.outcome.steps, "preflight-ollama").state == "FAIL"
     assert "ollama serve" in _step(result.outcome.steps, "preflight-ollama").detail
     assert _step(result.outcome.steps, "models").state == "FAIL"
-    assert result.outcome.exit_code == 1
+    # New exit table: a models FAIL is a degrade, not a crash. The
+    # database provisioned and lexical-only search serves, so exit 0.
+    assert result.outcome.exit_code == 0
 
 
 def test_models_step_probe_fail_prints_start_ollama_steps_and_never_pulls() -> None:
@@ -316,7 +318,8 @@ def test_missing_models_print_commands_without_flag() -> None:
     assert "ollama pull m-sq" in models.extra
 
 
-def test_pull_failure_is_a_fail_with_command() -> None:
+def test_pull_failure_reports_fail_and_serves() -> None:
+    """Pull failure: honest FAIL lines, but the run still serves."""
     stack = FakeStack(
         probes={DSN_5433: PgProbe(True, "up")}, present={"m-emb", "rr:model"}, pull_rc=1
     )
@@ -324,7 +327,22 @@ def test_pull_failure_is_a_fail_with_command() -> None:
     models = _step(result.outcome.steps, "models")
     assert models.state == "FAIL"
     assert "ollama pull m-judge" in models.extra
-    assert result.outcome.exit_code == 1
+    assert result.outcome.exit_code == 0
+
+
+def test_models_fail_never_gates_the_exit() -> None:
+    """The exit table: only a database-stage FAIL exits 1.
+
+    A models FAIL prints the fix lines and exits 0; the states stay
+    honest in the report and the JSON sink.
+    """
+    stack = FakeStack(probes={DSN_5433: PgProbe(True, "up")}, ollama_up=False)
+    result = _run_machine(stack)
+    assert result.outcome.exit_code == 0
+    assert _step(result.outcome.steps, "models").state == "FAIL"
+    assert _step(result.outcome.steps, "postgres").state == "OK"
+    assert _step(result.outcome.steps, "schema").state == "OK"
+    assert _step(result.outcome.steps, "doctor").state == "OK"
 
 
 def test_runtime_dsn_missing_raises() -> None:

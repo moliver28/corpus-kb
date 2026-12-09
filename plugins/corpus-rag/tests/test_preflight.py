@@ -209,4 +209,4 @@ def test_default_model_matches_the_packaged_engine_config() -> None:
     """
     packaged = _packaged_embedding_model()
     assert packaged, "no embedding.model found in the packaged config.yaml"
-    assert soft_checks.DEFAULT_EMBEDDING_MODEL == packaged
+    assert packaged == soft_checks.DEFAULT_EMBEDDING_MODEL

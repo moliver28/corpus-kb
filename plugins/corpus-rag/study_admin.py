@@ -1,8 +1,9 @@
-"""Study admin commands: provision, doctor, migrate, reembed (issue #351).
+"""Study admin commands: provision, doctor, migrate (issue #351).
 
 ``provision`` creates, migrates, and registers a study. A ``provision``
 call with ``--project-id`` routes to the 0.7.x raw-table flow, so old
-scripts do not break silently. Stdlib only.
+scripts do not break silently. ``reembed`` re-exports from
+``study_reembed`` below. Stdlib only.
 """
 
 from __future__ import annotations
@@ -11,15 +12,16 @@ import json
 import subprocess
 import sys
 
-import op_client
-import op_runner
 import study_commands
 import study_config
 import study_registry
+import study_reembed
 import study_server
 
 PROVISION_TIMEOUT = 3600
 MIGRATE_TIMEOUT = 1800
+
+cmd_reembed = study_reembed.cmd_reembed
 
 
 def cmd_provision(args) -> int:
@@ -29,6 +31,11 @@ def cmd_provision(args) -> int:
 
 
 def _cleanup_hint(backend: str, slug: str) -> str:
+    """The cleanup line for a database-stage failure only.
+
+    The engine exits nonzero only when a database-stage step failed, so
+    this hint never names data cleanup for a missing model.
+    """
     if backend == "duckdb":
         db_file = study_registry.duckdb_file(slug)
         return (
@@ -40,6 +47,37 @@ def _cleanup_hint(backend: str, slug: str) -> str:
         "Cleanup: drop the database with:\n"
         f'  psql "{dsn}" '
         f"-c 'DROP DATABASE IF EXISTS {study_registry.database_name(slug)};'"
+    )
+
+
+def _models_stage_failed(engine_output: str) -> bool:
+    """True when the quickstart JSON reports FAIL on the models step."""
+    try:
+        report = json.loads(engine_output)
+    except ValueError:
+        return False
+    if not isinstance(report, dict):
+        return False
+    steps = report.get("steps")
+    if not isinstance(steps, list):
+        return False
+    return any(
+        isinstance(step, dict)
+        and step.get("name") == "models"
+        and step.get("state") == "FAIL"
+        for step in steps
+    )
+
+
+def _models_hint() -> str:
+    """The degrade fix, worded like the engine's ``start_ollama_steps``.
+
+    The quickstart JSON carries no model names, so the pull line names
+    the command shape instead of one line per model.
+    """
+    return (
+        "Start Ollama.\n"
+        "Then run: corpus-kb models pull <model> for each configured model."
     )
 
 
@@ -85,16 +123,22 @@ def _provision_study(args) -> int:
         timeout=PROVISION_TIMEOUT, check=False,
     )
     output = (result.stdout or result.stderr).strip()
+    models_failed = backend == "postgres" and _models_stage_failed(output)
     if result.returncode != 0:
         print("not ok: provisioning failed. The engine said:")
         if output:
             print("\n".join(output.splitlines()[-12:]))
         print(_cleanup_hint(backend, slug))
+        if models_failed:
+            print(_models_hint())
         return 1
     study_registry.register_study(registry, slug, database_url, port, backend)
     study_registry.save_registry(registry)
     print(f"ok: study '{slug}' is ready on the {backend} backend, port {port}.")
     print(f"Database: {study_commands.mask_dsn(database_url)}")
+    if models_failed:
+        # Degrade, not a failure: the study serves keyword search only.
+        print(_models_hint())
     print(f"Make it active: corpus-rag use {slug}")
     return 0
 
@@ -213,47 +257,3 @@ def _print_migrate_report(slug: str, stdout: str) -> None:
     if pending:
         print(f"  Pending: {', '.join(map(str, pending))}")
 
-
-def cmd_reembed(args) -> int:
-    """Rebuild missing vectors; DuckDB stops its server first.
-
-    Postgres sends the ``ingest_reembed`` op over HTTP; DuckDB runs the
-    engine CLI after the server stops, because the file allows one writer.
-    """
-    cli = study_commands.require_engine()
-    duck_slug, duck_study = study_commands.scoped_study_off(args.study_slug)
-    if str(duck_study.get("backend", "")) == "duckdb":
-        study_server.stop_before(duck_slug, duck_study, "reembed")
-        command = [cli, "ingest-reembed"]
-        if args.limit is not None:
-            command += ["--limit", str(args.limit)]
-        result = subprocess.run(
-            command,
-            env=study_config.study_env(duck_slug, duck_study),
-            capture_output=True,
-            text=True,
-            timeout=7200,
-            check=False,
-        )
-        output = (result.stdout or result.stderr).strip()
-        if output:
-            print(output)
-        if result.returncode != 0:
-            print(f"not ok: reembed failed for '{duck_slug}'.")
-            return result.returncode or 1
-        return 0
-    _cli, slug, study = study_commands.scoped_study(args.study_slug)
-    pairs = [] if args.limit is None else [f"limit={args.limit}"]
-    try:
-        envelope = op_runner.run_op(cli, "ingest_reembed", pairs, study_server.base_url(study))
-    except op_runner.OpError as exc:
-        print(f"not ok: {exc}")
-        return 2
-    except op_client.HttpError as exc:
-        print(f"not ok: {exc}")
-        return 1
-    print(
-        f"ok: reembed on '{slug}' scanned {envelope.get('scanned')}, "
-        f"fixed {envelope.get('fixed')}, failed {envelope.get('failed')}."
-    )
-    return 0

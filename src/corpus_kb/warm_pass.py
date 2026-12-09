@@ -45,6 +45,14 @@ TIER2_TIMEOUT_SECONDS = 30.0
 #: The task name (one warm task per server process).
 TASK_NAME = "corpus-kb-warm-pass"
 
+#: Minimum seconds between degraded-serve warm passes (degraded program
+#: W9a-4). One module timestamp per process gates re-fires, so a query
+#: storm cannot spawn a warm storm. No config leaf (K1).
+WARM_DEGRADED_INTERVAL_SECONDS = 300.0
+
+# Monotonic timestamp of the last degraded-serve fire; None never fired.
+_last_degraded_fire: float | None = None
+
 
 @dataclass
 class WarmPassReport:
@@ -155,6 +163,34 @@ def start_warm_pass(cfg: dict[str, Any]) -> asyncio.Task[WarmPassReport] | None:
     except RuntimeError:
         return None
     return loop.create_task(run_warm_pass(cfg), name=TASK_NAME)
+
+
+def warm_on_degraded() -> bool:
+    """Start the warm pass after a degraded query serve (W9a-4).
+
+    The third trigger on the ONE warm mechanism: a query embed fast-fail
+    or a dead-Ollama answer still serves lexically, and this pass warms
+    the configured host in the background. At most one fire per
+    ``WARM_DEGRADED_INTERVAL_SECONDS`` per process. Returns True when a
+    pass started. Never raises into the request path: a failure here is
+    a ``False``, never an exception.
+    """
+    global _last_degraded_fire
+    now = time.monotonic()
+    if _last_degraded_fire is not None and (
+        now - _last_degraded_fire < WARM_DEGRADED_INTERVAL_SECONDS
+    ):
+        return False
+    try:
+        from corpus_kb.config import load_config
+
+        task = start_warm_pass(load_config())
+    except Exception:
+        return False
+    if task is None:
+        return False
+    _last_degraded_fire = now
+    return True
 
 
 async def stop_warm_pass(task: asyncio.Task[WarmPassReport] | None) -> bool:

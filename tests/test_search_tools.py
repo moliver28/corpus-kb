@@ -88,3 +88,65 @@ def test_search_signature_is_stable() -> None:
 def test_search_is_async_callable() -> None:
     """Interface guard: the shared entry stays awaitable for every surface."""
     assert asyncio.iscoroutinefunction(search_tools.search)
+
+
+# ---------------------------------------------------------------------------
+# search_similar's honest abstain (degraded-mode wave 3, G1)
+# ---------------------------------------------------------------------------
+
+
+class _FakePool:
+    pass
+
+
+async def test_search_similar_abstains_when_the_seed_vector_is_unusable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No usable seed vector: the abstain envelope, and no rank runs."""
+    from uuid import uuid4
+
+    ran: list[bool] = []
+
+    async def _no_seed(pool: object, *, tenant_id: str, chunk_id: str) -> bool:
+        return False
+
+    async def _must_not_run(self: object, query: object) -> list[object]:
+        ran.append(True)
+        return []
+
+    monkeypatch.setattr("corpus_kb.handlers.query_lexical_reads.seed_vector_usable", _no_seed)
+    monkeypatch.setattr(
+        "corpus_kb.handlers.query_handler.QueryHandler.handle_search_similar", _must_not_run
+    )
+
+    envelope = await search_tools.search_similar(_FakePool(), str(uuid4()), config={}, k=5)
+
+    assert envelope == {
+        "status": "unavailable",
+        "reason": "the seed chunk has no usable stored vector",
+        "remedy": "Start Ollama, then run: corpus-kb ingest --reembed",
+        "result": [],
+    }
+    assert not ran, "the distance rank never runs on an unusable seed"
+
+
+async def test_search_similar_success_shape_is_unchanged_on_a_usable_seed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A usable seed keeps the exact success envelope the catalogue pins."""
+    from uuid import uuid4
+
+    async def _usable(pool: object, *, tenant_id: str, chunk_id: str) -> bool:
+        return True
+
+    async def _empty(self: object, query: object) -> list[object]:
+        return []
+
+    monkeypatch.setattr("corpus_kb.handlers.query_lexical_reads.seed_vector_usable", _usable)
+    monkeypatch.setattr(
+        "corpus_kb.handlers.query_handler.QueryHandler.handle_search_similar", _empty
+    )
+
+    envelope = await search_tools.search_similar(_FakePool(), str(uuid4()), config={}, k=5)
+
+    assert envelope == {"status": "success", "result": [], "reason": None, "remedy": None}

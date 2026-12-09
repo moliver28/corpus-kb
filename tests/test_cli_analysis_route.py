@@ -5,14 +5,28 @@ reading), so the "re-run with your pick" instruction is followable:
 the printed ids are exactly what ``--method-id`` accepts. A decided
 answer also prints the chosen method's next questions, verbatim, and
 its next-method chain as ``try next`` lines (the ``corpus-kb`` run
-command, then the why).
+command, then the why). The W4-5 end-to-end check rides here too: the
+route envelope's run hints pass the plugin's ``op_runner.validate``
+against the live inventory for the two keyphrase methods.
 """
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+from typing import Any, cast
+
 import pytest
 
+from corpus_kb.analysis.method_register import MethodRecommendation
+from corpus_kb.analysis.method_register_loader import load_method_register
+from corpus_kb.analysis.question_intent import QuestionIntent
+from corpus_kb.analysis.question_router import RouteResult, RoutingTrace
 from corpus_kb.cli.cli_analysis_route import _route_emit
+from corpus_kb.tools.analysis_route_envelope import build_envelope
+
+_PLUGIN_PATH = str(Path(__file__).resolve().parents[1] / "plugins" / "corpus-rag")
+_QUESTION = "Which phrases best describe what each document says?"
 
 _AMBIGUOUS: dict[str, object] = {
     "status": "ambiguous",
@@ -169,3 +183,62 @@ def test_text_mode_empty_next_methods_prints_no_try_next_block(
     stripped = {key: value for key, value in _NEXT_METHODS.items() if key != "next_methods"}
     _route_emit(stripped, json_output=False)
     assert "try next:" not in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# W4-5 end-to-end: the run hints the CLI emits pass the plugin's
+# op_runner.validate against the live inventory (the done-when's cited
+# evidence lives in this suite).
+# ---------------------------------------------------------------------------
+
+
+def _hint_envelope(method_id: str) -> dict[str, Any]:
+    """One live-register envelope: the chosen method, not degraded."""
+    register = load_method_register({})
+    record = next(row for row in register.methods if row.id == method_id)
+    ranked = MethodRecommendation(
+        **record.model_dump(),
+        rank=1,
+        rank_reason=f"Rank reason for {method_id}.",
+        missing_inputs=[],
+    )
+    result = RouteResult(
+        status="resolved",
+        degraded=False,
+        intent=QuestionIntent(
+            question=_QUESTION,
+            status="resolved",
+            confidence=1.0,
+            method_id=method_id,
+            ranked_method_ids=[method_id],
+        ),
+        ranked=[ranked],
+        trace=RoutingTrace(mode="phrase", threshold=0.55, margin=0.1, scores=[]),
+    )
+    return cast("dict[str, Any]", build_envelope(_QUESTION, register, result))
+
+
+def test_op_runner_accepts_the_keyphrase_hints_end_to_end() -> None:
+    """The hints' params pass the plugin's validate against the live inventory."""
+    if _PLUGIN_PATH not in sys.path:
+        sys.path.insert(0, _PLUGIN_PATH)
+        added = True
+    else:
+        added = False  # another module (the plugin's own tests) inserted it
+    try:
+        import op_runner
+
+        from corpus_kb.cli.cli_operations import build_inventory
+
+        inventory = build_inventory()
+        for method_id, expected_variant in (("06", "embedding"), ("07", "llm")):
+            rows = cast("list[dict[str, Any]]", _hint_envelope(method_id)["ranked"])
+            hint = cast("dict[str, Any]", rows[0]["run_hint"])
+            assert hint["op"] == "keyphrases_extract"
+            assert hint["params"] == {"variant": expected_variant}
+            op_row = op_runner.find_op(inventory, "keyphrases_extract")
+            assert op_row is not None
+            op_runner.validate(op_row, "keyphrases_extract", hint["params"])
+    finally:
+        if added:
+            sys.path.remove(_PLUGIN_PATH)

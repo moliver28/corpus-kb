@@ -38,8 +38,9 @@ NO_DOCKER_HINTS = (
 class StepResult:
     """One step's honest outcome; ``extra`` lines print under ``detail``.
 
-    ``gates_exit`` is False for the preflight report lines: they state
-    what the probes saw, while the postgres/models steps decide the run.
+    ``gates_exit`` is False for the report lines (the two preflights and
+    models): they state what the probes saw. A models FAIL is a degrade,
+    not a crash. The database-stage steps decide the run's exit.
     """
 
     name: str

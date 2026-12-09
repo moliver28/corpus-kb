@@ -1012,6 +1012,26 @@
     "required": []
   },
   {
+    "description": "Rank chunks by near-duplicate word overlap.",
+    "id": "lexical-duplicates",
+    "longRunning": false,
+    "method": "POST",
+    "optional": [],
+    "paramsKnown": false,
+    "path": "/api/search/lexical-duplicates",
+    "required": []
+  },
+  {
+    "description": "Find chunks with similar words to one stored chunk.",
+    "id": "lexical-similar",
+    "longRunning": false,
+    "method": "POST",
+    "optional": [],
+    "paramsKnown": false,
+    "path": "/api/search/lexical-similar",
+    "required": []
+  },
+  {
     "description": "Find chunks similar to one stored chunk (vector distance).",
     "id": "search-similar",
     "longRunning": false,

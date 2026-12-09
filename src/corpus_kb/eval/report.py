@@ -4,7 +4,7 @@ The envelope is the CLI's ``--json`` contract (house style: the exact
 shape, no reshaping at the surface):
 
     {
-      "status": "success" | "empty",
+      "status": "success" | "degraded" | "empty",
       "result": {
         "golden":   {"records", "with_answer", "without_answer"},
         "retrieval": {"recall_at_k", "mrr", "ndcg_at_10", "k",
@@ -28,7 +28,12 @@ from dataclasses import dataclass, field
 __all__ = ["EvalReport", "RetrievalRow", "RetrievalSummary", "to_envelope"]
 
 STATUS_SUCCESS = "success"
+STATUS_DEGRADED = "degraded"
 STATUS_EMPTY = "empty"
+
+# W8-1: the retrieval section's reason when the dense arm abstained for a
+# record (the query embedding was degraded), so that record ran lexical-only.
+LEXICAL_ONLY_REASON = "lexical-only-retrieval"
 
 # The remediation string reported when the [eval] extra is absent. Kept
 # here so runner and adapter cannot drift apart on it.

@@ -31,28 +31,17 @@ from corpus_kb.labeling.engine import StoredChunk
 from ..analysis import nli_contract as contract
 from ..analysis import vectors
 from ..coding.uncertainty.nli_client import NLI_MODEL
+from ..contracts.handoff import attach_handoff
 from ..errors import ValidationError
-from .ingest_common import DEFAULT_TENANT_ID
-from .nli_tools import _empty_classify, _unavailable
+from ..utils.config_sections import section_base_url
+from .ingest_common import DEFAULT_TENANT_ID, load_config_or_pass
+from .nli_envelopes import _empty_classify, _unavailable
+from .uxr_severity import SEVERITY_ANCHORS, SEVERITY_NOTE, severity_row
 
 __all__ = ["emotion_tag", "usability_severity"]
 
 # Read bound (a guard, not a target).
 MAX_TAG_CHUNKS = 50_000
-
-# The 0 (no anchor) default routes the row to review.
-SEVERITY_NO_MATCH = 0
-
-# Highest anchor first; the first match decides the score.
-SEVERITY_ANCHORS: tuple[tuple[int, tuple[str, ...]], ...] = (
-    (
-        4,
-        ("crash", "data loss", "cannot continue", "loses data", "no way to", "unusable"),
-    ),
-    (3, ("blocked", "cannot complete", "fails", "broken", "stuck", "unable")),
-    (2, ("hard to", "confusing", "struggle", "workaround", "error", "difficult", "misleading")),
-    (1, ("annoying", "slow", "minor", "cosmetic", "typo", "unclear", "wording")),
-)
 
 # The fixed Plutchik set; sorted order makes score ties deterministic.
 EMOTION_LABELS: tuple[str, ...] = (
@@ -68,11 +57,6 @@ EMOTION_LABELS: tuple[str, ...] = (
 EMOTION_STATEMENTS: dict[str, str] = {
     label: f"The text expresses {label}." for label in EMOTION_LABELS
 }
-
-SEVERITY_NOTE = (
-    "Preset anchor words from the 0-4 severity rubric. Wording is not "
-    "measured impact. Check a sample of scored findings by hand."
-)
 
 _NO_CORPUS_REASON = "the tenant has no embedded chunks."
 _NO_CORPUS_REMEDY = (
@@ -109,26 +93,6 @@ def _honest(status: str, reason: str, remedy: str, screened: int = 0) -> dict[st
     }
 
 
-def _severity_row(chunk: StoredChunk) -> dict[str, object]:
-    """One rubric row: highest matched anchor wins, else 0 with review."""
-    text = chunk.text.lower()
-    for severity, terms in SEVERITY_ANCHORS:
-        matched = [term for term in terms if term in text]
-        if matched:
-            return {
-                "chunk_id": chunk.chunk_id,
-                "severity": severity,
-                "matched_terms": matched,
-                "review": False,
-            }
-    return {
-        "chunk_id": chunk.chunk_id,
-        "severity": SEVERITY_NO_MATCH,
-        "matched_terms": [],
-        "review": True,
-    }
-
-
 async def usability_severity(
     pg_pool: asyncpg.Pool,
     config: dict[str, object] | None = None,
@@ -150,7 +114,7 @@ async def usability_severity(
         chunks = [chunk for chunk in chunks if chunk.chunk_id in wanted]
     if not chunks:
         return _honest("empty", _EMPTY_REASON, _EMPTY_REMEDY)
-    rows = [_severity_row(chunk) for chunk in chunks]
+    rows = [severity_row(chunk) for chunk in chunks]
     rows.sort(key=lambda row: (-int(cast(int, row["severity"])), str(row["chunk_id"])))
     bounded = rows if limit is None else rows[:limit]
     return {
@@ -165,7 +129,7 @@ async def usability_severity(
     }
 
 
-async def _score_emotion(chunk_id: str, text: str, model: str) -> dict[str, object]:
+async def _score_emotion(chunk_id: str, text: str, model: str, base_url: str) -> dict[str, object]:
     """Judge one chunk against the eight statements in ONE call.
 
     One batched judgment replaces eight sequential calls (issue #538).
@@ -174,9 +138,7 @@ async def _score_emotion(chunk_id: str, text: str, model: str) -> dict[str, obje
     labels.
     """
     prompt = contract.build_batch_classification_prompt(text, EMOTION_STATEMENTS)
-    verdicts = await contract.judge_batch_verdicts(
-        prompt, EMOTION_STATEMENTS, model, contract.NLI_BASE_URL
-    )
+    verdicts = await contract.judge_batch_verdicts(prompt, EMOTION_STATEMENTS, model, base_url)
     scored = [(contract.VERDICT_SCORES[verdicts[label]], label) for label in EMOTION_LABELS]
     ranked = sorted(scored, key=lambda entry: (-entry[0], entry[1]))
     return {
@@ -206,6 +168,9 @@ async def emotion_tag(
     if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
         raise ValidationError("limit must be a whole number of 1 or more.")
     effective_model = model if model is not None else NLI_MODEL
+    # W9b-4: the judge reads the configured URL; NLI_BASE_URL stays the
+    # last-resort default.
+    base_url = section_base_url(load_config_or_pass(config), "llm", contract.NLI_BASE_URL)
     space, texts = await _load_space(pg_pool, tenant_id, config)
     if not space.ids:
         return _empty_classify(_NO_CORPUS_REASON, _NO_CORPUS_REMEDY, 0, effective_model)
@@ -230,12 +195,18 @@ async def emotion_tag(
 
     async def _score(target: str) -> dict[str, object]:
         async with semaphore:
-            return await _score_emotion(target, texts[target], effective_model)
+            return await _score_emotion(target, texts[target], effective_model, base_url)
 
     try:
         predictions = list(await asyncio.gather(*[_score(target) for target in targets]))
     except contract.NliError as failure:
-        return _unavailable(failure.kind, "predictions", effective_model)
+        # W10: the rows carry the fixed labels; the caller can tag itself.
+        return attach_handoff(
+            _unavailable(failure.kind, "predictions", effective_model),
+            "emotion_tag",
+            [{"chunk_id": t, "text": texts[t], "labels": list(EMOTION_LABELS)} for t in targets],
+            "emotion_tag",
+        )
     return {
         "status": "success",
         "predictions": predictions,

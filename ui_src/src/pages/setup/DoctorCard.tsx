@@ -8,12 +8,38 @@ import StatusBanner from "../../components/StatusBanner";
 import UnavailablePanel from "../../components/UnavailablePanel";
 import { useOp } from "../../hooks/useOp";
 import { strings } from "../../strings";
-import { allChecks, dimsBelowResearchWidth, envelopeResult, isDoctorResult, stateWord } from "./doctor";
-import type { CheckRow, DoctorResult } from "./doctor";
+import {
+  allChecks,
+  capabilityOf,
+  capabilityRows,
+  capabilitySummary,
+  dimsBelowResearchWidth,
+  envelopeResult,
+  isDoctorResult,
+  stateWord,
+} from "./doctor";
+import type { CheckRow, CapabilityBlock, DoctorResult } from "./doctor";
+
+/** The three model-ability rows: label plus a working/missing word. */
+function CapabilityView({ block }: { block: CapabilityBlock }) {
+  const summary = capabilitySummary(block);
+  return (
+    <div className="ui-stack">
+      <Typography.Title level={5}>{strings.setupCapabilityHeading}</Typography.Title>
+      {capabilityRows(block).map((row) => (
+        <Typography.Paragraph key={row.key} type="secondary">
+          {row.label}: {row.present ? strings.setupCapabilityOk : strings.setupCapabilityMissing}
+        </Typography.Paragraph>
+      ))}
+      <StatusBanner kind={summary.kind}>{summary.text}</StatusBanner>
+    </div>
+  );
+}
 
 /** The doctor table itself: reachability banners plus the check rows. */
 function DoctorView({ result }: { result: DoctorResult }) {
   const rows: CheckRow[] = allChecks(result);
+  const capability = capabilityOf(result);
   const columns: ColumnsType<CheckRow> = [
     { title: strings.setupColumnCheck, dataIndex: ["check", "name"] },
     {
@@ -69,6 +95,7 @@ function DoctorView({ result }: { result: DoctorResult }) {
             : strings.setupRerankerOff}
         </Typography.Paragraph>
       )}
+      {capability !== null && <CapabilityView block={capability} />}
       <Typography.Title level={5}>{strings.setupDoctorChecksHeading}</Typography.Title>
       {rows.length === 0 ? (
         <StatusBanner kind="info">{strings.setupDoctorChecksNone}</StatusBanner>

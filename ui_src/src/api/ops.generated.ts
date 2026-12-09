@@ -95,6 +95,8 @@ export const OPS: Readonly<Record<string, OpDescriptor>> = {
   "review-override": { path: "/api/review/execute", method: "POST", longRunning: false },
   "search": { path: "/api/search", method: "POST", longRunning: false },
   "search-context": { path: "/api/search/context", method: "POST", longRunning: false },
+  "lexical-duplicates": { path: "/api/search/lexical-duplicates", method: "POST", longRunning: false },
+  "lexical-similar": { path: "/api/search/lexical-similar", method: "POST", longRunning: false },
   "search-similar": { path: "/api/search/similar", method: "POST", longRunning: false },
   "topics-list": { path: "/api/topics", method: "GET", longRunning: false },
   "topics-build": { path: "/api/topics/build", method: "POST", longRunning: true },

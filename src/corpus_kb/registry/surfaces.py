@@ -617,6 +617,21 @@ SURFACES: tuple[Surface, ...] = (
         description="Find chunks similar to one stored chunk (vector distance).",
         http_route="/api/search/similar",
     ),
+    # Degraded-mode wave 3 (G1): the vector-free lexical read pair.
+    Surface(
+        name="lexical-similar",
+        cli_path="lexical-similar",
+        mcp_tool="lexical_similar",
+        description="Find chunks with similar words to one stored chunk.",
+        http_route="/api/search/lexical-similar",
+    ),
+    Surface(
+        name="lexical-duplicates",
+        cli_path="lexical-duplicates",
+        mcp_tool="lexical_duplicates",
+        description="Rank chunks by near-duplicate word overlap.",
+        http_route="/api/search/lexical-duplicates",
+    ),
     Surface(
         name="search-context",
         cli_path="search-context",
@@ -733,6 +748,15 @@ WRAPPERS = _wrappers_mod.WRAPPERS
 
 ACTIVE_WRAPPERS: tuple[Wrapper, ...] = tuple(w for w in WRAPPERS if not w.planned)
 
+# The claudemd renderer (pure move): loaded BY PATH like the wrappers
+# above, so this module stays stdlib-only (the agent config job; r9).
+_claudemd_spec = importlib.util.spec_from_file_location(
+    "corpus_kb._registry_claudemd", _Path(__file__).parents[1] / "registry/claudemd.py"
+)
+assert _claudemd_spec is not None and _claudemd_spec.loader is not None
+_claudemd_mod = importlib.util.module_from_spec(_claudemd_spec)
+_claudemd_spec.loader.exec_module(_claudemd_mod)
+
 # Description MUST byte-match the mcp-configs/*.json entries (check_agent_configs).
 SERVER_NAME = "corpus-kb"
 SERVER_DESCRIPTION = (
@@ -837,6 +861,8 @@ SERVER_AUTO_APPROVE: tuple[str, ...] = (
     "labeling_list",
     "labeling_triage",
     "lexical_classify",
+    "lexical_duplicates",
+    "lexical_similar",
     "list_documents",
     "models_list",
     "neighbors_classify",
@@ -873,36 +899,10 @@ SERVER_AUTO_APPROVE: tuple[str, ...] = (
 )
 
 # Marker fences for the generated .claude/CLAUDE.md research-commands section.
-CLAUDEMD_START = "<!-- corpus-harness:research-commands:start -->"
-CLAUDEMD_END = "<!-- corpus-harness:research-commands:end -->"
+CLAUDEMD_START = _claudemd_mod.CLAUDEMD_START
+CLAUDEMD_END = _claudemd_mod.CLAUDEMD_END
 
 
 def claudemd_section() -> str:
     """Render the research-commands section injected into .claude/CLAUDE.md."""
-    lines = [
-        CLAUDEMD_START,
-        "## Research command pack (generated — do not edit)",
-        "",
-        "Every research/coding surface, generated from `src/corpus_kb/registry/surfaces.py`",
-        "by `scripts/gen_harness_pack.py`. Bodies live in `.claude/commands/` and",
-        "`.opencode/command/`; editing a wrapper without a registry change fails",
-        "`scripts/gen_harness_pack.py --check`.",
-        "",
-        "| Harness command | CLI path | MCP tool | Purpose |",
-        "|-----------------|----------|----------|---------|",
-    ]
-    surface_by_name = {s.name: s for s in SURFACES}
-    for wrapper in ACTIVE_WRAPPERS:
-        for surface_name in wrapper.covers:
-            surface = surface_by_name[surface_name]
-            tool = f"`{surface.mcp_tool}`" if surface.mcp_tool else "(none)"
-            lines.append(
-                f"| `{wrapper.name}` | `corpus-kb {surface.cli_path}` "
-                f"| {tool} | {surface.description} |"
-            )
-    planned = [w for w in WRAPPERS if w.planned]
-    if planned:
-        names = ", ".join(f"`{w.name}`" for w in planned)
-        lines += ["", f"Planned wrappers (not emitted yet): {names}."]
-    lines += [CLAUDEMD_END, ""]
-    return "\n".join(lines)
+    return _claudemd_mod.claudemd_section(SURFACES, ACTIVE_WRAPPERS, WRAPPERS)

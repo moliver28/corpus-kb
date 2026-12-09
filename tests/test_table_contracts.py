@@ -625,7 +625,13 @@ async def test_20_active_learn_next_contract(both_pool: Any) -> None:
     """Margin ranking: equal probabilities tie and order by chunk id."""
     from corpus_kb.tools import active_learn_tools
 
-    await _seed(both_pool, TENANT, texts={_AA: "text aa", _BB: "text bb", _CC: "text cc"})
+    # Usable stored vectors: the W8-4 guard needs a usable count above zero.
+    await _seed(
+        both_pool,
+        TENANT,
+        vectors={_AA: _vec(1.0), _BB: _vec(1.0), _CC: _vec(1.0)},
+        texts={_AA: "text aa", _BB: "text bb", _CC: "text cc"},
+    )
     await _seed_predictions(
         both_pool,
         TENANT,

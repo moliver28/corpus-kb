@@ -136,11 +136,10 @@ from corpus_kb.web.fetch import FetchedPage
 class _LockConn:
     """Connection stub every pool hands out: writes OK, reads empty.
 
-    The three canned probes keep the honest success shapes: the ingest
-    advisory lock is free, ``to_regclass`` reports the ingest ledger
-    present, and the information-schema probe reports BOTH degraded
-    columns — so status/reembed return the real no-history success
-    envelope, not the pre-migration "unavailable" one.
+    The canned probes keep the honest success shapes: the ingest advisory
+    lock is free, ``to_regclass`` reports the ledger present, the
+    information-schema probe reports both degraded columns, and the W8-4
+    usable-vector probe reports a usable pool.
     """
 
     async def fetchval(self, sql: str, *args: Any) -> Any:
@@ -150,6 +149,8 @@ class _LockConn:
             return "public.ingest_runs"
         if "information_schema.columns" in sql:
             return 2
+        if "chunks_vectors" in sql:
+            return 4  # W8-4 probe: a non-empty usable pool
         return 0
 
     def __getattr__(self, name: str) -> Callable[..., Any]:
@@ -499,13 +500,12 @@ def parity_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
         return []
 
     # Issue #182 read ops: the similar/context searches answer through the
-    # same canned QueryHandler; the tag/metadata reads answer through the
-    # same canned TagHandler singleton.
+    # same canned QueryHandler; W8-3 serves the context meta envelope.
     async def canned_search_similar(self: Any, query: Any) -> list[Any]:
         return []
 
-    async def canned_search_context(self: Any, query: Any) -> list[Any]:
-        return []
+    async def canned_search_context(self: Any, query: Any) -> SearchEnvelope:
+        return SearchEnvelope(status="success", results=[], degraded_excluded=DegradedExcluded())
 
     async def canned_document_tags(self: Any, tenant_id: Any, doc_id: Any) -> list[Any]:
         return []
@@ -520,7 +520,7 @@ def parity_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
     monkeypatch.setattr(QueryHandler, "handle_verify_answer", canned_verify)
     monkeypatch.setattr(QueryHandler, "handle_list_documents", canned_list_documents)
     monkeypatch.setattr(QueryHandler, "handle_search_similar", canned_search_similar)
-    monkeypatch.setattr(QueryHandler, "handle_search_context", canned_search_context)
+    monkeypatch.setattr(QueryHandler, "handle_search_context_with_meta", canned_search_context)
     monkeypatch.setattr(
         tag_handler_module, "get_tag_handler", lambda: tag_handler_module.TagHandler(_FakePool())
     )

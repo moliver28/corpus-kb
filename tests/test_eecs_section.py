@@ -67,6 +67,8 @@ class _ScriptedConn:
         return []
 
     async def fetchval(self, sql: str, *args: Any) -> Any:
+        if "chunks_vectors" in sql:
+            return 4  # the W8-4 usable-vector probe: a non-empty usable pool
         return "table"
 
     async def execute(self, sql: str, *args: Any) -> str:
@@ -144,6 +146,11 @@ def _patch_tables(monkeypatch: pytest.MonkeyPatch, present: bool) -> None:
         matrix_tools.classification_store, "classification_tables_present", fake_present
     )
     monkeypatch.setattr(matrix_tools.writer, "labeling_tables_present", fake_present)
+
+    async def fake_count(pool: Any, tenant_id: str) -> int:
+        return 4  # the W8-4 usable-vector probe: a non-empty usable pool
+
+    monkeypatch.setattr(matrix_tools.classification_engine, "usable_vector_count", fake_count)
 
 
 async def test_missing_tables_answer_unavailable(

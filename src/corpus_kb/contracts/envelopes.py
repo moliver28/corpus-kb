@@ -7,6 +7,8 @@ parity gate's subset check holds for every outcome the surfaces return.
 
 from __future__ import annotations
 
+from corpus_kb.contracts.handoff import HANDOFF_ENVELOPE_KEY
+
 # Shared ingest pipeline (tools/ingest_common.py run_pipeline).
 # ``pg_chunk_total`` is the document's whole stored chunk count; it stays
 # honest when a re-run inserts nothing (issue #222). ``pg_chunk_count``
@@ -69,6 +71,26 @@ MULTI_QUERY_KEYS = frozenset({"query_rewrites"})
 # failed after a successful pipeline.
 AGGREGATE_EXTRA = frozenset({"aggregate_id", "aggregate_version", "event_sourcing_error"})
 
+# W8-2: the degraded key family rides the research batch envelope and the
+# cycle receipt (the search family's {count, reasons} shape).
+RESEARCH_INGEST_KEYS = (
+    "status",
+    "files_found",
+    "ingested",
+    "skipped",
+    "errors",
+    "results",
+    "degraded_excluded",
+)
+RESEARCH_CYCLE_KEYS = (
+    "status",
+    "exit_code",
+    "gate",
+    "checkpoint_kind",
+    "resume_hint",
+    "degraded_excluded",
+)
+
 # Wave 4 validation modes (tools/pipeline/validate.py): the ``validation``
 # summary key appears ONLY when a caller passes validate="advisory" (the
 # default "off" keeps the envelope byte-identical). Calibrate records the
@@ -119,3 +141,19 @@ DEMO_ENVELOPE = ("status", "result")
 # conditional key outside DEMO_KEYS fails the parity gate's declaration
 # pin (tests/test_surface_parity_deep.py).
 DEMO_KEYS = frozenset({"degraded", "failures"})
+
+# W10 (degraded program): the agent handoff rides the dead-generate
+# envelopes of the slice's pinned nine-op set. Eight of the nine have a
+# dead-generate site in the tree; ``usability_severity`` is lexical-only
+# (tools/uxr_severity.py) with NO generate step, so it never fires the
+# key — recorded here and pinned in
+# tests/test_handoff.py::test_handoff_family_registration (this file's
+# pin comment cites the gate; the parity file is ceiling-capped, so the
+# pin lives in tests/test_handoff.py). The key appears ONLY when the
+# op's generate step is dead, so it stays off the guaranteed-on-success
+# tuples (the rule at the top of this file). The value is the pinned
+# five-key contract built by contracts/handoff.py; HANDOFF_KEYS derives
+# from that module's HANDOFF_ENVELOPE_KEY, the one string every attach
+# site writes. The shared handler adds the key on every surface alike,
+# so per the routing row's rule the family takes NO per-surface extras.
+HANDOFF_KEYS = frozenset({HANDOFF_ENVELOPE_KEY})

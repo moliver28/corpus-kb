@@ -18,8 +18,8 @@ import pytest
 
 from corpus_kb._setup.migrate import run_migrations
 from corpus_kb.research.inductive_run import run_inductive
-from corpus_kb.research.inductive_store import latest_baseline_dbcv, load_unit_views_by_ids
-from corpus_kb.research.run_inputs import load_gold_views
+from corpus_kb.research.inductive_store import latest_baseline_dbcv
+from corpus_kb.research.run_inputs import load_gold_views, load_unit_views_by_ids
 from corpus_kb.storage.duckdb_gateway import DuckDbGateway
 from corpus_kb.storage.duckdb_support import duckdb_path_to_conn_string, vector_literal
 

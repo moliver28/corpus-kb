@@ -1,9 +1,8 @@
 """Shared parity legs for the deep surface-parity gate (test helper).
 
 The ONE shared function per catalogue operation, the leg specs, and the
-LEGS table (moved from tests/test_surface_parity_deep.py, W4-1). A test
-helper, NOT a collected module: no test_ prefix. The gate file imports
-the names it needs.
+LEGS table (moved from test_surface_parity_deep.py, W4-1). A test helper,
+NOT a collected module: no test_ prefix. The gate file imports the names.
 """
 
 from __future__ import annotations
@@ -36,6 +35,7 @@ import corpus_kb.tools.keyphrase_tools as keyphrase_tools_module
 import corpus_kb.tools.labeling_gold_tools as labeling_gold_tools_module
 import corpus_kb.tools.labeling_tools as labeling_tools_module
 import corpus_kb.tools.labeling_triage_tools as labeling_triage_tools_module
+import corpus_kb.tools.lexical_similar_tools as lexical_similar_tools_module
 import corpus_kb.tools.lexical_tools as lexical_tools_module
 import corpus_kb.tools.meta_embed_tools as meta_embed_tools_module
 import corpus_kb.tools.method_select_tools as method_select_tools_module
@@ -45,7 +45,6 @@ import corpus_kb.tools.nli_tools as nli_tools_module
 import corpus_kb.tools.notebook_tools as notebook_tools_module
 import corpus_kb.tools.project_tools as project_tools_module
 import corpus_kb.tools.queue_tools as queue_tools_module
-import corpus_kb.tools.release_tools as release_tools_module
 import corpus_kb.tools.research_tools as research_tools_module
 import corpus_kb.tools.search_tools as search_tools_module
 import corpus_kb.tools.sentiment_tools as sentiment_tools_module
@@ -138,17 +137,18 @@ _TRANSCRIPT = {
     "source_type": "transcript",
     "parse_quality": "good",
     "file_sha256": "abc",
+    "degraded_excluded": {"count": 0, "reasons": []},
 }
 _ASK = {"status": "answer", "sentences": ["parity sentence."], "evidence": [], "llm_calls": 1}
 
-# Canned envelopes for promoted research ops (key = to_payload()).
-_INGEST_PATH = {
+_INGEST_PATH = {  # canned promoted-research envelope (key = to_payload())
     "status": "success",
     "files_found": 1,
     "ingested": 1,
     "skipped": 0,
     "errors": 0,
     "results": [],
+    "degraded_excluded": {"count": 0, "reasons": []},
     "profile": None,
 }
 _CODING = {
@@ -822,6 +822,14 @@ async def _shared_search_similar(ctx: dict[str, Any]) -> dict[str, Any]:
     return await search_tools_module.search_similar(ctx["pool"], DOC_ID, config=ctx["config"], k=10)
 
 
+async def _shared_lexical_similar(ctx: dict[str, Any]) -> dict[str, Any]:
+    return await lexical_similar_tools_module.lexical_similar(ctx["pool"], DOC_ID, k=10)
+
+
+async def _shared_lexical_duplicates(ctx: dict[str, Any]) -> dict[str, Any]:
+    return await lexical_similar_tools_module.lexical_duplicates(ctx["pool"])
+
+
 async def _shared_search_context(ctx: dict[str, Any]) -> dict[str, Any]:
     return await search_tools_module.search_context(
         ctx["pool"], "parity probe", config=ctx["config"], k=5
@@ -889,30 +897,6 @@ async def _shared_graph_traverse(ctx: dict[str, Any]) -> dict[str, Any]:
     from corpus_kb.tools.graph_read_tools import graph_traverse
 
     return await graph_traverse(ctx["pool"], ENTITY_A, max_depth=2, config=ctx["config"])
-
-
-def _release_leg(
-    fn_name: str, http: str, body: dict[str, Any], mcp_args: dict[str, Any], **tool_kwargs: Any
-) -> Any:
-    """Shared + HTTP + socket + MCP legs for one release op."""
-    fn: Callable[..., Any] = getattr(release_tools_module, fn_name)
-
-    async def shared(ctx: dict[str, Any]) -> dict[str, Any]:
-        return await fn(ctx["pool"], **tool_kwargs)
-
-    def http_spec(ctx: dict[str, Any]) -> dict[str, Any]:
-        return {"method": "post", "path": http, "json": dict(body)}
-
-    return {
-        "shared": shared,
-        "http": http_spec,
-        "socket": _sock(fn_name, dict(body)),
-        "mcp": _mcp(mcp_args),
-    }
-
-
-async def _shared_release_compare(ctx: dict[str, Any]) -> dict[str, Any]:
-    return await release_tools_module.release_compare(CV, RELEASE_ID, RELEASE_ID)
 
 
 async def _shared_transcript(ctx: dict[str, Any]) -> dict[str, Any]:
@@ -1096,6 +1080,13 @@ DOC_ID = "00000000-0000-0000-0000-00000000000d"
 _QUEUE_ID = "00000000-0000-0000-0000-0000000000e1"
 
 _PROJECT_SLUG = "parity-notes"
+
+# The release family (pure move; the partial-module import stays one-way).
+from _parity_legs_release import (  # noqa: E402
+    _release_leg,
+    _shared_release_compare,
+    _shared_release_status,
+)
 
 LEGS: dict[str, _Leg] = {
     "ingest_text": _Leg(
@@ -1593,6 +1584,19 @@ LEGS: dict[str, _Leg] = {
         _sock("search_context", {"query": "parity probe"}),
         _mcp({"query": "parity probe", "k": 5}),
     ),
+    # -- degraded-mode W3: the vector-free lexical read pair ----------------
+    "lexical_similar": _Leg(
+        _shared_lexical_similar,
+        _post("/api/search/lexical-similar", {"chunk_id": DOC_ID, "k": 10}),
+        _sock("lexical_similar", {"chunk_id": DOC_ID}),
+        _mcp({"chunk_id": DOC_ID, "k": 10}),
+    ),
+    "lexical_duplicates": _Leg(
+        _shared_lexical_duplicates,
+        _post("/api/search/lexical-duplicates", {"k": 10}),
+        _sock("lexical_duplicates", {"k": 10}),
+        _mcp({"k": 10}),
+    ),
     # -- issue #200: the calibrate apply op writes the tmp config file ------
     "calibrate_apply": _Leg(
         _shared_calibrate_apply,
@@ -1909,10 +1913,6 @@ LEGS: dict[str, _Leg] = {
         _mcp(dict(_PR_ARGS)),
     ),
 }
-
-
-async def _shared_release_status(ctx: dict[str, Any]) -> dict[str, Any]:
-    return await release_tools_module.release_status(ctx["pool"], CV)
 
 
 # -- Offline stubs (pool / pipeline store / eventsourcing app / handlers) --
