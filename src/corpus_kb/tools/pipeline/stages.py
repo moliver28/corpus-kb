@@ -69,6 +69,21 @@ def _book_title(config: dict[str, Any]) -> str | None:
     return title or None
 
 
+def _stamp_chunk_file_paths(doc: IngestDocument) -> None:
+    """Stamp the source path into each chunk's metadata (#638 F9).
+
+    The plain file-ingest path records the source path per chunk, so
+    the store's chunks.file_path column persists on both engines
+    (ingest_batch reads ``chunk.metadata["file_path"]``). A text ingest
+    has no file and stays unstamped. setdefault keeps any strategy-
+    provided value.
+    """
+    if not doc.is_file:
+        return
+    for chunk in doc.chunks:
+        chunk.metadata.setdefault("file_path", doc.path)
+
+
 async def _run_document_stages(
     doc: IngestDocument,
     config: dict[str, Any],
@@ -90,14 +105,7 @@ async def _run_document_stages(
     """
     ingest_store = _ic().PostgresIngestStore(pg_pool, tenant_id)
     ingest_sink: IngestSink = ChunkSink(ingest_store)
-    # Per-chunk source provenance (#638 F9): the plain file-ingest path
-    # stamps the source path into each chunk's metadata, so the store's
-    # chunks.file_path column persists on both engines (ingest_batch
-    # reads chunk.metadata["file_path"]). A text ingest has no file and
-    # stays unstamped. setdefault keeps any strategy-provided value.
-    if doc.is_file:
-        for chunk in doc.chunks:
-            chunk.metadata.setdefault("file_path", doc.path)
+    _stamp_chunk_file_paths(doc)
     if project_id:
         # The project link (migrations 016/036) rides metadata into the
         # document row's JSON, next to the column stamps below (Track C3).
