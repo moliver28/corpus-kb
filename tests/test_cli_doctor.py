@@ -147,7 +147,13 @@ def test_cli_doctor_duckdb_backend_runs_without_the_driver(
 # ---------------------------------------------------------------------------
 
 
-def test_doctor_conn_str_accepts_a_bare_duckdb_path() -> None:
+def _clear_dsn_env(monkeypatch: Any) -> None:
+    """Delete the DSN env vars the doctor's helpers read (CI exports them)."""
+    monkeypatch.delenv("CORPUS_KB_DATABASE_URL", raising=False)
+    monkeypatch.delenv("CORPUS_KB_DATABASE_BACKEND", raising=False)
+
+
+def test_doctor_conn_str_accepts_a_bare_duckdb_path(monkeypatch: Any) -> None:
     """A schema-less (bare) DuckDB file path is the supported shape (#701).
 
     The engine opens ``backend: duckdb`` with a bare file path everywhere;
@@ -155,16 +161,18 @@ def test_doctor_conn_str_accepts_a_bare_duckdb_path() -> None:
     """
     from corpus_kb._setup.doctor_run import doctor_conn_str
 
+    _clear_dsn_env(monkeypatch)
     config: dict[str, Any] = {
         "database": {"backend": "duckdb", "connection_string": "data/kb.duckdb"}
     }
     assert doctor_conn_str(config) == "duckdb:///data/kb.duckdb"
 
 
-def test_doctor_conn_str_keeps_postgres_urls_unchanged() -> None:
+def test_doctor_conn_str_keeps_postgres_urls_unchanged(monkeypatch: Any) -> None:
     """A Postgres DSN passes through the doctor's resolution untouched."""
     from corpus_kb._setup.doctor_run import doctor_conn_str
 
+    _clear_dsn_env(monkeypatch)
     dsn = "postgresql://corpus_user:pw@localhost:5433/corpus_kb"
     config: dict[str, Any] = {"database": {"backend": "postgres", "connection_string": dsn}}
     assert doctor_conn_str(config) == dsn
@@ -174,6 +182,7 @@ def test_doctor_conn_str_env_override_wins(monkeypatch: Any) -> None:
     """``CORPUS_KB_DATABASE_URL`` wins over the config DSN (the F-1 order, #701)."""
     from corpus_kb._setup.doctor_run import doctor_conn_str
 
+    _clear_dsn_env(monkeypatch)
     monkeypatch.setenv("CORPUS_KB_DATABASE_URL", "duckdb:///env-path/env.duckdb")
     config: dict[str, Any] = {
         "database": {"backend": "duckdb", "connection_string": "data/kb.duckdb"}
@@ -185,6 +194,7 @@ def test_doctor_conn_str_env_bare_path_gets_the_scheme(monkeypatch: Any) -> None
     """A bare env path under backend duckdb gets the same scheme rule."""
     from corpus_kb._setup.doctor_run import doctor_conn_str
 
+    _clear_dsn_env(monkeypatch)
     monkeypatch.setenv("CORPUS_KB_DATABASE_URL", "env-path/env.duckdb")
     config: dict[str, Any] = {"database": {"backend": "duckdb"}}
     assert doctor_conn_str(config) == "duckdb:///env-path/env.duckdb"
