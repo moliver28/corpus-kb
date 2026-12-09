@@ -54,9 +54,10 @@ INGEST_OPERATIONS: tuple[Operation, ...] = (
             ParamSpec("source", default="raw_text"),
             ParamSpec("source_type", default="text"),
             # default None (Wave 6): an omitted validate rides the active
-            # profile's value, then off. MCP injects only non-None catalogue
-            # defaults, so a literal "off" here would defeat that fallback.
+            # profile's value, then off; a literal "off" would defeat it.
             ParamSpec("validate"),
+            # Issue #716: wait=false answers accepted; run-status polls final.
+            ParamSpec("wait", default=True),
             _TENANT,
         ),
         envelope_keys=INGEST_ENVELOPE,
@@ -79,6 +80,7 @@ INGEST_OPERATIONS: tuple[Operation, ...] = (
             ParamSpec("file_path", required=True),
             ParamSpec("source_type"),
             ParamSpec("validate"),
+            ParamSpec("wait", default=True),
             _TENANT,
         ),
         envelope_keys=INGEST_ENVELOPE,
@@ -105,6 +107,7 @@ INGEST_OPERATIONS: tuple[Operation, ...] = (
             ParamSpec("recursive", default=True),
             ParamSpec("source_type"),
             ParamSpec("validate"),
+            ParamSpec("wait", default=True),
             _TENANT,
         ),
         envelope_keys=(
@@ -140,6 +143,7 @@ INGEST_OPERATIONS: tuple[Operation, ...] = (
             ParamSpec("source_type"),
             ParamSpec("validate"),
             ParamSpec("visibility"),
+            ParamSpec("wait", default=True),
             _TENANT,
         ),
         envelope_keys=("status", "pages", "total_documents"),
@@ -219,6 +223,22 @@ INGEST_OPERATIONS: tuple[Operation, ...] = (
             SurfaceSpec(CLI, "ingest-reingest"),
             SurfaceSpec(HTTP, "/api/ingest/reingest", "POST"),
             SurfaceSpec(SOCKET, "ingest_reingest"),
+        ),
+        exit_codes=(0, 1, 2, 3),
+    ),
+    # Issue #716 async runs: poll one accepted run; runs live in memory.
+    Operation(
+        name="ingest_run_status",
+        family="ingest",
+        description="Read one async ingest run: live state plus the final envelope.",
+        handler="corpus_kb.tools.ingest_runs:ingest_run_status",
+        params=(ParamSpec("run_id", required=True), _TENANT),
+        envelope_keys=("status", "run_id", "state", "result"),
+        surfaces=(
+            SurfaceSpec(MCP, "ingest_run_status"),
+            SurfaceSpec(CLI, "ingest-run-status"),
+            SurfaceSpec(HTTP, "/api/ingest/runs/{run_id}", "GET"),
+            SurfaceSpec(SOCKET, "ingest_run_status"),
         ),
         exit_codes=(0, 1, 2, 3),
     ),

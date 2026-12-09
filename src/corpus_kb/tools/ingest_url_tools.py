@@ -11,6 +11,7 @@ precedent). ``tools.ingest_tools`` re-exports ``ingest_url`` so the
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import httpx
@@ -24,10 +25,62 @@ from ..ingestion.registry import strategy_names
 from ..ingestion.source_types import VISIBILITY_VALUES
 from ..web.fetch import WebFetchError, fetch_page
 from ..web.fetch import crawl as crawl_pages
+from ..web.google_slides import (
+    fetch_slides_pptx,
+    is_google_slides_url,
+    slides_settings,
+)
 from ..web.settings import config_from_mapping as web_config_from_mapping
 from .ingest_common import load_config_or_pass, run_pipeline
+from .ingest_runs import maybe_async_run
 
 __all__ = ["ingest_url"]
+
+
+async def _ingest_slides_deck(
+    url: str,
+    pg_pool: asyncpg.Pool,
+    config: dict[str, object],
+    tenant_id: str,
+    source_type: str | None,
+    validate: str | None,
+    transport: httpx.AsyncBaseTransport | None,
+) -> dict[str, object]:
+    """Ingest one Google Slides deck: Drive export -> pptx pipeline run.
+
+    The aggregate envelope keeps the ingest_url shape (``pages`` holds one
+    per-page result), so every surface answers the same contract. A
+    missing service account raises the typed ConfigError (taxonomy law 4);
+    fetch-layer failures ride the existing WebFetchError error envelope.
+    """
+    settings = slides_settings(config)
+    deck_path = await fetch_slides_pptx(url, settings, transport=transport)
+    try:
+        result = await run_pipeline(
+            "",
+            "pptx",
+            deck_path,
+            config,
+            pg_pool,
+            tenant_id,
+            is_file=True,
+            strategy_name=source_type,
+            validate_mode=validate,
+        )
+    except Exception as exc:
+        result = {
+            "status": "error",
+            "url": url,
+            "message": f"{type(exc).__name__}: {exc}",
+        }
+    finally:
+        Path(deck_path).unlink(missing_ok=True)
+    total = 1 if result.get("status") == "success" else 0
+    return {
+        "status": "success",
+        "pages": [result],
+        "total_documents": total,
+    }
 
 
 def _validate_strategy_override(source_type: str) -> str | None:
@@ -50,6 +103,7 @@ async def ingest_url(
     validate: str | None = None,
     visibility: str | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
+    wait: bool = True,
 ) -> dict[str, object]:
     """Fetch (or crawl) a website and run the ingest pipeline per page.
 
@@ -88,6 +142,44 @@ async def ingest_url(
         document_cfg = config.setdefault("document", {})
         if isinstance(document_cfg, dict):
             document_cfg["visibility"] = visibility
+
+    async def _run() -> dict[str, object]:
+        return await _ingest_url_body(
+            url, pg_pool, config, tenant_id, crawl, source_type, validate, visibility, transport
+        )
+
+    return await maybe_async_run(wait, _run)
+
+
+async def _ingest_url_body(
+    url: str,
+    pg_pool: asyncpg.Pool,
+    config: dict[str, object],
+    tenant_id: str,
+    crawl: bool,
+    source_type: str | None,
+    validate: str | None,
+    visibility: str | None,
+    transport: httpx.AsyncBaseTransport | None,
+) -> dict[str, object]:
+    """The full ingest_url work, callable inline or as a background run.
+
+    The Slides branch lives at the top: a deck URL never fetches web
+    pages and never crawls. ``visibility`` is stamped here so the
+    background run path stamps identically (issue #716).
+    """
+    if is_google_slides_url(url):
+        if crawl:
+            return {
+                "status": "error",
+                "message": "A Google Slides URL is one deck. Crawl does not apply.",
+            }
+        try:
+            return await _ingest_slides_deck(
+                url, pg_pool, config, tenant_id, source_type, validate, transport
+            )
+        except WebFetchError as exc:
+            return {"status": "error", "message": str(exc)}
     fetch_config = web_config_from_mapping(config.get("web"))
     fetch_errors: list[dict[str, str]] = []
     try:
@@ -124,8 +216,6 @@ async def ingest_url(
                     "message": f"{type(exc).__name__}: {exc}",
                 }
             )
-    # Pages the crawl log-and-skipped (transport errors, robots, size cap, ...)
-    # surface as per-page error dicts — the skip is never silent in the result.
     results.extend({"status": "error", **entry} for entry in fetch_errors)
     total_documents = sum(1 for result in results if result.get("status") == "success")
     envelope: dict[str, object] = {

@@ -667,6 +667,27 @@ entry-point discovery for packaged plugins.
 | `code` (optional) | Tree-sitter AST chunking for source files (Wave 5). Each top-level definition is one chunk. Adjacent small siblings pack up to the token budget. Spans are exact char offsets. Needs `pip install 'corpus-kb[code]'`. Without the extra, code files use the default plan and the result carries a warnings entry. |
 | `textbook` (optional) | Windowed parsing for large PDFs (textbook program). One Docling parse per page window, a disk cache, pypdf outline enrichment, and section titles that carry across window edges. Full parse needs the `[docling]` extra; see the section below. |
 
+### Google Slides decks
+
+`corpus-kb ingest-url` accepts a `docs.google.com/presentation` URL. The
+fetch detects the deck URL and calls the Google Drive export endpoint for
+the PPTX media type. The .pptx bytes then feed the existing
+`pptx_structure` strategy. No new parser: the deck chunks per slide,
+exactly like a local .pptx file.
+
+**Setup.** The export needs a Google service account. Point
+`ingestion.google_slides.service_account_file` at the service-account
+JSON file. Scopes: `drive.readonly` and `presentations.readonly`. Share
+each deck (or its parent Drive folder) with the service account email.
+Until the key is set, a deck URL raises a typed `config_error` that
+names the key and the fix.
+
+**Flow.** The service account signs a short-lived JWT. It swaps the JWT
+for an access token and exports the deck to a temp .pptx file. The
+pipeline run deletes the temp file when the ingest ends. Exports over
+5 MB are refused. A deck URL never crawls: one URL is one deck, so
+`crawl: true` does not apply.
+
 ### The textbook strategy
 
 Large textbooks are long jobs. One whole-book parse holds a worker for
@@ -990,6 +1011,27 @@ health returns. The mechanism: health probe + backoff + capped attempts. Other f
 are never retried silently; `--no-heal` turns auto-heal off. Ctrl-C exits
 cleanly.
 
+### Async ingest runs
+
+Server surfaces accept `wait: false` on the direct ingest operations
+(`ingest_text`, `ingest_file`, `ingest_directory`, `ingest_url`). The call
+answers `{"status": "accepted", "run_id": "..."}` at once and the pipeline
+finishes in a background task. Poll the run to its final envelope:
+
+```
+GET /api/ingest/runs/{run_id}
+```
+
+The poll answers `{"status", "run_id", "state", "result"}`. `state` is
+`accepted`, `running`, `succeeded`, or `failed`; `result` carries the
+normal ingest envelope once the run finishes (`null` before that). A
+failed run's `result` is an error envelope with the failure message.
+Runs live in server memory: a server restart forgets them, and the poll
+answers that honestly with a typed `not_found`. While a big ingest runs,
+the partition work stays off the event loop, so `search`/`ask` keep
+answering (issue #716). The queue worker runs the same pipeline through
+the same seam.
+
 ## Config Keys
 
 | Key | Default | Description |
@@ -1005,6 +1047,7 @@ cleanly.
 | `extraction.gliner.revision` | `d7aa8a2850d175a9227ff80358ea380723d03ad2` | Model revision pin for reproducible GLiNER loads (HF commit sha; issue #86 item 4) |
 | `extraction.gliner.types` | 6 mention types | Mention types GLiNER extracts (person, organization, location, date, money, product) |
 | `ingestion.strategies` | `{transcript: transcript}` | `source_type` → strategy-name map (extension ladder 1; see the Ingestion strategies section) |
+| `ingestion.google_slides.service_account_file` | `null` | Google service-account JSON path for `docs.google.com/presentation` URLs (#336). Null refuses with the fix. Scopes: `drive.readonly`, `presentations.readonly`. |
 | `ingestion.default` | `default` | Strategy used when no override, mapping, or detection matches |
 | `embedding.provider` | `ollama` | Embedding provider (`ollama` or `pgml`) |
 | `embedding.fallback_provider` | `ollama` | Fallback embedding provider |
