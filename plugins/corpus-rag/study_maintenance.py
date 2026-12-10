@@ -60,7 +60,7 @@ def _backup_postgres(slug: str, study: dict, dest_dir) -> int:
         return 1
     app_dsn = study_commands.mask_dsn(str(study.get("database_url", "")))
     print(f"ok: backup written to {dest}.")
-    print(f"Restore: pg_restore --dbname=\"<study database>\" {dest}")
+    print(f'Restore: pg_restore --dbname="<study database>" {dest}')
     print(f"(The study's app DSN is {app_dsn}; the dump excludes schema ag_catalog.)")
     return 0
 
@@ -87,6 +87,7 @@ def _backup_duckdb(slug: str, study: dict, dest_dir) -> int:
 
 
 def cmd_backup(args) -> int:
+    study_commands.resolve_slug_arg(args)
     slug, study = study_commands.scoped_study_off(args.study_slug)
     dest_dir = plugin_data_dir() / "backups" / slug
     dest_dir.mkdir(parents=True, exist_ok=True)

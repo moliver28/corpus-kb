@@ -52,6 +52,44 @@ class _InstallModule(Protocol):
         ...
 
 
+def doctor_conn_str(config: dict[str, Any]) -> str:
+    """The runtime DSN the doctor probes (review F-1, then #701).
+
+    Env wins over config (the F-1 order the f3 gate pins), then the
+    scheme rule every surface opens the store with applies: a bare
+    DuckDB file path under ``database.backend: duckdb`` accepts the
+    ``duckdb:///`` prefix the engine adds, so the doctor probes the
+    file instead of failing the pair the engine accepts.
+    """
+    from corpus_kb.storage.connect import DUCKDB_DSN_PREFIX, is_duckdb_dsn
+
+    db_raw = config.get("database")
+    db = db_raw if isinstance(db_raw, dict) else {}
+    raw = os.environ.get("CORPUS_KB_DATABASE_URL", "") or str(db.get("connection_string") or "")
+    backend = os.environ.get("CORPUS_KB_DATABASE_BACKEND", "") or str(db.get("backend") or "")
+    if backend == "duckdb" and raw and not is_duckdb_dsn(raw) and "://" not in raw:
+        return DUCKDB_DSN_PREFIX + raw.replace("\\", "/")
+    return raw
+
+
+def doctor_ollama_url(config: dict[str, Any]) -> str:
+    """The Ollama URL the doctor probes: the configured base_url (#701).
+
+    ``load_config`` merged ``CORPUS_KB_OLLAMA_HOST`` into
+    ``embedding.base_url`` in production, so a deployment with a server
+    at a configured URL is probed there. An empty or missing value
+    falls back to the shipped default (resolved through the same
+    importlib install seam as the doctor's probes: the import graph
+    gains no static ``doctor_run -> install`` edge).
+    """
+    install = cast(_InstallModule, importlib.import_module("corpus_kb._setup.install"))
+    emb_cfg = config.get("embedding")
+    configured = emb_cfg.get("base_url") if isinstance(emb_cfg, dict) else None
+    if isinstance(configured, str) and configured:
+        return configured
+    return str(install.DEFAULT_OLLAMA_URL)
+
+
 async def doctor_cmd(config: dict[str, Any], json_output: bool = False) -> int:
     """Read-only diagnostic command.
 
@@ -71,7 +109,6 @@ async def doctor_cmd(config: dict[str, Any], json_output: bool = False) -> int:
     check_postgres = install.check_postgres
     detect_profile = install.detect_profile
     load_installer_profiles = install.load_installer_profiles
-    default_ollama_url = install.DEFAULT_OLLAMA_URL
 
     info = detect_profile()
     profiles = load_installer_profiles(config)
@@ -90,12 +127,10 @@ async def doctor_cmd(config: dict[str, Any], json_output: bool = False) -> int:
 
     env_check = [env_var_check(), config_key_check(), postgres_extra_check(config)]
 
-    db_cfg = config.get("database", {})
-    # Runtime precedence (review F-1): env wins over config so doctor probes
-    # the same deployment research commands do; setup stays config-first.
-    conn_str = os.environ.get("CORPUS_KB_DATABASE_URL", "") or str(
-        db_cfg.get("connection_string", "")
-    )
+    # The runtime DSN (review F-1, then #701): the same resolution the
+    # storage surfaces use, so a bare DuckDB file path probes instead
+    # of failing.
+    conn_str = doctor_conn_str(config)
     backend = resolved_backend(config)
     info["backend"] = backend
     if backend == "duckdb":
@@ -108,8 +143,7 @@ async def doctor_cmd(config: dict[str, Any], json_output: bool = False) -> int:
         )
     info["extensions"] = await check_extensions(conn_str) if info["postgres_ok"] else None
 
-    emb_cfg = config.get("embedding", {})
-    ollama_url = str(emb_cfg.get("base_url", default_ollama_url))
+    ollama_url = doctor_ollama_url(config)
     info["ollama_ok"], info["ollama_msg"] = await check_ollama(ollama_url)
 
     # Research checks: read-only, guarded on postgres_ok; never flips exit.

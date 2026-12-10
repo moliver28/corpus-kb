@@ -1,12 +1,12 @@
-"""Packaged-default resource resolution (issue #677).
+"""Packaged-default resource resolution (issues #677 and #534 D1).
 
-Covers the resolution ladder the ingest pipeline uses for its two
-default resources: the ontology and the claim templates. Order under
-test: explicit config value, cwd default, packaged copy. The first two
-tests are the regression pins for the docker image: a run whose working
-directory is not a checkout (no ``config/`` in sight) must still find
-both shipped copies. Offline by construction; no database and no
-Ollama.
+Covers the resolution ladder the pipelines use for their default
+resources: the ontology, the claim templates, and the sentiment
+lexicon. Order under test: explicit config value, cwd default, packaged
+copy. The first tests are the regression pins for the docker image: a
+run whose working directory is not a checkout (no ``config/`` in
+sight) must still find the shipped copies. Offline by construction; no
+database and no Ollama.
 """
 
 from __future__ import annotations
@@ -18,10 +18,12 @@ import pytest
 
 from corpus_kb.resource_paths import (
     DEFAULT_ONTOLOGY_PATH,
+    DEFAULT_SENTIMENT_LEXICON_PATH,
     DEFAULT_TEMPLATES_DIR,
     cwd_default,
     packaged_path,
     resolve_ontology_path,
+    resolve_sentiment_lexicon_path,
     resolve_templates_dir,
 )
 from corpus_kb.statements import load_templates
@@ -135,3 +137,48 @@ async def test_stage_atomize_explicit_templates_dir_stays_loud_on_missing(
     assert len(errors) == 1
     assert errors[0].startswith("AtomizeError: ")
     assert "claim template directory not found" in errors[0]
+
+
+# ---------------------------------------------------------------------------
+# The sentiment lexicon ladder (issue #534 D1)
+# ---------------------------------------------------------------------------
+
+
+def test_lexicon_resolves_the_packaged_copy_outside_a_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A wheel-style run (no cwd config/) still gets the shipped lexicon."""
+    monkeypatch.chdir(tmp_path)
+    resolved = resolve_sentiment_lexicon_path(DEFAULT_SENTIMENT_LEXICON_PATH)
+    assert resolved == packaged_path("config", "sentiment_lexicon.yaml")
+    assert resolved.is_file()
+
+
+def test_lexicon_prefers_the_cwd_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A cwd ``config/sentiment_lexicon.yaml`` is the operator override."""
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "sentiment_lexicon.yaml").write_text(
+        "positive: [good]\nnegative: [bad]\n", encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert resolve_sentiment_lexicon_path(DEFAULT_SENTIMENT_LEXICON_PATH) == Path(
+        "config/sentiment_lexicon.yaml"
+    )
+
+
+def test_lexicon_explicit_path_stays_loud_and_none_stays_none() -> None:
+    """An explicit non-default path passes through; None stays None."""
+    assert resolve_sentiment_lexicon_path("custom/lexicon.yaml") == Path("custom/lexicon.yaml")
+    assert resolve_sentiment_lexicon_path(None) is None
+
+
+def test_lexicon_default_matches_the_config_default() -> None:
+    """The ladder's comparison anchor must equal the config default leaf.
+
+    A config default that drifts from this string would turn every
+    shipped-default run into a loud missing-path error.
+    """
+    from corpus_kb.config import get_default_config
+
+    analysis = get_default_config()["analysis"]
+    assert analysis["sentiment"]["lexicon_path"] == DEFAULT_SENTIMENT_LEXICON_PATH

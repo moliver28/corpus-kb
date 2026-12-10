@@ -76,7 +76,8 @@ def build_parser() -> argparse.ArgumentParser:
     subs.add_parser("connect", help="Print the MCP config JSON: one entry per study.")
 
     prov = subs.add_parser("provision", help="Create, migrate, and register one study.")
-    prov.add_argument("slug", help="The study slug, like interview-study")
+    prov.add_argument("slug", nargs="?", default=None, help="The study slug, like interview-study")
+    prov.add_argument("-p", "--study-slug", dest="study_slug_flag", help="Same as the positional")
     prov.add_argument(
         "--backend", default=None, help="postgres or duckdb (default: the userConfig value)"
     )
@@ -89,13 +90,15 @@ def build_parser() -> argparse.ArgumentParser:
     raw = subs.add_parser(
         "raw-provision", help="Create the Track C raw table for one project slug."
     )
-    raw.add_argument("slug", help="The project slug, like meeting-notes")
+    raw.add_argument("slug", nargs="?", default=None, help="The project slug, like meeting-notes")
+    raw.add_argument("-p", "--study-slug", dest="study_slug_flag", help="Same as the positional")
     raw.add_argument("--project-id", default=None, help="Research project id")
 
     subs.add_parser("list", help="Studies with database, port, up or down, active mark.")
 
     use = subs.add_parser("use", help="Set the active study.")
-    use.add_argument("slug", help="A study slug from corpus-rag list")
+    use.add_argument("slug", nargs="?", default=None, help="A study slug from corpus-rag list")
+    use.add_argument("-p", "--study-slug", dest="study_slug_flag", help="Same as the positional")
 
     serve = subs.add_parser("serve", help="Start the study's server.")
     serve.add_argument("-p", "--study-slug", default=None, help="The study slug")
@@ -140,11 +143,7 @@ def build_parser() -> argparse.ArgumentParser:
     migrate = subs.add_parser("migrate", help="Apply pending migrations per study.")
     migrate.add_argument("study_slug", nargs="?", default=None, help="A study slug")
     migrate.add_argument(
-        "-p",
-        "--study-slug",
-        dest="study_slug_flag",
-        default=None,
-        help="The study slug (same as the positional)",
+        "-p", "--study-slug", dest="study_slug_flag", help="Same as the positional"
     )
     migrate.add_argument("--all", action="store_true", help="Every registered study")
     migrate.add_argument(
@@ -157,7 +156,8 @@ def build_parser() -> argparse.ArgumentParser:
     reembed.add_argument("--limit", type=int, default=None, help="Cap on chunks re-embedded")
 
     backup = subs.add_parser("backup", help="Back one study up (pg_dump or file copy).")
-    backup.add_argument("study_slug", help="The study slug")
+    backup.add_argument("study_slug", nargs="?", default=None, help="The study slug")
+    backup.add_argument("-p", "--study-slug", dest="study_slug_flag", help="Same as the positional")
 
     ops = subs.add_parser("ops", help="The live op inventory.")
     ops.add_argument("--family", default=None, help="Only this family")

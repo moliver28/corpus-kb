@@ -60,6 +60,8 @@ class FakeStack:
     pull_rc: int = 0
     ollama_up: bool = True
     provisioned: list[tuple[str, str]] = field(default_factory=list)
+    extended: list[tuple[str, str]] = field(default_factory=list)
+    extension_error: str | None = None
     applied: list[str] = field(default_factory=list)
     schema_error: str | None = None
     written: list[str] = field(default_factory=list)
@@ -74,6 +76,7 @@ class FakeStack:
             pg_probe=self._pg_probe,
             docker_available=lambda: self.docker,
             provision=self._provision,
+            ensure_extensions=self._ensure_extensions,
             apply_schema=self._apply_schema,
             write_dsn=self._write_dsn,
             pull_model=self._pull_model,
@@ -95,6 +98,12 @@ class FakeStack:
         self.provisioned.append((superuser, parts.database))
         self.probes = {key: PgProbe(True, "up after provisioning") for key in self.probes}
         return f"created role {parts.user}; created database {parts.database}"
+
+    async def _ensure_extensions(self, superuser: str, parts: DsnParts) -> str:
+        if self.extension_error is not None:
+            raise RuntimeError(self.extension_error)
+        self.extended.append((superuser, parts.database))
+        return f"created the vector extension in {parts.database}"
 
     async def _apply_schema(self, dsn: str) -> SchemaApplyResult:
         if self.schema_error is not None:
@@ -268,6 +277,50 @@ def test_schema_failure_fails_the_run() -> None:
     result = _run_machine(stack)
     assert result.outcome.exit_code == 1
     assert _step(result.outcome.steps, "schema").state == "FAIL"
+
+
+# ---------------------------------------------------------------------------
+# The vector-extension pre-grant (#534 D3)
+# ---------------------------------------------------------------------------
+
+
+def test_pre_grant_runs_before_schema_apply() -> None:
+    """The superuser extension grant lands before the schema needs it (#534 D3)."""
+    stack = FakeStack(probes={DSN_5433: PgProbe(True, "up")})
+    result = _run_machine(stack, superuser_dsn=SUPER_DSN)
+    assert result.outcome.exit_code == 0
+    assert stack.extended == [(SUPER_DSN, "corpus_kb")]
+    assert stack.applied == [DSN_5433]
+    order = [step.name for step in result.outcome.steps]
+    assert order.index("vector-extension") < order.index("schema")
+    assert _step(result.outcome.steps, "vector-extension").state == "FIX"
+
+
+def test_pre_grant_skips_without_superuser_dsn() -> None:
+    """No superuser DSN: the step is an honest SKIP and the schema still applies."""
+    stack = FakeStack(probes={DSN_5433: PgProbe(True, "up")})
+    result = _run_machine(stack)
+    assert result.outcome.exit_code == 0
+    assert stack.extended == []
+    assert stack.applied == [DSN_5433]
+    grant = _step(result.outcome.steps, "vector-extension")
+    assert grant.state == "SKIP"
+    assert grant.gates_exit is False
+
+
+def test_pre_grant_failure_stops_before_schema_apply() -> None:
+    """A failed superuser grant names the extension and never runs the schema."""
+    stack = FakeStack(
+        probes={DSN_5433: PgProbe(True, "up")}, extension_error="extension vector not available"
+    )
+    result = _run_machine(stack, superuser_dsn=SUPER_DSN)
+    assert result.outcome.exit_code == 1
+    assert stack.extended == []
+    assert stack.applied == []
+    grant = _step(result.outcome.steps, "vector-extension")
+    assert grant.state == "FAIL"
+    assert "vector" in grant.detail
+    assert all(step.name != "schema" for step in result.outcome.steps)
 
 
 def test_ollama_down_fails_preflight_but_not_everything() -> None:
@@ -551,11 +604,12 @@ def test_cli_quickstart_registered_in_help() -> None:
 
 def test_real_build_deps_wires_shared_modules() -> None:
     """The real factory wires the shared db_provision/schema_apply paths."""
-    from corpus_kb._setup.db_provision import ensure_role_and_database
+    from corpus_kb._setup.db_provision import ensure_extensions, ensure_role_and_database
     from corpus_kb.cli.cli_quickstart import build_deps
 
     deps = build_deps(dict(CONFIG))
     assert deps.provision is ensure_role_and_database
+    assert deps.ensure_extensions is ensure_extensions
     assert callable(deps.apply_schema)
     assert callable(deps.pg_probe)
 
@@ -896,6 +950,7 @@ def test_build_deps_duckdb_guards_postgres_stubs() -> None:
     assert callable(deps.pull_model)
     assert callable(deps.run_doctor)
     assert callable(deps.set_env_dsn)
+    assert deps.ensure_extensions is None
     with pytest.raises(RuntimeError, match="duckdb"):
         asyncio.run(deps.pg_probe(DSN_5432))
     with pytest.raises(RuntimeError, match="duckdb"):

@@ -1000,6 +1000,17 @@ Flags: `--source-type` (explicit strategy override), `--watch` (directory
 poll), `--reembed`, `--limit`, `--doc-id`, `--json` (machine-readable
 output), `--no-heal` (disable watch auto-heal).
 
+**Unsupported files in a folder ingest stay skipped, with a report**
+(#638 finding 8). Folder ingest handles known document types: code,
+markdown, transcripts, PDF, Office files, and web captures. `.json`
+files are not one of these types. There is no generic JSON modality:
+JSON means different things (config, export, API dump), and one parser
+would guess wrong. So folder ingest keeps `.json` files out of the run
+and prints or returns one `skipped: <file> (unsupported extension)`
+line per file. The skip is visible on every surface, so nothing is
+silent. To ingest JSON content today, pass the file directly with
+`--source-type text`, or add a purpose-built strategy.
+
 **Exit codes**: `0` everything ingested, `1` partial success (some files
 failed), `2` total failure, `3` configuration error. They are printed in
 `--help` and stable for scripting.
