@@ -37,6 +37,11 @@ STOP_GRACE_DEFAULT = 30.0
 IDLE_LIMIT_SECONDS = 30 * 60
 PROBE_PATHS = ("/api/doctor", "/api/stats")
 
+#: The POSIX venv script execs, so the spawned pid IS the server; only
+#: Windows splits it (the pip ``corpus-kb.exe`` shim stays resident and
+#: spawns the python child, #638 F5).
+_IS_NT = os.name == "nt"
+
 
 class ServerError(Exception):
     """A user-facing server failure."""
@@ -144,8 +149,38 @@ def _log_tail(log_path: Path, lines: int = 10) -> str:
     return "\n".join(content[-lines:])
 
 
+def _windows_listener_pid(port: int) -> int | None:
+    """The pid listening on ``port`` on Windows, or None.
+
+    The pip ``corpus-kb.exe`` shim stays resident and spawns the real
+    python server as a child, so ``Popen.pid`` names the shim while the
+    child binds the port and holds the DuckDB file lock (#638 F5). The
+    registry and the lock note need the holder, so ``netstat -ano``
+    names the listening pid; None falls back to the spawned pid.
+    """
+    try:
+        out = subprocess.run(["netstat", "-ano"], capture_output=True, text=True, timeout=15).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return _parse_netstat_listener(out, port)
+
+
+def _parse_netstat_listener(text: str, port: int) -> int | None:
+    """The first LISTENING pid for ``port`` in ``netstat -ano`` text."""
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) >= 5 and parts[3] == "LISTENING" and parts[1].endswith(f":{port}"):
+            return int(parts[4])
+    return None
+
+
 def start(cli: str, slug: str, study: dict, wait: float | None = None) -> int:
     """Start one study server detached; return its pid.
+
+    On Windows the pid names the real server, not the pip shim: the
+    shim stays resident and spawns the python child that binds the
+    port and holds the DuckDB lock (#638 F5), so the recorded pid must
+    be the listener or the lock-note match and ``stop`` both miss.
 
     Raises ``ServerError`` with the log path and last lines when the
     process exits first or never turns healthy.
@@ -173,6 +208,8 @@ def start(cli: str, slug: str, study: dict, wait: float | None = None) -> int:
     pid = process.pid
     timeout = START_TIMEOUT_DEFAULT if wait is None else wait
     if wait_healthy(port, pid, timeout):
+        if _IS_NT:
+            return _windows_listener_pid(port) or pid
         return pid
     tail = _log_tail(log_path)
     if not pid_alive(pid):
@@ -183,8 +220,7 @@ def start(cli: str, slug: str, study: dict, wait: float | None = None) -> int:
         if not study_registry.port_free(port):
             busy = f" The port {port} is busy. Another process holds it."
         raise ServerError(
-            f"The study server for '{slug}' exited during start.{busy} "
-            f"Log: {log_path}\n{tail}"
+            f"The study server for '{slug}' exited during start.{busy} Log: {log_path}\n{tail}"
         )
     terminate_pid(pid, grace=5.0)
     raise ServerError(

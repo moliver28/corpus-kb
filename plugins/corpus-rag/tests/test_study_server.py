@@ -84,9 +84,7 @@ def test_wait_healthy_fails_fast_when_process_exits() -> None:
 
 
 def test_wait_healthy_times_out() -> None:
-    ok = study_server.wait_healthy(
-        8010, None, 0, sleep=lambda s: None, probe_fn=lambda p: False
-    )
+    ok = study_server.wait_healthy(8010, None, 0, sleep=lambda s: None, probe_fn=lambda p: False)
     assert ok is False
 
 
@@ -123,7 +121,8 @@ def test_ensure_running_reuses_healthy_server(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(study_server, "pid_alive", lambda pid: True)
     monkeypatch.setattr(study_server, "probe", lambda port, timeout=5.0: True)
     monkeypatch.setattr(
-        study_registry, "save_registry",
+        study_registry,
+        "save_registry",
         lambda reg: (_ for _ in ()).throw(AssertionError("no save expected")),
     )
     assert study_server.ensure_running("corpus-kb", registry, "alpha", study) is study
@@ -178,6 +177,7 @@ def test_start_builds_detached_command_with_study_env(monkeypatch: pytest.Monkey
 
     monkeypatch.setattr(subprocess, "Popen", fake_popen)
     monkeypatch.setattr(study_server, "wait_healthy", lambda port, pid, timeout, **kw: True)
+    monkeypatch.setattr(study_server, "_windows_listener_pid", lambda port: None)
     pid = study_server.start("corpus-kb", "alpha", study, wait=1)
     assert pid == 4242
     assert seen["command"][:5] == ["corpus-kb", "start", "--transport", "http", "--port"]
@@ -196,9 +196,7 @@ def test_start_error_names_log_path(monkeypatch: pytest.MonkeyPatch) -> None:
     class FakeProcess:
         pid = 4242
 
-    monkeypatch.setattr(
-        subprocess, "Popen", lambda *a, **kw: FakeProcess()
-    )
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: FakeProcess())
     monkeypatch.setattr(study_server, "wait_healthy", lambda port, pid, timeout, **kw: False)
     monkeypatch.setattr(study_server, "pid_alive", lambda pid: False)
     monkeypatch.setattr(study_registry, "port_free", lambda port: True)
@@ -231,3 +229,69 @@ def test_start_error_says_port_busy_on_a_collision(
     assert "The port 8010 is busy." in message
     assert "Another process holds it." in message
     assert "alpha.log" in message
+
+
+# ---------------------------------------------------------------------------
+# The recorded pid names the real server, not the pip shim (#638 F5)
+# ---------------------------------------------------------------------------
+
+
+def test_parse_netstat_listener_picks_the_listening_pid() -> None:
+    """The parser reads the LISTENING row for the port, nothing else."""
+    text = "\n".join(
+        [
+            "  TCP    127.0.0.1:8011         0.0.0.0:0              LISTENING       14796",
+            "  TCP    127.0.0.1:8011         127.0.0.1:51000        ESTABLISHED     999",
+            "  TCP    127.0.0.1:9010         0.0.0.0:0              LISTENING       19892",
+        ]
+    )
+    assert study_server._parse_netstat_listener(text, 8011) == 14796
+    assert study_server._parse_netstat_listener(text, 59999) is None
+
+
+def test_windows_listener_pid_names_the_test_process(monkeypatch: pytest.MonkeyPatch) -> None:
+    """On Windows the helper names the pid that bound the port."""
+    if os.name != "nt":
+        pytest.skip("Windows-only: POSIX venv scripts exec, so the pid never splits.")
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        sock.listen(1)
+        port = sock.getsockname()[1]
+        assert study_server._windows_listener_pid(port) == os.getpid()
+
+
+def test_start_records_the_listener_pid_on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The registry pid must be the DuckDB lock holder, not the pip shim (#638 F5).
+
+    The pip ``corpus-kb.exe`` shim stays resident and spawns the python
+    child that binds the port, so ``Popen.pid`` names the wrong process:
+    the lock-note match and ``stop`` would both miss.
+    """
+    registry = _registry_with("alpha")
+    study = registry["studies"]["alpha"]
+
+    class FakeProcess:
+        pid = 4242
+
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: FakeProcess())
+    monkeypatch.setattr(study_server, "wait_healthy", lambda port, pid, timeout, **kw: True)
+    monkeypatch.setattr(study_server, "_windows_listener_pid", lambda port: 14796)
+    monkeypatch.setattr(study_server, "_IS_NT", True)
+    assert study_server.start("corpus-kb", "alpha", study, wait=1) == 14796
+
+
+def test_start_keeps_the_spawned_pid_outside_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    """POSIX venv scripts exec, so the spawned pid stays the server pid."""
+    registry = _registry_with("alpha")
+    study = registry["studies"]["alpha"]
+
+    class FakeProcess:
+        pid = 4242
+
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: FakeProcess())
+    monkeypatch.setattr(study_server, "wait_healthy", lambda port, pid, timeout, **kw: True)
+    monkeypatch.setattr(study_server, "_windows_listener_pid", lambda port: 14796)
+    monkeypatch.setattr(study_server, "_IS_NT", False)
+    assert study_server.start("corpus-kb", "alpha", study, wait=1) == 4242
