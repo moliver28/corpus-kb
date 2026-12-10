@@ -145,14 +145,21 @@ async def analysis_route(
 ) -> dict[str, object]:
     """Route one plain-language question to an analysis method.
 
-    Returns ``{status, intent, ranked, next_methods, trace}``; an
-    ambiguous intent adds ``interpretations``, and a decided intent adds
-    ``suggestions`` from the chosen method. ``next_methods`` carries the
-    chosen row's register chain on a resolved answer and ``[]``
+    Returns ``{status, intent, ranked, next_methods, trace, journey}``;
+    an ambiguous intent adds ``interpretations``, and a decided intent
+    adds ``suggestions`` from the chosen method. ``next_methods`` carries
+    the chosen row's register chain on a resolved answer and ``[]``
     otherwise. Status is ``resolved``, ``ambiguous``, or ``degraded``.
-    Deterministic: same question, same register, same bytes.
+    ``journey`` is the doctor's ladder receipt for this run (issue
+    #432): the same rows ``corpus-kb doctor`` prints, so a novice sees
+    the next rung after each analysis run. A state read failure answers
+    one honest ``skipped`` row — the receipt never raises and never
+    blocks the route.
+
+    Deterministic: same question, same register, same storage state —
+    same bytes.
     """
-    del pg_pool, tenant_id  # accepted for the house signature; reads no database
+    del pg_pool, tenant_id  # house signature; the state read opens its own connection
     _check_question(question)
     cfg = dict(config) if isinstance(config, dict) else {}
     register = load_method_register(cfg)
@@ -160,7 +167,9 @@ async def analysis_route(
     settings = dict(mapping_section(mapping_section(cfg, "analysis"), "routing")) or None
     result = route_question(question, register, _router_embedder(cfg), settings)
     if override is not None:
-        return build_override_envelope(question, register, result, override)
+        envelope = build_override_envelope(question, register, result, override)
+        await _attach_receipt(envelope, cfg, register, result)
+        return envelope
     if result.status == "insufficient":
         raise NoMethodMatchesError(_NO_MATCH_MESSAGE)
     fallback_failed = False
@@ -184,7 +193,24 @@ async def analysis_route(
             cast_ranked(envelope),
             _route_submit(register, result),
         )
+    await _attach_receipt(envelope, cfg, register, result)
     return envelope
+
+
+async def _attach_receipt(
+    envelope: dict[str, object],
+    cfg: dict[str, object],
+    register: MethodRegister,
+    result: RouteResult,
+) -> None:
+    """The ladder receipt rides both the automatic and the override path.
+
+    Lazy import: the doctor journey modules stay off the module-load
+    path (the same convention the doctor tools keep).
+    """
+    from .analysis_route_journey import attach_journey_receipt
+
+    await attach_journey_receipt(envelope, cfg, register, route_degraded=result.degraded)
 
 
 def cast_ranked(envelope: dict[str, object]) -> list[dict[str, object]]:

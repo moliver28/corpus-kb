@@ -211,6 +211,8 @@ export interface Strings {
   routeUseReading: string;
   routeSuggestionsTitle: string;
   routeSuggestionsHint: string;
+  routeNextTitle: string;
+  routeNextHint: string;
   routeOverrideLabel: string;
   routeTopWhyLabel: string;
   routeTraceSummary: string;

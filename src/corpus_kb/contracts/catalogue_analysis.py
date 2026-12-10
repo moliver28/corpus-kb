@@ -48,9 +48,9 @@ SELECT_ENVELOPE = ("status", "register_version", "recommendations")
 # was chosen, and omitted otherwise. Conditional keys never take
 # per-surface extras: the shared handler answers all surfaces alike,
 # and extras are for surface-ADDED keys only. ``next_methods`` is
-# unconditional — ``[]`` on every ambiguous or degraded answer — so it
-# joins the guaranteed tuple (novice-UX W3c).
-ROUTE_ENVELOPE = ("status", "intent", "ranked", "next_methods", "trace")
+# unconditional — ``[]`` on every ambiguous or degraded answer — so it joins
+# the guaranteed tuple (novice-UX W3c); ``journey`` (#432) rides there too.
+ROUTE_ENVELOPE = ("status", "intent", "ranked", "next_methods", "trace", "journey")
 KEYPHRASES_ENVELOPE = ("status", "keyphrases", "variant", "screened_count")
 CLUSTERS_ENVELOPE = ("status", "clusters", "noise_count", "screened_count")
 DUPLICATES_ENVELOPE = ("status", "pairs", "threshold", "screened_count", "excluded_zero_count")

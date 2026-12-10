@@ -35,6 +35,9 @@ async def conflicts_scan(
 ) -> dict[str, object]:
     """Run the contradiction cascade; record flags; return the summary.
 
+    Live-set policy (#635): superseded rows are excluded — the detector
+    scan (SCAN_SQL) filters them at SQL and the cascade drops any
+    survivor (scan.py), so a retired claim never enters a pair.
     Returns ``{status, scanned, flagged, verdicts}`` where ``verdicts``
     counts by verdict word. Gate C uses the locked NLI judge when the
     Ollama endpoint answers; a judge outage degrades to ``uncertain``.

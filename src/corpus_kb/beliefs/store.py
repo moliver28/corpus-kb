@@ -3,6 +3,12 @@
 The rebuild upserts one beliefs row per key with the exact posterior and
 replaces the belief's revision log; the statements stay the source of
 truth, so every log is deterministically re-derivable.
+
+Live-set policy for ``superseded_by`` (issue #635): the rebuild scan
+FILTERS superseded rows — each stays in the revision log with its
+weight cut to a quarter, so the history survives while a superseded
+claim cannot steer the posterior. Pinned by
+``tests/test_statements_liveset_policy.py``.
 """
 
 from __future__ import annotations
@@ -22,6 +28,10 @@ if TYPE_CHECKING:
     import asyncpg
 
 SCAN_SQL = """
+-- Live-set policy (#635): FILTERED — superseded rows are kept in the
+-- scan (the history stays provanceable in belief_revisions) but the
+-- rebuild discounts their weight to a quarter (rebuild.py), so a
+-- superseded claim can never drive a posterior on its own.
 SELECT s.statement_id::text, s.text, s.template_id, s.confidence,
        s.exchange_id, s.superseded_by::text, s.observed_at, s.entities,
        EXISTS (
