@@ -172,6 +172,55 @@ def test_text_mode_resolved_prints_the_next_method_chain(
     assert "- corpus-kb neighbors-classify: Build on this method with" in out
 
 
+def test_text_mode_prints_the_ladder_receipt(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The ladder receipt prints its rows; the fix lines ride along."""
+    envelope = dict(_NEXT_METHODS)
+    envelope["journey"] = [
+        {
+            "name": "journey_state",
+            "status": "ok",
+            "detail": "You have 5 chunks and 5 vectors.",
+            "fix": "",
+            "doc": "",
+        },
+        {
+            "name": "journey_next",
+            "status": "ok",
+            "detail": "Next: label chunks with method 15.",
+            "fix": "corpus-kb lexical-classify",
+            "doc": "",
+        },
+    ]
+    _route_emit(envelope, json_output=False)
+    out = capsys.readouterr().out
+    assert "  your analysis ladder:" in out
+    assert "- journey_state: OK - You have 5 chunks and 5 vectors." in out
+    assert "- journey_next: OK - Next: label chunks with method 15." in out
+    assert "fix: corpus-kb lexical-classify" in out
+
+
+def test_text_mode_skipped_ladder_still_prints_one_row(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """An unreadable build state prints its one honest skipped row."""
+    envelope = dict(_NEXT_METHODS)
+    envelope["journey"] = [
+        {
+            "name": "journey",
+            "status": "skipped",
+            "detail": "The build state could not be read.",
+            "fix": "corpus-kb doctor",
+            "doc": "",
+        },
+    ]
+    _route_emit(envelope, json_output=False)
+    out = capsys.readouterr().out
+    assert "your analysis ladder:" in out
+    assert "- journey: SKIPPED - The build state could not be read." in out
+
+
 def test_text_mode_empty_next_methods_prints_no_try_next_block(
     capsys: pytest.CaptureFixture[str],
 ) -> None:

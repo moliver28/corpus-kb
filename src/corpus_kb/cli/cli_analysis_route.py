@@ -49,6 +49,7 @@ def _route_emit(result: dict[str, object], json_output: bool) -> None:
                 print(f"  why: {why}")
     _print_suggestions(result)
     _print_next_methods(result)
+    _print_journey(result)
     _print_readings(result)
 
 
@@ -82,6 +83,28 @@ def _print_next_methods(result: dict[str, object]) -> None:
         why = row.get("why")
         suffix = f": {why}" if isinstance(why, str) and why else ""
         print(f"  - {run}{suffix}")
+
+
+def _print_journey(result: dict[str, object]) -> None:
+    """The ladder receipt: where you are and the one next step (issue 432).
+
+    The envelope always carries the rows; an unreadable build state
+    carries one skipped row, so the block never invents a rung.
+    """
+    checks = result.get("journey")
+    if not isinstance(checks, list) or not checks:
+        return
+    print("  your analysis ladder:")
+    for row in checks:
+        if not isinstance(row, dict):
+            continue
+        name = row.get("name")
+        status = row.get("status")
+        detail = row.get("detail")
+        print(f"  - {name}: {str(status).upper()} - {detail}")
+        fix = row.get("fix")
+        if isinstance(fix, str) and fix:
+            print(f"    fix: {fix}")
 
 
 def _print_readings(result: dict[str, object]) -> None:

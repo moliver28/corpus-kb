@@ -139,9 +139,8 @@ async def test_w10_degraded_route_carries_the_handoff(
     review units. The tie stays unresolved, so the submit is this op
     (the method_id override accepts the caller's choice).
     """
+    from tests.test_analysis_route_fallback import _TIE_QUESTION, _fallback_config
     from tests.test_analysis_route_tools import (
-        _TIE_QUESTION,
-        _fallback_config,
         _record,
         _register,
         analysis_route_tools,
@@ -186,7 +185,11 @@ async def test_w10_failed_fallback_carries_the_handoff(
     flag-on model call fails the sanity gate, so the question stays
     unresolved. Status stays ``ambiguous`` and the submit is this op.
     """
-    from tests.test_analysis_route_tools import _ambiguous_run, _fallback_config, _ScriptedChat
+    from tests.test_analysis_route_fallback import (
+        _ambiguous_run,
+        _fallback_config,
+        _ScriptedChat,
+    )
 
     chat = _ScriptedChat(error="Ollama request failed: connection refused")
     result = await _ambiguous_run(

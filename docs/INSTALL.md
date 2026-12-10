@@ -401,7 +401,9 @@ amd64 NAS (Synology Container Manager, DSM 7.2+) or any Docker host. You
 need the repo checked out on the build machine. The build compiles the
 app image from source, so no Python install is needed on the host. You
 do need Node 24 and pnpm once, because the image embeds the built
-browser app. Build it before the first image build:
+browser app. Get Node from [nodejs.org](https://nodejs.org/en/download)
+and pnpm with `npm install -g pnpm`. Build it before the first image
+build:
 
 ```bash
 pnpm -C ui_src install

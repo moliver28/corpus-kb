@@ -28,8 +28,8 @@ __all__ = [
 _EMPTY_LIMIT_REASON = "limit must be a positive integer."
 _EMPTY_LIMIT_REMEDY = "Pass a whole number of 1 or more, then retry."
 _WRITE_BLOCKED_REASON = (
-    "Merge write mode is not shipped. Blockers: the AM-08 live-set "
-    "policy and the AM-10 gold-pair tau_dup re-fit."
+    "Merge write mode is not shipped. Blockers: the #635 (AM-08) "
+    "live-set policy and the #636 (AM-10) gold-pair tau_dup re-fit."
 )
 _WRITE_BLOCKED_REMEDY = "Run the dry run (the default). Read the plan. Then decide with the owner."
 
@@ -118,8 +118,8 @@ async def statements_list(
 ) -> dict[str, object]:
     """Newest-first page of statement atoms.
 
-    Returns ``{status, statements, count}`` — deterministic order
-    (observed_at DESC, statement_id), stable for harness snapshots.
+    Live-set policy (#635): show-with-state — retired rows stay in the page
+    with their ``superseded_by`` marker. Deterministic order, snapshot-stable.
     """
     from ..statements import StatementStore
 
@@ -141,8 +141,8 @@ async def statements_timeline(
 ) -> dict[str, object]:
     """Chronological statement history — the belief-history view.
 
-    Returns ``{status, statements, count}`` ordered by
-    ``COALESCE(valid_at, observed_at) ASC`` with supersede state.
+    Live-set policy (#635): show-with-state — retired claims stay visible with
+    their supersede marker. Ordered by ``COALESCE(valid_at, observed_at) ASC``.
     """
     from ..statements import StatementStore
 
@@ -160,7 +160,11 @@ async def statements_saturation(
     project_id: str | None = None,
     template_id: str | None = None,
 ) -> dict[str, object]:
-    """Chao2 richness plus incidence coverage. Read-only; thin data is honest."""
+    """Chao2 richness plus incidence coverage. Read-only; thin data is honest.
+
+    Live-set policy (#635): retired rows are excluded — the counts read live
+    atoms only, so a retired claim never inflates the numbers.
+    """
     from ..statements.saturation import build_saturation, fetch_saturation_rows
 
     tau = _tau_dup(config)
