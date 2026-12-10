@@ -73,13 +73,14 @@ async def async_ingest_directory(
 
 @route_errors
 async def ingest_run_status_route(request: Request) -> JSONResponse:
-    """GET /api/ingest/runs/{run_id} — poll one async ingest run to its final."""
-    from corpus_kb.api.research_http import research_pool
+    """GET /api/ingest/runs/{run_id} — poll one async ingest run to its final.
+    No pool: the run registry is process memory, so the poll must answer
+    its typed 404 even when the database is unreachable.
+    """
     from corpus_kb.tools.ingest_runs import ingest_run_status
 
     result = await ingest_run_status(
         request.path_params["run_id"],
-        await research_pool(),
         tenant_id=request.query_params.get("tenant_id", DEFAULT_TENANT_ID),
     )
     return JSONResponse(result)
