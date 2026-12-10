@@ -80,6 +80,7 @@ def _validate_one(path: Path, profiles_dir: Path, template_ids: set[str]) -> lis
     errors: list[str] = []
     errors.extend(_check_strategies(path.name, profile))
     errors.extend(_check_calibrate(path.name, profile, profiles_dir))
+    errors.extend(_check_coder(path.name, profile, profiles_dir))
     for template_id in profile.templates:
         if template_ids and template_id not in template_ids:
             errors.append(
@@ -115,6 +116,39 @@ def _check_calibrate(name: str, profile: object, profiles_dir: Path) -> list[str
     if not sample.exists():
         errors.append(f"{name}: calibrate.sample {spec.sample!r} not found under {profiles_dir}.")
     return errors
+
+
+def _check_coder(name: str, profile: object, profiles_dir: Path) -> list[str]:
+    """The coder prompt block: prompt_file must exist; the text must parse.
+
+    Inline prompts and read prompt files both go through the one
+    template parser, so a broken Jinja2 text fails the gate here and
+    never waits for a run.
+    """
+    from corpus_kb.coding.prompt_templates import parse_prompt_template
+    from corpus_kb.errors import ValidationError
+
+    spec = getattr(profile, "coder", None)
+    if spec is None:
+        return []
+    if spec.prompt is not None:
+        raw: object = {"text": spec.prompt}
+    else:
+        path = profiles_dir / spec.prompt_file
+        if not path.is_file():
+            return [
+                f"{name}: coder.prompt_file {spec.prompt_file!r} not found under {profiles_dir}."
+            ]
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            return [f"{name}: coder.prompt_file {spec.prompt_file!r} is unreadable: {exc}"]
+        raw = {"text": text}
+    try:
+        parse_prompt_template(raw, name)
+    except ValidationError as exc:
+        return [f"{name}: {exc}"]
+    return []
 
 
 def _check_lock(path: Path, profiles_dir: Path) -> list[str]:

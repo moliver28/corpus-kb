@@ -1,0 +1,1 @@
+{"reply": "{\"unit_id\": \"u-q05\", \"type_id\": \"SE-QTE-01\", \"field\": \"evidence_quote\", \"op\": \"replace_span\", \"before_span\": \"We tested the control quarterly\", \"after_span\": \"The control was tested four times a year\", \"after_value\": null}"}

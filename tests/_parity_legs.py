@@ -1,18 +1,33 @@
 """Shared parity legs for the deep surface-parity gate (test helper).
 
 The ONE shared function per catalogue operation, the leg specs, and the
-LEGS table (moved from test_surface_parity_deep.py, W4-1). A test helper,
-NOT a collected module: no test_ prefix. The gate file imports the names.
+LEGS table (moved from tests/test_surface_parity_deep.py, W4-1). A test
+helper, NOT a collected module: no test_ prefix. The gate file imports
+the names it needs. The coding-family legs live in
+``_parity_legs_coding`` (the split keeps this module under its size
+ceiling); the leg plumbing and the shared ids live in
+``_parity_leg_support``.
 """
 
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
+
+from _parity_leg_support import (
+    CV,
+    DOC_ID,
+    TENANT,
+    _get,
+    _Leg,
+    _mcp,
+    _post,
+    _post_multipart,
+    _sock,
+)
 
 import corpus_kb.handlers.command_handler as command_handler_module
 import corpus_kb.handlers.query_handler as query_handler_module
@@ -24,7 +39,6 @@ import corpus_kb.tools.beliefs_tools as beliefs_tools_module
 import corpus_kb.tools.centroid_tools as centroid_tools_module
 import corpus_kb.tools.classification_tools as classification_tools_module
 import corpus_kb.tools.cluster_tools as cluster_tools_module
-import corpus_kb.tools.coding_tools as coding_tools_module
 import corpus_kb.tools.conflicts_tools as conflicts_tools_module
 import corpus_kb.tools.events_tools as events_tools_module
 import corpus_kb.tools.extraction_tune_tools as extraction_tune_tools_module
@@ -35,16 +49,15 @@ import corpus_kb.tools.keyphrase_tools as keyphrase_tools_module
 import corpus_kb.tools.labeling_gold_tools as labeling_gold_tools_module
 import corpus_kb.tools.labeling_tools as labeling_tools_module
 import corpus_kb.tools.labeling_triage_tools as labeling_triage_tools_module
-import corpus_kb.tools.lexical_similar_tools as lexical_similar_tools_module
 import corpus_kb.tools.lexical_tools as lexical_tools_module
 import corpus_kb.tools.meta_embed_tools as meta_embed_tools_module
 import corpus_kb.tools.method_select_tools as method_select_tools_module
-import corpus_kb.tools.models_tools as models_tools_module
 import corpus_kb.tools.neighbor_tools as neighbor_tools_module
 import corpus_kb.tools.nli_tools as nli_tools_module
 import corpus_kb.tools.notebook_tools as notebook_tools_module
 import corpus_kb.tools.project_tools as project_tools_module
 import corpus_kb.tools.queue_tools as queue_tools_module
+import corpus_kb.tools.release_tools as release_tools_module
 import corpus_kb.tools.research_tools as research_tools_module
 import corpus_kb.tools.search_tools as search_tools_module
 import corpus_kb.tools.sentiment_tools as sentiment_tools_module
@@ -57,8 +70,6 @@ import corpus_kb.tools.vector_screen_tools as vector_screen_tools_module
 from corpus_kb.domain.models import RouteDecision, RoutedQuery, RoutedResult, VerifyAnswerResult
 from corpus_kb.tools.ingest_tools import list_documents as list_documents_tool
 
-TENANT = "00000000-0000-0000-0000-000000000001"
-CV = "11111111-1111-1111-1111-111111111111"  # codebook version id
 RELEASE_ID = "33333333-3333-3333-3333-333333333333"
 PROJECT_ID = "44444444-4444-4444-4444-444444444444"
 ASSIGNMENT_ID = "77777777-7777-7777-7777-777777777777"
@@ -73,6 +84,59 @@ _ROUTED_RESULT = RoutedResult(
     decision=RouteDecision(route="semantic", confidence=0.9, fallback=False), results=[]
 )
 
+# Canned release payloads: the key sets the handlers' to_payload() returns.
+_ASSESS = {
+    "status": "assessed",
+    "codebook_version_id": CV,
+    "profile": None,
+    "enforcement": "enforce",
+    "gate_results": [],
+    "required_gate_ids": [],
+    "required_failing": [],
+    "required_not_evaluable": [],
+    "all_required_pass_without_waivers": True,
+    "data_sufficiency": {},
+}
+_REQUEST = {
+    "status": "draft_candidate",
+    "release_id": RELEASE_ID,
+    "manifest_sha256": "abc",
+    "profile": None,
+}
+_REVIEW = {
+    "status": "review_packet",
+    "release_id": RELEASE_ID,
+    "release_state": "draft_candidate",
+    "profile": None,
+    "enforcement": "enforce",
+    "evidence": [],
+    "failing_gates": [],
+    "not_evaluable_gates": [],
+    "waived_gates": [],
+    "unmet_required_gates": [],
+    "next_actions": [],
+}
+_EXECUTE = {
+    "status": "released",
+    "release_id": RELEASE_ID,
+    "approver": "parity",
+    "enforcement": "enforce",
+    "unmet_required_gates": [],
+    "warnings": [],
+    "reason": None,
+}
+_STATUS = {
+    "status": "ok",
+    "codebook_version_id": CV,
+    "current_stage": "assess",
+    "release_state": "idle",
+    "blocking_criteria": [],
+    "recommended_next_action": "release assess",
+    "active_release": None,
+    "draft": None,
+    "pending_change_proposals": [],
+    "data_sufficiency": {},
+}
 _COMPARE = {"status": "compared", "old_release_id": RELEASE_ID, "new_release_id": RELEASE_ID}
 
 _TRANSCRIPT = {
@@ -84,18 +148,17 @@ _TRANSCRIPT = {
     "source_type": "transcript",
     "parse_quality": "good",
     "file_sha256": "abc",
-    "degraded_excluded": {"count": 0, "reasons": []},
 }
 _ASK = {"status": "answer", "sentences": ["parity sentence."], "evidence": [], "llm_calls": 1}
 
-_INGEST_PATH = {  # canned promoted-research envelope (key = to_payload())
+# Canned envelopes for the promoted research ops (key = to_payload() result).
+_INGEST_PATH = {
     "status": "success",
     "files_found": 1,
     "ingested": 1,
     "skipped": 0,
     "errors": 0,
     "results": [],
-    "degraded_excluded": {"count": 0, "reasons": []},
     "profile": None,
 }
 _CODING = {
@@ -141,7 +204,7 @@ _REQUIRED_REPORT_KEYS = (
     "run_manifest",
     "codebook_diff",
 )
-# The schema-pinned artifact: real SCHEMA_VERSION or a missing report.
+# The schema-pinned artifact: the real SCHEMA_VERSION or a missing report.
 _REPORT = {"schema_version": "1.0", **{key: {} for key in _REQUIRED_REPORT_KEYS}}
 _REVIEWED = {
     "status": "success",
@@ -175,7 +238,8 @@ _CYCLE = {
     "resume_hint": "",
 }
 
-#: Canned coding envelopes (issue #350): one envelope, all surfaces.
+# Canned coding envelopes (issue #350): patched onto the CodingHandler
+# methods so all four surfaces answer one envelope.
 _EMBED_CODEBOOK = {"status": "success", "codes_embedded": 2, "codebook_version_id": CV}
 _POOL = {
     "status": "success",
@@ -184,9 +248,6 @@ _POOL = {
     "coverage": {},
     "keyword_governance": {},
     "speaker_roles": {},
-    "mece": {"status": "success"},
-    "keyword_precision": {"status": "success"},
-    "scaffold": {},
 }
 _CODE_BATCH = {
     "status": "success",
@@ -267,7 +328,8 @@ class _FakeUploadSource:
 async def _shared_ingest_upload(ctx: dict[str, Any]) -> dict[str, Any]:
     from corpus_kb.tools.ingest_upload_tools import ingest_upload
 
-    # No config block: the ambient config is the contract (same call).
+    # The upload path carries no config block: the ambient config is the
+    # real contract, so the shared leg makes the same call.
     source = _FakeUploadSource("parity.txt", "text/plain", TEXT_BODY.encode())
     return await ingest_upload(source, ctx["pool"])
 
@@ -298,24 +360,6 @@ async def _shared_ingest_reembed(ctx: dict[str, Any]) -> dict[str, Any]:
     return await ingest_surface_tools_module.ingest_reembed(ctx["pool"], config=ctx["config"])
 
 
-async def _shared_ingest_run_status(ctx: dict[str, Any]) -> dict[str, Any]:
-    """Start one async ingest run (wait=false), then poll it (issue #716)."""
-    from corpus_kb.tools.ingest_common import ingest_text
-    from corpus_kb.tools.ingest_runs import ingest_run_status
-
-    accepted = await ingest_text(
-        TEXT_BODY,
-        ctx["pool"],
-        config=ctx["config"],
-        source="parity-seed",
-        wait=False,
-    )
-    assert accepted["status"] == "accepted", accepted
-    run_id = str(accepted["run_id"])
-    ctx[_RUN_ID] = run_id
-    return await ingest_run_status(run_id)
-
-
 async def _shared_ingest_reingest(ctx: dict[str, Any]) -> dict[str, Any]:
     return await ingest_reingest_module.ingest_reingest(ctx["pool"], config=ctx["config"])
 
@@ -323,20 +367,9 @@ async def _shared_ingest_reingest(ctx: dict[str, Any]) -> dict[str, Any]:
 async def _shared_demo_load(ctx: dict[str, Any]) -> dict[str, Any]:
     from corpus_kb.demo_kb import load_demo_kb
 
-    # No config block: the ambient config is the contract (same call).
+    # The demo path carries no config block: the ambient config is the
+    # real contract, so the shared leg makes the same call.
     return await load_demo_kb(None, ctx["pool"])
-
-
-async def _shared_models_pull(ctx: dict[str, Any]) -> dict[str, Any]:
-    return await models_tools_module.models_pull(ctx["pool"], ctx["config"], target="")
-
-
-async def _shared_models_list(ctx: dict[str, Any]) -> dict[str, Any]:
-    return await models_tools_module.models_list(ctx["pool"], ctx["config"], limit=100)
-
-
-async def _shared_models_use(ctx: dict[str, Any]) -> dict[str, Any]:
-    return await models_tools_module.models_use(ctx["pool"], ctx["config"], target="")
 
 
 async def _shared_topics_build(ctx: dict[str, Any]) -> dict[str, Any]:
@@ -347,7 +380,8 @@ async def _shared_topics_list(ctx: dict[str, Any]) -> dict[str, Any]:
     return await topics_tools_module.topics_list(ctx["pool"], config=ctx["config"], limit=50)
 
 
-# -- Analysis program Wave 0 (stub handlers; disabled envelope shared) --
+# -- Analysis program Wave 0 (stub handlers; disabled envelope is the
+#    shared contract, exactly like the topics ops) --
 
 
 async def _shared_topics_trends(ctx: dict[str, Any]) -> dict[str, Any]:
@@ -367,7 +401,8 @@ async def _shared_labeling_lfs(ctx: dict[str, Any]) -> dict[str, Any]:
 
 
 async def _shared_labeling_triage(ctx: dict[str, Any]) -> dict[str, Any]:
-    # cv_folds=2: the canned world holds 4 labeled units in 2 classes.
+    # cv_folds=2: the canned world holds 4 labeled units in 2 classes, so
+    # the leg exercises the REAL triage run, not just the guard envelope.
     return await labeling_triage_tools_module.labeling_triage(
         ctx["pool"], config=ctx["config"], cv_folds=2
     )
@@ -397,7 +432,8 @@ async def _shared_analyze_run(ctx: dict[str, Any]) -> dict[str, Any]:
     return await analysis_tools_module.analyze_run(ctx["pool"], config=ctx["config"])
 
 
-# -- AMR program wave 2 (real handlers; stubbed honest guard paths) --
+# -- AMR program wave 2 (real handlers; stubbed world answers on each
+#    op's honest guard path or the module's own test seams) --
 
 
 async def _shared_analysis_select_method(ctx: dict[str, Any]) -> dict[str, Any]:
@@ -411,7 +447,9 @@ async def _shared_analysis_select_method(ctx: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-# Route leg stacks four phrases of method 29; the key set is stable.
+# The route leg stacks four authored phrases of method 29 (phrase path
+# scores 4/6, embedding path resolves on the cosine); both modes answer
+# the same guaranteed key set, so the leg is stable everywhere.
 _ROUTE_QUESTION = (
     "Find duplicate or paraphrased records before analysis. "
     "Which records say nearly the same thing? "
@@ -438,20 +476,6 @@ async def _shared_statements_list(ctx: dict[str, Any]) -> dict[str, Any]:
 
 async def _shared_statements_timeline(ctx: dict[str, Any]) -> dict[str, Any]:
     return await statements_tools_module.statements_timeline(ctx["pool"], config=ctx["config"])
-
-
-async def _shared_statements_saturation(ctx: dict[str, Any]) -> dict[str, Any]:
-    return await statements_tools_module.statements_saturation(ctx["pool"], config=ctx["config"])
-
-
-async def _shared_statements_merge(ctx: dict[str, Any]) -> dict[str, Any]:
-    return await statements_tools_module.statements_merge(ctx["pool"], config=ctx["config"])
-
-
-async def _shared_statements_logic(ctx: dict[str, Any]) -> dict[str, Any]:
-    return await statements_tools_module.statements_logic(
-        ctx["pool"], config=ctx["config"], operator="contradiction"
-    )
 
 
 async def _shared_conflicts_scan(ctx: dict[str, Any]) -> dict[str, Any]:
@@ -548,7 +572,8 @@ async def _shared_conflicts_resolve(ctx: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-# -- Textbook program W1: the queue ops (stub pool answers _QUEUE_ROW).
+# -- Textbook program W1: the queue ops. The stub pool answers the
+#    canned _QUEUE_ROW for every ingest_queue statement.
 
 
 async def _shared_queue_enqueue(ctx: dict[str, Any]) -> dict[str, Any]:
@@ -567,7 +592,8 @@ async def _shared_queue_cancel(ctx: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-# -- Track C: per-project raw-table ops (the stub pool answers them). --
+# -- Track C: the per-project raw-table ops (the stub pool answers
+#    provision's already-provisioned shape, empty list, one drop row).
 
 
 async def _shared_project_provision(ctx: dict[str, Any]) -> dict[str, Any]:
@@ -685,7 +711,8 @@ async def _shared_beliefs_compare(ctx: dict[str, Any]) -> dict[str, Any]:
 
 
 async def _shared_extraction_tune(ctx: dict[str, Any]) -> dict[str, Any]:
-    # dry_run: no filesystem contract; the legs pin the envelope shape.
+    # dry_run: no filesystem contract in the parity world; the envelope
+    # shape and the canned mine row are what the legs pin.
     return await extraction_tune_tools_module.extraction_tune(
         ctx["pool"], config=ctx["config"], dry_run=True
     )
@@ -719,7 +746,8 @@ async def _shared_duplicates_screen(ctx: dict[str, Any]) -> dict[str, Any]:
 
 
 async def _shared_outliers_rank(ctx: dict[str, Any]) -> dict[str, Any]:
-    # k stays at or below the canned corpus minus two (no self marker).
+    # k stays at or below the canned corpus minus two: the k-th-nearest
+    # scan must never meet the self marker.
     return await vector_screen_tools_module.outliers_rank(ctx["pool"], config=ctx["config"], k=2)
 
 
@@ -785,14 +813,6 @@ async def _shared_list_documents(ctx: dict[str, Any]) -> dict[str, Any]:
 
 async def _shared_search_similar(ctx: dict[str, Any]) -> dict[str, Any]:
     return await search_tools_module.search_similar(ctx["pool"], DOC_ID, config=ctx["config"], k=10)
-
-
-async def _shared_lexical_similar(ctx: dict[str, Any]) -> dict[str, Any]:
-    return await lexical_similar_tools_module.lexical_similar(ctx["pool"], DOC_ID, k=10)
-
-
-async def _shared_lexical_duplicates(ctx: dict[str, Any]) -> dict[str, Any]:
-    return await lexical_similar_tools_module.lexical_duplicates(ctx["pool"])
 
 
 async def _shared_search_context(ctx: dict[str, Any]) -> dict[str, Any]:
@@ -864,6 +884,30 @@ async def _shared_graph_traverse(ctx: dict[str, Any]) -> dict[str, Any]:
     return await graph_traverse(ctx["pool"], ENTITY_A, max_depth=2, config=ctx["config"])
 
 
+def _release_leg(
+    fn_name: str, http: str, body: dict[str, Any], mcp_args: dict[str, Any], **tool_kwargs: Any
+) -> Any:
+    """Shared + HTTP + socket + MCP legs for one release op."""
+    fn: Callable[..., Any] = getattr(release_tools_module, fn_name)
+
+    async def shared(ctx: dict[str, Any]) -> dict[str, Any]:
+        return await fn(ctx["pool"], **tool_kwargs)
+
+    def http_spec(ctx: dict[str, Any]) -> dict[str, Any]:
+        return {"method": "post", "path": http, "json": dict(body)}
+
+    return {
+        "shared": shared,
+        "http": http_spec,
+        "socket": _sock(fn_name, dict(body)),
+        "mcp": _mcp(mcp_args),
+    }
+
+
+async def _shared_release_compare(ctx: dict[str, Any]) -> dict[str, Any]:
+    return await release_tools_module.release_compare(CV, RELEASE_ID, RELEASE_ID)
+
+
 async def _shared_transcript(ctx: dict[str, Any]) -> dict[str, Any]:
     return await research_tools_module.research_ingest_transcript("interview.txt", ctx["pool"])
 
@@ -927,132 +971,22 @@ async def _shared_research_demo(ctx: dict[str, Any]) -> dict[str, Any]:
     return await research_demo()
 
 
-# -- Issue #350: chunk-coding ops + events read (canned handler answers).
-
-
-async def _shared_coding_embed_codebook(ctx: dict[str, Any]) -> dict[str, Any]:
-    return await coding_tools_module.coding_embed_codebook(
-        ctx["pool"], {"categories": []}, config=ctx["config"]
-    )
-
-
-async def _shared_coding_pool(ctx: dict[str, Any]) -> dict[str, Any]:
-    return await coding_tools_module.coding_pool(ctx["pool"], CV, config=ctx["config"])
-
-
-async def _shared_coding_code_batch(ctx: dict[str, Any]) -> dict[str, Any]:
-    return await coding_tools_module.coding_code_batch(
-        ctx["pool"], [{"chunk_id": DOC_ID, "code_ids": ["code-1"]}], config=ctx["config"]
-    )
-
-
-async def _shared_coding_reliability(ctx: dict[str, Any]) -> dict[str, Any]:
-    return await coding_tools_module.coding_reliability(
-        ctx["pool"], config=ctx["config"], per_code_min=5, seed=17
-    )
-
-
-async def _shared_coding_calibrate_floors(ctx: dict[str, Any]) -> dict[str, Any]:
-    return await coding_tools_module.coding_calibrate_floors(
-        ctx["pool"], "code-1", CV, config=ctx["config"]
-    )
-
-
-async def _shared_coding_saturation(ctx: dict[str, Any]) -> dict[str, Any]:
-    return await coding_tools_module.coding_saturation(ctx["pool"], config=ctx["config"])
-
-
-async def _shared_coding_status(ctx: dict[str, Any]) -> dict[str, Any]:
-    return await coding_tools_module.coding_status(ctx["pool"], config=ctx["config"])
-
-
-async def _shared_coding_export(ctx: dict[str, Any]) -> dict[str, Any]:
-    return await coding_tools_module.coding_export(
-        ctx["pool"], config=ctx["config"], limit=10, offset=0
-    )
+# -- Issue #350: the event-store health read (the canned handler methods
+#    answer every surface identically; the coding legs live in
+#    _parity_legs_coding).
 
 
 async def _shared_events_summary(ctx: dict[str, Any]) -> dict[str, Any]:
     return await events_tools_module.events_summary(ctx["pool"], config=ctx["config"])
 
 
-async def _shared_prompt_render(ctx: dict[str, Any]) -> dict[str, Any]:
-    return await coding_tools_module.prompt_render(
-        ctx["pool"], "resample", dict(_PR_VARS), config=ctx["config"]
-    )
-
-
-def _post(path: str, body: dict[str, Any]) -> Any:
-    def spec(ctx: dict[str, Any]) -> dict[str, Any]:
-        return {"method": "post", "path": path, "json": dict(body)}
-
-    return spec
-
-
-def _get(path: str, params: dict[str, Any]) -> Any:
-    def spec(ctx: dict[str, Any]) -> dict[str, Any]:
-        return {"method": "get", "path": path, "params": dict(params)}
-
-    return spec
-
-
-def _post_multipart(path: str, filename: str, content: str) -> Any:
-    """One multipart-form POST leg (the upload route's shape)."""
-
-    def spec(ctx: dict[str, Any]) -> dict[str, Any]:
-        return {
-            "method": "post_multipart",
-            "path": path,
-            "files": {"file": (filename, content, "text/plain")},
-        }
-
-    return spec
-
-
-@dataclass(frozen=True)
-class _Leg:
-    """The invocation plan for one catalogue operation."""
-
-    shared: Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
-    http: Callable[[dict[str, Any]], dict[str, Any]]
-    socket: Callable[[dict[str, Any]], tuple[str, dict[str, Any]]] | None = None
-    # MCP args (catalogue MCP surfaces only; the server is row-generated).
-    mcp: Callable[[dict[str, Any]], dict[str, Any]] | None = None
-
-
-def _sock(method: str, params: dict[str, Any]) -> Any:
-    def spec(ctx: dict[str, Any]) -> tuple[str, dict[str, Any]]:
-        return method, dict(params)
-
-    return spec
-
-
-def _mcp(args: dict[str, Any]) -> Any:
-    def spec(ctx: dict[str, Any]) -> dict[str, Any]:
-        return dict(args)
-
-    return spec
-
-
-# TAO T1 prompt_render leg args (the leg specs copy, never mutate).
-_PR_VARS: dict[str, Any] = {"code": "C1", "definition": "d", "text": "t"}
-_PR_ARGS: dict[str, Any] = {"prompt_id": "resample", "variables": dict(_PR_VARS)}
-_RUN_ID = "async_run_id"
 _FILE_PATH = "file_path"
 _DIR_PATH = "dir_path"
 _URL = "https://parity.example.com"  # the pinned parity ingest target
 _GOLD_PATH = "gold_path"
-DOC_ID = "00000000-0000-0000-0000-00000000000d"
 _QUEUE_ID = "00000000-0000-0000-0000-0000000000e1"
 
 _PROJECT_SLUG = "parity-notes"
-
-# The release family (pure move; the partial-module import stays one-way).
-from _parity_legs_release import (  # noqa: E402
-    _release_leg,
-    _shared_release_compare,
-    _shared_release_status,
-)
 
 LEGS: dict[str, _Leg] = {
     "ingest_text": _Leg(
@@ -1090,11 +1024,11 @@ LEGS: dict[str, _Leg] = {
         _sock("ingest_url", {"url": _URL, "visibility": "internal"}),
         _mcp({"url": _URL, "visibility": "internal"}),
     ),
-    # Multipart upload (ruling 4a): F3b adds the socket leg (a path travels).
+    # Multipart upload (ruling 4a): HTTP only, so the leg pair is
+    # shared + http alone; the missing legs are DECLARED-EXEMPT, not skips.
     "ingest_upload": _Leg(
         _shared_ingest_upload,
         _post_multipart("/api/ingest/upload", "parity.txt", TEXT_BODY),
-        lambda ctx: ("ingest_upload", {"file_path": str(ctx[_FILE_PATH])}),
     ),
     "ingest_status": _Leg(
         _shared_ingest_status,
@@ -1107,18 +1041,6 @@ LEGS: dict[str, _Leg] = {
         _post("/api/ingest/reembed", {}),
         _sock("ingest_reembed", {}),
         mcp=_mcp({}),
-    ),
-    # Issue #716: the shared leg starts the run; the other three legs poll
-    # the SAME live run, so every surface sees one envelope shape.
-    "ingest_run_status": _Leg(
-        _shared_ingest_run_status,
-        lambda ctx: {
-            "method": "get",
-            "path": f"/api/ingest/runs/{ctx[_RUN_ID]}",
-            "params": {},
-        },
-        lambda ctx: ("ingest_run_status", {"run_id": ctx[_RUN_ID]}),
-        lambda ctx: {"run_id": ctx[_RUN_ID]},
     ),
     "ingest_reingest": _Leg(
         _shared_ingest_reingest,
@@ -1260,27 +1182,8 @@ LEGS: dict[str, _Leg] = {
         _sock("statements_timeline", {}),
         _mcp({}),
     ),
-    # Claim ops (athena gate): saturation, merge (dry-run), logic; the
-    # logic leg pins the operator with no statement inputs (empty envelope).
-    "statements_saturation": _Leg(
-        _shared_statements_saturation,
-        _post("/api/statements/saturation", {}),
-        _sock("statements_saturation", {}),
-        _mcp({}),
-    ),
-    "statements_merge": _Leg(
-        _shared_statements_merge,
-        _post("/api/statements/merge", {}),
-        _sock("statements_merge", {}),
-        _mcp({}),
-    ),
-    "statements_logic": _Leg(
-        _shared_statements_logic,
-        _post("/api/statements/logic", {"operator": "contradiction"}),
-        _sock("statements_logic", {"operator": "contradiction"}),
-        _mcp({"operator": "contradiction"}),
-    ),
-    # -- Living Corpus W3: conflict ops (resolve seeds + dismisses a flag).
+    # -- Living Corpus W3: the conflict ops. The resolve leg seeds its own
+    #    minimal flag world and resolves it as dismissed (idempotent).
     "conflicts_scan": _Leg(
         _shared_conflicts_scan,
         _post("/api/conflicts/scan", {}),
@@ -1318,21 +1221,24 @@ LEGS: dict[str, _Leg] = {
             "resolved_by": "parity-leg",
         },
     ),
-    # -- Living Corpus W4: belief ops (legs seed an arc, rebuild, read).
+    # -- Living Corpus W4: the belief ops (timeline/predict/compare legs
+    #    seed one like->dislike arc and rebuild before reading).
     "beliefs_current": _Leg(
         _shared_beliefs_current,
         _post("/api/beliefs/current", {}),
         _sock("beliefs_current", {}),
         _mcp({}),
     ),
-    # -- Living Corpus W5: the tune op (dry-run legs; no fs side effects).
+    # -- Living Corpus W5: the tune op (dry-run legs; no filesystem side
+    #    effects in the parity world).
     "extraction_tune": _Leg(
         _shared_extraction_tune,
         _post("/api/extraction-tune", {"dry_run": True}),
         _sock("extraction_tune", {"dry_run": True}),
         _mcp({"dry_run": True}),
     ),
-    # -- Textbook program W1: queue ops (enqueue points at the tmp file).
+    # -- Textbook program W1: the queue ops. The enqueue leg points at
+    #    the tmp file; the stub pool answers the canned pending row.
     "queue_enqueue": _Leg(
         _shared_queue_enqueue,
         lambda ctx: {
@@ -1386,7 +1292,8 @@ LEGS: dict[str, _Leg] = {
         _sock("project_claim_list", {"doc_id": DOC_ID, "slug": _PROJECT_SLUG}),
         _mcp({"doc_id": DOC_ID, "slug": _PROJECT_SLUG}),
     ),
-    # -- Living Corpus W6: meta-embed build (document kind only; no env).
+    # -- Living Corpus W6: the meta-embed build (document kind only; the
+    #    profile kind would call the real embedder — env-dependent).
     "analysis_embed_meta": _Leg(
         _shared_analysis_embed_meta,
         _post("/api/analysis/embed-meta", {"kinds": "document"}),
@@ -1561,19 +1468,6 @@ LEGS: dict[str, _Leg] = {
         _post("/api/search/context", {"query": "parity probe", "k": 5}),
         _sock("search_context", {"query": "parity probe"}),
         _mcp({"query": "parity probe", "k": 5}),
-    ),
-    # -- degraded-mode W3: the vector-free lexical read pair ----------------
-    "lexical_similar": _Leg(
-        _shared_lexical_similar,
-        _post("/api/search/lexical-similar", {"chunk_id": DOC_ID, "k": 10}),
-        _sock("lexical_similar", {"chunk_id": DOC_ID}),
-        _mcp({"chunk_id": DOC_ID, "k": 10}),
-    ),
-    "lexical_duplicates": _Leg(
-        _shared_lexical_duplicates,
-        _post("/api/search/lexical-duplicates", {"k": 10}),
-        _sock("lexical_duplicates", {"k": 10}),
-        _mcp({"k": 10}),
     ),
     # -- issue #200: the calibrate apply op writes the tmp config file ------
     "calibrate_apply": _Leg(
@@ -1807,94 +1701,38 @@ LEGS: dict[str, _Leg] = {
         _sock("research_demo", {}),
         mcp=_mcp({}),
     ),
+    # Lifecycle UI op (momus F8 close-out): cli+mcp+http only; the
+    # absent socket surface is the row's declaration, not a skip.
     "demo_load": _Leg(
         _shared_demo_load,
         _post("/api/demo/load", {}),
-        _sock("demo_load", {}),
         mcp=_mcp({}),
     ),
-    "models_pull": _Leg(
-        _shared_models_pull,
-        _post("/api/models/pull", {"target": ""}),
-        _sock("models_pull", {"target": ""}),
-        mcp=_mcp({"target": ""}),
-    ),
-    "models_list": _Leg(
-        _shared_models_list,
-        _get("/api/models", {"limit": 100}),
-        _sock("models_list", {"limit": 100}),
-        mcp=_mcp({}),
-    ),
-    "models_use": _Leg(
-        _shared_models_use,
-        _post("/api/models/use", {"target": ""}),
-        _sock("models_use", {"target": ""}),
-        mcp=_mcp({"target": ""}),
-    ),
-    # -- Issue #350: the chunk-coding ops + the event-store health read ----
-    "coding_embed_codebook": _Leg(
-        _shared_coding_embed_codebook,
-        _post("/api/coding/embed-codebook", {"codebook": {"categories": []}}),
-        _sock("coding_embed_codebook", {"codebook": {"categories": []}}),
-        _mcp({"codebook": {"categories": []}}),
-    ),
-    "coding_pool": _Leg(
-        _shared_coding_pool,
-        _post("/api/coding/pool", {"codebook_version_id": CV}),
-        _sock("coding_pool", {"codebook_version_id": CV}),
-        _mcp({"codebook_version_id": CV}),
-    ),
-    "coding_code_batch": _Leg(
-        _shared_coding_code_batch,
-        _post("/api/coding/code-batch", {"cells": [{"chunk_id": DOC_ID, "code_ids": ["code-1"]}]}),
-        _sock("coding_code_batch", {"cells": [{"chunk_id": DOC_ID, "code_ids": ["code-1"]}]}),
-        _mcp({"cells": [{"chunk_id": DOC_ID, "code_ids": ["code-1"]}]}),
-    ),
-    "coding_reliability": _Leg(
-        _shared_coding_reliability,
-        _post("/api/coding/reliability", {"per_code_min": 5, "seed": 17}),
-        _sock("coding_reliability", {"per_code_min": 5, "seed": 17}),
-        _mcp({"per_code_min": 5, "seed": 17}),
-    ),
-    "coding_calibrate_floors": _Leg(
-        _shared_coding_calibrate_floors,
-        _post("/api/coding/calibrate-floors", {"code_id": "code-1", "codebook_version_id": CV}),
-        _sock("coding_calibrate_floors", {"code_id": "code-1", "codebook_version_id": CV}),
-        _mcp({"code_id": "code-1", "codebook_version_id": CV}),
-    ),
-    "coding_saturation": _Leg(
-        _shared_coding_saturation,
-        _post("/api/coding/saturation", {}),
-        _sock("coding_saturation", {}),
-        _mcp({}),
-    ),
-    "coding_status": _Leg(
-        _shared_coding_status, _get("/api/coding/status", {}), _sock("coding_status", {}), _mcp({})
-    ),
-    "coding_export": _Leg(
-        _shared_coding_export,
-        _post("/api/coding/export", {"limit": 10, "offset": 0}),
-        _sock("coding_export", {"limit": 10, "offset": 0}),
-        _mcp({"limit": 10, "offset": 0}),
-    ),
+    # -- Issue #350: the event-store health read (the coding legs live in
+    #    _parity_legs_coding) ----
     "events_summary": _Leg(
         _shared_events_summary,
         _get("/api/events/summary", {}),
         _sock("events_summary", {}),
         _mcp({}),
     ),
-    # TAO T1: the registry prompt render (pure op; ledger fails open).
-    "prompt_render": _Leg(
-        _shared_prompt_render,
-        _post("/api/coding/prompt-render", _PR_ARGS),
-        _sock("prompt_render", dict(_PR_ARGS)),
-        _mcp(dict(_PR_ARGS)),
-    ),
 }
+
+# The coding-family legs (issue #350 + the prompt-test op) join here, so
+# the catalogue and LEGS still cover the same operation set.
+from _parity_legs_coding import CODING_LEGS  # noqa: E402
+
+LEGS.update(CODING_LEGS)
+
+
+async def _shared_release_status(ctx: dict[str, Any]) -> dict[str, Any]:
+    return await release_tools_module.release_status(ctx["pool"], CV)
 
 
 # -- Offline stubs (pool / pipeline store / eventsourcing app / handlers) --
 
+#: The canned ingest_queue row every queue statement returns on the stub
+#: pool: the SELECT column set of queue/store.py, one pending row.
 _QUEUE_ROW: dict[str, Any] = {
     "id": _QUEUE_ID,
     "tenant_id": TENANT,

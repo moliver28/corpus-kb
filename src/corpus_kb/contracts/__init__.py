@@ -15,6 +15,8 @@ the analysis method register program's twelve method ops),
 ``contracts.catalogue_search_reads`` (the issue #182 search read pair),
 ``contracts.catalogue_calibrate`` (the issue #200 calibrate apply op),
 ``contracts.catalogue_coding`` (the issue #350 chunk-coding family),
+``contracts.catalogue_prompt_test`` (the prompt-templating lane's
+prompt-test op),
 ``contracts.catalogue_events`` (the issue #350 event-store health op),
 and ``contracts.catalogue_upload`` (the multipart upload op, HTTP-only
 by declared surface set — owner ruling 4a),
@@ -38,8 +40,8 @@ from corpus_kb.contracts.catalogue_demo import DEMO_OPERATIONS
 from corpus_kb.contracts.catalogue_documents import DOCUMENTS_OPERATIONS
 from corpus_kb.contracts.catalogue_events import EVENTS_OPERATIONS
 from corpus_kb.contracts.catalogue_labeling import LABELING_OPERATIONS
-from corpus_kb.contracts.catalogue_models import MODELS_OPERATIONS
 from corpus_kb.contracts.catalogue_project import PROJECT_OPERATIONS
+from corpus_kb.contracts.catalogue_prompt_test import PROMPT_TEST_OPERATIONS
 from corpus_kb.contracts.catalogue_queue import QUEUE_OPERATIONS
 from corpus_kb.contracts.catalogue_release import RELEASE_OPERATIONS
 from corpus_kb.contracts.catalogue_research import (
@@ -59,8 +61,6 @@ from corpus_kb.contracts.model import (
     SkippedOperation,
     SurfaceSpec,
     error_triplet,
-    socket_method_for_mcp_tool,
-    socket_method_for_op,
     surfaces_of,
 )
 
@@ -70,7 +70,6 @@ OPERATIONS: tuple[Operation, ...] = (
     *RELEASE_OPERATIONS,
     *RESEARCH_OPERATIONS,
     *TOPICS_OPERATIONS,
-    *MODELS_OPERATIONS,
     *LABELING_OPERATIONS,
     *CLASSIFICATION_OPERATIONS,
     *ANALYSIS_OPERATIONS,
@@ -82,6 +81,7 @@ OPERATIONS: tuple[Operation, ...] = (
     *QUEUE_OPERATIONS,
     *PROJECT_OPERATIONS,
     *SEARCH_READ_OPERATIONS,
+    *PROMPT_TEST_OPERATIONS,
     *CALIBRATE_OPERATIONS,
     *CODING_OPERATIONS,
     *EVENTS_OPERATIONS,
@@ -100,8 +100,6 @@ __all__ = [
     "SurfaceSpec",
     "error_triplet",
     "get_operation",
-    "socket_method_for_mcp_tool",
-    "socket_method_for_op",
     "surfaces_of",
 ]
 

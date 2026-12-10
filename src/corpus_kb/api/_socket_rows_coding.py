@@ -14,6 +14,7 @@ from corpus_kb.api._socket_specs import _Opt, _Spec
 # Lazy-import targets (one short name per tool module).
 _CODING = "corpus_kb.tools.coding_tools"
 _EVENTS = "corpus_kb.tools.events_tools"
+_PROMPT_TEST = "corpus_kb.tools.prompt_test_tools"
 
 CODING_SPECS: dict[str, _Spec] = {
     # The JSON-object/list params (codebook, cells) ride as raw opts: the
@@ -78,12 +79,21 @@ CODING_SPECS: dict[str, _Spec] = {
         "coding_export",
         opts=(_Opt("limit", "int", 1000), _Opt("offset", "int", 0)),
     ),
-    # TAO T1: the registry prompt render (variables rides raw).
-    "prompt_render": _Spec(
-        _CODING,
-        "prompt_render",
-        positional=(_Opt("prompt_id", "req"),),
-        opts=(_Opt("variables", "raw"),),
+    # The prompt-test op (prompt-templating lane): the JSON-object/list
+    # params (codes, unit_ids) ride as raw opts; the tool owns validation.
+    "coding_prompt_test": _Spec(
+        _PROMPT_TEST,
+        "coding_prompt_test",
+        opts=(
+            _Opt("codes", "raw"),
+            _Opt("template", "str"),
+            _Opt("unit_ids", "raw"),
+            _Opt("sample_n", "int", 5),
+            _Opt("reliability", "bool", False),
+            _Opt("ledger", "str"),
+            _Opt("remainder_accepted", "int", 0),
+            _Opt("remainder_total", "int", 0),
+        ),
     ),
 }
 
