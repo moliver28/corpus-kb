@@ -92,7 +92,7 @@ async def test_probe_keeps_probing_when_the_cycle_stays_degraded() -> None:
     monkeypatch.setattr("corpus_kb.recovery.run_recovery_cycle", _cycle)
     try:
         assert arm_probe() is True
-        await asyncio.sleep(0.15)
+        await asyncio.sleep(0.5)
         assert cycles["n"] >= 2, "the probe must not exit while still degraded"
     finally:
         monkeypatch.undo()
@@ -110,18 +110,20 @@ async def test_probe_backs_off_while_down() -> None:
 
     monkeypatch = pytest.MonkeyPatch()
     monkeypatch.setattr(probe_module, "_ollama_up", _down)
-    monkeypatch.setattr(probe_module, "DEGRADED_PROBE_FIRST_SECONDS", 0.01)
-    monkeypatch.setattr(probe_module, "DEGRADED_PROBE_MAX_SECONDS", 0.04)
+    # The intervals sit above the ~15.6 ms Windows timer granularity, so a
+    # loaded runner cannot tie or invert the growth assertion.
+    monkeypatch.setattr(probe_module, "DEGRADED_PROBE_FIRST_SECONDS", 0.05)
+    monkeypatch.setattr(probe_module, "DEGRADED_PROBE_MAX_SECONDS", 0.2)
     try:
         assert arm_probe() is True
-        await asyncio.sleep(0.2)
+        await asyncio.sleep(0.9)
     finally:
         monkeypatch.undo()
         await stop_probe()
     assert len(checks) >= 3
     intervals = [b - a for a, b in itertools.pairwise(checks)]
     assert intervals[1] > intervals[0], "the spacing grows"
-    assert max(intervals) <= 0.09, "the spacing caps at the max"
+    assert max(intervals) <= 0.35, "the spacing caps at the max"
 
 
 async def test_ollama_up_answers_from_the_backend_list() -> None:
