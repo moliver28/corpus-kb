@@ -40,6 +40,7 @@ from corpus_kb.contracts.catalogue_demo import DEMO_OPERATIONS
 from corpus_kb.contracts.catalogue_documents import DOCUMENTS_OPERATIONS
 from corpus_kb.contracts.catalogue_events import EVENTS_OPERATIONS
 from corpus_kb.contracts.catalogue_labeling import LABELING_OPERATIONS
+from corpus_kb.contracts.catalogue_models import MODELS_OPERATIONS
 from corpus_kb.contracts.catalogue_project import PROJECT_OPERATIONS
 from corpus_kb.contracts.catalogue_prompt_test import PROMPT_TEST_OPERATIONS
 from corpus_kb.contracts.catalogue_queue import QUEUE_OPERATIONS
@@ -61,6 +62,8 @@ from corpus_kb.contracts.model import (
     SkippedOperation,
     SurfaceSpec,
     error_triplet,
+    socket_method_for_mcp_tool,
+    socket_method_for_op,
     surfaces_of,
 )
 
@@ -81,6 +84,7 @@ OPERATIONS: tuple[Operation, ...] = (
     *QUEUE_OPERATIONS,
     *PROJECT_OPERATIONS,
     *SEARCH_READ_OPERATIONS,
+    *MODELS_OPERATIONS,
     *PROMPT_TEST_OPERATIONS,
     *CALIBRATE_OPERATIONS,
     *CODING_OPERATIONS,
@@ -100,6 +104,8 @@ __all__ = [
     "SurfaceSpec",
     "error_triplet",
     "get_operation",
+    "socket_method_for_mcp_tool",
+    "socket_method_for_op",
     "surfaces_of",
 ]
 

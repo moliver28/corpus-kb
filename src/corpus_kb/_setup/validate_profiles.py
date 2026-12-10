@@ -17,8 +17,12 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import yaml
+
+if TYPE_CHECKING:
+    from corpus_kb.profiles.loader import IngestionProfile
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_PROFILES_DIR = REPO_ROOT / "profiles"
@@ -118,34 +122,24 @@ def _check_calibrate(name: str, profile: object, profiles_dir: Path) -> list[str
     return errors
 
 
-def _check_coder(name: str, profile: object, profiles_dir: Path) -> list[str]:
+def _check_coder(name: str, profile: IngestionProfile, profiles_dir: Path) -> list[str]:
     """The coder prompt block: prompt_file must exist; the text must parse.
 
-    Inline prompts and read prompt files both go through the one
-    template parser, so a broken Jinja2 text fails the gate here and
-    never waits for a run.
+    The resolution (inline text, or file read inside the profiles
+    directory) goes through the one loader, ``resolve_coder_template``;
+    a missing file, an unreadable file, or a broken Jinja2 text fails
+    the gate here and never waits for a run.
     """
-    from corpus_kb.coding.prompt_templates import parse_prompt_template
+    from corpus_kb.coding.prompt_templates import resolve_coder_template
     from corpus_kb.errors import ValidationError
 
-    spec = getattr(profile, "coder", None)
+    spec = profile.coder
     if spec is None:
         return []
-    if spec.prompt is not None:
-        raw: object = {"text": spec.prompt}
-    else:
-        path = profiles_dir / spec.prompt_file
-        if not path.is_file():
-            return [
-                f"{name}: coder.prompt_file {spec.prompt_file!r} not found under {profiles_dir}."
-            ]
-        try:
-            text = path.read_text(encoding="utf-8")
-        except OSError as exc:
-            return [f"{name}: coder.prompt_file {spec.prompt_file!r} is unreadable: {exc}"]
-        raw = {"text": text}
+    if spec.prompt_file is not None and not (profiles_dir / spec.prompt_file).is_file():
+        return [f"{name}: coder.prompt_file {spec.prompt_file!r} not found under {profiles_dir}."]
     try:
-        parse_prompt_template(raw, name)
+        resolve_coder_template(profile, str(profiles_dir))
     except ValidationError as exc:
         return [f"{name}: {exc}"]
     return []

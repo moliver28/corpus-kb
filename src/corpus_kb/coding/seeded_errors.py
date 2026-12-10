@@ -10,7 +10,6 @@ the ledger reader are re-exported here; the estimator lane builds on both.
 
 from __future__ import annotations
 
-import hashlib
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -49,14 +48,16 @@ LlmCall = Callable[[str], Awaitable[str]]
 
 @dataclass(frozen=True)
 class AppliedSeed:
-    """One accepted planting, with digests for the run manifest."""
+    """One accepted planting.
+
+    ``before`` and ``after`` are the edited field values; the doc-9 seed
+    manifest hashes them, so no digest copy lives here.
+    """
 
     unit_id: str
     type_id: str
     before: str
     after: str
-    before_digest: str
-    after_digest: str
 
 
 @dataclass(frozen=True)
@@ -77,10 +78,6 @@ class ApplyResult:
     accepted: tuple[AppliedSeed, ...]
     dropped: tuple[DroppedSeed, ...]
     ledger_path: Path
-
-
-def _sha256(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def _field_value(etype: SeededErrorType, unit: SeededUnit) -> str:
@@ -167,8 +164,6 @@ async def apply_spec(
                 type_id=etype.id,
                 before=field_value,
                 after=after,
-                before_digest=_sha256(field_value),
-                after_digest=_sha256(after),
             )
             break
         if outcome is not None:

@@ -148,10 +148,6 @@ class RecordedLlm:
         return str(json.loads(lines[index])["reply"])
 
 
-def _sha256(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
 async def test_apply_spec_txt_run_replays_recorded_fixture(tmp_path) -> None:
     """The txt run accepts three seeds and drops one, all fixture-backed."""
     result = await apply_spec(_TXT_SPEC, _TXT_POOL, RecordedLlm(_FIXTURE_DIR), tmp_path)
@@ -165,7 +161,7 @@ async def test_apply_spec_txt_run_replays_recorded_fixture(tmp_path) -> None:
     assert set(by_unit) == {picked[0], picked[1], picked[3]}
     for unit_id in by_unit:
         assert by_unit[unit_id].after == _TXT_AFTER
-        assert by_unit[unit_id].before_digest == _sha256(by_unit[unit_id].before)
+        assert by_unit[unit_id].before == _TXT_TEXT
     rows = load_ledger(result.ledger_path)
     assert len(rows) == 4
     accepted_rows = [row for row in rows if row.accepted]

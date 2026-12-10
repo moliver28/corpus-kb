@@ -33,7 +33,8 @@ _CODE_ROW = {
 }
 
 # Byte-identical golden for the default (template=None) path, captured
-# from the pre-template implementation. The default path must never move.
+# from origin's registry render (develop 3ab974a6). The default path must
+# never move.
 _GOLDEN_DEFAULT_WINDOW = (
     "You are coding one transcript turn against candidate codes.\n"
     "\n"
@@ -46,15 +47,16 @@ _GOLDEN_DEFAULT_WINDOW = (
     "Target chunk:\n"
     "Participant: We tested the control quarterly.\n"
     "\n"
-    "Output contract: reply with JSON only. Judge EVERY candidate code above independently "
-    "and return exactly one entry per code_id, each with the decision key FIRST:\n"
+    "Output contract: reply with JSON only. Judge EVERY candidate code above\n"
+    "independently and return exactly one entry per code_id, each with the\n"
+    "decision key FIRST:\n"
     '{"decisions": [{"code_id": str, "decision": "assign"|"reject", "confidence": 0.0-1.0, '
     '"evidence_quote": str|null, "rationale": str}, ...]}\n'
     "\n"
-    "Each evidence_quote must be a verbatim substring of the target chunk, and must quote "
-    "only the participant's own words, never a moderator question.\n"
+    "Each evidence_quote must be a verbatim substring of the target chunk, and\n"
+    "must quote only the participant's own words, never a moderator question.\n"
     "\n"
-    'Worked example — chunk "Participant: We tested the control quarterly." with '
+    'Worked example — chunk "Participant: We tested the control quarterly." with\n'
     "candidate codes CTRL-001 and PROC-003 gives\n"
     '{"decisions": [{"code_id": "CTRL-001", "decision": "assign", "confidence": 0.92, '
     '"evidence_quote": "We tested the control quarterly", '

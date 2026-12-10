@@ -20,6 +20,10 @@ DEFAULT_PACK_PATH: Final[Path] = (
     Path(__file__).resolve().parent.parent / "config" / "seeded_errors.yaml"
 )
 
+# The pack schema version this engine reads. A pack written by a different
+# schema version fails the load, so field drift fails loud and early.
+PACK_FORMAT_VERSION: Final[str] = "1.0.0"
+
 # The unit field each error family edits. Keyed by family name from the pack.
 FAMILY_FIELD: Final[dict[str, str]] = {
     "turn_text": "text",
@@ -62,7 +66,6 @@ class SeededErrorType:
     name: str
     family: str
     op: str
-    error_class: str
     applies_to: frozenset[str]
     definition: str
     example_before: str
@@ -77,9 +80,12 @@ class SeededErrorType:
 
 @dataclass(frozen=True)
 class SeededErrorPack:
-    """The parsed seeded-error pack (one YAML file)."""
+    """The parsed seeded-error pack (one YAML file).
 
-    format_version: str
+    The pack schema version is a load-time guard, not runtime data: a pack
+    written by a different schema version fails ``load_pack`` outright.
+    """
+
     preamble: str
     output_contract: str
     refusal_rule: str
@@ -132,7 +138,6 @@ def _parse_type(raw: object, index: int) -> SeededErrorType:
         name=_require_str(raw, "name", where),
         family=family,
         op=op,
-        error_class=_require_str(raw, "class", where),
         applies_to=frozenset(str(v) for v in applies),
         definition=_require_str(raw, "definition", where),
         example_before=_require_str(example, "before", where),
@@ -140,6 +145,55 @@ def _parse_type(raw: object, index: int) -> SeededErrorType:
         creation_instruction=_require_str(raw, "creation_instruction", where),
         verification=tuple(str(v) for v in verification),
     )
+
+
+def _parse_contract(contract: dict[str, object]) -> tuple[str, str, str]:
+    """Read the three creation-contract texts."""
+    return (
+        _require_str(contract, "preamble", "creation_contract"),
+        _require_str(contract, "output_contract", "creation_contract"),
+        _require_str(contract, "refusal_rule", "creation_contract"),
+    )
+
+
+def _parse_defaults(defaults: dict[str, object]) -> tuple[int, float]:
+    """Read the two estimator defaults the engine enforces."""
+    retries = defaults.get("creation_retries")
+    if not isinstance(retries, int) or isinstance(retries, bool) or retries < 0:
+        raise ConfigError("estimator_defaults.creation_retries must be an integer >= 0.")
+    ceiling = defaults.get("contamination_ceiling")
+    if not isinstance(ceiling, (int, float)) or isinstance(ceiling, bool):
+        raise ConfigError("estimator_defaults.contamination_ceiling must be a number.")
+    if not 0 < float(ceiling) <= 1:
+        raise ConfigError("estimator_defaults.contamination_ceiling must be in (0, 1].")
+    return retries, float(ceiling)
+
+
+def _parse_types(raw_types: object) -> dict[str, SeededErrorType]:
+    """Parse and index the error types; duplicate ids fail the load."""
+    if not isinstance(raw_types, list) or not raw_types:
+        raise ConfigError("Seeded-error pack needs a non-empty 'error_types' list.")
+    types: dict[str, SeededErrorType] = {}
+    for index, item in enumerate(raw_types):
+        parsed = _parse_type(item, index)
+        if parsed.id in types:
+            raise ConfigError(f"error_types: duplicate id '{parsed.id}'.")
+        types[parsed.id] = parsed
+    return types
+
+
+def _parse_weights(raw_weights: object, types: dict[str, SeededErrorType]) -> dict[str, float]:
+    """Parse mix weights; every key must name a parsed type."""
+    if not isinstance(raw_weights, dict) or not raw_weights:
+        raise ConfigError("Seeded-error pack needs a non-empty 'mix_weights' mapping.")
+    weights: dict[str, float] = {}
+    for key, value in raw_weights.items():
+        if key not in types:
+            raise ConfigError(f"mix_weights: unknown type id '{key}'.")
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            raise ConfigError(f"mix_weights['{key}'] must be a number.")
+        weights[key] = float(value)
+    return weights
 
 
 def load_pack(path: Path | None = None) -> SeededErrorPack:
@@ -158,46 +212,27 @@ def load_pack(path: Path | None = None) -> SeededErrorPack:
     raw = yaml.safe_load(pack_path.read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
         raise ConfigError(f"Seeded-error pack {pack_path} must be a YAML mapping.")
+    version = _require_str(raw, "format_version", "pack")
+    if version != PACK_FORMAT_VERSION:
+        raise ConfigError(
+            f"Seeded-error pack format_version '{version}' is not supported. "
+            f"This engine reads {PACK_FORMAT_VERSION}."
+        )
     contract = raw.get("creation_contract")
     if not isinstance(contract, dict):
         raise ConfigError("Seeded-error pack needs a 'creation_contract' mapping.")
     defaults = raw.get("estimator_defaults")
     if not isinstance(defaults, dict):
         raise ConfigError("Seeded-error pack needs an 'estimator_defaults' mapping.")
-    retries = defaults.get("creation_retries")
-    if not isinstance(retries, int) or isinstance(retries, bool) or retries < 0:
-        raise ConfigError("estimator_defaults.creation_retries must be an integer >= 0.")
-    ceiling = defaults.get("contamination_ceiling")
-    if not isinstance(ceiling, (int, float)) or isinstance(ceiling, bool):
-        raise ConfigError("estimator_defaults.contamination_ceiling must be a number.")
-    if not 0 < float(ceiling) <= 1:
-        raise ConfigError("estimator_defaults.contamination_ceiling must be in (0, 1].")
-    raw_types = raw.get("error_types")
-    if not isinstance(raw_types, list) or not raw_types:
-        raise ConfigError("Seeded-error pack needs a non-empty 'error_types' list.")
-    types: dict[str, SeededErrorType] = {}
-    for index, item in enumerate(raw_types):
-        parsed = _parse_type(item, index)
-        if parsed.id in types:
-            raise ConfigError(f"error_types: duplicate id '{parsed.id}'.")
-        types[parsed.id] = parsed
-    weights_raw = raw.get("mix_weights")
-    if not isinstance(weights_raw, dict) or not weights_raw:
-        raise ConfigError("Seeded-error pack needs a non-empty 'mix_weights' mapping.")
-    weights: dict[str, float] = {}
-    for key, value in weights_raw.items():
-        if key not in types:
-            raise ConfigError(f"mix_weights: unknown type id '{key}'.")
-        if not isinstance(value, (int, float)) or isinstance(value, bool):
-            raise ConfigError(f"mix_weights['{key}'] must be a number.")
-        weights[key] = float(value)
+    retries, ceiling = _parse_defaults(defaults)
+    types = _parse_types(raw.get("error_types"))
+    preamble, output_contract, refusal_rule = _parse_contract(contract)
     return SeededErrorPack(
-        format_version=_require_str(raw, "format_version", "pack"),
-        preamble=_require_str(contract, "preamble", "creation_contract"),
-        output_contract=_require_str(contract, "output_contract", "creation_contract"),
-        refusal_rule=_require_str(contract, "refusal_rule", "creation_contract"),
+        preamble=preamble,
+        output_contract=output_contract,
+        refusal_rule=refusal_rule,
         creation_retries=retries,
-        contamination_ceiling=float(ceiling),
-        mix_weights=weights,
+        contamination_ceiling=ceiling,
+        mix_weights=_parse_weights(raw.get("mix_weights"), types),
         types=types,
     )

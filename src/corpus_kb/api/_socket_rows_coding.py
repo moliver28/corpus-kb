@@ -74,6 +74,13 @@ CODING_SPECS: dict[str, _Spec] = {
         ),
     ),
     "coding_status": _Spec(_CODING, "coding_status"),
+    # TAO T1: the registry prompt render (variables rides raw).
+    "prompt_render": _Spec(
+        _CODING,
+        "prompt_render",
+        positional=(_Opt("prompt_id", "req"),),
+        opts=(_Opt("variables", "raw"),),
+    ),
     "coding_export": _Spec(
         _CODING,
         "coding_export",

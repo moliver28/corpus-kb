@@ -149,6 +149,21 @@ async def coding_prompt_test(request: Request) -> JSONResponse:
     return JSONResponse(result)
 
 
+@route_errors
+async def coding_prompt_render_route(request: Request) -> JSONResponse:
+    """POST /api/coding/prompt-render — render one registry prompt."""
+    from corpus_kb.tools.coding_tools import prompt_render
+
+    body = await parse_body(request)
+    result = await prompt_render(
+        await _pool(),
+        str(body["prompt_id"]),
+        variables=body.get("variables"),
+        tenant_id=str(body.get("tenant_id", DEFAULT_TENANT_ID)),
+    )
+    return JSONResponse(result)
+
+
 # -- Issue #350 reads: thin adapters over the ONE shared tool functions
 #    (the statements-routes shape), so MCP/socket/CLI answer the same
 #    envelope the HTTP surface does. -------------------------------
@@ -198,4 +213,5 @@ CODING_ROUTES: tuple[Route, ...] = (
     Route("/api/coding/prompt-test", coding_prompt_test, methods=["POST"]),
     Route("/api/coding/status", coding_status_route, methods=["GET"]),
     Route("/api/coding/export", coding_export_route, methods=["POST"]),
+    Route("/api/coding/prompt-render", coding_prompt_render_route, methods=["POST"]),
 )

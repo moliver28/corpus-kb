@@ -350,6 +350,16 @@
     "required": []
   },
   {
+    "description": "Render one registry prompt; answers the text and its digest.",
+    "id": "prompt-render",
+    "longRunning": false,
+    "method": "POST",
+    "optional": [],
+    "paramsKnown": false,
+    "path": "/api/coding/prompt-render",
+    "required": []
+  },
+  {
     "description": "Run one prompt template over sample units; summarize coder decisions.",
     "id": "coding-prompt-test",
     "longRunning": false,
@@ -370,7 +380,7 @@
     "required": []
   },
   {
-    "description": "Deductive run: score text against a fixed codebook; calibrated thresholds; claim sizes.",
+    "description": "Deductive run: score text against a fixed codebook; calibrated thresholds.",
     "id": "coding-run",
     "longRunning": true,
     "method": "POST",
@@ -456,7 +466,7 @@
     "required": []
   },
   {
-    "description": "Event counts by topic, latest notification id, checkpoints, dead letters, recent ingest runs (read-only).",
+    "description": "Event counts by topic, checkpoints, dead letters, runs (read-only).",
     "id": "events-summary",
     "longRunning": false,
     "method": "GET",
@@ -496,6 +506,16 @@
     "required": []
   },
   {
+    "description": "Read one async ingest run: live state plus the final envelope.",
+    "id": "ingest-run-status",
+    "longRunning": false,
+    "method": "GET",
+    "optional": [],
+    "paramsKnown": false,
+    "path": "/api/ingest/runs/{run_id}",
+    "required": []
+  },
+  {
     "description": "Recent ingest_runs ledger entries + degraded-chunk counts (honest history).",
     "id": "ingest-status",
     "longRunning": false,
@@ -506,7 +526,7 @@
     "required": []
   },
   {
-    "description": "Upload one file by multipart form (field name file); the receipt is the standard file-ingest envelope.",
+    "description": "Upload one file by multipart form; the receipt is the standard envelope.",
     "id": "ingest-upload",
     "longRunning": false,
     "method": "POST",
@@ -585,6 +605,36 @@
     "optional": [],
     "paramsKnown": false,
     "path": "/api/metadata",
+    "required": []
+  },
+  {
+    "description": "Known models with installed state, native width, RAM, disk.",
+    "id": "models-list",
+    "longRunning": false,
+    "method": "GET",
+    "optional": [],
+    "paramsKnown": false,
+    "path": "/api/models",
+    "required": []
+  },
+  {
+    "description": "Provision one model or extra; downloads resume; offline is a note.",
+    "id": "models-pull",
+    "longRunning": false,
+    "method": "POST",
+    "optional": [],
+    "paramsKnown": false,
+    "path": "/api/models/pull",
+    "required": []
+  },
+  {
+    "description": "Flip the configured model; refuses width mismatches.",
+    "id": "models-use",
+    "longRunning": false,
+    "method": "POST",
+    "optional": [],
+    "paramsKnown": false,
+    "path": "/api/models/use",
     "required": []
   },
   {
@@ -848,7 +898,7 @@
     ]
   },
   {
-    "description": "Research cycle: full pipeline with halt gates; long-running, synchronous on every surface (promotion is human-gated).",
+    "description": "Research cycle: the full pipeline with halt gates; promotion is human-gated.",
     "id": "research-cycle",
     "longRunning": true,
     "method": "POST",
@@ -913,7 +963,7 @@
     ]
   },
   {
-    "description": "Governance report: coverage, coding overlap, agreement between coders, gate checks.",
+    "description": "Governance report: coverage, coding overlap, agreement between coders, gates.",
     "id": "research-report",
     "longRunning": false,
     "method": "POST",
@@ -979,6 +1029,26 @@
     "optional": [],
     "paramsKnown": false,
     "path": "/api/search/context",
+    "required": []
+  },
+  {
+    "description": "Rank chunks by near-duplicate word overlap.",
+    "id": "lexical-duplicates",
+    "longRunning": false,
+    "method": "POST",
+    "optional": [],
+    "paramsKnown": false,
+    "path": "/api/search/lexical-duplicates",
+    "required": []
+  },
+  {
+    "description": "Find chunks with similar words to one stored chunk.",
+    "id": "lexical-similar",
+    "longRunning": false,
+    "method": "POST",
+    "optional": [],
+    "paramsKnown": false,
+    "path": "/api/search/lexical-similar",
     "required": []
   },
   {

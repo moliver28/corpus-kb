@@ -5,24 +5,24 @@ and ``corpus-kb operations`` iterate the SAME rows, so they cannot diverge.
 For each catalogue operation the SAME arguments go through the legs the
 catalogue declares: (a) ``shared`` — the ONE function every surface routes
 through (the tool layer); (b) ``http`` — the Starlette route via TestClient
-(stubbed pool); (c) ``socket`` — the JSON-RPC request-processing entry point;
-(d) ``mcp`` — the registry-generated MCP server via the SDK's in-memory
-transport, no stdio subprocess.
+(stubbed pool); (c) ``socket`` — the JSON-RPC request-processing entry
+point; (d) ``mcp`` — the registry-generated MCP server via the SDK's
+in-memory transport, no stdio subprocess.
 
-Per operation the gate asserts: (1) SUCCESS envelope key-sets are equal across
-legs, minus the additive keys the catalogue declares for that surface — an
-undeclared extra key on ONE surface fails with a printed diff, and the MCP
-surface declares NO extras because the tool functions ARE the envelope; and
-(2) the catalogue's ``envelope_keys`` are all present on the shared leg.
+Per operation the gate asserts: (1) SUCCESS envelope key-sets are equal
+across legs, minus the additive keys the catalogue declares for that
+surface — an undeclared extra key on ONE surface fails with a printed diff,
+and the MCP surface declares NO extras because the tool functions ARE the
+envelope; and (2) the catalogue's ``envelope_keys`` are all present on the
+shared leg.
 
 Sync rules (program standard 2, registry-first): a catalogue row without legs
 (or legs without a row) fails ``test_catalogue_and_legs_agree``, and rows
-whose operation exists in ``surface_registry`` must byte-match its declared
+whose operation exists in ``registry.surfaces`` must byte-match its declared
 columns. Ops that cannot run hermetically live in ``SKIPPED_OPERATIONS`` with
 an honest reason. One exemption class exists: a row declaring a REDUCED
 surface set (the multipart upload is HTTP-only by nature — ruling 4a). The
-gates read each row's declared kinds, so a missing non-declared leg is
-DECLARED-EXEMPT, never a silent skip: the row carries the declaration.
+gates read each row's declared kinds, so a missing leg is DECLARED-EXEMPT.
 """
 
 from __future__ import annotations
@@ -38,7 +38,6 @@ import numpy as np
 import pytest
 from _parity_legs import (
     _ASK,
-    _ASSESS,
     _CALIBRATE,
     _CODE_BATCH,
     _CODING,
@@ -46,7 +45,6 @@ from _parity_legs import (
     _DIR_PATH,
     _EMBED_CODEBOOK,
     _EVIDENCE,
-    _EXECUTE,
     _FILE_PATH,
     _GOLD_PATH,
     _INDUCTIVE,
@@ -57,13 +55,10 @@ from _parity_legs import (
     _QUEUE_ROW,
     _RELIABILITY,
     _REPORT,
-    _REQUEST,
-    _REVIEW,
     _REVIEWED,
     _ROUTE_QUESTION,
     _ROUTED_RESULT,
     _SATURATION,
-    _STATUS,
     _TRANSCRIPT,
     _UNCODED,
     _URL_HTML,
@@ -75,7 +70,8 @@ from _parity_legs import (
     TEXT_BODY,
     _shared_demo_load,
 )
-from _parity_legs_coding import install_prompt_test_stubs
+from _parity_legs_release import _ASSESS, _EXECUTE, _REQUEST, _REVIEW, _STATUS
+from _parity_prompt_test import install_prompt_test_stubs
 from starlette.testclient import TestClient
 
 import corpus_kb.analysis.nli_contract as nli_contract_module
@@ -134,11 +130,10 @@ from corpus_kb.web.fetch import FetchedPage
 class _LockConn:
     """Connection stub every pool hands out: writes OK, reads empty.
 
-    The three canned probes keep the honest success shapes: the ingest
-    advisory lock is free, ``to_regclass`` reports the ingest ledger
-    present, and the information-schema probe reports BOTH degraded
-    columns — so status/reembed return the real no-history success
-    envelope, not the pre-migration "unavailable" one.
+    The canned probes keep the honest success shapes: the ingest advisory
+    lock is free, ``to_regclass`` reports the ledger present, the
+    information-schema probe reports both degraded columns, and the W8-4
+    usable-vector probe reports a usable pool.
     """
 
     async def fetchval(self, sql: str, *args: Any) -> Any:
@@ -148,13 +143,14 @@ class _LockConn:
             return "public.ingest_runs"
         if "information_schema.columns" in sql:
             return 2
+        if "chunks_vectors" in sql:
+            return 4  # W8-4 probe: a non-empty usable pool
         return 0
 
     def __getattr__(self, name: str) -> Callable[..., Any]:
         # House fake pattern (attribute routing, as in test_extraction_tune):
-        # execute is the tenant-GUC write (always OK); fetchrow routes the
-        # single-row probes (the beliefs posterior, and every ingest_queue
-        # statement, which answers the canned queue row below).
+        # execute is the tenant-GUC write; fetchrow routes the single-row
+        # probes (the beliefs posterior, every ingest_queue statement).
         if name == "execute":
             return self._ok
         if name == "fetchrow":
@@ -433,9 +429,8 @@ def parity_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
     """One stubbed world for all legs, torn down per test."""
     monkeypatch.setattr(ingest_common_module, "PostgresIngestStore", _StubStore)
 
-    # Partition seam: the file legs never exercise unstructured here (the
-    # pipeline's partition behavior is covered by the ingest tests). An
-    # empty element list keeps the walk hermetic on hosts without libmagic.
+    # Partition seam: the file legs never exercise unstructured (ingest
+    # tests cover partitioning); the empty list keeps the walk hermetic.
     import corpus_kb.ingestion.strategies.default as default_strategy_module
 
     monkeypatch.setattr(
@@ -499,13 +494,12 @@ def parity_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
         return []
 
     # Issue #182 read ops: the similar/context searches answer through the
-    # same canned QueryHandler; the tag/metadata reads answer through the
-    # same canned TagHandler singleton.
+    # same canned QueryHandler; W8-3 serves the context meta envelope.
     async def canned_search_similar(self: Any, query: Any) -> list[Any]:
         return []
 
-    async def canned_search_context(self: Any, query: Any) -> list[Any]:
-        return []
+    async def canned_search_context(self: Any, query: Any) -> SearchEnvelope:
+        return SearchEnvelope(status="success", results=[], degraded_excluded=DegradedExcluded())
 
     async def canned_document_tags(self: Any, tenant_id: Any, doc_id: Any) -> list[Any]:
         return []
@@ -520,7 +514,7 @@ def parity_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
     monkeypatch.setattr(QueryHandler, "handle_verify_answer", canned_verify)
     monkeypatch.setattr(QueryHandler, "handle_list_documents", canned_list_documents)
     monkeypatch.setattr(QueryHandler, "handle_search_similar", canned_search_similar)
-    monkeypatch.setattr(QueryHandler, "handle_search_context", canned_search_context)
+    monkeypatch.setattr(QueryHandler, "handle_search_context_with_meta", canned_search_context)
     monkeypatch.setattr(
         tag_handler_module, "get_tag_handler", lambda: tag_handler_module.TagHandler(_FakePool())
     )
@@ -587,7 +581,7 @@ def parity_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
         "get_coding_handler",
         lambda: coding_handler_module.CodingHandler(_FakePool()),
     )
-    # The prompt-test op (prompt-templating lane): canned unit read + coder reply.
+    # The prompt-test op (prompt-templating lane): canned envelope, all legs.
     install_prompt_test_stubs(monkeypatch)
 
     # Research transcript + path ingest: stub the handler + the projection catch-up.
@@ -689,7 +683,7 @@ def parity_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
     from corpus_kb.analysis.vectors import VectorSpace
     from corpus_kb.labeling.engine import StoredChunk
 
-    def _canned_space() -> VectorSpace:
+    def _canned_space() -> VectorSpace:  # float32 stand-in (W2-b production dtype)
         matrix = np.array(
             [
                 [1.0, 0.0],
@@ -699,7 +693,7 @@ def parity_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
                 [0.2, 0.8],
                 [0.8, 0.2],
             ],
-            dtype=np.float64,
+            dtype=np.float32,
         )
         return VectorSpace(
             ids=[f"chunk-{index}" for index in range(matrix.shape[0])],
@@ -870,8 +864,8 @@ def test_catalogue_and_legs_agree() -> None:
         assert "http" in kinds, f"{op.name} must declare the HTTP surface"
         if "socket" in kinds:
             assert LEGS[op.name].socket is not None, f"{op.name} needs a socket leg"
-        # Every catalogue MCP surface gets an MCP leg (and only those do) —
-        # the MCP server is generated from the same rows.
+        # Every catalogue MCP surface gets an MCP leg — the server is
+        # generated from the same rows.
         has_surface = bool(surfaces_of(op, "mcp"))
         has_leg = LEGS[op.name].mcp is not None
         assert has_surface == has_leg, (
@@ -901,15 +895,15 @@ async def test_demo_load_conditional_keys_stay_declared(
     assert set(result) <= {"ingested", "skipped", "chunk_counts"} | DEMO_KEYS
 
 
-def test_catalogue_matches_surface_registry() -> None:
-    """Rows whose op exists in surface_registry must byte-match its columns.
+def test_catalogue_matches_surface_register() -> None:
+    """Rows whose op exists in registry.surfaces must byte-match its columns.
 
     The comparison reads each registry row's DECLARED surface set: a
     declared transport byte-matches the catalogue surface; an undeclared
     transport must have NO catalogue surface (the multipart upload's
     HTTP-only row is the live example).
     """
-    from corpus_kb.surface_registry import SURFACES
+    from corpus_kb.registry.surfaces import SURFACES
 
     registry = {surface.name.replace("-", "_"): surface for surface in SURFACES}
     checked: list[str] = []
@@ -1002,6 +996,8 @@ def test_catalogue_matches_surface_registry() -> None:
         "coding_saturation",
         "coding_status",
         "coding_export",
+        # TAO T1: the prompt-render row byte-matches its registry row.
+        "prompt_render",
         "events_summary",
         # Ruling 4a: the HTTP-only upload row byte-matches on its declared
         # surface (the empty cli/mcp registry fields are exempt).
