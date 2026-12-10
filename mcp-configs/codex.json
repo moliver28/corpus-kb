@@ -39,6 +39,7 @@
         "get_metadata",
         "graph_neighbors",
         "graph_traverse",
+        "ingest_run_status",
         "ingest_status",
         "keyphrases_extract",
         "labeling_gold_check",

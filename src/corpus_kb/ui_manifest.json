@@ -456,7 +456,7 @@
     "required": []
   },
   {
-    "description": "Event counts by topic, latest notification id, checkpoints, dead letters, recent ingest runs (read-only).",
+    "description": "Event counts by topic, checkpoints, dead letters, runs (read-only).",
     "id": "events-summary",
     "longRunning": false,
     "method": "GET",
@@ -496,6 +496,16 @@
     "required": []
   },
   {
+    "description": "Read one async ingest run: live state plus the final envelope.",
+    "id": "ingest-run-status",
+    "longRunning": false,
+    "method": "GET",
+    "optional": [],
+    "paramsKnown": false,
+    "path": "/api/ingest/runs/{run_id}",
+    "required": []
+  },
+  {
     "description": "Recent ingest_runs ledger entries + degraded-chunk counts (honest history).",
     "id": "ingest-status",
     "longRunning": false,
@@ -506,7 +516,7 @@
     "required": []
   },
   {
-    "description": "Upload one file by multipart form (field name file); the receipt is the standard file-ingest envelope.",
+    "description": "Upload one file by multipart form; the receipt is the standard envelope.",
     "id": "ingest-upload",
     "longRunning": false,
     "method": "POST",

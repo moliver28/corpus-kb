@@ -347,6 +347,7 @@
         'source_type': 'POSITIONAL_OR_KEYWORD',
         'tenant_id': 'POSITIONAL_OR_KEYWORD',
         'validate': 'POSITIONAL_OR_KEYWORD',
+        'wait': 'POSITIONAL_OR_KEYWORD',
       }),
       'ingest_file': dict({
         'config': 'POSITIONAL_OR_KEYWORD',
@@ -356,6 +357,7 @@
         'source_type': 'POSITIONAL_OR_KEYWORD',
         'tenant_id': 'POSITIONAL_OR_KEYWORD',
         'validate': 'POSITIONAL_OR_KEYWORD',
+        'wait': 'POSITIONAL_OR_KEYWORD',
       }),
       'list_documents': dict({
         'config': 'POSITIONAL_OR_KEYWORD',
@@ -403,6 +405,7 @@
         'url': 'POSITIONAL_OR_KEYWORD',
         'validate': 'POSITIONAL_OR_KEYWORD',
         'visibility': 'POSITIONAL_OR_KEYWORD',
+        'wait': 'POSITIONAL_OR_KEYWORD',
       }),
     }),
     'corpus_kb.tools.keyphrase_tools': dict({

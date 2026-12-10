@@ -73,59 +73,6 @@ _ROUTED_RESULT = RoutedResult(
     decision=RouteDecision(route="semantic", confidence=0.9, fallback=False), results=[]
 )
 
-# Canned release payloads: the key sets each to_payload() return.
-_ASSESS = {
-    "status": "assessed",
-    "codebook_version_id": CV,
-    "profile": None,
-    "enforcement": "enforce",
-    "gate_results": [],
-    "required_gate_ids": [],
-    "required_failing": [],
-    "required_not_evaluable": [],
-    "all_required_pass_without_waivers": True,
-    "data_sufficiency": {},
-}
-_REQUEST = {
-    "status": "draft_candidate",
-    "release_id": RELEASE_ID,
-    "manifest_sha256": "abc",
-    "profile": None,
-}
-_REVIEW = {
-    "status": "review_packet",
-    "release_id": RELEASE_ID,
-    "release_state": "draft_candidate",
-    "profile": None,
-    "enforcement": "enforce",
-    "evidence": [],
-    "failing_gates": [],
-    "not_evaluable_gates": [],
-    "waived_gates": [],
-    "unmet_required_gates": [],
-    "next_actions": [],
-}
-_EXECUTE = {
-    "status": "released",
-    "release_id": RELEASE_ID,
-    "approver": "parity",
-    "enforcement": "enforce",
-    "unmet_required_gates": [],
-    "warnings": [],
-    "reason": None,
-}
-_STATUS = {
-    "status": "ok",
-    "codebook_version_id": CV,
-    "current_stage": "assess",
-    "release_state": "idle",
-    "blocking_criteria": [],
-    "recommended_next_action": "release assess",
-    "active_release": None,
-    "draft": None,
-    "pending_change_proposals": [],
-    "data_sufficiency": {},
-}
 _COMPARE = {"status": "compared", "old_release_id": RELEASE_ID, "new_release_id": RELEASE_ID}
 
 _TRANSCRIPT = {
@@ -349,6 +296,24 @@ async def _shared_ingest_status(ctx: dict[str, Any]) -> dict[str, Any]:
 
 async def _shared_ingest_reembed(ctx: dict[str, Any]) -> dict[str, Any]:
     return await ingest_surface_tools_module.ingest_reembed(ctx["pool"], config=ctx["config"])
+
+
+async def _shared_ingest_run_status(ctx: dict[str, Any]) -> dict[str, Any]:
+    """Start one async ingest run (wait=false), then poll it (issue #716)."""
+    from corpus_kb.tools.ingest_common import ingest_text
+    from corpus_kb.tools.ingest_runs import ingest_run_status
+
+    accepted = await ingest_text(
+        TEXT_BODY,
+        ctx["pool"],
+        config=ctx["config"],
+        source="parity-seed",
+        wait=False,
+    )
+    assert accepted["status"] == "accepted", accepted
+    run_id = str(accepted["run_id"])
+    ctx[_RUN_ID] = run_id
+    return await ingest_run_status(run_id)
 
 
 async def _shared_ingest_reingest(ctx: dict[str, Any]) -> dict[str, Any]:
@@ -1072,6 +1037,7 @@ def _mcp(args: dict[str, Any]) -> Any:
 # TAO T1 prompt_render leg args (the leg specs copy, never mutate).
 _PR_VARS: dict[str, Any] = {"code": "C1", "definition": "d", "text": "t"}
 _PR_ARGS: dict[str, Any] = {"prompt_id": "resample", "variables": dict(_PR_VARS)}
+_RUN_ID = "async_run_id"
 _FILE_PATH = "file_path"
 _DIR_PATH = "dir_path"
 _URL = "https://parity.example.com"  # the pinned parity ingest target
@@ -1141,6 +1107,18 @@ LEGS: dict[str, _Leg] = {
         _post("/api/ingest/reembed", {}),
         _sock("ingest_reembed", {}),
         mcp=_mcp({}),
+    ),
+    # Issue #716: the shared leg starts the run; the other three legs poll
+    # the SAME live run, so every surface sees one envelope shape.
+    "ingest_run_status": _Leg(
+        _shared_ingest_run_status,
+        lambda ctx: {
+            "method": "get",
+            "path": f"/api/ingest/runs/{ctx[_RUN_ID]}",
+            "params": {},
+        },
+        lambda ctx: ("ingest_run_status", {"run_id": ctx[_RUN_ID]}),
+        lambda ctx: {"run_id": ctx[_RUN_ID]},
     ),
     "ingest_reingest": _Leg(
         _shared_ingest_reingest,

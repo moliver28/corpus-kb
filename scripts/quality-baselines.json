@@ -35,7 +35,7 @@
     "src/corpus_kb/_setup/setup_steps.py": 310,
     "src/corpus_kb/analysis/meta_build.py": 260,
     "src/corpus_kb/analysis/settings.py": 412,
-    "src/corpus_kb/api/_socket_rows.py": 285,
+    "src/corpus_kb/api/_socket_rows.py": 283,
     "src/corpus_kb/api/http.py": 328,
     "src/corpus_kb/api/research_http.py": 415,
     "src/corpus_kb/api/routes_analysis_methods.py": 313,
@@ -106,12 +106,12 @@
     "src/corpus_kb/topics/engine.py": 553,
     "src/corpus_kb/topics/reduction.py": 258,
     "src/corpus_kb/web/fetch.py": 396,
-    "tests/_parity_legs.py": 1940,
+    "tests/_parity_legs.py": 1918,
     "tests/test_analysis_route_tools.py": 1120,
     "tests/test_error_taxonomy.py": 1050,
     "tests/test_method_register.py": 1132,
     "tests/test_search_honesty.py": 1058,
-    "tests/test_surface_parity_deep.py": 1311
+    "tests/test_surface_parity_deep.py": 1307
   },
   "persona_meter": {
     "report_path": "tests/fixtures/persona_meter/report.v1.json",
