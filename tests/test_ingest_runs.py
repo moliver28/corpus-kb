@@ -69,6 +69,21 @@ async def test_unknown_run_id_is_honest_not_found() -> None:
         await ingest_run_status("no-such-run")
 
 
+def test_http_poll_of_unknown_run_answers_typed_404() -> None:
+    """GET /api/ingest/runs/<unknown> answers the taxonomy 404 envelope."""
+    from starlette.testclient import TestClient
+
+    from corpus_kb.api.http import create_http_app
+
+    client = TestClient(create_http_app())
+    response = client.get("/api/ingest/runs/no-such-run")
+    assert response.status_code == 404
+    body = response.json()
+    assert body["status"] == "error"
+    assert body["error_type"] == "not_found"
+    assert "restart forgets them" in body["error"]
+
+
 @pytest.mark.asyncio
 async def test_maybe_async_run_wait_true_runs_inline() -> None:
     seen = []
