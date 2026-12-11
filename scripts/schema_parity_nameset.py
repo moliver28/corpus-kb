@@ -52,6 +52,13 @@ ALLOWED_NAME_ASYMMETRY: dict[tuple[str, str, str], str] = {
         "DuckDB-only CHECK backfill (047): pg 034 declares the CHECKs at"
         " create, so only the mirror needs a follow-up file."
     ),
+    # -- Rollback: DuckDB-only mirror for the master catalog (pg 053 is
+    # -- additive only; the DuckDB twin replaces a view, so it carries a
+    # -- rollback that restores the develop view).
+    ("rollback", "duckdb", "master_catalog"): (
+        "DuckDB rollback_054 restores the develop master_project_index view."
+        " Postgres 053 is additive only and carries no rollback file."
+    ),
 }
 
 
