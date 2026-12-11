@@ -38,6 +38,10 @@ dependencies = [
     "google-auth>=2.0",
     "ollama>=0.4",
     "pyyaml>=6.0",
+    # jinja2: sandboxed renderer for authorable coder prompt templates
+    # (profile-authored variables + conditionals). Already in the lock
+    # graph as a transitive dep, so the resolution adds no new package.
+    "jinja2>=3.1",
     # tree-sitter + the grammars live in the [code] extra (unified-ingestion
     # Wave 5): the AST code chunker imports them lazily behind the file-type
     # gate, so base installs no longer carry them (deptry ratchet closed).

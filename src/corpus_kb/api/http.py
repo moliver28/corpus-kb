@@ -13,7 +13,7 @@ Route families (the Route order below is the original single-file order):
   api/routes_search.py         POST /api/search /similar /context /verify
                                /api/query /sql /embed, lexical-similar/duplicates
   api/routes_ask.py            POST /api/ask
-  api/routes_coding.py         POST /api/coding/* (seven routes)
+  api/routes_coding.py         POST /api/coding/* (ten routes; CODING_ROUTES)
   api/routes_meta.py           GET /api/documents, /api/entities, /api/versions,
                                /api/stats, /api/tables, /api/document-stats
   api/routes_graph.py          POST /api/entities /relations
@@ -76,17 +76,7 @@ from corpus_kb.api.routes_classification import (
     classification_build_route,
     classification_list_route,
 )
-from corpus_kb.api.routes_coding import (
-    coding_calibrate_floors,
-    coding_code_batch,
-    coding_embed_codebook,
-    coding_export_route,
-    coding_pool,
-    coding_prompt_render_route,
-    coding_reliability,
-    coding_saturation,
-    coding_status_route,
-)
+from corpus_kb.api.routes_coding import CODING_ROUTES
 from corpus_kb.api.routes_conflicts import (
     conflicts_list_route,
     conflicts_resolve_route,
@@ -276,17 +266,8 @@ def create_http_app() -> FastAPI:
         Route("/api/ask", ask, methods=["POST"]),
         # UI SPA Task 5a: the demo slice — sample corpus load for investors.
         Route("/api/demo/load", demo_load, methods=["POST"]),
-        Route("/api/coding/embed-codebook", coding_embed_codebook, methods=["POST"]),
-        Route("/api/coding/pool", coding_pool, methods=["POST"]),
-        Route("/api/coding/code-batch", coding_code_batch, methods=["POST"]),
-        Route("/api/coding/reliability", coding_reliability, methods=["POST"]),
-        Route("/api/coding/calibrate-floors", coding_calibrate_floors, methods=["POST"]),
-        Route("/api/coding/saturation", coding_saturation, methods=["POST"]),
-        # Issue #350: the two coding reads + the event-store health read.
-        Route("/api/coding/status", coding_status_route, methods=["GET"]),
-        Route("/api/coding/export", coding_export_route, methods=["POST"]),
-        # TAO T1: the registry prompt render op (TD-03).
-        Route("/api/coding/prompt-render", coding_prompt_render_route, methods=["POST"]),
+        # Issue #350 + the prompt lanes: the coding family owns its routes.
+        *CODING_ROUTES,
         Route("/api/events/summary", events_summary_route, methods=["GET"]),
         Route("/api/documents", list_documents, methods=["GET"]),
         Route("/api/entities", list_entities, methods=["GET"]),

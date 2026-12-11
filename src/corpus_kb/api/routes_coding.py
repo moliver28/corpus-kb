@@ -16,8 +16,16 @@ from uuid import UUID
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse
+from starlette.routing import Route
 
-from corpus_kb.api._body import opt_float, opt_int, parse_body, route_errors
+from corpus_kb.api._body import (
+    opt_bool,
+    opt_float,
+    opt_int,
+    opt_str,
+    parse_body,
+    route_errors,
+)
 from corpus_kb.contracts.model import DEFAULT_TENANT_ID
 
 
@@ -120,6 +128,42 @@ async def coding_saturation(request: Request) -> JSONResponse:
     return JSONResponse(result)
 
 
+@route_errors
+async def coding_prompt_test(request: Request) -> JSONResponse:
+    """POST /api/coding/prompt-test — render, run the coder, summarize."""
+    from corpus_kb.tools.prompt_test_tools import coding_prompt_test
+
+    body = await parse_body(request)
+    result = await coding_prompt_test(
+        await _pool(),
+        codes=list(body.get("codes", [])),
+        tenant_id=str(body.get("tenant_id", DEFAULT_TENANT_ID)),
+        template=opt_str(body.get("template")),
+        unit_ids=body.get("unit_ids"),
+        sample_n=opt_int(body.get("sample_n"), 5, name="sample_n"),
+        reliability=opt_bool(body.get("reliability"), False),
+        ledger=opt_str(body.get("ledger")),
+        remainder_accepted=opt_int(body.get("remainder_accepted"), 0, name="remainder_accepted"),
+        remainder_total=opt_int(body.get("remainder_total"), 0, name="remainder_total"),
+    )
+    return JSONResponse(result)
+
+
+@route_errors
+async def coding_prompt_render_route(request: Request) -> JSONResponse:
+    """POST /api/coding/prompt-render — render one registry prompt."""
+    from corpus_kb.tools.coding_tools import prompt_render
+
+    body = await parse_body(request)
+    result = await prompt_render(
+        await _pool(),
+        str(body["prompt_id"]),
+        variables=body.get("variables"),
+        tenant_id=str(body.get("tenant_id", DEFAULT_TENANT_ID)),
+    )
+    return JSONResponse(result)
+
+
 # -- Issue #350 reads: thin adapters over the ONE shared tool functions
 #    (the statements-routes shape), so MCP/socket/CLI answer the same
 #    envelope the HTTP surface does. -------------------------------
@@ -156,16 +200,18 @@ async def coding_export_route(request: Request) -> JSONResponse:
     return JSONResponse(result)
 
 
-@route_errors
-async def coding_prompt_render_route(request: Request) -> JSONResponse:
-    """POST /api/coding/prompt-render — render one registry prompt."""
-    from corpus_kb.tools.coding_tools import prompt_render
-
-    body = await parse_body(request)
-    result = await prompt_render(
-        await _pool(),
-        str(body["prompt_id"]),
-        variables=body.get("variables"),
-        tenant_id=str(body.get("tenant_id", DEFAULT_TENANT_ID)),
-    )
-    return JSONResponse(result)
+#: The coding family's routes, registered by api.http (the family owns
+#: its declarations; the app module spreads this tuple in). Declared
+#: after the route functions, which it references by name.
+CODING_ROUTES: tuple[Route, ...] = (
+    Route("/api/coding/embed-codebook", coding_embed_codebook, methods=["POST"]),
+    Route("/api/coding/pool", coding_pool, methods=["POST"]),
+    Route("/api/coding/code-batch", coding_code_batch, methods=["POST"]),
+    Route("/api/coding/reliability", coding_reliability, methods=["POST"]),
+    Route("/api/coding/calibrate-floors", coding_calibrate_floors, methods=["POST"]),
+    Route("/api/coding/saturation", coding_saturation, methods=["POST"]),
+    Route("/api/coding/prompt-test", coding_prompt_test, methods=["POST"]),
+    Route("/api/coding/status", coding_status_route, methods=["GET"]),
+    Route("/api/coding/export", coding_export_route, methods=["POST"]),
+    Route("/api/coding/prompt-render", coding_prompt_render_route, methods=["POST"]),
+)

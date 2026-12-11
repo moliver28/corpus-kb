@@ -606,6 +606,10 @@ route_question
 # bound by its decorator; vulture sees no direct caller.
 calibrate_floors
 
+# prompt-test CLI (cli_prompt_test.py, prompt-templating lane): typer
+# command callback registered in cli_coding.py; vulture sees no direct caller.
+prompt_test
+
 # PR #389 (GLiNER kwarg surface): the extraction Protocols in
 # _gliner_types.py and _gliner2_types.py mirror the real gliner/gliner2
 # keyword APIs (predict_relations, extract_entities,

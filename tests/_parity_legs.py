@@ -1,8 +1,8 @@
 """Shared parity legs for the deep surface-parity gate (test helper).
 
-The ONE shared function per catalogue operation, the leg specs, and the
-LEGS table (moved from test_surface_parity_deep.py, W4-1). A test helper,
-NOT a collected module: no test_ prefix. The gate file imports the names.
+The ONE shared function per catalogue operation, the leg specs, and the LEGS
+table. A test helper, NOT a collected module: no test_ prefix. The gate file
+imports the names.
 """
 
 from __future__ import annotations
@@ -44,6 +44,7 @@ import corpus_kb.tools.neighbor_tools as neighbor_tools_module
 import corpus_kb.tools.nli_tools as nli_tools_module
 import corpus_kb.tools.notebook_tools as notebook_tools_module
 import corpus_kb.tools.project_tools as project_tools_module
+import corpus_kb.tools.prompt_test_tools as prompt_test_tools_module
 import corpus_kb.tools.queue_tools as queue_tools_module
 import corpus_kb.tools.research_tools as research_tools_module
 import corpus_kb.tools.search_tools as search_tools_module
@@ -347,9 +348,6 @@ async def _shared_topics_list(ctx: dict[str, Any]) -> dict[str, Any]:
     return await topics_tools_module.topics_list(ctx["pool"], config=ctx["config"], limit=50)
 
 
-# -- Analysis program Wave 0 (stub handlers; disabled envelope shared) --
-
-
 async def _shared_topics_trends(ctx: dict[str, Any]) -> dict[str, Any]:
     return await topics_tools_module.topics_trends(ctx["pool"], config=ctx["config"])
 
@@ -395,9 +393,6 @@ async def _shared_analysis_backfill_dates(ctx: dict[str, Any]) -> dict[str, Any]
 
 async def _shared_analyze_run(ctx: dict[str, Any]) -> dict[str, Any]:
     return await analysis_tools_module.analyze_run(ctx["pool"], config=ctx["config"])
-
-
-# -- AMR program wave 2 (real handlers; stubbed honest guard paths) --
 
 
 async def _shared_analysis_select_method(ctx: dict[str, Any]) -> dict[str, Any]:
@@ -548,9 +543,6 @@ async def _shared_conflicts_resolve(ctx: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-# -- Textbook program W1: the queue ops (stub pool answers _QUEUE_ROW).
-
-
 async def _shared_queue_enqueue(ctx: dict[str, Any]) -> dict[str, Any]:
     return await queue_tools_module.queue_enqueue(
         ctx["pool"], config=ctx["config"], path=str(ctx[_FILE_PATH])
@@ -565,9 +557,6 @@ async def _shared_queue_cancel(ctx: dict[str, Any]) -> dict[str, Any]:
     return await queue_tools_module.queue_cancel(
         ctx["pool"], config=ctx["config"], queue_id=_QUEUE_ID
     )
-
-
-# -- Track C: per-project raw-table ops (the stub pool answers them). --
 
 
 async def _shared_project_provision(ctx: dict[str, Any]) -> dict[str, Any]:
@@ -874,9 +863,6 @@ async def _shared_notebook_ask(ctx: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-# -- Promoted research ops: the shared tool layer is the ONE function --
-
-
 async def _shared_research_ingest(ctx: dict[str, Any]) -> dict[str, Any]:
     return await research_tools_module.research_ingest("interview.txt", ctx["pool"])
 
@@ -925,9 +911,6 @@ async def _shared_research_demo(ctx: dict[str, Any]) -> dict[str, Any]:
     from corpus_kb.tools.demo_tools import research_demo
 
     return await research_demo()
-
-
-# -- Issue #350: chunk-coding ops + events read (canned handler answers).
 
 
 async def _shared_coding_embed_codebook(ctx: dict[str, Any]) -> dict[str, Any]:
@@ -979,6 +962,12 @@ async def _shared_events_summary(ctx: dict[str, Any]) -> dict[str, Any]:
 async def _shared_prompt_render(ctx: dict[str, Any]) -> dict[str, Any]:
     return await coding_tools_module.prompt_render(
         ctx["pool"], "resample", dict(_PR_VARS), config=ctx["config"]
+    )
+
+
+async def _shared_coding_prompt_test(ctx: dict[str, Any]) -> dict[str, Any]:
+    return await prompt_test_tools_module.coding_prompt_test(
+        ctx["pool"], list(_PT_ARGS["codes"]), config=ctx["config"], sample_n=1
     )
 
 
@@ -1037,6 +1026,10 @@ def _mcp(args: dict[str, Any]) -> Any:
 # TAO T1 prompt_render leg args (the leg specs copy, never mutate).
 _PR_VARS: dict[str, Any] = {"code": "C1", "definition": "d", "text": "t"}
 _PR_ARGS: dict[str, Any] = {"prompt_id": "resample", "variables": dict(_PR_VARS)}
+
+_PT_FIELDS = ("code_id", "brief_definition", "inclusion_criteria", "exclusion_criteria")
+_PT_ROW = ("code-1", "Control procedure.", "Mentions control steps.", "No control mention.")
+_PT_ARGS: dict[str, Any] = {"codes": [dict(zip(_PT_FIELDS, _PT_ROW, strict=True))], "sample_n": 1}
 _RUN_ID = "async_run_id"
 _FILE_PATH = "file_path"
 _DIR_PATH = "dir_path"
@@ -1108,8 +1101,7 @@ LEGS: dict[str, _Leg] = {
         _sock("ingest_reembed", {}),
         mcp=_mcp({}),
     ),
-    # Issue #716: the shared leg starts the run; the other three legs poll
-    # the SAME live run, so every surface sees one envelope shape.
+    # Issue #716: the shared leg starts the run; the other legs poll it.
     "ingest_run_status": _Leg(
         _shared_ingest_run_status,
         lambda ctx: {
@@ -1138,7 +1130,6 @@ LEGS: dict[str, _Leg] = {
         _sock("topics_list", {"limit": 50}),
         _mcp({"limit": 50}),
     ),
-    # -- analysis program Wave 0 (stub handlers, disabled path) --------------
     "topics_trends": _Leg(
         _shared_topics_trends,
         _post("/api/topics/trends", {}),
@@ -1204,7 +1195,6 @@ LEGS: dict[str, _Leg] = {
         _sock("analyze_run", {}),
         _mcp({}),
     ),
-    # -- AMR program wave 2 (method ops over the same stubbed world) ---------
     "analysis_select_method": _Leg(
         _shared_analysis_select_method,
         _post(
@@ -1234,7 +1224,6 @@ LEGS: dict[str, _Leg] = {
             }
         ),
     ),
-    # -- analysis question-routing program (wave 3): the question front door -
     "analysis_route": _Leg(
         _shared_analysis_route,
         _post("/api/analysis/route", {"question": _ROUTE_QUESTION}),
@@ -1260,8 +1249,7 @@ LEGS: dict[str, _Leg] = {
         _sock("statements_timeline", {}),
         _mcp({}),
     ),
-    # Claim ops (athena gate): saturation, merge (dry-run), logic; the
-    # logic leg pins the operator with no statement inputs (empty envelope).
+    # Claim ops (athena gate): saturation, merge (dry-run), logic legs.
     "statements_saturation": _Leg(
         _shared_statements_saturation,
         _post("/api/statements/saturation", {}),
@@ -1280,7 +1268,6 @@ LEGS: dict[str, _Leg] = {
         _sock("statements_logic", {"operator": "contradiction"}),
         _mcp({"operator": "contradiction"}),
     ),
-    # -- Living Corpus W3: conflict ops (resolve seeds + dismisses a flag).
     "conflicts_scan": _Leg(
         _shared_conflicts_scan,
         _post("/api/conflicts/scan", {}),
@@ -1318,21 +1305,18 @@ LEGS: dict[str, _Leg] = {
             "resolved_by": "parity-leg",
         },
     ),
-    # -- Living Corpus W4: belief ops (legs seed an arc, rebuild, read).
     "beliefs_current": _Leg(
         _shared_beliefs_current,
         _post("/api/beliefs/current", {}),
         _sock("beliefs_current", {}),
         _mcp({}),
     ),
-    # -- Living Corpus W5: the tune op (dry-run legs; no fs side effects).
     "extraction_tune": _Leg(
         _shared_extraction_tune,
         _post("/api/extraction-tune", {"dry_run": True}),
         _sock("extraction_tune", {"dry_run": True}),
         _mcp({"dry_run": True}),
     ),
-    # -- Textbook program W1: queue ops (enqueue points at the tmp file).
     "queue_enqueue": _Leg(
         _shared_queue_enqueue,
         lambda ctx: {
@@ -1355,7 +1339,6 @@ LEGS: dict[str, _Leg] = {
         _sock("queue_cancel", {"queue_id": _QUEUE_ID}),
         _mcp({"queue_id": _QUEUE_ID}),
     ),
-    # -- Track C: the per-project raw-table ops. --
     "project_provision": _Leg(
         _shared_project_provision,
         _post("/api/project/provision", {"slug": _PROJECT_SLUG}),
@@ -1386,7 +1369,6 @@ LEGS: dict[str, _Leg] = {
         _sock("project_claim_list", {"doc_id": DOC_ID, "slug": _PROJECT_SLUG}),
         _mcp({"doc_id": DOC_ID, "slug": _PROJECT_SLUG}),
     ),
-    # -- Living Corpus W6: meta-embed build (document kind only; no env).
     "analysis_embed_meta": _Leg(
         _shared_analysis_embed_meta,
         _post("/api/analysis/embed-meta", {"kinds": "document"}),
@@ -1889,6 +1871,12 @@ LEGS: dict[str, _Leg] = {
         _post("/api/coding/prompt-render", _PR_ARGS),
         _sock("prompt_render", dict(_PR_ARGS)),
         _mcp(dict(_PR_ARGS)),
+    ),
+    "coding_prompt_test": _Leg(
+        _shared_coding_prompt_test,
+        _post("/api/coding/prompt-test", dict(_PT_ARGS)),
+        _sock("coding_prompt_test", dict(_PT_ARGS)),
+        _mcp(dict(_PT_ARGS)),
     ),
 }
 

@@ -1,12 +1,9 @@
 """The research/coding surface register — the ONE source of truth (seam R1).
 
-Every research/coding surface gets one row: its CLI subcommand path, its MCP
-tool name, the HTTP route where one exists, a one-line description. The
-harness command pack is GENERATED from the WRAPPERS this module re-exports
-(r7.2 single-source sync; a hand edit fails ``--check``).
-
-STRICTLY STDLIB-ONLY: zero ``corpus_kb`` or third-party imports (r9);
-loaders read this file by path, not as a package member.
+One row per surface: CLI path, MCP tool, HTTP route, one-line description.
+The harness pack is GENERATED from the WRAPPERS re-exported here (a hand
+edit fails ``--check``). STRICTLY STDLIB-ONLY (r9): loaders read this file
+by path, not as a package member.
 """
 
 from __future__ import annotations
@@ -716,8 +713,14 @@ SURFACES: tuple[Surface, ...] = (
         description="Render one registry prompt; answers the text and its digest.",
         http_route="/api/coding/prompt-render",
     ),
-    # -- event-store health (issue #350): one op replaces the plugin's four
-    #    SQL queries and its direct read of the DuckDB events sidecar. ----
+    Surface(
+        name="coding-prompt-test",
+        cli_path="coding prompt-test",
+        mcp_tool="coding_prompt_test",
+        description="Run one prompt template over sample units; summarize coder decisions.",
+        http_route="/api/coding/prompt-test",
+    ),
+    # -- event-store health (issue #350): one op, four SQL queries replaced --
     Surface(
         name="events-summary",
         cli_path="events",
@@ -731,9 +734,8 @@ SURFACES: tuple[Surface, ...] = (
 # Harness wrappers: the generated command pack
 # --------------------------------------------------------------------------
 
-# The wrapper bodies live in surface_wrappers.py (also stdlib-only). This
-# file loads it by path, like its own consumers do, so the zero-import
-# rule here stays true.
+# The wrapper bodies live in surface_wrappers.py (stdlib-only); this file
+# loads it by path, like its own consumers do, so the zero-import rule holds.
 
 _wrappers_spec = importlib.util.spec_from_file_location(
     "corpus_kb._surface_wrappers", _Path(__file__).parents[1] / "surface_wrappers.py"
@@ -765,12 +767,9 @@ SERVER_DESCRIPTION = (
 SERVER_COMMAND = "corpus-kb"
 SERVER_ARGS: tuple[str, ...] = ("--transport", "stdio")
 # autoApprove for the emitted editor templates (novice-UX W3c): ONE
-# registry-derived set, not a hand list. The rule: a tool is
-# auto-approvable only when it performs NO store write and NO ingest
-# write under ANY declared parameter. ``AUTO_APPROVE_WRITE_TOOLS`` names
-# the write side; the derived list is every MCP tool minus those rows,
-# sorted. The lockstep test recomputes the universe from the catalogue
-# plus this registry and fails when a new op lands in neither set.
+# registry-derived set. A tool is auto-approvable only when it performs
+# NO store write under ANY declared parameter; AUTO_APPROVE_WRITE_TOOLS
+# names the write side, and the lockstep test pins the set both ways.
 AUTO_APPROVE_WRITE_TOOLS: frozenset[str] = frozenset(
     {
         # ingest writes: documents, chunks, vectors, entities, relations
@@ -839,6 +838,7 @@ SERVER_AUTO_APPROVE: tuple[str, ...] = (
     "coding_assignments",
     "coding_export",
     "coding_pool",
+    "coding_prompt_test",
     "coding_reliability",
     "coding_saturation",
     "coding_status",

@@ -360,6 +360,16 @@
     "required": []
   },
   {
+    "description": "Run one prompt template over sample units; summarize coder decisions.",
+    "id": "coding-prompt-test",
+    "longRunning": false,
+    "method": "POST",
+    "optional": [],
+    "paramsKnown": false,
+    "path": "/api/coding/prompt-test",
+    "required": []
+  },
+  {
     "description": "Sample the coded corpus and compute alpha/kappa reliability.",
     "id": "coding-reliability",
     "longRunning": false,

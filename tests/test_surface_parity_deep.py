@@ -11,21 +11,18 @@ in-memory transport, no stdio subprocess.
 
 Per operation the gate asserts: (1) SUCCESS envelope key-sets are equal
 across legs, minus the additive keys the catalogue declares for that
-surface — an undeclared extra key on ONE surface fails with a printed
-diff, and the MCP surface declares NO extras because the tool functions
-ARE the envelope; and (2) the catalogue's ``envelope_keys`` are all
-present on the shared leg.
+surface — an undeclared extra key on ONE surface fails with a printed diff,
+and the MCP surface declares NO extras because the tool functions ARE the
+envelope; and (2) the catalogue's ``envelope_keys`` are all present on the
+shared leg.
 
-Sync rules (program standard 2, registry-first): a catalogue row without
-legs (or legs without a row) fails ``test_catalogue_and_legs_agree``, and
-rows whose operation exists in ``registry.surfaces`` must byte-match its
-declared columns (CLI path, MCP tool name, HTTP route). Ops that cannot
-run hermetically live in the catalogue's ``SKIPPED_OPERATIONS`` with an
-honest reason. One declared exemption class exists: an operation whose
-catalogue row declares a REDUCED surface set (the multipart upload is
-HTTP-only by nature — ruling 4a). The gates read each row's declared
-surface kinds, so a missing non-declared leg is DECLARED-EXEMPT, never a
-silent skip: the row itself carries the declaration.
+Sync rules (program standard 2, registry-first): a catalogue row without legs
+(or legs without a row) fails ``test_catalogue_and_legs_agree``, and rows
+whose operation exists in ``registry.surfaces`` must byte-match its declared
+columns. Ops that cannot run hermetically live in ``SKIPPED_OPERATIONS`` with
+an honest reason. One exemption class exists: a row declaring a REDUCED
+surface set (the multipart upload is HTTP-only by nature — ruling 4a). The
+gates read each row's declared kinds, so a missing leg is DECLARED-EXEMPT.
 """
 
 from __future__ import annotations
@@ -74,6 +71,7 @@ from _parity_legs import (
     _shared_demo_load,
 )
 from _parity_legs_release import _ASSESS, _EXECUTE, _REQUEST, _REVIEW, _STATUS
+from _parity_prompt_test import install_prompt_test_stubs
 from starlette.testclient import TestClient
 
 import corpus_kb.analysis.nli_contract as nli_contract_module
@@ -583,6 +581,8 @@ def parity_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
         "get_coding_handler",
         lambda: coding_handler_module.CodingHandler(_FakePool()),
     )
+    # The prompt-test op (prompt-templating lane): canned envelope, all legs.
+    install_prompt_test_stubs(monkeypatch)
 
     # Research transcript + path ingest: stub the handler + the projection catch-up.
     monkeypatch.setattr(

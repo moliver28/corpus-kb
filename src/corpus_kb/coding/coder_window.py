@@ -14,6 +14,7 @@ from typing import Any
 
 from corpus_kb.chunking.hierarchy import estimate_tokens
 from corpus_kb.coding.prompt_registry import RenderedPrompt, render_prompt
+from corpus_kb.coding.prompt_templates import PromptTemplate, build_window_from_template
 from corpus_kb.coding.window_ceiling import (
     DEFAULT_MAX_WINDOW_TOKENS,
     fit_to_tokens,
@@ -222,6 +223,7 @@ def build_window(
     code_rows: list[dict[str, Any]],
     qa_context: str | None = None,
     max_tokens: int | None = None,
+    template: PromptTemplate | None = None,
 ) -> str:
     """Render the per-agent coder window (contract items 1, 2, 3, 5, 6, 7, 8).
 
@@ -229,7 +231,11 @@ def build_window(
     its own labeled section, so the quote gate checks the real transcript.
     This is the fitted registry render flattened to its text; the ceiling
     rules live on ``build_window_prompt_fitted``.
+    With `template`, the authored text replaces the registry body. The fit
+    rules are the same (see prompt_templates).
     """
+    if template is not None:
+        return build_window_from_template(chunk_text, code_rows, qa_context, max_tokens, template)
     return build_window_prompt_fitted(
         code_rows, chunk_text, qa_context, max_tokens
     ).rendered.rstrip("\n")
