@@ -1,8 +1,7 @@
 """Study maintenance: backup, ops inventory, and the op runner command.
 
-``backup`` dumps Postgres as the superuser (tables use FORCE ROW LEVEL
-SECURITY, and the ``ag_catalog`` schema is excluded) or copies the DuckDB
-files after the server stops. Both paths print the restore command.
+``backup`` copies the DuckDB files after the server stops. It prints the
+restore command.
 
 Stdlib only.
 """
@@ -11,6 +10,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -26,50 +26,51 @@ from engine_paths import plugin_data_dir
 BACKUP_TIMEOUT = 3600
 
 
-def _dsn_with_database(dsn: str, database: str) -> str:
-    """Replace the database segment of a Postgres DSN path."""
-    import urllib.parse
+def prune_dumps(dest_dir: Path, slug: str, keep: int) -> list[Path]:
+    """Delete this study's oldest timestamped dumps, keeping the newest ``keep``.
 
-    parts = urllib.parse.urlsplit(dsn)
-    return urllib.parse.urlunsplit((parts.scheme, parts.netloc, f"/{database}", parts.query, ""))
+    Only files named exactly ``<slug>-<YYYYMMDD>T<HHMMSS>.dump`` count. Any
+    other name (for example ``<slug>-...-post-corrections.dump``) stays.
+    ``keep`` of 0 or less prunes nothing. Returns the removed paths.
+    """
+    if keep <= 0:
+        return []
+    pattern = re.compile(re.escape(slug) + r"-\d{8}T\d{6}\.dump")
+    dumps = sorted((p for p in dest_dir.iterdir() if pattern.fullmatch(p.name)), reverse=True)
+    removed = dumps[keep:]
+    for old in removed:
+        old.unlink()
+    return removed
 
 
-def _backup_postgres(slug: str, study: dict, dest_dir) -> int:
-    pg_dump = shutil.which("pg_dump")
-    if not pg_dump:
-        print("not ok: pg_dump not found. Install the Postgres client tools.")
-        return 1
-    stamp = datetime.datetime.now().strftime("%Y%m%dT%H%M%S")
-    dest = dest_dir / f"{slug}-{stamp}.dump"
-    dsn = _dsn_with_database(study_config.superuser_dsn(), study_registry.database_name(slug))
-    command = [
-        pg_dump,
-        "--format=custom",
-        f"--file={dest}",
-        "--exclude-schema=ag_catalog",
-        dsn,
-    ]
-    result = subprocess.run(
-        command, capture_output=True, text=True, timeout=BACKUP_TIMEOUT, check=False
+def prune_copies(dest_dir: Path, db_name: str, keep: int) -> list[Path]:
+    """Delete the oldest timestamped DuckDB copies, keeping the newest ``keep`` sets.
+
+    A set is every file copied in one run: ``<db_name>-<stamp><suffix>``. The
+    stamp is ``YYYYMMDDTHHMMSS``, so names sort by time. ``keep`` of 0 or less
+    prunes nothing. Returns the removed paths.
+    """
+    if keep <= 0:
+        return []
+    prefix = f"{db_name}-"
+    stamps = sorted(
+        {p.name[len(prefix):len(prefix) + 15] for p in dest_dir.glob(f"{prefix}*")
+         if len(p.name) >= len(prefix) + 15 and p.name[len(prefix) + 8:len(prefix) + 9] == "T"},
     )
-    if result.returncode != 0:
-        print("not ok: pg_dump failed.")
-        detail = (result.stderr or result.stdout).strip()
-        if detail:
-            print("\n".join(detail.splitlines()[-8:]))
-        return 1
-    app_dsn = study_commands.mask_dsn(str(study.get("database_url", "")))
-    print(f"ok: backup written to {dest}.")
-    print(f'Restore: pg_restore --dbname="<study database>" {dest}')
-    print(f"(The study's app DSN is {app_dsn}; the dump excludes schema ag_catalog.)")
-    return 0
+    drop = set(stamps[:-keep]) if len(stamps) > keep else set()
+    removed: list[Path] = []
+    for path in dest_dir.glob(f"{prefix}*"):
+        if path.name[len(prefix):len(prefix) + 15] in drop:
+            path.unlink()
+            removed.append(path)
+    return removed
 
 
-def _backup_duckdb(slug: str, study: dict, dest_dir) -> int:
+def _backup_duckdb(slug: str, study: dict, dest_dir, keep: int = 0) -> int:
     study_server.stop_before(slug, study, "backup")
     db_file = study_registry.duckdb_file(slug)
     if not db_file.is_file():
-        print(f"not ok: no DuckDB file at {db_file} for '{slug}'.")
+        print(f"not ok: no DuckDB file at {db_file}.")
         return 1
     stamp = datetime.datetime.now().strftime("%Y%m%dT%H%M%S")
     copied = []
@@ -81,19 +82,20 @@ def _backup_duckdb(slug: str, study: dict, dest_dir) -> int:
         shutil.copyfile(source, dest)
         copied.append(dest.name)
     print(f"ok: copied {', '.join(copied)} into {dest_dir}.")
-    print("Restore: stop the study server, then copy the files back into")
+    for old in prune_copies(dest_dir, db_file.name, keep):
+        print(f"pruned: {old}")
+    print("Restore: stop the master server, then copy the files back into")
     print(f"  {db_file.parent}")
     return 0
 
 
 def cmd_backup(args) -> int:
-    study_commands.resolve_slug_arg(args)
-    slug, study = study_commands.scoped_study_off(args.study_slug)
+    """Back up the one master database. Any project slug argument is ignored."""
+    slug = study_config.MASTER_SLUG
+    study = study_registry.master_row(study_registry.load_registry())
     dest_dir = plugin_data_dir() / "backups" / slug
     dest_dir.mkdir(parents=True, exist_ok=True)
-    if str(study.get("backend", "postgres")) == "duckdb":
-        return _backup_duckdb(slug, study, dest_dir)
-    return _backup_postgres(slug, study, dest_dir)
+    return _backup_duckdb(slug, study, dest_dir, int(getattr(args, "keep", 0) or 0))
 
 
 def cmd_ops(args) -> int:
@@ -118,7 +120,12 @@ def cmd_op(args) -> int:
     cli, _slug, study = study_commands.scoped_study(args.study_slug)
     try:
         envelope = op_runner.run_op(
-            cli, args.name, args.pairs, study_server.base_url(study), json_blob=args.json
+            cli,
+            args.name,
+            args.pairs,
+            study_server.base_url(study),
+            json_blob=args.json,
+            project_id=study.get("project_id"),
         )
     except op_runner.OpError as exc:
         print(f"not ok: {exc}")

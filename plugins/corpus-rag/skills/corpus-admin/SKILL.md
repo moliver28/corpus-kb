@@ -1,52 +1,53 @@
 ---
 name: corpus-admin
-description: Set up and maintain Corpus-KB studies. Use when the user wants to create a study (provision), list or switch studies, apply migrations, re-embed chunks, back a study up, check event-store health, or run engine diagnostics for one study.
+description: Set up and maintain Corpus-KB projects in the master database. Use when the user wants to add a project (provision), list or switch projects, apply migrations, re-embed chunks, back the database up, check event-store health, or run engine diagnostics.
 ---
 
 # Corpus Admin
 
-Set up and maintain studies. A study is one slug with one database, one
-port, and one server. These commands are safe to run any time; none of
-them deletes data without saying so first.
+Set up and maintain projects. A project is one slug in the master
+database. One server on one port serves every project. These commands
+are safe to run any time; none of them deletes data without saying so
+first.
 
 ## Steps
 
-1. Pick the study. Pass `-p <slug>` when the command takes it. Commands
-   without `-p` use the active study (`corpus-rag use <slug>`), or the
+1. Pick the project. Pass `-p <slug>` when the command takes it. Commands
+   without `-p` use the active project (`corpus-rag use <slug>`), or the
    slug in the folder's `.claude/corpus.json` when one exists.
 
-2. Create a study:
+2. Add a project:
 
    ```bash
-   corpus-rag provision <slug> --backend postgres
+   corpus-rag provision <slug> --backend duckdb
    ```
 
-   The engine creates (or adopts) the database, applies the schema, and
-   the plugin registers it with a port. For a local single-user study
-   use `--backend duckdb`. On failure the output prints the exact
-   cleanup command.
+   The first call creates (or adopts) the master database, applies the
+   schema, and registers the port. Every later call only adds the project
+   row. Do not choose a port or a database name. The backend is always
+   `duckdb`. On failure the output prints the exact cleanup command.
 
 3. Everyday lifecycle:
 
    ```bash
-   corpus-rag list                 # studies, ports, up or down, active mark
-   corpus-rag use <slug>           # set the active study
-   corpus-rag serve -p <slug>      # start this study's server now
-   corpus-rag stop -p <slug>       # stop it
+   corpus-rag list                 # master database, port, up or down, projects
+   corpus-rag use <slug>           # set the active project
+   corpus-rag serve                # start the master server now
+   corpus-rag stop                 # stop it; this stops every project
    ```
 
 4. Maintenance:
 
    ```bash
-   corpus-rag migrate -p <slug>              # pending migrations; --all for every study
+   corpus-rag migrate                        # pending migrations for the master database
    corpus-rag reembed -p <slug> [--limit N]  # rebuild missing vectors
-   corpus-rag backup <slug>                  # pg_dump, or DuckDB file copy
+   corpus-rag backup [--keep N]              # DuckDB file copy of the master database (keep the newest N copies)
    corpus-rag events -p <slug>               # event-store health
-   corpus-rag doctor -p <slug>               # engine diagnostics for this study
+   corpus-rag doctor -p <slug>               # engine diagnostics for the master database
    ```
 
-   On DuckDB studies the plugin stops the study's server first (one
-   writer per file) and says so.
+   On DuckDB the plugin stops the master server first (one writer per
+   file) and says so.
 
 5. Check the result with `corpus-rag status -p <slug>`. It reports the
    doctor verdict, the counts, the queue, and what changed since the
@@ -63,7 +64,7 @@ corpus-rag op <name> -p <slug> key=value ...
 ```
 
 `op` validates the name and arguments against the live inventory. It
-sends one HTTP call to the study's server and prints the result envelope.
+sends one HTTP call to the master server and prints the result envelope.
 Long ingest ops get a 7200 second timeout.
 
 ## Evidence rule
@@ -76,6 +77,5 @@ inference as a participant quote.
 
 - `provision --project-id <id>` keeps the 0.7.x raw-table behavior; the
   standalone name for it is `raw-provision`.
-- Idle study servers stop after 30 minutes of disuse; the current study
-  never stops mid-command.
+- The master server keeps running until `corpus-rag stop`.
 - The plugin never prints a password: DSNs come out masked.
