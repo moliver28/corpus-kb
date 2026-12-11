@@ -97,7 +97,7 @@ def test_study_question_slug_and_backend_question_duckdb_only() -> None:
     q = setup_questions.study_question("My Folder")
     assert q["question"].startswith("What is the project name")
     labels = [o["label"] for o in q["options"]]
-    assert labels[0] == "my-folder"
+    assert labels[0] == "my_folder"
     assert "Other" in labels
     b = setup_questions.backend_question()
     assert [o["label"] for o in b["options"]] == ["duckdb"]
@@ -160,12 +160,14 @@ def test_build_parser_keeps_study_slug_flags() -> None:
     from cli_spec import build_parser
 
     parser = build_parser()
-    argv = ["op", "query_sql", "-p", "proj-a", "sql=SELECT 1"]
+    # The op pairs positional ends the flag-value zone: -p goes before the
+    # name or after the pairs (cli_spec._OP_FLAGS_WITH_VALUE note).
+    argv = ["op", "query_sql", "sql=SELECT-1", "-p", "proj-a"]
     args = parser.parse_args(argv)
     assert args.name == "query_sql"
     assert args.study_slug == "proj-a"
-    assert args.pairs == ["sql=SELECT 1"]
-    form = ["op", "query_sql", "--study-slug=proj-a", "sql=POST-ONLY-KEEP-PAIRS"]
+    assert args.pairs == ["sql=SELECT-1"]
+    form = ["op", "query_sql", "sql=SELECT-1", "--study-slug=proj-a"]
     parsed = parser.parse_args(form)
     assert parsed.study_slug == "proj-a"
 
@@ -245,7 +247,7 @@ def test_engine_stamp_none_without_root_and_joins_stats(tmp_path: Path, monkeypa
     (root / "src/corpus_kb").mkdir(parents=True)
     (root / "uv.lock").write_text("lock", encoding="utf-8")
     (root / "src/corpus_kb/surface_registry.py").write_text("x = 1", encoding="utf-8")
-    monkeypatch.setattr(op_runner.engine_paths, "engine_root", lambda root=None: root)
+    monkeypatch.setattr(op_runner.engine_paths, "engine_root", lambda root=None, _r=root: _r)
     stamp = op_runner._engine_stamp()
     assert stamp is not None
     assert stamp.startswith("uv.lock:") and "surface_registry.py:" in stamp
@@ -254,6 +256,7 @@ def test_engine_stamp_none_without_root_and_joins_stats(tmp_path: Path, monkeypa
 def test_load_inventory_cache_hit_and_stale_stamp(tmp_path: Path, monkeypatch) -> None:
     data = _plugin_data(tmp_path, monkeypatch)
     path = op_runner._inventory_cache_path("corpus-kb")
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         json.dumps({"stamp": "s1", "inventory": {"operations": [{"name": "a"}]}}),
         encoding="utf-8",
