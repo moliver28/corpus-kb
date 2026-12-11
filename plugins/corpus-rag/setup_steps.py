@@ -61,6 +61,17 @@ def run_cli(args: list[str], timeout: int = 3600) -> subprocess.CompletedProcess
 # ---------------------------------------------------------------------------
 
 
+def step_engine(folder: Path, plan: dict) -> dict | None:
+    """Install the engine when none is present. Undo: never (the engine stays)."""
+    import engine_install
+
+    try:
+        message = engine_install.run_ensure()
+    except engine_install.EngineInstallError as exc:
+        raise StepError(str(exc)) from exc
+    return {"message": message}
+
+
 def step_database(folder: Path, plan: dict) -> dict | None:
     """Provision the study. Undo: never — the data stays."""
     args = ["provision", plan["slug"]]
@@ -97,9 +108,10 @@ def step_allow_rules(folder: Path, plan: dict) -> dict:
     allow = [str(row) for row in allow] if isinstance(allow, list) else []
     added = [rule for rule in rules if rule not in allow]
     if added:
-        data["permissions"] = {"allow": allow + added, **{
-            key: value for key, value in permissions.items() if key != "allow"
-        }}
+        data["permissions"] = {
+            "allow": allow + added,
+            **{key: value for key, value in permissions.items() if key != "allow"},
+        }
         _write_json(path, data)
     return {"added": added, "path": str(path)}
 
@@ -199,8 +211,7 @@ def step_config(folder: Path, plan: dict) -> dict | None:
         result = run_cli(["ingest", str(smallest), "-p", plan["slug"]])
         if result.returncode != 0:
             raise StepError(
-                "seed ingest failed: "
-                + ((result.stdout or result.stderr or "").strip()[-300:])
+                "seed ingest failed: " + ((result.stdout or result.stderr or "").strip()[-300:])
             )
         seed = str(smallest)
     queued = 0
@@ -242,6 +253,7 @@ def _write_json(path: Path, data: dict) -> None:
 
 
 RUNNERS = {
+    "engine": step_engine,
     "database": step_database,
     "allow_rules": step_allow_rules,
     "engine_override": step_engine_override,

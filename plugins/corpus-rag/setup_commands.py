@@ -20,8 +20,6 @@ import setup_journal
 import setup_offer
 import setup_questions
 import setup_steps
-import study_registry
-import study_server
 from setup_apply import StepError
 
 
@@ -125,7 +123,7 @@ def cmd_setup_apply(args) -> int:
     return 0
 
 
-def _off_folder(folder: Path, stop_studies: bool = True) -> list[str]:
+def _off_folder(folder: Path) -> list[str]:
     """Undo one folder's setup; returns the lines to print."""
     lines: list[str] = []
     journal = setup_journal.load(folder) or {}
@@ -138,10 +136,6 @@ def _off_folder(folder: Path, stop_studies: bool = True) -> list[str]:
     if "engine_override" in undos:
         setup_steps.undo_engine_override(folder, undos["engine_override"])
         lines.append("- queue.autorun restored in the config overlay")
-    if stop_studies:
-        slug = journal.get("slug") or gate_state.folder_entry(folder).get("slug")
-        if slug:
-            lines.extend(_stop_study(slug))
     marker = folder / ".claude" / "corpus.json"
     if marker.is_file():
         try:
@@ -156,19 +150,6 @@ def _off_folder(folder: Path, stop_studies: bool = True) -> list[str]:
     setup_offer.remove_sentinel(folder)
     lines.append("- offer declined for this folder (the database and journal stay)")
     return lines
-
-
-def _stop_study(slug: str) -> list[str]:
-    try:
-        registry = study_registry.load_registry()
-        if slug not in registry.get("studies", {}):
-            return []
-        if study_server.stop_study(slug, registry["studies"][slug]):
-            study_registry.save_registry(registry)
-            return [f"- study '{slug}' server stopped"]
-    except study_registry.RegistryError:
-        return []
-    return []
 
 
 def cmd_setup_off(args) -> int:

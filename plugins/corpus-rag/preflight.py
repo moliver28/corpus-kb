@@ -3,8 +3,6 @@
 Hard checks (issue #353):
 
 - engine: root found, venv present, version at or above the plugin minimum.
-- postgres backend: ``psql`` on PATH, ``pgvector`` available in the server
-  the superuser DSN names.
 - duckdb backend: ``duckdb`` importable in the engine venv.
 
 Soft checks warn and never stop setup; see ``soft_checks``: Ollama
@@ -73,25 +71,6 @@ def engine_version(cli: str) -> str:
     return match.group(0) if match else ""
 
 
-def pgvector_available() -> bool:
-    """True when the server behind the superuser DSN lists pgvector."""
-    psql = shutil.which("psql")
-    if psql is None:
-        return False
-    try:
-        result = _run(
-            [
-                psql,
-                study_config.superuser_dsn(),
-                "-tAc",
-                "SELECT count(*) FROM pg_available_extensions WHERE name = 'vector'",
-            ]
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-    return "1" in (result.stdout or "")
-
-
 def duckdb_importable(venv_python: Path | None) -> bool:
     """True when the engine venv can import duckdb."""
     if venv_python is None:
@@ -111,7 +90,7 @@ def duckdb_importable(venv_python: Path | None) -> bool:
 def run(backend: str | None = None) -> dict:
     """Every preflight check. Returns {"hard": [...], "soft": [...]}.
 
-    Each row: ``{"name", "ok", "fix", "detail"}``. ``backend`` (postgres or
+    Each row: ``{"name", "ok", "fix", "detail"}``. ``backend`` (duckdb
     duckdb) adds the backend-specific checks; None runs both.
     """
     hard: list[dict] = []
@@ -145,42 +124,17 @@ def run(backend: str | None = None) -> dict:
             f"{version or 'unknown'} (minimum {minimum})",
         )
     )
-    wanted = backend or "both"
-    if wanted in ("postgres", "both"):
-        _postgres_checks(hard)
-    if wanted in ("duckdb", "both"):
-        importable = duckdb_importable(engine_venv_python(root))
-        hard.append(
-            _row(
-                "duckdb",
-                importable,
-                "Add the duckdb extra to the engine venv: uv sync --extra duckdb",
-                "importable" if importable else "missing",
-            )
+    importable = duckdb_importable(engine_venv_python(root))
+    hard.append(
+        _row(
+            "duckdb",
+            importable,
+            "Add the duckdb extra to the engine venv: uv sync --extra duckdb",
+            "importable" if importable else "missing",
         )
+    )
     soft_checks.soft_checks(cli, soft)
     return {"hard": hard, "soft": soft}
-
-
-def _postgres_checks(hard: list[dict]) -> None:
-    psql = shutil.which("psql")
-    hard.append(
-        _row(
-            "psql",
-            psql is not None,
-            "Install the PostgreSQL client tools so `psql` is on PATH.",
-            psql or "missing",
-        )
-    )
-    vector = psql is not None and pgvector_available()
-    hard.append(
-        _row(
-            "pgvector",
-            vector,
-            "Install the pgvector extension in the Postgres server, then re-run.",
-            "available" if vector else "missing",
-        )
-    )
 
 
 def _row(name: str, ok: bool, fix: str, detail: str) -> dict:

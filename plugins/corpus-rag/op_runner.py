@@ -1,4 +1,4 @@
-"""The op runner: any registry op against a study server (issue #351).
+"""The op runner: any registry op against the master server (issue #351).
 
 Checks the op name, unknown args, and missing args against the live
 inventory (``corpus-kb operations``), then sends one HTTP call. Values
@@ -11,12 +11,14 @@ Stdlib only.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
 import urllib.parse
 from pathlib import Path
 
+import engine_paths
 import op_client
 
 DEFAULT_TIMEOUT = 600.0
@@ -28,7 +30,60 @@ class OpError(Exception):
     """A user-facing op validation failure (name, args, or route)."""
 
 
+# The files whose change can change the op inventory. The cache resets
+# when the size or the modified time of any of them changes.
+_STAMP_FILES = ("uv.lock", "src/corpus_kb/surface_registry.py")
+
+
+def _engine_stamp() -> str | None:
+    """Identity of the engine build, or ``None`` when it cannot be read.
+
+    ``None`` turns the cache off: an unknown engine is always asked.
+    """
+    root = engine_paths.engine_root()
+    if root is None:
+        return None
+    parts: list[str] = []
+    for name in _STAMP_FILES:
+        try:
+            stat = (root / name).stat()
+        except OSError:
+            continue
+        parts.append(f"{name}:{stat.st_mtime_ns}-{stat.st_size}")
+    return "|".join(parts) if parts else None
+
+
+def _inventory_cache_path(cli: str) -> Path:
+    key = hashlib.sha256(cli.encode("utf-8")).hexdigest()[:12]
+    return engine_paths.plugin_data_dir() / f"ops-inventory-{key}.json"
+
+
 def load_inventory(cli: str) -> dict:
+    """The operation inventory. A cold ``corpus-kb operations`` spawn costs about 1.9 s.
+
+    The result is kept on disk, keyed by the engine stamp. Delete the file
+    ``ops-inventory-*.json`` in the plugin data dir to force a fresh read.
+    """
+    stamp = _engine_stamp()
+    path = _inventory_cache_path(cli)
+    if stamp is not None:
+        try:
+            cached = json.loads(path.read_text(encoding="utf-8"))
+            if cached.get("stamp") == stamp:
+                return dict(cached["inventory"])
+        except (OSError, ValueError, KeyError, AttributeError):
+            pass
+    inventory = _load_inventory_uncached(cli)
+    if stamp is not None:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({"stamp": stamp, "inventory": inventory}), encoding="utf-8")
+        except OSError:
+            pass
+    return inventory
+
+
+def _load_inventory_uncached(cli: str) -> dict:
     """The live operation inventory from ``corpus-kb operations``."""
     result = subprocess.run(
         [cli, "operations", "--indent", "0"],
@@ -92,6 +147,22 @@ def validate(op_row: dict, name: str, args: dict) -> None:
         raise OpError(f"Missing required argument(s) for op '{name}': {', '.join(missing)}.")
 
 
+def scope_args(op_row: dict, args: dict, project_id: str | None) -> dict:
+    """Add the active project to an op that takes ``project_ids`` or ``project_id``.
+
+    An argument the caller set stays as it is. An op with neither
+    parameter gets no change.
+    """
+    if not project_id or "project_ids" in args or "project_id" in args:
+        return args
+    names = {str(p.get("name")) for p in op_row.get("params", [])}
+    if "project_ids" in names:
+        return {**args, "project_ids": [project_id]}
+    if "project_id" in names:
+        return {**args, "project_id": project_id}
+    return args
+
+
 def build_request(op_row: dict, args: dict) -> tuple[str, str, dict | None]:
     """Turn the HTTP surface and args into method, path, and payload.
 
@@ -129,8 +200,12 @@ def run_op(
     json_blob: str | None = None,
     timeout: float | None = None,
     inventory: dict | None = None,
+    project_id: str | None = None,
 ) -> dict:
-    """Validate one op call against the inventory, then send it."""
+    """Validate one op call against the inventory, then send it.
+
+    ``project_id`` scopes an op that declares ``project_ids`` or ``project_id``.
+    """
     rows = inventory if inventory is not None else load_inventory(cli)
     op_row = find_op(rows, name)
     if op_row is None:
@@ -149,6 +224,7 @@ def run_op(
         if not sep or not key.strip():
             raise OpError(f"Arguments look like key=value. Got '{pair}'.")
         args[key.strip()] = parse_value(raw)
+    args = scope_args(op_row, args, project_id)
     validate(op_row, name, args)
     args = expand_home(args)
     method, route, payload = build_request(op_row, args)
