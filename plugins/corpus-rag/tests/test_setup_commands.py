@@ -183,13 +183,10 @@ def test_pause_resume_touch_only_enabled(tmp_path: Path, monkeypatch, capsys) ->
     folder = isolate(tmp_path, monkeypatch)
     make_corpus_folder(folder)
     before = json.loads((folder / ".claude" / "corpus.json").read_text(encoding="utf-8"))
-    stopped: list[str] = []
-    monkeypatch.setattr(
-        setup_controls, "_stop_study", lambda slug: stopped.append(slug) or []
-    )
     monkeypatch.chdir(folder)
+    # The master model: pause flips enabled only. The master server
+    # keeps running, and no per-study stop exists to call.
     assert setup_controls.cmd_pause(Args()) == 0
-    assert stopped == ["q3"]
     after = json.loads((folder / ".claude" / "corpus.json").read_text(encoding="utf-8"))
     assert after == {**before, "enabled": False}
     assert setup_controls.cmd_resume(Args()) == 0

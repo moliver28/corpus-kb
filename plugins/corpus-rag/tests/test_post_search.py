@@ -192,10 +192,11 @@ def test_search_calls_the_post_search_point(tmp_path: Path, monkeypatch) -> None
     monkeypatch.setattr(
         study_query.study_commands, "scoped_study", lambda slug: (None, "x", {})
     )
+    # The master model passes the project id into every op call.
     monkeypatch.setattr(
         study_query.op_runner,
         "run_op",
-        lambda cli, name, pairs, base, inventory=None: {"result": []},
+        lambda cli, name, pairs, base, inventory=None, project_id=None: {"result": []},
     )
     with contextlib.redirect_stdout(io.StringIO()):
         study_query.cmd_search(args)
