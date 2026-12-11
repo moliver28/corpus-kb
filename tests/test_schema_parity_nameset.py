@@ -55,8 +55,11 @@ def test_real_migration_name_sets_pass() -> None:
         "meta_embeddings_checks",
     }
     # Issue #330 added the pre-offset rollback twins: the rollback sets
-    # now pair completely.
-    assert set(result.pg_rollback) == set(result.duck_rollback)
+    # pair completely, except the one declared DuckDB-only rollback (the
+    # master catalog twin; pg 053 is additive only and carries no
+    # rollback file).
+    assert set(result.duck_rollback) - set(result.pg_rollback) == {"master_catalog"}
+    assert set(result.pg_rollback) - set(result.duck_rollback) == set()
 
 
 def test_forward_mismatch_names_the_offender(tmp_path: Path) -> None:
