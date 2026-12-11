@@ -670,6 +670,21 @@
         'tenant_id': 'POSITIONAL_OR_KEYWORD',
       }),
     }),
+    'corpus_kb.tools.prompt_test_tools': dict({
+      'coding_prompt_test': dict({
+        'codes': 'POSITIONAL_OR_KEYWORD',
+        'config': 'POSITIONAL_OR_KEYWORD',
+        'ledger': 'POSITIONAL_OR_KEYWORD',
+        'pg_pool': 'POSITIONAL_OR_KEYWORD',
+        'reliability': 'POSITIONAL_OR_KEYWORD',
+        'remainder_accepted': 'POSITIONAL_OR_KEYWORD',
+        'remainder_total': 'POSITIONAL_OR_KEYWORD',
+        'sample_n': 'POSITIONAL_OR_KEYWORD',
+        'template': 'POSITIONAL_OR_KEYWORD',
+        'tenant_id': 'POSITIONAL_OR_KEYWORD',
+        'unit_ids': 'POSITIONAL_OR_KEYWORD',
+      }),
+    }),
     'corpus_kb.tools.query_tools': dict({
       'query': dict({
         'config': 'POSITIONAL_OR_KEYWORD',
