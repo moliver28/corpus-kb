@@ -13,28 +13,10 @@ from pathlib import Path
 import gate_state
 import plugin_doctor
 import setup_offer
-import study_registry
-import study_server
 
 
 def _cwd() -> Path:
     return Path.cwd()
-
-
-def _stop_study(slug: str) -> list[str]:
-    """Stop one study's server when it is registered. Lines to print."""
-    try:
-        registry = study_registry.load_registry()
-        if slug not in registry.get("studies", {}):
-            return []
-        if study_server.stop_study(slug, registry["studies"][slug]):
-            study_registry.save_registry(registry)
-            return [f"- study '{slug}' server stopped"]
-    except study_registry.RegistryError:
-        return []
-    return []
-
-
 
 
 def cmd_snooze(args) -> int:
@@ -69,18 +51,16 @@ def _write_marker(folder: Path, data: dict) -> None:
 
 
 def cmd_pause(_args) -> int:
-    """Stop the study server and set enabled: false. Nothing else changes."""
+    """Set enabled: false. The master server keeps running. Nothing else changes."""
     folder = _cwd()
     data = _marker(folder)
     if not data:
         print("No corpus study here. Run pause inside a folder with .claude/corpus.json.")
         return 1
     slug = data.get("slug") or data.get("study")
-    if slug:
-        _stop_study(str(slug))
     data["enabled"] = False
     _write_marker(folder, data)
-    print(f"Study '{slug}' paused: server stopped, hooks off in this folder.")
+    print(f"Project '{slug}' paused: hooks off in this folder. The master server keeps running.")
     return 0
 
 

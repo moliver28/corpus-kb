@@ -1,17 +1,46 @@
 {
   "name": "corpus-rag",
-  "version": "0.11.1",
-  "description": "Ask cited questions, search your corpus, ingest documents, run chunk coding, run the UX research study layer, and set studies up in research folders with the Corpus-KB engine, one study at a time.",
-
+  "version": "0.12.4",
+  "description": "Ask cited questions, search your corpus, ingest documents, run chunk coding, run the UX research study layer, and set projects up in research folders with the Corpus-KB engine, in one master database with project scope.",
   "author": {
     "name": "moliver28"
   },
   "repository": "https://github.com/moliver28/corpus-kb",
   "userConfig": {
     "engine_root": {
-      "type": "string",
       "title": "Engine folder",
+      "type": "string",
       "description": "Corpus-KB engine checkout folder. Leave empty to use the plugin's resolution chain.",
+      "default": ""
+    },
+    "engine_repo": {
+      "title": "Engine repository",
+      "type": "string",
+      "description": "Git URL the engine installs from at tag corpus-rag-v<version>. Leave empty to use the plugin repository (moliver28/corpus-kb).",
+      "default": ""
+    },
+    "base_port": {
+      "title": "Base server port",
+      "type": "number",
+      "description": "First port to try for the master server.",
+      "default": 8010
+    },
+    "default_backend": {
+      "title": "Default storage backend",
+      "type": "string",
+      "description": "Storage backend for the master database. Only DuckDB is supported.",
+      "default": "duckdb"
+    },
+    "master_database": {
+      "title": "Master database name",
+      "type": "string",
+      "description": "Database name that holds every project.",
+      "default": "corpus_kb_master"
+    },
+    "uxr_report_tool": {
+      "title": "UXR report tool",
+      "type": "string",
+      "description": "Report tool command line for the UXR contract test, like 'python tools/report.py'. Leave empty to use --evidence-file.",
       "default": ""
     },
     "app_dsn_template": {
@@ -27,24 +56,20 @@
       "description": "Postgres superuser DSN for provision, migrate, and backup.",
       "default": "postgresql:///postgres",
       "sensitive": true
-    },
-    "base_port": {
-      "type": "number",
-      "title": "Base server port",
-      "description": "First port to try for study servers.",
-      "default": 8010
-    },
-    "default_backend": {
-      "type": "string",
-      "title": "Default storage backend",
-      "description": "Storage backend for new studies: postgres or duckdb.",
-      "default": "postgres"
-    },
-    "uxr_report_tool": {
-      "type": "string",
-      "title": "UXR report tool",
-      "description": "Report tool command line for the UXR contract test, like 'python tools/report.py'. Leave empty to use --evidence-file.",
-      "default": ""
     }
-  }
+  },
+  "keywords": [
+    "corpus",
+    "RAG",
+    "transcripts",
+    "interviews",
+    "research",
+    "meta-analysis",
+    "study catalog",
+    "duckdb",
+    "search",
+    "dedupe",
+    "codebook",
+    "coding"
+  ]
 }
