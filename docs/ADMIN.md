@@ -110,6 +110,14 @@ topic, one not. `doctor` warns when the topic text does not outscore the
 other text, or both scores sit near zero. A conversion that lost the
 classifier tensor can pass `/health` and still return useless scores.
 
+The llama.cpp switch is an opt-in overlay, not a shipped default. The shipped
+defaults stay `enabled: false` and `backend: null`. Enable it one deployment
+at a time: set the block in your `config.yaml`. A profile can flip
+`reranking.enabled`, `reranking.over_retrieve_n`, and `reranking.score_floor`
+for one corpus. A profile cannot set `backend`. Point `backend` at llama-server
+in `config.yaml`, or through a `CORPUS_KB_CONFIG_OVERLAY` file. The global
+default switch stays deferred.
+
 Legacy namespaces: `search.*`, `ingest.hierarchy.*`, and `contextual.*`
 still work as aliases. Canonical keys win; alias use logs a deprecation
 warning.
