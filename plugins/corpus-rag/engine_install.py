@@ -292,7 +292,7 @@ def run_install(force: bool = False, version: str | None = None) -> str:
         )
         if clone.returncode != 0:
             _fail_after_clone(f"Could not clone tag {tag}.", clone, target)
-        sync = _run(["uv", "sync", "--frozen", "--no-dev"], cwd=target, timeout=SYNC_TIMEOUT)
+        sync = _run(["uv", "sync", "--frozen", "--no-dev", "--extra", "duckdb"], cwd=target, timeout=SYNC_TIMEOUT)
         if sync.returncode != 0:
             _fail_after_clone("uv sync failed.", sync, target)
         _write_marker(target, resolved, tag)

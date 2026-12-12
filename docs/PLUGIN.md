@@ -1,9 +1,10 @@
 # Corpus-Rag Plugin
 
 The corpus-rag plugin connects Claude Code or ZCode to a local Corpus-KB
-engine. You register studies and ingest documents into them. Then you ask
-questions and get answers with citations. Each study has one database
-and one server. The plugin lives at `plugins/corpus-rag/` in this repository.
+engine. You register projects and ingest documents into them. Then you ask
+questions and get answers with citations. One master database holds every
+project, and one master server serves it. The plugin lives at
+`plugins/corpus-rag/` in this repository.
 This repository is also the plugin marketplace. The manifest is
 `.claude-plugin/marketplace.json`.
 
@@ -24,7 +25,7 @@ One tag, `corpus-rag-v<version>`, marks the engine commit for each release.
   - [Ingest documents](#ingest-documents)
   - [Code chunks in a study](#code-chunks-in-a-study)
 - [Skills](#skills)
-- [Studies](#studies)
+- [Projects](#projects)
   - [Every command](#every-command)
   - [Servers and ports](#servers-and-ports)
   - [Settings (userConfig)](#settings-userconfig)
@@ -185,16 +186,17 @@ and releases. The `/corpus-research` skill maps each stage to its op.
 
 ## Skills
 
-The plugin ships nine skills. Each one walks an agent through one job
+The plugin ships ten skills. Each one walks an agent through one job
 with the plain-English rules that job needs.
 
 | Skill | Use it for |
 |---|---|
-| `corpus-ask` | Cited answers from one study's corpus. |
-| `corpus-ingest` | Loading files, folders, and web pages into a study. |
+| `corpus-ask` | Cited answers, scoped to one project when you pass `-p`. |
+| `corpus-ingest` | Loading files, folders, and web pages into the master database. |
 | `corpus-admin` | Provision, migrate, re-embed, back up, events, doctor. |
 | `corpus-analyze` | Picking the right analysis for a question. |
 | `corpus-research` | The research pipeline: ingest, themes, promote, code, review, report, notebook, release. |
+| `corpus-project` | Finding studies in the master catalog and building meta-analysis projects. |
 | `corpus-codify-study` | Starting a coding study: paradigm, provision, ingest, codebook. |
 | `corpus-codify-code` | Running the coder: pool, cells, batches, floors, saturation, reliability. |
 | `corpus-codify-export` | Reporting and exporting coding results with the caution. |
@@ -204,27 +206,29 @@ The four coding references live in `plugins/corpus-rag/references/`:
 codebook rules, coding rules, the epistemological caution, and
 reliability and routing.
 
-## Studies
+## Projects
 
-A study is one slug with one database, one port, and one server. The
-registry lives at `${CLAUDE_PLUGIN_DATA}/studies.json`, else
+One master database holds every project, and one master server serves
+it. The database name is `corpus_kb_master` (the `master_database`
+userConfig key changes it). Each project is one slug in the registry.
+The registry lives at `${CLAUDE_PLUGIN_DATA}/studies.json`, else
 `~/.corpus-kb/plugin/studies.json`. A 0.6.0 `~/.corpus-kb/projects.json`
 imports on first run; the old file stays.
 
-Create one study (or adopt an existing database or file):
+Create one project:
 
 ```bash
-corpus-rag provision interview-study --backend postgres
+corpus-rag provision interview-study --backend duckdb
 ```
 
-Every command picks its study in this order:
+Every command picks its project in this order:
 
 - `-p <slug>` when you pass it.
 - The slug in the folder's `.claude/corpus.json`, searched upward.
-- The active study.
+- The active project.
 
 With no match, the command stops and asks you to name one. Set
-the active study once per machine:
+the active project once per machine:
 
 ```bash
 corpus-rag use interview-study
@@ -286,14 +290,14 @@ corpus-rag use interview-study
 
 ### Servers and ports
 
-Commands turn the study's server up when they need it. The port is
-the first free port from `base_port`, stored in the registry. Health
-probes run once a second for up to 90 s. A failed start prints the
-log path (`<data>/logs/<slug>.log`) and its last lines. Every command marks
-use; other studies' servers idle over 30 minutes stop, and the current
-study's server never stops mid-command. On DuckDB studies the server
-stops (and waits up to 30 s) before `migrate`, `reembed`, `doctor`, and
-`backup`, because the file allows one writer.
+Commands turn the master server up when they need it. The port is
+the first free port from `base_port`, stored on the master row of
+the registry. Health probes run once a second for up to 90 s. A
+failed start prints the log path (`<data>/logs/master.log`) and its
+last lines. The master server keeps running while you switch
+projects. Before `migrate`, `reembed`, `doctor`, and `backup` the
+server stops first (and waits up to 30 s), because the DuckDB file
+allows one writer.
 
 ### Settings (userConfig)
 
@@ -303,11 +307,13 @@ as `CLAUDE_PLUGIN_OPTION_<KEY>`:
 | Key | Default | Used for |
 |---|---|---|
 | `engine_root` | empty (the resolution chain) | engine location |
-| `app_dsn_template` | `postgresql://corpus_user:<password>@localhost:5432/{database}` | each study's DSN (`{database}` is replaced) |
-| `superuser_dsn` | `postgresql:///postgres` (peer auth) | provision, migrate, backup |
-| `base_port` | `8010` | port allocation |
-| `default_backend` | `postgres` | provision |
+| `engine_repo` | empty (the plugin repository) | Git URL the engine installs from |
+| `base_port` | `8010` | first port for the master server |
+| `default_backend` | `duckdb` | storage backend; DuckDB is the only backend |
+| `master_database` | `corpus_kb_master` | the one database name |
 | `uxr_report_tool` | empty | report tool command line for `uxr contract-test`; empty means use `--evidence-file` |
+| `app_dsn_template` | `postgresql://corpus_user:<password>@localhost:5432/{database}` | legacy Postgres DSN template |
+| `superuser_dsn` | `postgresql:///postgres` (peer auth) | legacy Postgres superuser DSN |
 
 The password-bearing keys are marked sensitive; the plugin never prints
 an unmasked DSN.
