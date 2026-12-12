@@ -57,14 +57,21 @@ def _record_since_status(envelope: dict) -> None:
 
 
 def _op_envelope(
-    cli: str, name: str, pairs: list[str], base_url: str, project_id: str | None = None
+    cli: str,
+    name: str,
+    pairs: list[str],
+    base_url: str,
+    project_id: str | None = None,
+    slug: str | None = None,
 ) -> tuple[int | None, dict]:
     """Run one op; on failure print one honest line and return its exit code.
 
     Every query command repeated the same two except arms; one place now.
     """
     try:
-        return None, op_runner.run_op(cli, name, pairs, base_url, project_id=project_id)
+        return None, op_runner.run_op(
+            cli, name, pairs, base_url, project_id=project_id, slug=slug
+        )
     except op_runner.OpError as exc:
         print(f"not ok: {exc}")
         return 2, {}
@@ -85,7 +92,12 @@ def cmd_ingest(args) -> int:
         print(f"not ok: no file or folder at {path}")
         return 1
     code, envelope = _op_envelope(
-        cli, name, pairs, study_server.base_url(study), study.get("project_id")
+        cli,
+        name,
+        pairs,
+        study_server.base_url(study),
+        study.get("project_id"),
+        study.get("slug"),
     )
     if code is not None:
         return code
@@ -196,7 +208,12 @@ def cmd_search(args) -> int:
         name = "search"
         pairs = [f"query={args.query}", f"k={args.k}"]
     code, envelope = _op_envelope(
-        cli, name, pairs, study_server.base_url(study), study.get("project_id")
+        cli,
+        name,
+        pairs,
+        study_server.base_url(study),
+        study.get("project_id"),
+        study.get("slug"),
     )
     if code is not None:
         return code
@@ -215,7 +232,12 @@ def cmd_similar(args) -> int:
     cli, slug, study = study_commands.scoped_study(args.study_slug)
     pairs = [f"chunk_id={args.chunk_id}", f"k={args.k}"]
     code, envelope = _op_envelope(
-        cli, "search_similar", pairs, study_server.base_url(study), study.get("project_id")
+        cli,
+        "search_similar",
+        pairs,
+        study_server.base_url(study),
+        study.get("project_id"),
+        study.get("slug"),
     )
     if code is not None:
         return code
@@ -231,6 +253,7 @@ def cmd_ask(args) -> int:
         [f"query={args.question}"],
         study_server.base_url(study),
         study.get("project_id"),
+        study.get("slug"),
     )
     if code is not None:
         return code

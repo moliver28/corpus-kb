@@ -147,12 +147,17 @@ def validate(op_row: dict, name: str, args: dict) -> None:
         raise OpError(f"Missing required argument(s) for op '{name}': {', '.join(missing)}.")
 
 
-def scope_args(op_row: dict, args: dict, project_id: str | None) -> dict:
-    """Add the active project to an op that takes ``project_ids`` or ``project_id``.
+def scope_args(
+    op_row: dict, args: dict, project_id: str | None, slug: str | None = None
+) -> dict:
+    """Add the active project to an op that takes a project parameter.
 
-    An argument the caller set stays as it is. An op with neither
-    parameter gets no change.
+    The op may declare ``project_ids``, ``project_id`` or ``scope`` (the slug
+    form of the engine). An argument the caller set stays as it is. An op
+    with none of them gets no change.
     """
+    if "scope" in args and slug:
+        return args
     if not project_id or "project_ids" in args or "project_id" in args:
         return args
     names = {str(p.get("name")) for p in op_row.get("params", [])}
@@ -160,6 +165,8 @@ def scope_args(op_row: dict, args: dict, project_id: str | None) -> dict:
         return {**args, "project_ids": [project_id]}
     if "project_id" in names:
         return {**args, "project_id": project_id}
+    if "scope" in names and slug:
+        return {**args, "scope": slug}
     return args
 
 
@@ -201,10 +208,12 @@ def run_op(
     timeout: float | None = None,
     inventory: dict | None = None,
     project_id: str | None = None,
+    slug: str | None = None,
 ) -> dict:
     """Validate one op call against the inventory, then send it.
 
     ``project_id`` scopes an op that declares ``project_ids`` or ``project_id``.
+    ``slug`` scopes an op that declares ``scope``.
     """
     rows = inventory if inventory is not None else load_inventory(cli)
     op_row = find_op(rows, name)
@@ -224,7 +233,7 @@ def run_op(
         if not sep or not key.strip():
             raise OpError(f"Arguments look like key=value. Got '{pair}'.")
         args[key.strip()] = parse_value(raw)
-    args = scope_args(op_row, args, project_id)
+    args = scope_args(op_row, args, project_id, slug)
     validate(op_row, name, args)
     args = expand_home(args)
     method, route, payload = build_request(op_row, args)
