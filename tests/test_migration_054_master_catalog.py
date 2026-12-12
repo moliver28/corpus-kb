@@ -121,9 +121,7 @@ def test_rollback_054_restores_develop_view(catalog_dsn: str) -> None:
 
     con = duckdb.connect(duckdb_dsn_to_path(catalog_dsn))
     try:
-        con.sql(
-            _MIGRATIONS.joinpath("rollback_054_master_catalog.sql").read_text(encoding="utf-8")
-        )
+        con.sql(_MIGRATIONS.joinpath("rollback_054_master_catalog.sql").read_text(encoding="utf-8"))
         columns = {
             row[0]
             for row in con.execute(
