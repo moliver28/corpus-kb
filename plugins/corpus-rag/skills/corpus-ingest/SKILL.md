@@ -7,7 +7,7 @@ description: Load files, folders, or web pages into one project. Use for "ingest
 
 Load documents into one project so `corpus-rag ask` and
 `corpus-rag search` can find them. A project is one slug in the master
-database. The engine stores a document one time: a file that an earlier
+database. The engine stores a document one time. A file that an earlier
 project already holds is added to this project with no new embedding.
 
 ## Steps

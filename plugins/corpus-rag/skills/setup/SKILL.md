@@ -6,10 +6,10 @@ disable-model-invocation: true
 
 # Setup a Corpus Project in This Folder
 
-Turn this folder of transcripts into a working project: a project in the master database, a
-seed file the user can search right away. The rest of the files wait
-in the queue. Every step is journaled in `.claude/corpus.setup.json` and can
-be undone with `corpus-rag setup --off`.
+Turn this folder of transcripts into a working project. You get a project in
+the master database and a seed file the user can search right away. The rest
+of the files wait in the queue. Every step is journaled in
+`.claude/corpus.setup.json` and can be undone with `corpus-rag setup --off`.
 
 ## Steps
 
