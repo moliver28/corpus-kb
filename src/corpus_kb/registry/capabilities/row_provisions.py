@@ -177,6 +177,19 @@ def install_pinned_wheel(url: str, sha256: str, label: str) -> ProvisionResult:
             path.unlink()
 
 
+def uv_pip_install_args(args: list[str], uv_path: str) -> list[str]:
+    """The ``uv pip`` argv that installs the same target in this venv.
+
+    ``args`` arrives fully formed (the layout helpers build it). A
+    venv without the pip module (``uv venv``) runs the same install
+    verb and target tail through the ``uv pip`` CLI against this
+    interpreter.
+    """
+    if args[:3] != [sys.executable, "-m", "pip"]:
+        return args
+    return [uv_path, "pip", "install", "--python", sys.executable, *args[4:]]
+
+
 __all__ = [
     "PIP_TIMEOUT_S",
     "SPACY_MODEL_NAME",
@@ -189,4 +202,5 @@ __all__ = [
     "pip_install",
     "reset_spacy_attempt",
     "torch_install_result",
+    "uv_pip_install_args",
 ]
