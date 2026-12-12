@@ -67,6 +67,11 @@ def research_folder(tmp_path: Path, monkeypatch) -> Path:
 def recorder(monkeypatch) -> CliRecorder:
     stub = CliRecorder()
     monkeypatch.setattr(setup_steps, "run_cli", stub)
+    # The setup engine step must never touch the network in tests: the
+    # corpus-rag-v0.12.4 tag exists only after the publish step.
+    import engine_install
+
+    monkeypatch.setattr(engine_install, "run_ensure", lambda: "engine ready")
     return stub
 
 
@@ -166,7 +171,9 @@ def test_resume_after_failure_skips_done_steps(
     failed = setup_journal.load(research_folder)
     assert failed["failed_step"] == "config"
     done = setup_journal.done_steps(failed)
-    assert done == {"database", "allow_rules", "engine_override"}
+    # The master model adds the engine step; it completes before the
+    # config step fails.
+    assert done == {"engine", "database", "allow_rules", "engine_override"}
 
     recorder.fail_on = ()
     journal = setup_apply.apply(research_folder, ANSWERS)
@@ -183,7 +190,8 @@ def test_failed_provision_records_the_step(research_folder: Path, recorder) -> N
     assert "database" in str(exc.value)
     journal = setup_journal.load(research_folder)
     assert journal["failed_step"] == "database"
-    assert setup_journal.done_steps(journal) == set()
+    # The engine step completes before the database step fails.
+    assert setup_journal.done_steps(journal) == {"engine"}
 
 
 def test_apply_without_answers_uses_the_journal(
@@ -251,15 +259,11 @@ def test_duckdb_branch_provisions_with_the_backend(
 
 
 def test_off_undoes_rules_and_override_but_keeps_database(
-    research_folder: Path, recorder: CliRecorder, monkeypatch
+    research_folder: Path, recorder: CliRecorder
 ) -> None:
     from setup_commands import _off_folder
 
     setup_apply.apply(research_folder, ANSWERS)
-    stopped: list[str] = []
-    monkeypatch.setattr(
-        setup_commands, "_stop_study", lambda slug: stopped.append(slug) or []
-    )
     _off_folder(research_folder)
     settings = json.loads(
         (research_folder / ".claude" / "settings.json").read_text(encoding="utf-8")
@@ -269,11 +273,11 @@ def test_off_undoes_rules_and_override_but_keeps_database(
     marker = json.loads(
         (research_folder / ".claude" / "corpus.json").read_text(encoding="utf-8")
     )
+    # The master server keeps running: undo only pauses this folder.
     assert marker["enabled"] is False
     assert gate_state.folder_entry(research_folder)["declined"] is True
     assert gate_state.folder_entry(research_folder)["enabled_by_setup"] is False
     assert not setup_offer.sentinel_present(research_folder)
-    assert stopped == ["interviews"]
     # The undo never touches the database: no cleanup command ran.
     assert applied_calls(recorder)[-1][0] == "ingest"
 

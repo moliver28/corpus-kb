@@ -57,10 +57,24 @@ def test_project_provision_prints_the_human_lines_and_forwards_args(
     monkeypatch.setattr("corpus_kb.tools.project_tools.project_provision", _spy(seen, payload))
     result = runner.invoke(
         app,
-        ["project-provision", "meeting-notes", "--project-id", "p-1", "--tenant-id", TENANT],
+        [
+            "project-provision",
+            "meeting-notes",
+            "--project-id",
+            "p-1",
+            "--tenant-id",
+            TENANT,
+            "--description",
+            "Weekly sync notes",
+        ],
     )
     assert result.exit_code == 0, result.output
-    assert seen == {"slug": "meeting-notes", "project_id": "p-1", "tenant_id": TENANT}
+    assert seen == {
+        "slug": "meeting-notes",
+        "project_id": "p-1",
+        "tenant_id": TENANT,
+        "description": "Weekly sync notes",
+    }
     assert "project: success" in result.output
     assert "table: raw_meeting_notes" in result.output
     assert "backend: duckdb" in result.output

@@ -1,6 +1,6 @@
 ---
 name: corpus-codify-study
-description: Start a chunk-coding study. Use when the user says "code my interviews", "build a codebook", "thematic analysis", or "deductive coding", wants to pick a paradigm, provision a study for coding, or load a codebook.
+description: Start a chunk-coding study. Use for "code my interviews", "build a codebook", "thematic analysis", or "deductive coding", or to load a codebook for a study.
 ---
 
 # Corpus Codify Study

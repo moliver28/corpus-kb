@@ -33,7 +33,12 @@ def send(
     """One op call; failures come back as ``CodifyError`` with an exit code."""
     try:
         return op_runner.run_op(
-            cli, name, pairs, study_server.base_url(study), json_blob=json_blob
+            cli,
+            name,
+            pairs,
+            study_server.base_url(study),
+            json_blob=json_blob,
+            project_id=study.get("project_id"),
         )
     except op_runner.OpError as exc:
         raise CodifyError(2, str(exc)) from exc

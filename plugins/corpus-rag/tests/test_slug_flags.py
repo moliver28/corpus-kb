@@ -97,16 +97,16 @@ def test_provision_without_any_slug_answers_usage(capsys: pytest.CaptureFixture[
 
 
 def test_backup_resolves_the_flag(monkeypatch: pytest.MonkeyPatch) -> None:
-    """``backup -p alpha`` backs up study alpha (monkeypatched at the seam)."""
+    """``backup -p alpha`` backs up the one master database (the slug is ignored)."""
     seen: dict[str, str] = {}
 
-    def fake_backup(slug: str, study: dict, dest_dir: Path) -> int:
+    def fake_backup(slug: str, study: dict, dest_dir: Path, keep: int = 0) -> int:
         seen["slug"] = slug
         return 0
 
     _registry_with("alpha")
-    monkeypatch.setattr(study_maintenance, "_backup_postgres", fake_backup)
+    monkeypatch.setattr(study_maintenance, "_backup_duckdb", fake_backup)
     args = cli_spec.parse_argv(["backup", "-p", "alpha"])
     code = study_maintenance.cmd_backup(args)
     assert code == 0
-    assert seen["slug"] == "alpha"
+    assert seen["slug"] == "master"

@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -67,10 +68,37 @@ def plugin_version() -> str:
 
 
 def plugin_repo_url() -> str:
+    """The engine repository to clone. The ``engine_repo`` userConfig wins.
+
+    A private build sets ``engine_repo`` to its own host. Empty means the manifest ``repository``.
+    """
+    override = os.environ.get("CLAUDE_PLUGIN_OPTION_ENGINE_REPO", "").strip()
+    if override:
+        return override
+    options = _plugin_manifest().get("userConfig")
+    if isinstance(options, dict):
+        default = (options.get("engine_repo") or {}).get("default", "")
+        if str(default).strip():
+            return str(default).strip()
     url = _plugin_manifest().get("repository")
     if not url:
         raise EngineInstallError("The plugin manifest has no repository URL. Reinstall the plugin.")
     return str(url)
+
+
+def run_ensure() -> str:
+    """Make sure an engine exists. Install it from the release tag when missing.
+
+    A dev checkout or a ``CORPUS_KB_REPO`` / ``engine_root`` pin counts as
+    present and is never cloned over. Otherwise this is ``run_install``,
+    which is a no-op when the same version is already installed.
+    """
+    from engine_paths import engine_root
+
+    root = engine_root()
+    if root is not None and root != install_target():
+        return f"ok: using the engine at {root}."
+    return run_install()
 
 
 def install_target() -> Path:
@@ -264,7 +292,7 @@ def run_install(force: bool = False, version: str | None = None) -> str:
         )
         if clone.returncode != 0:
             _fail_after_clone(f"Could not clone tag {tag}.", clone, target)
-        sync = _run(["uv", "sync", "--frozen", "--no-dev"], cwd=target, timeout=SYNC_TIMEOUT)
+        sync = _run(["uv", "sync", "--frozen", "--no-dev", "--extra", "duckdb"], cwd=target, timeout=SYNC_TIMEOUT)
         if sync.returncode != 0:
             _fail_after_clone("uv sync failed.", sync, target)
         _write_marker(target, resolved, tag)

@@ -1,9 +1,12 @@
 """Study admin commands: provision, doctor, migrate (issue #351).
 
-``provision`` creates, migrates, and registers a study. A ``provision``
-call with ``--project-id`` routes to the 0.7.x raw-table flow, so old
-scripts do not break silently. ``reembed`` re-exports from
-``study_reembed`` below. Stdlib only.
+``provision`` adds one project to the master database. The first call also
+creates and migrates the master database, or adopts an existing one. A
+later call only adds the project row. The 0.7.x raw-table ``provision`` now lives
+as ``raw-provision``; a ``provision`` call that carries ``--project-id``
+still routes there, so old scripts do not break silently.
+
+Stdlib only.
 """
 
 from __future__ import annotations
@@ -33,22 +36,10 @@ def cmd_provision(args) -> int:
 
 
 def _cleanup_hint(backend: str, slug: str) -> str:
-    """The cleanup line for a database-stage failure only.
-
-    The engine exits nonzero only when a database-stage step failed, so
-    this hint never names data cleanup for a missing model.
-    """
-    if backend == "duckdb":
-        db_file = study_registry.duckdb_file(slug)
-        return (
-            "Cleanup: delete the created files if any: "
-            f"{db_file} (and {db_file}.wal, {db_file}.events.db)."
-        )
-    dsn = study_commands.mask_dsn(study_config.superuser_dsn())
+    db_file = study_registry.duckdb_file(slug)
     return (
-        "Cleanup: drop the database with:\n"
-        f'  psql "{dsn}" '
-        f"-c 'DROP DATABASE IF EXISTS {study_registry.database_name(slug)};'"
+        "Cleanup: delete the created files if any: "
+        f"{db_file} (and {db_file}.wal, {db_file}.events.db)."
     )
 
 
@@ -79,36 +70,45 @@ def _provision_study(args) -> int:
     slug = study_registry.slugify(args.slug)
     registry = study_registry.load_registry()
     if slug in registry.get("studies", {}):
-        print(f"not ok: a study named '{slug}' already exists. Run `corpus-rag list`.")
+        print(f"not ok: a project named '{slug}' already exists. Run `corpus-rag list`.")
         return 1
-    backend = args.backend or study_config.default_backend()
-    if backend not in ("postgres", "duckdb"):
-        print("not ok: --backend must be postgres or duckdb.")
-        return 2
-    port = study_registry.allocate_port(registry)
-    if backend == "duckdb":
-        db_file = study_registry.duckdb_file(slug)
-        db_file.parent.mkdir(parents=True, exist_ok=True)
-        database_url = f"duckdb:///{db_file}"
-        command = [cli, "setup", "--backend", "duckdb", "--dsn", str(db_file)]
-        if not sys.stdin.isatty():
-            # No TTY: pass --yes so the engine's confirm prompt cannot hang.
-            command.append("--yes")
+    existing = registry.get("master")
+    if isinstance(existing, dict) and existing.get("backend"):
+        backend = str(existing["backend"])
+        if args.backend and args.backend != backend:
+            print(f"not ok: the master database uses {backend}. Drop --backend {args.backend}.")
+            return 2
     else:
-        database_url = study_config.study_dsn(study_registry.database_name(slug))
-        command = [
-            cli,
-            "quickstart",
-            "--dsn",
-            database_url,
-            "--no-write",
-            "--json",
-        ]
-    env = study_config.study_env(slug, {"database_url": database_url, "backend": backend})
-    if backend == "postgres":
-        # The engine reads this fallback; argv would expose the DSN.
-        env["CORPUS_KB_SUPERUSER_DSN"] = study_config.superuser_dsn()
-    print(f"Provisioning study '{slug}' on the {backend} backend (port {port})...")
+        backend = args.backend or study_config.default_backend()
+    if backend != "duckdb":
+        print("not ok: --backend must be duckdb. The plugin supports only DuckDB.")
+        return 2
+    master = study_registry.master_row(registry, backend)
+    if not master.get("port"):
+        master["port"] = study_registry.allocate_port(registry)
+    if not master.get("created"):
+        code = _create_master(cli, master, backend)
+        if code != 0:
+            return code
+        master["created"] = True
+    study_registry.register_study(registry, slug)
+    study_registry.save_registry(registry)
+    print(f"ok: project '{slug}' is ready in the master database, port {master['port']}.")
+    print(f"Database: {study_commands.mask_dsn(str(master['database_url']))}")
+    print(f"Make it active: corpus-rag use {slug}")
+    return 0
+
+
+def _create_master(cli: str, master: dict, backend: str) -> int:
+    """Create, migrate, or adopt the master database. Run once."""
+    db_file = study_registry.duckdb_file()
+    db_file.parent.mkdir(parents=True, exist_ok=True)
+    command = [cli, "setup", "--backend", "duckdb", "--dsn", str(db_file)]
+    if not sys.stdin.isatty():
+        # No TTY: pass --yes so the engine's confirm prompt cannot hang.
+        command.append("--yes")
+    env = study_config.study_env(study_config.MASTER_SLUG, master)
+    print(f"Creating the master database on the {backend} backend (port {master['port']})...")
     result = subprocess.run(
         command,
         env=env,
@@ -123,18 +123,8 @@ def _provision_study(args) -> int:
         print("not ok: provisioning failed. The engine said:")
         if output:
             print("\n".join(output.splitlines()[-12:]))
-        print(_cleanup_hint(backend, slug))
-        if models_failed:
-            print(_models_hint())
+        print(_cleanup_hint(backend, study_config.MASTER_SLUG))
         return 1
-    study_registry.register_study(registry, slug, database_url, port, backend)
-    study_registry.save_registry(registry)
-    print(f"ok: study '{slug}' is ready on the {backend} backend, port {port}.")
-    print(f"Database: {study_commands.mask_dsn(database_url)}")
-    if models_failed:
-        # Degrade, not a failure: the study serves keyword search only.
-        print(_models_hint())
-    print(f"Make it active: corpus-rag use {slug}")
     return 0
 
 
@@ -191,25 +181,15 @@ def cmd_doctor(args) -> int:
 
 
 def cmd_migrate(args) -> int:
-    """Pending migrations per study, or all studies with --all."""
+    """Pending migrations for the master database. ``--all`` is an alias."""
     cli = study_commands.require_engine()
     registry = study_registry.load_registry()
-    if args.all:
-        targets = sorted(registry.get("studies", {}).items())
-        if not targets:
-            print("No studies to migrate. Create one: corpus-rag provision <slug>")
-            return 1
-    else:
-        slug_arg = args.study_slug or getattr(args, "study_slug_flag", None)
-        targets = [study_commands.scoped_study_off(slug_arg)]
-    worst = 0
-    for slug, study in targets:
-        code = _migrate_one(cli, args, slug, study)
-        worst = max(worst, code)
-    return worst
+    master = study_registry.master_row(registry)
+    return _migrate_one(cli, args, study_config.MASTER_SLUG, master)
 
 
 def _migrate_one(cli: str, args, slug: str, study: dict) -> int:
+    """Migrate one database. The slug names it in messages."""
     study_server.stop_before(slug, study, "migrate")
     command = [cli, "migrate", "--json"]
     if getattr(args, "reset_embeddings", False):

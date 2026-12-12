@@ -56,7 +56,8 @@ def render_coded_evidence(rows: list[dict]) -> str:
         source = str(row.get("document_source") or "?")
         text = str(row.get("text") or "").strip().replace("\n", " ")
         confidence = row.get("confidence")
-        conf = f" (confidence {float(confidence):.2f})" if isinstance(confidence, (int, float)) else ""
+        is_number = isinstance(confidence, (int, float))
+        conf = f" (confidence {float(confidence):.2f})" if is_number else ""
         lines.append(f"- [{code}] {text} — {source}{conf}")
     return "\n".join(lines)
 

@@ -1,8 +1,9 @@
 """SessionStart hook behavior: the study block, watchPaths, prune (#352, #353).
 
 The block prints slug, document count, last ingest date, the evidence
-rules, and the skill list. The count query probes the study port with a
-1 s connect timeout and gives the statement a 200 ms budget; a slow or
+rules, and the skill list. The count reads the project's scoped stats
+(``?scope=<slug>``). It probes the master port with a 1 s connect
+timeout and gives the statement a 200 ms budget; a slow or
 down engine degrades to "Run `corpus-rag status`". The output carries
 ``watchPaths`` so FileChanged fires for the watch folders.
 
@@ -19,6 +20,7 @@ from __future__ import annotations
 
 import json
 import socket
+import uuid
 from pathlib import Path
 
 import folder_state
@@ -39,7 +41,9 @@ EVIDENCE_RULES = (
     "Cite every claim as [S:<source-slug>].",
     "analysis/, deliverables/, and *-summary.md are not evidence.",
 )
-SKILL_LIST = "Skills: /corpus-ask, /corpus-analyze, /corpus-ingest, /corpus-admin, /setup"
+SKILL_LIST = (
+    "Skills: /corpus-ask, /corpus-analyze, /corpus-ingest, /corpus-admin, /setup"
+)
 
 
 def probe_connect(port: int, timeout: float = CONNECT_TIMEOUT_S) -> bool:
@@ -52,24 +56,30 @@ def probe_connect(port: int, timeout: float = CONNECT_TIMEOUT_S) -> bool:
 
 
 def fetch_counts(study: dict) -> dict | None:
-    """Document count and last ingest from the study server, or None."""
+    """Document count and last ingest of the project from the master server, or None."""
     port = int(study.get("port") or 0)
     if not port or not probe_connect(port):
         return None
     base = f"http://127.0.0.1:{port}"
-    try:
-        envelope = op_client.post_json(
-            base + "/api/query/sql", {"sql": COUNT_SQL}, timeout=STATEMENT_TIMEOUT_S
-        )
-    except op_client.HttpError:
+    slug = study.get("slug")
+    if slug:
+        # A scoped project cannot be counted by the all-documents SQL.
         envelope = None
+    else:
+        try:
+            envelope = op_client.post_json(
+                base + "/api/query/sql", {"sql": COUNT_SQL}, timeout=STATEMENT_TIMEOUT_S
+            )
+        except op_client.HttpError:
+            envelope = None
     rows = (envelope or {}).get("result")
     if isinstance(rows, list) and rows and isinstance(rows[0], dict):
         documents = rows[0].get("documents")
         if documents is not None:
             return {"documents": documents, "last_ingest": rows[0].get("last_ingest")}
+    query = f"?scope={slug}" if slug else ""
     try:
-        stats = op_client.get_json(base + "/api/stats", timeout=STATEMENT_TIMEOUT_S)
+        stats = op_client.get_json(base + "/api/stats" + query, timeout=STATEMENT_TIMEOUT_S)
     except op_client.HttpError:
         return None
     if stats.get("documents") is None:
@@ -89,7 +99,9 @@ def counts_line(study: dict | None) -> str:
 
 def study_block(fs: folder_state.FolderState) -> str:
     registry = study_registry.load_registry()
-    study = registry.get("studies", {}).get(fs.slug or "")
+    slug = fs.slug or ""
+    known = slug in registry.get("studies", {})
+    study = {**study_registry.study_view(registry, slug), "slug": slug} if known else None
     lines = [f"Study: {fs.slug}", counts_line(study), *EVIDENCE_RULES]
     ticket = uxr_hooks.is_uxr(fs.root, fs.data)
     if ticket:
