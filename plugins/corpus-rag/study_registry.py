@@ -294,6 +294,7 @@ def study_view(registry: dict, slug: str) -> MasterBackedRow:
     values = dict(registry.get("studies", {}).get(slug, {}))
     values.update({key: master.get(key) for key in MASTER_KEYS})
     values["project_id"] = project_id_for(slug)
+    values["slug"] = slug
     return MasterBackedRow(master, values)
 
 
