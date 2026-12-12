@@ -1,0 +1,19 @@
+name: hook-failopen
+
+on:
+  push:
+    paths: ["plugins/*/hooks/hooks.json", "scripts/check_hook_failopen.py", "scripts/test_check_hook_failopen.py", ".github/workflows/hook-failopen.yml"]
+  pull_request:
+    paths: ["plugins/*/hooks/hooks.json", "scripts/check_hook_failopen.py", "scripts/test_check_hook_failopen.py", ".github/workflows/hook-failopen.yml"]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest
+      - name: Every hook command exits 0 when its script is missing
+        run: python3 scripts/check_hook_failopen.py && python3 -m pytest scripts/test_check_hook_failopen.py -q
