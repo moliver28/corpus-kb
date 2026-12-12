@@ -39,12 +39,11 @@ def test_build_copies_plugin_without_engine_files(tmp_path: Path) -> None:
 def test_build_marketplace_entry_matches_manifest(tmp_path: Path) -> None:
     built = bpm.build(tmp_path / "dist")
     manifest = json.loads(
-        (built / "plugins" / "corpus-rag" / ".claude-plugin" / "plugin.json")
-        .read_text(encoding="utf-8")
+        (built / "plugins" / "corpus-rag" / ".claude-plugin" / "plugin.json").read_text(
+            encoding="utf-8"
+        )
     )
-    market = json.loads(
-        (built / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8")
-    )
+    market = json.loads((built / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
     assert len(market["plugins"]) == 1
     entry = market["plugins"][0]
     assert entry["name"] == "corpus-rag"
@@ -64,15 +63,17 @@ def test_apply_to_marketplace_keeps_other_plugins(tmp_path: Path) -> None:
     market_path.write_text(json.dumps({"plugins": [other, stale]}), encoding="utf-8")
     bpm.apply_to_marketplace(built, checkout)
     # The other plugin's folder and entry stay untouched.
-    assert (checkout / "plugins" / "other-plugin" / "keep.txt").read_text(encoding="utf-8") == "keep"
+    kept = (checkout / "plugins" / "other-plugin" / "keep.txt").read_text(encoding="utf-8")
+    assert kept == "keep"
     market = json.loads(market_path.read_text(encoding="utf-8"))
     names = [p["name"] for p in market["plugins"]]
     assert names == ["other-plugin", "corpus-rag"]
     assert market["plugins"][0] == other
     entry = next(p for p in market["plugins"] if p["name"] == "corpus-rag")
     manifest = json.loads(
-        (checkout / "plugins" / "corpus-rag" / ".claude-plugin" / "plugin.json")
-        .read_text(encoding="utf-8")
+        (checkout / "plugins" / "corpus-rag" / ".claude-plugin" / "plugin.json").read_text(
+            encoding="utf-8"
+        )
     )
     assert entry["version"] == manifest["version"]
 

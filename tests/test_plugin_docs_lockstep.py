@@ -20,19 +20,20 @@ ROOT = Path(__file__).resolve().parents[1]
 DOC = ROOT / "docs" / "PLUGIN.md"
 PLUGIN = ROOT / "plugins" / "corpus-rag"
 
-pytestmark = pytest.mark.skipif(
-    shutil.which("jq") is None, reason="jq is not on PATH"
-)
+pytestmark = pytest.mark.skipif(shutil.which("jq") is None, reason="jq is not on PATH")
 
 
 def _cli_subcommands() -> set[str]:
     tree = ast.parse((PLUGIN / "cli_spec.py").read_text(encoding="utf-8"))
-    subs: set[str] = {str(first.value) for node in ast.walk(tree)
-                      if isinstance(node, ast.Call)
-                      and isinstance(node.func, ast.Attribute)
-                      and node.func.attr == "add_parser"
-                      for first in node.args[:1]
-                      if isinstance(first, ast.Constant)}
+    subs: set[str] = {
+        str(first.value)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "add_parser"
+        for first in node.args[:1]
+        if isinstance(first, ast.Constant)
+    }
     return subs
 
 
