@@ -1058,9 +1058,7 @@ def test_install_python_deps_default_is_plain_package_in_clone(
     """Clone + no --with-dev: non-editable `pip install .` at the checkout root."""
     from corpus_kb._setup.deps_install import install_python_deps
 
-    monkeypatch.setattr(
-        "corpus_kb._setup.deps_install._pip_module_available", lambda: True
-    )
+    monkeypatch.setattr("corpus_kb._setup.deps_install._pip_module_available", lambda: True)
     monkeypatch.setattr("corpus_kb.install_layout.is_clone_layout", lambda: True)
     monkeypatch.setattr("corpus_kb.install_layout.extra_install_cwd", lambda: str(tmp_path))
     captured = _run_deps_capture(monkeypatch)
@@ -1078,9 +1076,7 @@ def test_install_python_deps_with_dev_restores_editable(
     """Clone + --with-dev: the historical editable dev install."""
     from corpus_kb._setup.deps_install import install_python_deps
 
-    monkeypatch.setattr(
-        "corpus_kb._setup.deps_install._pip_module_available", lambda: True
-    )
+    monkeypatch.setattr("corpus_kb._setup.deps_install._pip_module_available", lambda: True)
     monkeypatch.setattr("corpus_kb.install_layout.is_clone_layout", lambda: True)
     monkeypatch.setattr("corpus_kb.install_layout.extra_install_cwd", lambda: str(tmp_path))
     captured = _run_deps_capture(monkeypatch)
@@ -1096,9 +1092,7 @@ def test_install_python_deps_default_package_form_when_installed(
     """Installed layout: `pip install corpus-kb`, no working directory."""
     from corpus_kb._setup.deps_install import install_python_deps
 
-    monkeypatch.setattr(
-        "corpus_kb._setup.deps_install._pip_module_available", lambda: True
-    )
+    monkeypatch.setattr("corpus_kb._setup.deps_install._pip_module_available", lambda: True)
     monkeypatch.setattr("corpus_kb.install_layout.is_clone_layout", lambda: False)
     monkeypatch.setattr("corpus_kb.install_layout.extra_install_cwd", lambda: None)
     captured = _run_deps_capture(monkeypatch)
@@ -1115,12 +1109,8 @@ def test_install_python_deps_uv_fallback_when_pip_missing(
     """No pip module + uv on PATH: the same target runs through `uv pip`."""
     from corpus_kb._setup.deps_install import install_python_deps
 
-    monkeypatch.setattr(
-        "corpus_kb._setup.deps_install._pip_module_available", lambda: False
-    )
-    monkeypatch.setattr(
-        "corpus_kb._setup.deps_install.shutil.which", lambda name: "uv-CLI-PATH"
-    )
+    monkeypatch.setattr("corpus_kb._setup.deps_install._pip_module_available", lambda: False)
+    monkeypatch.setattr("corpus_kb._setup.deps_install.shutil.which", lambda name: "uv-CLI-PATH")
     monkeypatch.setattr("corpus_kb.install_layout.is_clone_layout", lambda: True)
     monkeypatch.setattr("corpus_kb.install_layout.extra_install_cwd", lambda: str(tmp_path))
     captured = _run_deps_capture(monkeypatch)
@@ -1143,9 +1133,7 @@ def test_install_python_deps_no_pip_no_uv_names_the_fix(
     """No pip module and no uv CLI: keep pip and name the fix."""
     from corpus_kb._setup.deps_install import install_python_deps
 
-    monkeypatch.setattr(
-        "corpus_kb._setup.deps_install._pip_module_available", lambda: False
-    )
+    monkeypatch.setattr("corpus_kb._setup.deps_install._pip_module_available", lambda: False)
     monkeypatch.setattr("corpus_kb._setup.deps_install.shutil.which", lambda name: None)
     monkeypatch.setattr("corpus_kb.install_layout.is_clone_layout", lambda: True)
     monkeypatch.setattr("corpus_kb.install_layout.extra_install_cwd", lambda: str(tmp_path))
