@@ -37,6 +37,7 @@ class Document(Aggregate):
     chunk_count: int = 0
     file_size: int | None = None
     file_hash: str | None = None
+    content_sha: str | None = None
     language: str | None = None
     title: str | None = None
     metadata: dict[str, object] = field(default_factory=dict)
@@ -52,12 +53,14 @@ class Document(Aggregate):
         language: str | None = None,
         title: str | None = None,
         metadata: dict[str, object] | None = None,
+        content_sha: str | None = None,
     ) -> None:
         self.tenant_id = tenant_id
         self.source = source
         self.source_type = source_type
         self.file_size = file_size
         self.file_hash = file_hash
+        self.content_sha = content_sha
         self.language = language
         self.title = title
         self.metadata = metadata or {}
@@ -117,6 +120,7 @@ class Document(Aggregate):
         file_hash: str | None,
         metadata: dict[str, object],
         replace: bool = False,
+        content_sha: str | None = None,
     ) -> None:
         """Re-state the document facts on a re-ingest of the same source.
 
@@ -134,6 +138,8 @@ class Document(Aggregate):
         self.source_type = source_type
         self.file_size = file_size
         self.file_hash = file_hash
+        if content_sha is not None:
+            self.content_sha = content_sha
         self.metadata = metadata
 
     @event("ExchangesLinked")
