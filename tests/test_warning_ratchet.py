@@ -72,7 +72,16 @@ def test_counter_sees_a_real_warning_through_a_pytest_run(tmp_path: Path) -> Non
     )
     counter = WarningCounter()
     exit_code = pytest.main(
-        [str(suite), "-q", "-p", "no:cacheprovider", "-p", "no:asyncio"],
+        [
+            str(suite),
+            "-q",
+            "--rootdir",
+            str(tmp_path),
+            "-p",
+            "no:cacheprovider",
+            "-p",
+            "no:asyncio",
+        ],
         plugins=[counter],
     )
     assert exit_code == 0
@@ -84,7 +93,16 @@ def test_counter_stays_zero_on_a_clean_pytest_run(tmp_path: Path) -> None:
     suite.write_text("def test_clean():\n    assert True\n", encoding="utf-8")
     counter = WarningCounter()
     exit_code = pytest.main(
-        [str(suite), "-q", "-p", "no:cacheprovider", "-p", "no:asyncio"],
+        [
+            str(suite),
+            "-q",
+            "--rootdir",
+            str(tmp_path),
+            "-p",
+            "no:cacheprovider",
+            "-p",
+            "no:asyncio",
+        ],
         plugins=[counter],
     )
     assert exit_code == 0

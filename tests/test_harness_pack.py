@@ -178,11 +178,11 @@ def test_mutation_hand_edited_wrapper_fails_check(tmp_path: Path) -> None:
     registry_target.parent.mkdir(parents=True, exist_ok=True)
     registry_target.write_text(REGISTRY_PATH.read_text(encoding="utf-8"), encoding="utf-8")
     # The registry loads its stdlib-only companions by path; the copy needs them.
-    for companion in ("amr_cards.py", "surface_wrappers.py"):
+    for companion in ("amr_cards.py", "surface_wrappers.py", "registry/claudemd.py"):
         cards = ROOT / "src" / "corpus_kb" / companion
-        (project / "src" / "corpus_kb" / companion).write_text(
-            cards.read_text(encoding="utf-8"), encoding="utf-8"
-        )
+        target = project / "src" / "corpus_kb" / companion
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(cards.read_text(encoding="utf-8"), encoding="utf-8")
     (project / GEN_PATH.relative_to(ROOT)).write_text(
         GEN_PATH.read_text(encoding="utf-8"), encoding="utf-8"
     )

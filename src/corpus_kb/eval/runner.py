@@ -21,9 +21,11 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from corpus_kb.contracts.model import DEFAULT_TENANT_ID
-from corpus_kb.eval.answers import run_answer_section
+from corpus_kb.eval.answers import degraded_count, degraded_reasons, run_answer_section
 from corpus_kb.eval.golden import GoldenRecord, golden_summary
 from corpus_kb.eval.report import (
+    LEXICAL_ONLY_REASON,
+    STATUS_DEGRADED,
     STATUS_SUCCESS,
     EvalReport,
     RetrievalRow,
@@ -65,14 +67,20 @@ async def run_eval(
     """Score one golden set: retrieval for every record, answers where possible."""
     if not golden:
         return empty_report(k)
-    rows = await _retrieval_section(golden, cfg, pool, k, tenant_id, project_id)
+    rows, retrieval_reasons = await _retrieval_section(golden, cfg, pool, k, tenant_id, project_id)
     outcome = await run_answer_section(golden, cfg, pool, skip_answer_metrics, judge)
+    # W8-1 honesty: the status reflects retrieval reality. The answer
+    # section's degraded tally and a lexical-only retrieval run both flip
+    # the status to ``degraded``; a clean run stays ``success``.
+    count = degraded_count(outcome.degraded_excluded)
+    reasons = sorted(degraded_reasons(outcome.degraded_excluded) | set(retrieval_reasons))
+    status = STATUS_SUCCESS if count == 0 and not reasons else STATUS_DEGRADED
     return EvalReport(
-        status=STATUS_SUCCESS,
+        status=status,
         golden=golden_summary(golden),
         retrieval=summary_from_rows(rows, k),
         answer=outcome.block,
-        degraded_excluded=outcome.degraded_excluded,
+        degraded_excluded={"count": count, "reasons": reasons},
     )
 
 
@@ -83,8 +91,14 @@ async def _retrieval_section(
     k: int,
     tenant_id: str,
     project_id: str,
-) -> list[RetrievalRow]:
-    """Rank through the research seam per record; score with U45 metrics."""
+) -> tuple[list[RetrievalRow], list[str]]:
+    """Rank through the research seam per record; score with U45 metrics.
+
+    Also probes the embedder per record (the same cache the seam hits), so a
+    degraded query embedding — the dense arm's abstention — reports the run
+    as lexical-only instead of a silent ``success``.
+    """
+    from corpus_kb.rag.embedder import instruct
     from corpus_kb.research.retrieval import ResearchQuery, ranked_children
     from corpus_kb.research.retrieval_eval import _mrr, _ndcg, _recall_k
     from corpus_kb.research.retrieval_settings import load_retrieval_settings
@@ -92,6 +106,7 @@ async def _retrieval_section(
     settings = load_retrieval_settings(cfg)
     embedder = _build_embedder(cfg, pool)
     rows: list[RetrievalRow] = []
+    lexical_reasons: list[str] = []
     for record in golden:
         relevant = frozenset(record.relevant_chunk_ids)
         start = time.perf_counter()
@@ -102,6 +117,9 @@ async def _retrieval_section(
             k=k,
             include_exchange_children=False,
         )
+        probe = await embedder.embed_cached(q.tenant_id, instruct(q.query))
+        if probe is None:
+            lexical_reasons.append(LEXICAL_ONLY_REASON)
         fused = await ranked_children(pool, embedder, q, retrieval_settings=settings)
         ranked = [str(payload["chunk_id"]) for payload in fused]
         latency_ms = (time.perf_counter() - start) * 1000.0
@@ -116,4 +134,4 @@ async def _retrieval_section(
                 latency_ms=latency_ms,
             )
         )
-    return rows
+    return rows, lexical_reasons

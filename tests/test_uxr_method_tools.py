@@ -273,6 +273,44 @@ async def test_emotion_unreachable_model_answers_unavailable(
     assert result["predictions"] == [] and result["screened_count"] == 0
 
 
+async def test_emotion_dead_model_carries_the_handoff(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """W10: the unavailable envelope hands the chunk rows to the caller.
+
+    Status stays ``unavailable``; items carry the fixed eight-emotion
+    set; the submit is the op itself (no store accepts emotion tags).
+    A live judge carries no handoff.
+    """
+    _emotion_world(monkeypatch)
+
+    async def broken_verdict(
+        prompt: str, statements: dict[str, str], model: str, base_url: str
+    ) -> dict[str, str]:
+        raise NliError("unreachable", "down")
+
+    monkeypatch.setattr(uxr_method_tools.contract, "judge_batch_verdicts", broken_verdict)
+    result = await uxr_method_tools.emotion_tag(None, config={}, tenant_id=TENANT)
+    assert result["status"] == "unavailable"
+    block = result["handoff"]
+    assert set(block) == {"operation", "reason", "items", "overflow", "submit"}
+    assert block["operation"] == "emotion_tag"
+    assert block["submit"] == "emotion_tag"
+    assert [row["chunk_id"] for row in block["items"]] == ["c1", "c2"]
+    assert set(block["items"][0]["labels"]) == set(uxr_method_tools.EMOTION_LABELS)
+    assert block["overflow"] == "All 2 items are shown."
+
+    async def live_verdict(
+        prompt: str, statements: dict[str, str], model: str, base_url: str
+    ) -> dict[str, str]:
+        return dict.fromkeys(statements, "ENTAIL")
+
+    monkeypatch.setattr(uxr_method_tools.contract, "judge_batch_verdicts", live_verdict)
+    result = await uxr_method_tools.emotion_tag(None, config={}, tenant_id=TENANT)
+    assert result["status"] == "success"
+    assert "handoff" not in result
+
+
 async def test_emotion_partial_batch_reply_degrades_unavailable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -12,6 +12,7 @@ import {
   REGISTER_TASK,
   STATUS_KIND,
   STATUS_WORD,
+  nextMethodRows,
   noteLines,
   rankedRow,
   readingsPicker,
@@ -113,6 +114,7 @@ export default function QuestionRouteCard({
           {envelope.ranked.map((row) => rankedRow(row, onRunMethod))}
           {readingsPicker(envelope, picked, setPicked, () => void routeWith(picked))}
           {suggestionChips(envelope, setQuestion)}
+          {nextMethodRows(envelope)}
           {tracePanel(envelope)}
           <div className="ui-stack">
             <Typography.Paragraph

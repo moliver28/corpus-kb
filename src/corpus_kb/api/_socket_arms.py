@@ -15,6 +15,12 @@ from corpus_kb.api._body import opt_bool, opt_float, opt_int, opt_str
 
 
 async def _ingest_file(params: dict[str, Any], tenant_id: str) -> dict[str, Any]:
+    if not opt_bool(params.get("wait"), True):
+        # Async run (issue #716): the fast path lives with the HTTP one.
+        from corpus_kb.api._ingest_async import async_ingest_file
+        from corpus_kb.api.research_http import research_pool
+
+        return await async_ingest_file(params, await research_pool(), tenant_id=tenant_id)
     from corpus_kb.domain.models import IngestFileCommand
     from corpus_kb.handlers.command_handler import get_command_handler
 
@@ -29,6 +35,12 @@ async def _ingest_file(params: dict[str, Any], tenant_id: str) -> dict[str, Any]
 
 
 async def _ingest_text(params: dict[str, Any], tenant_id: str) -> dict[str, Any]:
+    if not opt_bool(params.get("wait"), True):
+        # Async run (issue #716): the fast path lives with the HTTP one.
+        from corpus_kb.api._ingest_async import async_ingest_text
+        from corpus_kb.api.research_http import research_pool
+
+        return await async_ingest_text(params, await research_pool(), tenant_id=tenant_id)
     from corpus_kb.domain.models import IngestTextCommand
     from corpus_kb.handlers.command_handler import get_command_handler
 
@@ -213,7 +225,11 @@ async def _verify_answer(params: dict[str, Any], tenant_id: str) -> dict[str, An
     # matches the MCP leg's key-set exactly.
     with span(SPAN_VERIFY_ANSWER):
         result = await get_query_handler().handle_verify_answer(query)
-        return attach_trace_id({"status": "success", "result": result.model_dump(mode="json")})
+        # exclude_none: the W10 handoff rides the dead-judge path only,
+        # so the success and honest-abstain shapes stay byte-identical.
+        return attach_trace_id(
+            {"status": "success", "result": result.model_dump(mode="json", exclude_none=True)}
+        )
 
 
 async def _add_relation(params: dict[str, Any], tenant_id: str) -> dict[str, Any]:

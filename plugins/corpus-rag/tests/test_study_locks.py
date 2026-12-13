@@ -42,7 +42,9 @@ class Args:
 def _registry_with(slug: str, backend: str, pid: object) -> dict:
     registry = study_registry.empty_registry()
     study_registry.register_study(registry, slug, f"postgresql://x/{slug}", 8010, backend)
-    registry["studies"][slug]["pid"] = pid
+    # Master model: the holder pid lives on the master row, so the view
+    # carries it into the lock note.
+    study_registry.master_row(registry)["pid"] = pid
     registry["active"] = slug
     study_registry.save_registry(registry)
     return registry
@@ -90,7 +92,8 @@ def test_lock_note_names_the_own_live_server(monkeypatch: pytest.MonkeyPatch) ->
     report = json.dumps({"checks": [_lock_check(4242)]})
     _registry_with("alpha", "duckdb", 4242)
     registry = study_registry.load_registry()
-    study = registry["studies"]["alpha"]
+    # The view carries the holder pid from the master row.
+    study = study_registry.study_view(registry, "alpha")
     monkeypatch.setattr(study_locks, "pid_alive", lambda pid: True)
     note = study_locks.lock_note(report, study)
     assert note is not None

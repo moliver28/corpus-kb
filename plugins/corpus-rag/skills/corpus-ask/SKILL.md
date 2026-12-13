@@ -1,20 +1,22 @@
 ---
 name: corpus-ask
-description: Answer questions with citations from one study's corpus. Use when the user asks a question about their documents, reports, interviews, transcripts, or research files, wants sourced answers, or says "ask my corpus". Search first when the question is vague.
+description: Answer questions with citations from the whole master corpus; ask has no per-study scope. Use when the user asks about their documents, reports, interviews, or transcripts, wants sourced answers, or says "ask my corpus".
 ---
 
 # Corpus Ask
 
-Answer a question from one study's corpus with citations. A study is one
-slug with one database. The corpus is the documents the user ingested
-into that study.
+Answer a question with citations from the whole master corpus. The `ask`
+command has no scope flag, so the answer can cite any study. To limit
+search hits to one study, use `search -p <slug>` (see the corpus-project
+skill). A project is one slug in the master database. The documents are
+the files the user ingested into the project.
 
 ## Steps
 
-1. Pick the study. Pass `-p <slug>` when you know it. Otherwise the
-   active study answers: set it once with `corpus-rag use <slug>`, or
-   list studies with `corpus-rag list`. A folder's
-   `.claude/corpus.json` may name the study too.
+1. Pick the study for search. Pass `-p <slug>` to `search` when the
+   question is about one study. Set a default once with
+   `corpus-rag use <slug>`, or list studies with `corpus-rag list`. A
+   folder's `.claude/corpus.json` may name the study too.
 2. Check the question is clear. If it is vague, run a search first:
 
    ```bash
@@ -25,7 +27,7 @@ into that study.
 3. Ask the engine:
 
    ```bash
-   corpus-rag ask "<the user's question>" -p <slug>
+   corpus-rag ask "<the user's question>"
    ```
 
 4. Read the answer. It arrives with source citations. Report the
@@ -36,7 +38,7 @@ into that study.
 
 ## Notes
 
-- The plugin starts the study's server when it is down; the first
+- The plugin starts the master server when it is down; the first
   command may take a few seconds longer.
 - The engine must be installed and reachable. Run `corpus-rag status` to
   check. See the plugin README for setup help.
@@ -44,5 +46,5 @@ into that study.
   with keywords. Answers may miss some sources. Say so when you see the
   degraded notice in the output.
 - Do not call bare `corpus-kb ask` or `corpus-kb search`. They hit the
-  default database, not the study, and a stale `corpus-kb` can sit first
+  default database, not the master database, and a stale `corpus-kb` can sit first
   on PATH.

@@ -37,6 +37,12 @@ from corpus_kb.cli.cli_coding_ops import register_ops  # noqa: E402
 
 register_ops(coding_app)
 
+# The prompt-templating lane's prompt-test op (its own module: the ops
+# module sits at its size ceiling).
+from corpus_kb.cli.cli_prompt_test import register as register_prompt_test  # noqa: E402
+
+register_prompt_test(coding_app)
+
 
 @coding_app.command("run")
 def coding_run(

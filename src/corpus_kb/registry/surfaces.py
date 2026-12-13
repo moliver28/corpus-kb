@@ -1,12 +1,9 @@
 """The research/coding surface register — the ONE source of truth (seam R1).
 
-Every research/coding surface gets one row: its CLI subcommand path, its MCP
-tool name, the HTTP route where one exists, a one-line description. The
-harness command pack is GENERATED from the WRAPPERS this module re-exports
-(r7.2 single-source sync; a hand edit fails ``--check``).
-
-STRICTLY STDLIB-ONLY: zero ``corpus_kb`` or third-party imports (r9);
-loaders read this file by path, not as a package member.
+One row per surface: CLI path, MCP tool, HTTP route, one-line description.
+The harness pack is GENERATED from the WRAPPERS re-exported here (a hand
+edit fails ``--check``). STRICTLY STDLIB-ONLY (r9): loaders read this file
+by path, not as a package member.
 """
 
 from __future__ import annotations
@@ -123,9 +120,7 @@ SURFACES: tuple[Surface, ...] = (
         name="research-cycle",
         cli_path="research cycle",
         mcp_tool="research_cycle",
-        description=(
-            "Research cycle: the full pipeline with halt gates; promotion is human-gated."
-        ),
+        description="Research cycle: the full pipeline with halt gates; promotion is human-gated.",
         http_route="/api/research/cycle",
     ),
     # The narrated demo: every surface runs the same pipeline; the CLI
@@ -218,16 +213,20 @@ SURFACES: tuple[Surface, ...] = (
         description="Fetch (or crawl) a website and ingest its HTML pages.",
         http_route="/api/ingest/url",
     ),
-    # Multipart upload (ruling 4a): the HTTP wire shape stays multipart;
-    # F3b adds the socket method over the SAME ingest_upload handler.
+    # Issue #716 async runs: poll one accepted run; runs live in server memory.
+    Surface(
+        name="ingest-run-status",
+        cli_path="ingest-run-status",
+        mcp_tool="ingest_run_status",
+        description="Read one async ingest run: live state plus the final envelope.",
+        http_route="/api/ingest/runs/{run_id}",
+    ),
+    # Multipart upload (ruling 4a): HTTP wire shape multipart; F3b socket method.
     Surface(
         name="ingest-upload",
         cli_path="",
         mcp_tool="",
-        description=(
-            "Upload one file by multipart form (field name file); the receipt is the "
-            "standard file-ingest envelope."
-        ),
+        description="Upload one file by multipart form; the receipt is the standard envelope.",
         http_route="/api/ingest/upload",
         surfaces=("http", "socket"),
     ),
@@ -617,6 +616,21 @@ SURFACES: tuple[Surface, ...] = (
         description="Find chunks similar to one stored chunk (vector distance).",
         http_route="/api/search/similar",
     ),
+    # Degraded-mode wave 3 (G1): the vector-free lexical read pair.
+    Surface(
+        name="lexical-similar",
+        cli_path="lexical-similar",
+        mcp_tool="lexical_similar",
+        description="Find chunks with similar words to one stored chunk.",
+        http_route="/api/search/lexical-similar",
+    ),
+    Surface(
+        name="lexical-duplicates",
+        cli_path="lexical-duplicates",
+        mcp_tool="lexical_duplicates",
+        description="Rank chunks by near-duplicate word overlap.",
+        http_route="/api/search/lexical-duplicates",
+    ),
     Surface(
         name="search-context",
         cli_path="search-context",
@@ -699,16 +713,19 @@ SURFACES: tuple[Surface, ...] = (
         description="Render one registry prompt; answers the text and its digest.",
         http_route="/api/coding/prompt-render",
     ),
-    # -- event-store health (issue #350): one op replaces the plugin's four
-    #    SQL queries and its direct read of the DuckDB events sidecar. ----
+    Surface(
+        name="coding-prompt-test",
+        cli_path="coding prompt-test",
+        mcp_tool="coding_prompt_test",
+        description="Run one prompt template over sample units; summarize coder decisions.",
+        http_route="/api/coding/prompt-test",
+    ),
+    # -- event-store health (issue #350): one op, four SQL queries replaced --
     Surface(
         name="events-summary",
         cli_path="events",
         mcp_tool="events_summary",
-        description=(
-            "Event counts by topic, latest notification id, checkpoints, dead letters, "
-            "recent ingest runs (read-only)."
-        ),
+        description="Event counts by topic, checkpoints, dead letters, runs (read-only).",
         http_route="/api/events/summary",
     ),
 )
@@ -717,9 +734,8 @@ SURFACES: tuple[Surface, ...] = (
 # Harness wrappers: the generated command pack
 # --------------------------------------------------------------------------
 
-# The wrapper bodies live in surface_wrappers.py (also stdlib-only). This
-# file loads it by path, like its own consumers do, so the zero-import
-# rule here stays true.
+# The wrapper bodies live in surface_wrappers.py (stdlib-only); this file
+# loads it by path, like its own consumers do, so the zero-import rule holds.
 
 _wrappers_spec = importlib.util.spec_from_file_location(
     "corpus_kb._surface_wrappers", _Path(__file__).parents[1] / "surface_wrappers.py"
@@ -733,6 +749,15 @@ WRAPPERS = _wrappers_mod.WRAPPERS
 
 ACTIVE_WRAPPERS: tuple[Wrapper, ...] = tuple(w for w in WRAPPERS if not w.planned)
 
+# The claudemd renderer (pure move): loaded BY PATH like the wrappers
+# above, so this module stays stdlib-only (the agent config job; r9).
+_claudemd_spec = importlib.util.spec_from_file_location(
+    "corpus_kb._registry_claudemd", _Path(__file__).parents[1] / "registry/claudemd.py"
+)
+assert _claudemd_spec is not None and _claudemd_spec.loader is not None
+_claudemd_mod = importlib.util.module_from_spec(_claudemd_spec)
+_claudemd_spec.loader.exec_module(_claudemd_mod)
+
 # Description MUST byte-match the mcp-configs/*.json entries (check_agent_configs).
 SERVER_NAME = "corpus-kb"
 SERVER_DESCRIPTION = (
@@ -742,12 +767,9 @@ SERVER_DESCRIPTION = (
 SERVER_COMMAND = "corpus-kb"
 SERVER_ARGS: tuple[str, ...] = ("--transport", "stdio")
 # autoApprove for the emitted editor templates (novice-UX W3c): ONE
-# registry-derived set, not a hand list. The rule: a tool is
-# auto-approvable only when it performs NO store write and NO ingest
-# write under ANY declared parameter. ``AUTO_APPROVE_WRITE_TOOLS`` names
-# the write side; the derived list is every MCP tool minus those rows,
-# sorted. The lockstep test recomputes the universe from the catalogue
-# plus this registry and fails when a new op lands in neither set.
+# registry-derived set. A tool is auto-approvable only when it performs
+# NO store write under ANY declared parameter; AUTO_APPROVE_WRITE_TOOLS
+# names the write side, and the lockstep test pins the set both ways.
 AUTO_APPROVE_WRITE_TOOLS: frozenset[str] = frozenset(
     {
         # ingest writes: documents, chunks, vectors, entities, relations
@@ -816,6 +838,7 @@ SERVER_AUTO_APPROVE: tuple[str, ...] = (
     "coding_assignments",
     "coding_export",
     "coding_pool",
+    "coding_prompt_test",
     "coding_reliability",
     "coding_saturation",
     "coding_status",
@@ -830,6 +853,7 @@ SERVER_AUTO_APPROVE: tuple[str, ...] = (
     "get_metadata",
     "graph_neighbors",
     "graph_traverse",
+    "ingest_run_status",
     "ingest_status",
     "keyphrases_extract",
     "labeling_gold_check",
@@ -837,6 +861,8 @@ SERVER_AUTO_APPROVE: tuple[str, ...] = (
     "labeling_list",
     "labeling_triage",
     "lexical_classify",
+    "lexical_duplicates",
+    "lexical_similar",
     "list_documents",
     "models_list",
     "neighbors_classify",
@@ -873,36 +899,10 @@ SERVER_AUTO_APPROVE: tuple[str, ...] = (
 )
 
 # Marker fences for the generated .claude/CLAUDE.md research-commands section.
-CLAUDEMD_START = "<!-- corpus-harness:research-commands:start -->"
-CLAUDEMD_END = "<!-- corpus-harness:research-commands:end -->"
+CLAUDEMD_START = _claudemd_mod.CLAUDEMD_START
+CLAUDEMD_END = _claudemd_mod.CLAUDEMD_END
 
 
 def claudemd_section() -> str:
     """Render the research-commands section injected into .claude/CLAUDE.md."""
-    lines = [
-        CLAUDEMD_START,
-        "## Research command pack (generated — do not edit)",
-        "",
-        "Every research/coding surface, generated from `src/corpus_kb/registry/surfaces.py`",
-        "by `scripts/gen_harness_pack.py`. Bodies live in `.claude/commands/` and",
-        "`.opencode/command/`; editing a wrapper without a registry change fails",
-        "`scripts/gen_harness_pack.py --check`.",
-        "",
-        "| Harness command | CLI path | MCP tool | Purpose |",
-        "|-----------------|----------|----------|---------|",
-    ]
-    surface_by_name = {s.name: s for s in SURFACES}
-    for wrapper in ACTIVE_WRAPPERS:
-        for surface_name in wrapper.covers:
-            surface = surface_by_name[surface_name]
-            tool = f"`{surface.mcp_tool}`" if surface.mcp_tool else "(none)"
-            lines.append(
-                f"| `{wrapper.name}` | `corpus-kb {surface.cli_path}` "
-                f"| {tool} | {surface.description} |"
-            )
-    planned = [w for w in WRAPPERS if w.planned]
-    if planned:
-        names = ", ".join(f"`{w.name}`" for w in planned)
-        lines += ["", f"Planned wrappers (not emitted yet): {names}."]
-    lines += [CLAUDEMD_END, ""]
-    return "\n".join(lines)
+    return _claudemd_mod.claudemd_section(SURFACES, ACTIVE_WRAPPERS, WRAPPERS)

@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     import asyncpg
 
 from corpus_kb.contracts.model import DEFAULT_TENANT_ID as DEFAULT_TENANT
+from corpus_kb.handlers.research_ingest_helpers import REASON_RESEARCH_EMBEDDER_ABSTAINS
 from corpus_kb.tools._uuid_input import uuid_arg
 
 __all__ = ["research_cycle"]
@@ -36,6 +37,22 @@ def _status_for(exit_code: int, halted: bool) -> str:
     if exit_code == EXIT_UNAVAILABLE:
         return "unavailable"
     return "halted" if halted else "stopped"
+
+
+def _degraded_note(cfg: dict[str, object]) -> dict[str, object]:
+    """The cycle receipt's degraded note: the research embedder's config health.
+
+    The cycle's stages run even when every research embedding abstains, so
+    a clean ``completed`` status can hide a lexical-only run. The receipt
+    carries the same degraded key family as the ingest ops; the config
+    verdict (the doctor's ``embedder_check``) is the producer here.
+    """
+    from corpus_kb._setup.doctor_checks import STATUS_OK
+    from corpus_kb._setup.doctor_research import embedder_check
+
+    if embedder_check(cfg, None).status == STATUS_OK:
+        return {"count": 0, "reasons": []}
+    return {"count": 0, "reasons": [REASON_RESEARCH_EMBEDDER_ABSTAINS]}
 
 
 async def _approve_all(stage: str) -> bool:
@@ -66,6 +83,7 @@ async def research_cycle(
     from corpus_kb.research.cycle import run_cycle
     from corpus_kb.research.cycle_state import last_cycle_checkpoint
 
+    cfg = load_config()
     exit_code = await run_cycle(
         pg_pool,
         uuid_arg(tenant_id, "tenant_id"),
@@ -80,7 +98,7 @@ async def research_cycle(
         guide=guide,
         json_output=True,
         approve=_approve_all if (mode == "on" and approve) else None,
-        cfg=load_config(),
+        cfg=cfg,
     )
     checkpoint = await last_cycle_checkpoint(pg_pool, uuid_arg(tenant_id, "tenant_id"))
     halted = str(checkpoint.get("kind")) == "gate_halt"
@@ -91,4 +109,5 @@ async def research_cycle(
         "gate": gate,
         "checkpoint_kind": str(checkpoint.get("kind", "")),
         "resume_hint": "re-invoke with mode=on&approve=true" if mode == "on" else "",
+        "degraded_excluded": _degraded_note(cfg),
     }

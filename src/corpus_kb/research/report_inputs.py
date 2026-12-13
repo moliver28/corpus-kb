@@ -2,8 +2,6 @@
 
 Every loader runs inside a tenant connection (FORCE RLS scopes each row) and
 returns plain dicts the report runner assembles into the pinned schema.
-Analytics that are kNN-shaped live in analytics_sql (HNSW probes); these are
-the bounded aggregate/lookup reads around them.
 """
 
 from __future__ import annotations
@@ -15,7 +13,9 @@ from uuid import UUID
 if TYPE_CHECKING:
     import asyncpg
 
+from corpus_kb.dimensions import RESEARCH_EMBEDDING_DIMENSIONS
 from corpus_kb.projections.research._embed import _parse_pg_vector
+from corpus_kb.rag.vector_check import is_usable_vector
 from corpus_kb.storage.gateway import SqlConn, SqlGateway
 
 ASSIGNMENT_SUMMARY_SQL = """
@@ -41,8 +41,7 @@ SELECT u.text_sha256::text AS sha, u.embedding AS a_vec, x.embedding AS qa_vec,
        d.source_type
 FROM research_units u
 JOIN documents d ON d.doc_id = u.doc_id
-JOIN research_exchanges x
-  ON x.exchange_id = u.exchange_id AND x.tenant_id = u.tenant_id
+JOIN research_exchanges x ON x.exchange_id = u.exchange_id AND x.tenant_id = u.tenant_id
 WHERE u.tenant_id = $1 AND u.text_sha256::text = ANY($2::text[])
   AND u.embedding IS NOT NULL AND x.embedding IS NOT NULL
 """
@@ -54,17 +53,15 @@ ORDER BY started_at
 """
 
 LINK_STATS_SQL = """
-SELECT COUNT(*) AS n_exchanges,
-       COUNT(link_score) AS n_scored,
+SELECT COUNT(*) AS n_exchanges, COUNT(link_score) AS n_scored,
        AVG(link_score) AS mean_link_score,
        COUNT(*) FILTER (WHERE reviewed) AS n_reviewed
 FROM research_exchanges
 """
 
 SIGNAL_STATS_SQL = """
-SELECT tier, COUNT(*) AS n,
-       COUNT(*) FILTER (WHERE tier = 3 AND COALESCE(semantic_entropy, 0) > 0) AS n_disagree,
-       unit_id, soft_cluster_entropy
+SELECT tier, unit_id, soft_cluster_entropy, COUNT(*) AS n,
+       COUNT(*) FILTER (WHERE tier = 3 AND COALESCE(semantic_entropy, 0) > 0) AS n_disagree
 FROM research_signals
 GROUP BY tier, unit_id, soft_cluster_entropy
 """
@@ -80,8 +77,7 @@ VERSIONS_SQL = """
 SELECT v.version_id, v.label, v.paradigm, v.created_at,
        COUNT(c.code_id) AS n_codes
 FROM codebook_versions v
-LEFT JOIN code_registry c
-  ON c.codebook_version_id = v.version_id AND c.tenant_id = v.tenant_id
+LEFT JOIN code_registry c ON c.codebook_version_id = v.version_id AND c.tenant_id = v.tenant_id
 WHERE v.tenant_id = $1
 GROUP BY v.version_id, v.label, v.paradigm, v.created_at
 ORDER BY v.created_at
@@ -139,13 +135,19 @@ async def load_gold_views_typed(
         return []
     rows = await conn.fetch(GOLD_VIEWS_TYPED_SQL, str(tenant_id), refs)
     return [
-        {
-            "sha": str(row["sha"]),
-            "answer": _parse_pg_vector(row["a_vec"]) if row["a_vec"] else [],
-            "qa": _parse_pg_vector(row["qa_vec"]) if row["qa_vec"] else [],
-            "source_type": str(row["source_type"]),
-        }
-        for row in rows
+        view
+        for view in (
+            {
+                "sha": str(r["sha"]),
+                "answer": _parse_pg_vector(r["a_vec"]) if r["a_vec"] else [],
+                "qa": _parse_pg_vector(r["qa_vec"]) if r["qa_vec"] else [],
+                "source_type": str(r["source_type"]),
+            }
+            for r in rows
+        )
+        # Zero vectors fail is_usable_vector and drop like NULL rows do.
+        if is_usable_vector(view["answer"], RESEARCH_EMBEDDING_DIMENSIONS)
+        and is_usable_vector(view["qa"], RESEARCH_EMBEDDING_DIMENSIONS)
     ]
 
 

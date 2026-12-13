@@ -9,5 +9,16 @@
 # deleted after unstructured 0.27.39 lifted the filelock <4.0.0 cap and the
 # lock moved to filelock 4.3.3, which carries every fix version. The probe
 # (`uv audit --locked`) matched none of the 13 ids before deletion.
+# 2026-12-11: orjson 3.13.0 (the locked version on develop, untouched by
+# this PR) reports four advisories with no fix versions published. The
+# paths are parser-edge use-after-free / buffer-overflow cases reachable
+# only by decoding untrusted orjson input; corpus-kb serializes its own
+# trusted wire structures, so the rows are recorded rather than pinned.
+# Delete these rows when orjson ships a fixed release.
 [audit]
-ignore = []
+ignore = [
+    "PYSEC-2026-4403", # orjson 3.13.0 CVE-2026-111182: no fix version; see comment above
+    "PYSEC-2026-4404", # orjson 3.13.0 CVE-2026-111186: no fix version; see comment above
+    "PYSEC-2026-4405", # orjson 3.13.0 CVE-2026-111189: no fix version; see comment above
+    "PYSEC-2026-4406", # orjson 3.13.0 CVE-2026-120506: no fix version; see comment above
+]

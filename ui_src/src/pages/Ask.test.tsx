@@ -116,6 +116,11 @@ describe("Ask page", () => {
     ).toBeTruthy();
     expect(screen.queryByText(strings.verifyLabelVerified)).toBeNull();
     expect(screen.getByText(strings.askDegradedExcluded.replace("{count}", "2"))).toBeTruthy();
+    // W3: the answer_mode receipt rides the degraded envelope only, so
+    // the SPA names the extractive answer honestly.
+    expect(screen.getByText(strings.askAnswerModeExtractive)).toBeTruthy();
+    // W2: the impaired-arm reason renders as its plain word.
+    expect(screen.getByText(strings.askReasonLabel + strings.askReasonZeroQuery)).toBeTruthy();
   });
 
   it("refuses an empty question without a network call", async () => {
@@ -145,6 +150,8 @@ describe("Ask page", () => {
     ).toBeTruthy();
     expect(screen.getByText("0.91")).toBeTruthy();
     expect(screen.getByText(strings.askDegradedExcluded.replace("{count}", "1"))).toBeTruthy();
+    // W2: the reason word renders beside the count banner.
+    expect(screen.getByText(strings.askReasonLabel + strings.askReasonFilterActive)).toBeTruthy();
     const sent = calls.find((c) => c.url.includes("/api/search"));
     expect(sent?.body).toContain('"query":"storage"');
   });

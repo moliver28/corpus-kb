@@ -10,11 +10,10 @@ Contracts (plan §Stage 3):
     ``search.exclude_degraded`` is true (default true); SEED subqueries are
     never filtered — seed documents stay discoverable when degraded.
   * an all-zero query embedding abstains the vector arm (reason
-    ``zero-query-embedding``); the lexical arm still runs. This makes the
-    NaN ordering hazard (0/0 cosine sorting first under DESC) unreachable.
+    ``zero-query-embedding``); the lexical arm still runs.
   * every search envelope carries ``degraded_excluded`` {count, reasons};
-    when all vector candidates were excluded (results empty + recorded
-    reasons) the status is ``degraded_empty`` with the pinned remedy.
+    all vector candidates excluded (empty results + reasons) means the
+    ``degraded_empty`` status with the pinned remedy.
 """
 
 from __future__ import annotations
@@ -22,6 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from corpus_kb.domain.models import SearchResult
+from corpus_kb.rag.vector_check import is_zero_vector
 from corpus_kb.utils.tracing import current_trace_id
 
 # Pinned remedy (plan §Stage 3.3): shown whenever a search returns no
@@ -121,7 +121,7 @@ class SearchEnvelope:
 
 def is_all_zero(vector: list[float] | None) -> bool:
     """True when the query embedding is the degraded-mode all-zero marker."""
-    return vector is not None and all(v == 0.0 for v in vector)
+    return is_zero_vector(vector)
 
 
 def degraded_candidate_predicate(enabled: bool, alias: str = "cv") -> str:

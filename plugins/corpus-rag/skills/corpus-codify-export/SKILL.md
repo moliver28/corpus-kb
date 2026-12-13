@@ -1,6 +1,6 @@
 ---
 name: corpus-codify-export
-description: Report and export coding results. Use when the user says "alpha report", "export coded evidence", or "write up coding results", wants the reliability numbers with their caution, or needs the coded evidence as CSV.
+description: Report and export coding results. Use for "alpha report", "kappa report", "export coded evidence", or "write up coding results".
 ---
 
 # Corpus Codify Export

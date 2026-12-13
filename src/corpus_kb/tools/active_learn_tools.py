@@ -32,7 +32,7 @@ import numpy as np
 if TYPE_CHECKING:
     import asyncpg
 
-from ..classification import store
+from ..classification import engine, store
 from ..errors import ValidationError
 from .ingest_common import DEFAULT_TENANT_ID
 
@@ -142,6 +142,11 @@ async def active_learn_next(
         )
     if not await store.classification_tables_present(pg_pool):
         return _honest("unavailable", _UNAVAILABLE_REASON, _UNAVAILABLE_REMEDY)
+    # W8-4 guard: stored predictions may come from a build that fit on
+    # unusable vectors; an empty usable pool answers honestly.
+    guard = engine.zero_vector_guard(await engine.usable_vector_count(pg_pool, tenant_id))
+    if guard is not None:
+        return _honest("unavailable", guard["reason"], guard["remedy"])
     rows = await store.read_predictions(pg_pool, tenant_id, MAX_PREDICTION_WINDOW)
     if not rows:
         return _honest("empty", _EMPTY_REASON, _EMPTY_REMEDY)

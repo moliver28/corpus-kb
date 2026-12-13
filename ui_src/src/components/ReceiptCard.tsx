@@ -1,5 +1,6 @@
 import { Card } from "antd";
 import { strings } from "../strings";
+import { excludedCount, excludedReasons } from "../api/degraded";
 import type { OpResult } from "../api/types";
 import JsonViewer from "./JsonViewer";
 import StatusBanner from "./StatusBanner";
@@ -59,11 +60,30 @@ export default function ReceiptCard({ result }: { result: OpResult }) {
   const dedupDropped = Array.isArray(data.dedup_dropped)
     ? data.dedup_dropped.length
     : 0;
+  // The W8 degraded note (research batch + cycle receipts): the honest
+  // count of files that sat out of the vectors, plus its reason words.
+  const degradedExcluded =
+    typeof data.degraded_excluded === "object" && data.degraded_excluded !== null
+      ? (data.degraded_excluded as { count: unknown; reasons: unknown })
+      : null;
+  const excluded = excludedCount(degradedExcluded);
+  const reasons = excludedReasons(degradedExcluded);
   return (
     <Card title={headline(result.status)} size="small">
       {result.status === "degraded" && (
         <StatusBanner kind="warn">{strings.receiptDegraded}</StatusBanner>
       )}
+      {excluded > 0 && (
+        <StatusBanner kind="warn">
+          {strings.receiptDegradedExcluded.replace("{count}", String(excluded))}
+        </StatusBanner>
+      )}
+      {reasons.map((reason) => (
+        <StatusBanner kind="warn" key={reason}>
+          {strings.askReasonLabel}
+          {reason}
+        </StatusBanner>
+      ))}
       {validation !== null && problemCount !== null && (
         <StatusBanner kind={problemCount === 0 ? "ok" : "warn"}>
           <strong>{strings.receiptValidationLabel}: </strong>

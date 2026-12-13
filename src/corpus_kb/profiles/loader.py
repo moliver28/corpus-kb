@@ -23,7 +23,7 @@ from typing import Any
 import yaml
 
 from ..errors import ValidationError
-from .blocks import parse_extraction, parse_ingestion
+from .blocks import CoderPromptSpec, parse_coder, parse_extraction, parse_ingestion
 from .calibrate_spec import CalibrateSpec, parse_calibrate
 
 DATA_TYPES: frozenset[str] = frozenset(
@@ -61,6 +61,7 @@ KNOWN_TOP_KEYS: frozenset[str] = frozenset(
         "data_type",
         "ingestion",
         "extraction",
+        "coder",
         "templates",
         "seeds_file",
         "validate",
@@ -115,6 +116,7 @@ class IngestionProfile:
     seeds_file: str | None = None
     templates: tuple[str, ...] = ()
     calibrate: CalibrateSpec | None = None
+    coder: CoderPromptSpec | None = None
 
 
 def profiles_dir(config: dict[str, Any]) -> str:
@@ -221,6 +223,7 @@ def parse_profile(raw: Any, name: str, path: str) -> IngestionProfile:
         seeds_file=seeds_file,
         templates=tuple(templates),
         calibrate=parse_calibrate(raw.get("calibrate"), name),
+        coder=parse_coder(raw.get("coder"), name),
     )
 
 

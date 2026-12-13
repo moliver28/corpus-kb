@@ -35,7 +35,7 @@
       "degraded_excluded": {
         "count": 1,
         "reasons": [
-          "filter-active"
+          "degraded-filter-active"
         ]
       },
       "vector_index_mode": "ivfflat",

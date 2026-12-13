@@ -35,6 +35,7 @@ if TYPE_CHECKING:
 from ..analysis.method_register import MethodRecord, MethodRegister
 from ..analysis.method_register_loader import load_method_register
 from ..analysis.question_router import RouteResult, RoutingEmbedder, route_question
+from ..contracts.handoff import build_handoff
 from ..errors import NoMethodMatchesError, QuestionTooShortError, ValidationError
 from ..utils.config_sections import mapping_section
 from .analysis_route_envelope import build_envelope, build_override_envelope, record_for
@@ -113,24 +114,25 @@ async def _maybe_llm_fallback(
     question: str,
     register: MethodRegister,
     result: RouteResult,
-) -> RouteResult:
+) -> tuple[RouteResult, bool]:
     """The flag-gated LLM attempt on an ambiguous tie. Best-effort, logged.
 
     Flag off (or no routing block): the result passes through untouched,
-    no seam is built, no file is written. Flag on: exactly one attempt;
-    a pass swaps the intent, a fail keeps the ladder. The audit row
-    lands either way.
+    no seam is built, no file is written, and the failed flag is False.
+    Flag on: exactly one attempt; a pass swaps the intent, a fail keeps
+    the ladder and answers ``True`` for the failed flag (the W10 handoff
+    reads it). The audit row lands either way.
     """
     if settings is None:
-        return result
+        return result, False
     enabled, log_path = fallback_settings(settings)
     if not enabled:
-        return result
+        return result, False
     attempt = await attempt_fallback(_route_llm(cfg), question, register, result.intent)
     append_fallback_log(log_path, question=question, attempt=attempt)
     if attempt.intent is not None:
-        return replace(result, intent=attempt.intent, status="resolved")
-    return result
+        return replace(result, intent=attempt.intent, status="resolved"), False
+    return result, True
 
 
 async def analysis_route(
@@ -143,14 +145,21 @@ async def analysis_route(
 ) -> dict[str, object]:
     """Route one plain-language question to an analysis method.
 
-    Returns ``{status, intent, ranked, next_methods, trace}``; an
-    ambiguous intent adds ``interpretations``, and a decided intent adds
-    ``suggestions`` from the chosen method. ``next_methods`` carries the
-    chosen row's register chain on a resolved answer and ``[]``
+    Returns ``{status, intent, ranked, next_methods, trace, journey}``;
+    an ambiguous intent adds ``interpretations``, and a decided intent
+    adds ``suggestions`` from the chosen method. ``next_methods`` carries
+    the chosen row's register chain on a resolved answer and ``[]``
     otherwise. Status is ``resolved``, ``ambiguous``, or ``degraded``.
-    Deterministic: same question, same register, same bytes.
+    ``journey`` is the doctor's ladder receipt for this run (issue
+    #432): the same rows ``corpus-kb doctor`` prints, so a novice sees
+    the next rung after each analysis run. A state read failure answers
+    one honest ``skipped`` row — the receipt never raises and never
+    blocks the route.
+
+    Deterministic: same question, same register, same storage state —
+    same bytes.
     """
-    del pg_pool, tenant_id  # accepted for the house signature; reads no database
+    del pg_pool, tenant_id  # house signature; the state read opens its own connection
     _check_question(question)
     cfg = dict(config) if isinstance(config, dict) else {}
     register = load_method_register(cfg)
@@ -158,9 +167,64 @@ async def analysis_route(
     settings = dict(mapping_section(mapping_section(cfg, "analysis"), "routing")) or None
     result = route_question(question, register, _router_embedder(cfg), settings)
     if override is not None:
-        return build_override_envelope(question, register, result, override)
+        envelope = build_override_envelope(question, register, result, override)
+        await _attach_receipt(envelope, cfg, register, result)
+        return envelope
     if result.status == "insufficient":
         raise NoMethodMatchesError(_NO_MATCH_MESSAGE)
+    fallback_failed = False
     if result.status == "ambiguous":
-        result = await _maybe_llm_fallback(cfg, settings, question, register, result)
-    return build_envelope(question, register, result)
+        result, fallback_failed = await _maybe_llm_fallback(
+            cfg, settings, question, register, result
+        )
+    envelope = build_envelope(question, register, result)
+    if result.degraded or fallback_failed:
+        # W10: the dead-step handoff. The ranked rows are the units the
+        # caller reviews; the submit is the op that accepts the choice —
+        # the chosen method's run op, or this op (the method_id override)
+        # while the question is still unresolved.
+        envelope["handoff"] = build_handoff(
+            "analysis_route",
+            (
+                "The embedding service is down, so the route matched by words."
+                if result.degraded
+                else "The router's model call failed, so the question is still unresolved."
+            ),
+            cast_ranked(envelope),
+            _route_submit(register, result),
+        )
+    await _attach_receipt(envelope, cfg, register, result)
+    return envelope
+
+
+async def _attach_receipt(
+    envelope: dict[str, object],
+    cfg: dict[str, object],
+    register: MethodRegister,
+    result: RouteResult,
+) -> None:
+    """The ladder receipt rides both the automatic and the override path.
+
+    Lazy import: the doctor journey modules stay off the module-load
+    path (the same convention the doctor tools keep).
+    """
+    from .analysis_route_journey import attach_journey_receipt
+
+    await attach_journey_receipt(envelope, cfg, register, route_degraded=result.degraded)
+
+
+def cast_ranked(envelope: dict[str, object]) -> list[dict[str, object]]:
+    """The built ranked rows, typed for the handoff items list."""
+    ranked = envelope.get("ranked")
+    return list(ranked) if isinstance(ranked, list) else []
+
+
+def _route_submit(register: MethodRegister, result: RouteResult) -> str:
+    """The op that accepts the routed work: the chosen run op, else this op."""
+    chosen = result.intent.method_id
+    if chosen is None:
+        return "analysis_route"
+    record = record_for(register, chosen)
+    if record is not None and record.op:
+        return record.op
+    return "analysis_route"

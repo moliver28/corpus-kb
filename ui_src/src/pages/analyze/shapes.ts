@@ -85,6 +85,14 @@ export interface RouteScore {
   score: number;
 }
 
+/** One next-step row of the chosen method's chain (analysis_route_next.py). */
+export interface RouteNextMethod {
+  method_id: string;
+  title: string;
+  why: string;
+  run: string;
+}
+
 interface RouteIntentShape {
   status?: unknown;
   note?: unknown;
@@ -106,6 +114,8 @@ export interface RouteEnvelope {
   interpretations?: RouteReading[] | null;
   /** The chosen method's next questions, verbatim; null rides as absent. */
   suggestions?: string[] | null;
+  /** The chosen method's next-step chain ([] on unresolved answers). */
+  next_methods?: RouteNextMethod[] | null;
   trace?: RouteTraceShape;
 }
 
@@ -136,6 +146,17 @@ function isRouteReading(value: unknown): boolean {
   );
 }
 
+function isRouteNextMethod(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const r = value as Record<string, unknown>;
+  return (
+    typeof r.method_id === "string" &&
+    typeof r.title === "string" &&
+    typeof r.why === "string" &&
+    typeof r.run === "string"
+  );
+}
+
 export function isRouteEnvelope(value: unknown): value is RouteEnvelope {
   if (typeof value !== "object" || value === null) return false;
   const v = value as Record<string, unknown>;
@@ -148,6 +169,11 @@ export function isRouteEnvelope(value: unknown): value is RouteEnvelope {
   }
   if (v.suggestions !== undefined && v.suggestions !== null) {
     if (!Array.isArray(v.suggestions) || !v.suggestions.every((row) => typeof row === "string")) {
+      return false;
+    }
+  }
+  if (v.next_methods !== undefined && v.next_methods !== null) {
+    if (!Array.isArray(v.next_methods) || !v.next_methods.every(isRouteNextMethod)) {
       return false;
     }
   }
@@ -177,4 +203,11 @@ export function routeSuggestions(envelope: RouteEnvelope): string[] {
   const rows = envelope.suggestions;
   if (!Array.isArray(rows)) return [];
   return rows.filter((row): row is string => typeof row === "string");
+}
+
+/** The chosen method's next-step chain, or [] when absent or unreadable. */
+export function routeNextMethods(envelope: RouteEnvelope): RouteNextMethod[] {
+  const rows = envelope.next_methods;
+  if (!Array.isArray(rows)) return [];
+  return rows.filter(isRouteNextMethod);
 }

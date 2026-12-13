@@ -1,11 +1,12 @@
 """Small CRUD-ish query handlers (zero-drift split of query_handler.py).
 
-Pure move of QueryHandler.handle_list_documents, handle_search_similar, and
-handle_search_context as module functions; QueryHandler keeps thin
-delegating methods so every surface (HTTP/socket/CLI/tests) keeps its exact
-call shape. SQL and logic are byte-identical to the pre-split methods. The
-non-search reads (``sql_query``, ``list_entities``, ``verify_answer``) live
-in :mod:`query_crud_reads` (a pure move for the 250-line rule).
+Pure move of QueryHandler.handle_list_documents and handle_search_similar
+as module functions; QueryHandler keeps thin delegating methods so every
+surface (HTTP/socket/CLI/tests) keeps its exact call shape. SQL and logic
+are byte-identical to the pre-split methods. The non-search reads
+(``sql_query``, ``list_entities``, ``verify_answer``) live in
+:mod:`query_crud_reads` (a pure move for the 250-line rule). The context
+search moved to :mod:`query_context` (W8-3).
 
 Tenant-context note: every pool-path handler acquires through
 :func:`storage.tenant_conn.tenant_connection` (acquire → transaction →
@@ -29,7 +30,6 @@ serves the same contract from the mirror schema via
 from __future__ import annotations
 
 import json
-from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -38,8 +38,6 @@ if TYPE_CHECKING:
 from corpus_kb.domain.models import (
     DocumentResult,
     ListDocumentsQuery,
-    SearchContextQuery,
-    SearchQuery,
     SearchResult,
     SearchSimilarQuery,
 )
@@ -181,60 +179,3 @@ def _row_result(row: Any, score: Any) -> SearchResult:
 def _similar_results(rows: list[Any]) -> list[SearchResult]:
     """Row -> SearchResult mapping shared by both engine arms."""
     return [_row_result(row, row["score"]) for row in rows]
-
-
-async def search_context(
-    pool: asyncpg.Pool | SqlGateway,
-    base_search: Callable[[SearchQuery], Awaitable[list[SearchResult]]],
-    query: SearchContextQuery,
-) -> list[SearchResult]:
-    """Search with surrounding context chunks."""
-    base_results = await base_search(
-        SearchQuery(
-            tenant_id=query.tenant_id,
-            query=query.query,
-            k=query.k,
-        )
-    )
-    if is_gateway(pool):
-        async with pool.transaction(str(query.tenant_id)) as reader:
-            return await _expand_context(reader, base_results, query)
-    async with tenant_connection(pool, str(query.tenant_id)) as conn:
-        return await _expand_context(conn, base_results, query)
-
-
-async def _expand_context(
-    reader: Any,
-    base_results: list[SearchResult],
-    query: SearchContextQuery,
-) -> list[SearchResult]:
-    """Expand each result with surrounding context chunks, in base order."""
-    expanded: list[SearchResult] = []
-    for result in base_results:
-        expanded.append(result)
-        context = await reader.fetch(
-            """
-            SELECT c.chunk_id, c.text, c.doc_id, d.source, 0.0 AS score,
-                   c.file_path, c.start_line, c.end_line, c.chunk_index, c.heading_path,
-                   c.metadata
-            FROM chunks c
-            JOIN documents d ON c.doc_id = d.doc_id
-            WHERE c.doc_id = (SELECT doc_id FROM chunks WHERE chunk_id = $1)
-              AND c.tenant_id = $2
-              AND c.chunk_id != $1
-              AND c.tombstoned_at IS NULL AND c.superseded_at IS NULL
-              AND ABS(c.chunk_index - (
-                  SELECT chunk_index FROM chunks WHERE chunk_id = $1
-              )) <= $3
-            ORDER BY ABS(c.chunk_index - (
-                SELECT chunk_index FROM chunks WHERE chunk_id = $1
-            )) ASC, c.chunk_id ASC
-            LIMIT $3
-            """,
-            str(result.chunk_id),
-            str(query.tenant_id),
-            query.context_chunks,
-        )
-        for row in context:
-            expanded.append(_row_result(row, 0.0))
-    return expanded

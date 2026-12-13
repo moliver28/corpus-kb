@@ -28,26 +28,22 @@ if TYPE_CHECKING:
 from ..analysis import nli_contract as contract
 from ..analysis import vectors
 from ..coding.uncertainty.nli_client import NLI_MODEL
+from ..contracts.handoff import attach_handoff
 from ..errors import ValidationError
-from .ingest_common import DEFAULT_TENANT_ID
+from ..utils.config_sections import section_base_url
+from .ingest_common import DEFAULT_TENANT_ID, load_config_or_pass
+from .nli_envelopes import (
+    _NO_CORPUS_REASON,
+    _NO_CORPUS_REMEDY,
+    _NO_TARGETS_REASON,
+    _NO_TARGETS_REMEDY,
+    _TOO_FEW_REASON,
+    _TOO_FEW_REMEDY,
+    _empty_classify,
+    _unavailable,
+)
 
 __all__ = ["contradictions_screen", "nli_classify"]
-
-_NO_CORPUS_REASON = "the tenant has no embedded chunks."
-_NO_CORPUS_REMEDY = (
-    "Ingest documents with embeddings first (corpus-kb research ingest), then retry."
-)
-_NO_TARGETS_REASON = "none of the requested chunk ids have stored vectors."
-_NO_TARGETS_REMEDY = "List chunk ids that exist in this tenant, then retry."
-_TOO_FEW_REASON = "fewer than two embedded chunks; no pairs to compare."
-_TOO_FEW_REMEDY = "Ingest more documents, then retry."
-_UNREACHABLE_REASON = "the NLI model is unreachable (transport failure)."
-_UNREACHABLE_REMEDY = "Start Ollama and pull the NLI model, then retry."
-_UNUSABLE_REASON = "the NLI model replied without a usable verdict word."
-_UNUSABLE_REMEDY = "Check the NLI model and its Ollama version, then retry."
-# Appended to the unavailable remedy when the DEFAULT model was used:
-# the tag is environment-dependent, the override is one keyword away.
-_DEFAULT_MODEL_HINT = ' Pass model="qwen3:4b" (or pull the qwen3 tag), then retry.'
 
 
 async def _load_space(
@@ -76,28 +72,6 @@ def _require_int(name: str, value: int) -> int:
     return int(value)
 
 
-def _unavailable(kind: str, rows_key: str, model: str) -> dict[str, object]:
-    """The honest unavailable envelope (reason + remedy, zero rows).
-
-    On the default model the remedy names the override keyword, so a
-    missing tag on one machine never dead-ends the operator.
-    """
-    if kind == "unusable":
-        reason, remedy = _UNUSABLE_REASON, _UNUSABLE_REMEDY
-    else:
-        reason, remedy = _UNREACHABLE_REASON, _UNREACHABLE_REMEDY
-    if model == NLI_MODEL:
-        remedy += _DEFAULT_MODEL_HINT
-    return {
-        "status": "unavailable",
-        "reason": reason,
-        "remedy": remedy,
-        rows_key: [],
-        "model": model,
-        "screened_count": 0,
-    }
-
-
 async def nli_classify(
     pg_pool: asyncpg.Pool,
     config: dict[str, object] | None = None,
@@ -122,6 +96,8 @@ async def nli_classify(
     sorted_labels = _labels_checked(labels)
     _require_int("limit", limit)
     effective_model = model if model is not None else NLI_MODEL
+    # W9b-4: the judge reads the configured URL (constant = last resort).
+    base_url = section_base_url(load_config_or_pass(config), "llm", contract.NLI_BASE_URL)
     space, texts = await _load_space(pg_pool, tenant_id, config)
     if not space.ids:
         return _empty_classify(_NO_CORPUS_REASON, _NO_CORPUS_REMEDY, 0, effective_model)
@@ -136,10 +112,20 @@ async def nli_classify(
     try:
         for target in targets:
             predictions.append(
-                await _score_chunk(target, texts[target], sorted_labels, effective_model)
+                await _score_chunk(target, texts[target], sorted_labels, effective_model, base_url)
             )
     except contract.NliError as failure:
-        return _unavailable(failure.kind, "predictions", effective_model)
+        # W10: the chunk rows are the units the caller can label itself;
+        # no store accepts free-label verdicts, so the submit is this op.
+        return attach_handoff(
+            _unavailable(failure.kind, "predictions", effective_model),
+            "nli_classify",
+            [
+                {"chunk_id": target, "text": texts[target], "labels": list(sorted_labels)}
+                for target in targets
+            ],
+            "nli_classify",
+        )
     return {
         "status": "success",
         "predictions": predictions,
@@ -148,26 +134,14 @@ async def nli_classify(
     }
 
 
-def _empty_classify(reason: str, remedy: str, screened: int, model: str) -> dict[str, object]:
-    """The honest no-data envelope on the nli_classify contract keys."""
-    return {
-        "status": "empty",
-        "reason": reason,
-        "remedy": remedy,
-        "predictions": [],
-        "model": model,
-        "screened_count": screened,
-    }
-
-
 async def _score_chunk(
-    chunk_id: str, text: str, sorted_labels: list[str], model: str
+    chunk_id: str, text: str, sorted_labels: list[str], model: str, base_url: str
 ) -> dict[str, object]:
     """Judge one chunk against every label; rank by score desc, label asc."""
     scored: list[tuple[float, str]] = []
     for label in sorted_labels:
         prompt = contract.build_classification_prompt(text, label)
-        verdict = await contract.judge_verdict(prompt, model, contract.NLI_BASE_URL)
+        verdict = await contract.judge_verdict(prompt, model, base_url)
         scored.append((contract.VERDICT_SCORES[verdict], label))
     ranked = sorted(scored, key=lambda entry: (-entry[0], entry[1]))
     return {
@@ -197,6 +171,8 @@ async def contradictions_screen(
     _require_int("candidate_k", candidate_k)
     _require_int("limit", limit)
     effective_model = model if model is not None else NLI_MODEL
+    # W9b-4: the judge reads the configured URL (constant = last resort).
+    base_url = section_base_url(load_config_or_pass(config), "llm", contract.NLI_BASE_URL)
     space, texts = await _load_space(pg_pool, tenant_id, config)
     if len(space.ids) < 2:
         return {
@@ -211,7 +187,7 @@ async def contradictions_screen(
     try:
         for id_i, id_j in candidates:
             prompt = contract.build_contradiction_prompt(texts[id_i], texts[id_j])
-            verdict = await contract.judge_verdict(prompt, effective_model, contract.NLI_BASE_URL)
+            verdict = await contract.judge_verdict(prompt, effective_model, base_url)
             if verdict == "CONTRADICT":
                 pairs.append({"chunk_id_i": id_i, "chunk_id_j": id_j, "verdict": verdict})
     except contract.NliError as failure:

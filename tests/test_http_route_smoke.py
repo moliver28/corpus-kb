@@ -29,6 +29,7 @@ import corpus_kb.handlers.command_handler as command_handler_module
 import corpus_kb.handlers.graph_handler as graph_handler_module
 import corpus_kb.handlers.query_handler as query_handler_module
 import corpus_kb.handlers.query_integrity as query_integrity_module
+import corpus_kb.handlers.query_lexical_reads as query_lexical_module
 import corpus_kb.handlers.release_handlers as release_handlers_module
 import corpus_kb.handlers.router_handler as router_handler_module
 import corpus_kb.handlers.tag_handler as tag_handler_module
@@ -289,8 +290,8 @@ _HANDLER_ROUTES = [
         "POST",
         "/api/search/context",
         "query",
-        "handle_search_context",
-        "dumpable_list",
+        "handle_search_context_with_meta",
+        "dict",
         {"query": "q"},
         id="POST /api/search/context",
     ),
@@ -499,6 +500,23 @@ def test_handler_route_returns_live_json(
             "envelope_to_payload",
             lambda envelope: dict(_CANNED),
         )
+    if path == "/api/search/context":
+        # W8-3: the route serializes through the tool layer's payload
+        # builder; stub it so the canned dict envelope suffices.
+        import corpus_kb.tools.search_tools as search_tools_module
+
+        monkeypatch.setattr(search_tools_module, "context_payload", lambda env: dict(_CANNED))
+    if path == "/api/search/similar":
+        # The route reaches the handler through the tool layer: the seed
+        # probe answers canned-True, the pool stays a stub, and the
+        # tool's direct QueryHandler construction resolves to this
+        # world's fake handler.
+        async def _seed_usable(*args: object, **kwargs: object) -> bool:
+            return True
+
+        monkeypatch.setattr(query_lexical_module, "seed_vector_usable", _seed_usable)
+        monkeypatch.setattr(research_http, "_pool", _FakePool())
+        monkeypatch.setattr(query_handler_module, "QueryHandler", lambda *args, **kwargs: fake)
 
     client = TestClient(create_http_app())
     response = client.request(method, path, json=body or None)
@@ -594,7 +612,7 @@ def test_ingest_url_route_supplies_pool(monkeypatch: Any) -> None:
     kwargs = cast("dict[str, object]", captured.get("kwargs", {}))
     # Wave 6: the route hands validate=None when the body omits it. None
     # lets the active profile's validate value decide (no profile means off).
-    assert set(kwargs) <= {"tenant_id", "crawl", "source_type", "validate", "visibility"}
+    assert set(kwargs) <= {"tenant_id", "crawl", "source_type", "validate", "visibility", "wait"}
     assert kwargs.get("validate") is None
     assert kwargs.get("visibility") is None
     assert kwargs.get("tenant_id") == DEFAULT_TENANT

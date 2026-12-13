@@ -35,7 +35,24 @@ from corpus_kb.handlers.query_vector_rows import (
     _use_exact_scan,
 )
 from corpus_kb.rag.embedder import OllamaEmbedder
+from corpus_kb.rag.query_embed import embed_query_with_deadline
 from corpus_kb.rag.self_query import Predicate
+
+
+def _maybe_warm(embedder: OllamaEmbedder, note: str | None) -> None:
+    """Fire the degraded-serve warm pass (degraded program W9a-3/4).
+
+    A fast-fail expiry (``note``) or a dead-Ollama answer (the
+    embedder's honesty note) still serves lexically; that degraded serve
+    starts the background warm pass once per interval. The import stays
+    inside so tests can pin ``warm_pass.warm_on_degraded``. It never
+    raises into the request path.
+    """
+    if note is None and getattr(embedder, "last_note", None) is None:
+        return
+    from corpus_kb.warm_pass import warm_on_degraded
+
+    warm_on_degraded()
 
 
 async def _matryoshka_rows(
@@ -58,11 +75,26 @@ async def _matryoshka_rows(
     """
     from corpus_kb.rag.self_query import build_filter_sql
 
-    qfull = embedder.embed(semantic_query)
+    def _embed_job() -> tuple[list[float], list[float] | None]:
+        """Both matryoshka embeds share one query deadline (W9a-1).
+
+        The zero-query guard holds its place: an all-zero full vector
+        abstains BEFORE the slice embed runs (no second backend call).
+        """
+        qfull = embedder.embed(semantic_query)
+        if is_all_zero(qfull):
+            return qfull, None
+        return qfull, embedder.embed_matryoshka(semantic_query, matryoshka_dim)
+
+    embedded, fast_fail = await embed_query_with_deadline(_embed_job)
+    if embedded is None:
+        _maybe_warm(embedder, fast_fail)
+        return [], fast_fail
+    qfull, qslice = embedded
     frag, params = build_filter_sql(dynamic_predicates, start_index=6)
-    if is_all_zero(qfull):
+    if qslice is None:
+        _maybe_warm(embedder, None)
         return [], REASON_ZERO_QUERY
-    qslice = embedder.embed_matryoshka(semantic_query, matryoshka_dim)
     # U40: MATERIALIZED candidate CTE (sliced-dim probe scan) + exact
     # full-dimension re-ordering OUTSIDE the CTE.
     vector_results = await conn.fetch(
@@ -193,7 +225,13 @@ async def ollama_vector_arm(
                 degraded_pred,
                 matryoshka_dim,
             )
-        query_vector = embedder.embed(semantic_query)
+        embedded, fast_fail = await embed_query_with_deadline(
+            lambda: embedder.embed(semantic_query)
+        )
+        if embedded is None:
+            _maybe_warm(embedder, fast_fail)
+            return [], fast_fail
+        query_vector = embedded
         return await _halfvec_rows(
             conn,
             query_vector,

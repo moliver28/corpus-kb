@@ -562,3 +562,57 @@ def test_fake_embedder_matryoshka_matches_dim() -> None:
     e = FakeEmbedder({"embedding": {"dimensions": 4096}})
     v = e.embed_matryoshka("x", 1024)
     assert len(v) == 1024
+
+
+# ---------------------------------------------------------------------------
+# Degraded-to-ready honesty note (issue #655 A3)
+# ---------------------------------------------------------------------------
+
+
+class TestDegradedToReadyNote:
+    """One plain-English line when the embedder leaves degraded mode."""
+
+    def test_recovery_logs_once_after_a_degraded_call(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        embedder = OllamaEmbedder(_DEAD_PORT_CONFIG)
+        with caplog.at_level(logging.INFO):
+            embedder.embed_batch(["a"])  # dead port sets the honesty note
+            assert embedder.last_note is not None
+
+            def _respond(**kwargs: object) -> EmbedResponse:
+                inputs = cast("list[str]", kwargs["input"])
+                return EmbedResponse(
+                    embeddings=[[0.1] * embedder.dimensions for _ in inputs],
+                    prompt_eval_count=1,
+                )
+
+            embedder._client.embed = MagicMock(side_effect=_respond)
+            embedder.embed_batch(["b"])  # a fresh text forces a real backend call
+        assert embedder.last_note is None
+        recovered = [r for r in caplog.records if "answers again" in r.message]
+        assert len(recovered) == 1
+
+    def test_clean_history_logs_no_recovery_line(self, caplog: pytest.LogCaptureFixture) -> None:
+        embedder = OllamaEmbedder(_FAKE_CONFIG)
+
+        def _respond(**kwargs: object) -> EmbedResponse:
+            inputs = cast("list[str]", kwargs["input"])
+            return EmbedResponse(
+                embeddings=[[0.1] * embedder.dimensions for _ in inputs],
+                prompt_eval_count=1,
+            )
+
+        embedder._client.embed = MagicMock(side_effect=_respond)
+        with caplog.at_level(logging.INFO):
+            embedder.embed_batch(["a", "b"])
+            embedder.embed_batch(["c"])
+        recovered = [r for r in caplog.records if "answers again" in r.message]
+        assert recovered == []
+
+    def test_note_recovered_resets_both_states(self) -> None:
+        from corpus_kb.rag.embedder_note import note_recovered
+
+        assert note_recovered(None, None) == (None, None)
+        assert note_recovered(None, "some note") == (None, None)
+        assert note_recovered("was degraded", "still degraded") == (None, None)

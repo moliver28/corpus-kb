@@ -12,8 +12,10 @@ Every step on the way to an answer is an HONEST envelope, never a raise:
 
   * no evidence          -> status ``empty`` (no LLM call is made);
   * generation failure   -> status ``degraded`` with the evidence list
-                            and a ``note`` (the model is down or answered
-                            nothing citable — the evidence still ships);
+                            and a ``note``; the note says why, and the
+                            answer carries the deterministic extract
+                            (ask/extractive.py: top 3 blocks, 2 lead
+                            sentences each, score desc, chunk_id asc);
   * no judge / no claims -> the verifier ``abstains`` (groundedness 0.0
                             with empty verdicts), never a fake score.
 
@@ -24,10 +26,15 @@ The same :class:`AnswerBundle` payload reaches all four surfaces:
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
 from typing import cast
 from uuid import UUID
 
+from corpus_kb.ask.bundle import AnswerBundle
+from corpus_kb.ask.extractive import (
+    ANSWER_MODE_EXTRACTIVE,
+    ANSWER_MODE_NONE,
+    extractive_answer,
+)
 from corpus_kb.ask.steps import (
     SearchHandler,
     abstain,
@@ -36,6 +43,7 @@ from corpus_kb.ask.steps import (
     verify_claims,
     verify_with_span,
 )
+from corpus_kb.contracts.handoff import build_handoff
 from corpus_kb.contracts.model import DEFAULT_TENANT_ID
 from corpus_kb.research.notebook import cite_sentences
 
@@ -81,42 +89,6 @@ __all__ = [
     "verify_claims",
     "verify_with_span",
 ]
-
-
-@dataclass(frozen=True)
-class AnswerBundle:
-    """The ask operation's outcome, serialized identically on every surface."""
-
-    status: str
-    answer: str
-    sentences: list[dict[str, object]]
-    sources: list[dict[str, object]]
-    verify: dict[str, object]
-    model: str
-    note: str | None
-    degraded_excluded: dict[str, object]
-    # Issue #136: the multi-query rewrites actually used (the honest
-    # receipt that fusion ran). Emitted under ``result`` only when set, so
-    # the flag-off ask payload shape is unchanged.
-    query_rewrites: list[str] | None = None
-
-    def to_payload(self) -> dict[str, object]:
-        """The uniform envelope: ``{status, result, degraded_excluded}``."""
-        result: dict[str, object] = {
-            "answer": self.answer,
-            "sentences": [dict(sentence) for sentence in self.sentences],
-            "sources": [dict(source) for source in self.sources],
-            "verify": dict(self.verify),
-            "model": self.model,
-            "note": self.note,
-        }
-        if self.query_rewrites:
-            result["query_rewrites"] = list(self.query_rewrites)
-        return {
-            "status": self.status,
-            "result": result,
-            "degraded_excluded": dict(self.degraded_excluded),
-        }
 
 
 def model_name(llm: object) -> str:
@@ -202,35 +174,44 @@ async def compose_answer(
         return AnswerBundle(
             STATUS_EMPTY, "", [], sources, abstain(), model, NO_EVIDENCE, degraded, rewrites
         )
+
+    def _degraded(note: str) -> AnswerBundle:
+        """Generation died: ship the evidence plus its deterministic extract.
+
+        W10: the handoff rides the dead-seam note only (the model never
+        answered). A citable-sentence degrade means the model answered,
+        so that path carries no handoff.
+        """
+        extract = extractive_answer(sources)
+        mode = ANSWER_MODE_EXTRACTIVE if extract else ANSWER_MODE_NONE
+        handoff = (
+            build_handoff("ask", note, sources, "verify_answer")
+            if note == GENERATION_UNAVAILABLE
+            else None
+        )
+        return AnswerBundle(
+            STATUS_DEGRADED,
+            extract,
+            [],
+            sources,
+            abstain(),
+            model,
+            note,
+            degraded,
+            rewrites,
+            mode,
+            handoff=handoff,
+        )
+
     with span(SPAN_ASK_GENERATE) as current:
         text, gen_model, failed = await _generate(llm, question, sources)
         current.set_attribute(ATTR_MODEL, gen_model)
     model = gen_model or model
     if failed:
-        return AnswerBundle(
-            STATUS_DEGRADED,
-            "",
-            [],
-            sources,
-            abstain(),
-            model,
-            GENERATION_UNAVAILABLE,
-            degraded,
-            rewrites,
-        )
+        return _degraded(GENERATION_UNAVAILABLE)
     sentences = cite_sentences(text, len(sources))
     if not sentences:
-        return AnswerBundle(
-            STATUS_DEGRADED,
-            "",
-            [],
-            sources,
-            abstain(),
-            model,
-            NO_CITABLE_SENTENCES,
-            degraded,
-            rewrites,
-        )
+        return _degraded(NO_CITABLE_SENTENCES)
     answer = " ".join(str(sentence["text"]) for sentence in sentences)
     verify = await verify_with_span(judge, answer, sources)
     return AnswerBundle(

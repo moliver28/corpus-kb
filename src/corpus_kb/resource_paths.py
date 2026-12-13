@@ -26,6 +26,7 @@ from pathlib import Path
 
 DEFAULT_ONTOLOGY_PATH = "config/ontology.yaml"
 DEFAULT_TEMPLATES_DIR = "config/claim_templates"
+DEFAULT_SENTIMENT_LEXICON_PATH = "config/sentiment_lexicon.yaml"
 
 
 def cwd_default(default: str) -> Path | None:
@@ -85,11 +86,34 @@ def resolve_templates_dir(config_value: object) -> Path:
     return packaged_path("config", "claim_templates")
 
 
+def resolve_sentiment_lexicon_path(config_value: object) -> Path | None:
+    """The sentiment-lexicon ladder: explicit config path, cwd default, packaged.
+
+    ``analysis.sentiment.lexicon_path`` set to anything but the shipped
+    default string names that exact file; a missing file stays a loud
+    error. ``None`` stays ``None`` (the screen tool then answers
+    honestly that it has no lexicon). The shipped default resolves
+    under the working directory when present, else to the packaged
+    copy (issue #534 D1) — a wheel run outside a checkout keeps the
+    lexicon instead of answering ``unavailable``.
+    """
+    if config_value is None:
+        return None
+    if isinstance(config_value, str) and config_value != DEFAULT_SENTIMENT_LEXICON_PATH:
+        return Path(config_value)
+    override = cwd_default(DEFAULT_SENTIMENT_LEXICON_PATH)
+    if override is not None:
+        return override
+    return packaged_path("config", "sentiment_lexicon.yaml")
+
+
 __all__ = [
     "DEFAULT_ONTOLOGY_PATH",
+    "DEFAULT_SENTIMENT_LEXICON_PATH",
     "DEFAULT_TEMPLATES_DIR",
     "cwd_default",
     "packaged_path",
     "resolve_ontology_path",
+    "resolve_sentiment_lexicon_path",
     "resolve_templates_dir",
 ]

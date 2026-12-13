@@ -28,6 +28,7 @@ The rest of this page is the manual path from a clone.
 ## Contents
 
 - [The fast path: pipx](#the-fast-path-pipx)
+- [The uv path](#the-uv-path)
 - [Two database paths: 5433 (compose) vs 5432 (native)](#two-database-paths-5433-compose-vs-5432-native)
 - [No Docker? The DuckDB path](#no-docker-the-duckdb-path)
 - [Prerequisites](#prerequisites)
@@ -45,6 +46,24 @@ The rest of this page is the manual path from a clone.
 - [Next steps](#next-steps)
 
 All commands assume you are at the repo root.
+
+## The uv path
+
+[uv](https://docs.astral.sh/uv/) can drive the clone path instead of pip. Two snags hit uv users:
+
+- uv may pick a Python that torch cannot install on. Pin 3.12 first: `uv python pin 3.12`.
+- A `uv venv` carries no `pip` module. `corpus-kb setup` used to stop there. It now falls back to `uv pip install --python <venv python>`.
+
+The uv recipe:
+
+```bash
+uv python pin 3.12
+uv sync --extra duckdb
+source .venv/bin/activate  # on Windows: .venv\Scripts\activate
+corpus-kb setup --backend duckdb
+```
+
+`uv sync` builds `.venv` and installs corpus-kb with the DuckDB engine. Run setup from that venv. See the DuckDB quickstart in [STORAGE-BACKENDS.md](STORAGE-BACKENDS.md).
 
 ## Two database paths: 5433 (compose) vs 5432 (native)
 
@@ -401,7 +420,9 @@ amd64 NAS (Synology Container Manager, DSM 7.2+) or any Docker host. You
 need the repo checked out on the build machine. The build compiles the
 app image from source, so no Python install is needed on the host. You
 do need Node 24 and pnpm once, because the image embeds the built
-browser app. Build it before the first image build:
+browser app. Get Node from [nodejs.org](https://nodejs.org/en/download)
+and pnpm with `npm install -g pnpm`. Build it before the first image
+build:
 
 ```bash
 pnpm -C ui_src install

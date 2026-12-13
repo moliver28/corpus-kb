@@ -35,39 +35,32 @@ def _registry_with(slug: str, port: int = 8010, backend: str = "postgres") -> di
     return registry
 
 
-def test_use_mark_written_and_aged() -> None:
-    assert study_server.last_used_age("alpha") is None
-    study_server.note_use("alpha")
-    age = study_server.last_used_age("alpha")
-    assert age is not None and age < 5
+# The per-study idle-reaper (last_used_age, note_use, last_used_path,
+# reap_idle, IDLE_LIMIT_SECONDS) is gone with the per-study design: one
+# master server stays up for every project. Its three tests are deleted,
+# not rewritten. Their subjects no longer exist.
 
 
-def test_reaper_stops_idle_and_never_current(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_ensure_running_starts_and_saves(monkeypatch: pytest.MonkeyPatch) -> None:
     registry = _registry_with("alpha")
-    study_registry.register_study(registry, "beta", "postgresql://x/beta", 8011, "postgres")
-    study_registry.register_study(registry, "gamma", "postgresql://x/gamma", 8012, "postgres")
-    old = time.time() - (study_server.IDLE_LIMIT_SECONDS + 60)
-    study_server.note_use("beta")
-    os.utime(study_server.last_used_path("beta"), (old, old))
-    study_server.note_use("gamma")  # fresh
-    stopped: list[str] = []
-    monkeypatch.setattr(
-        study_server, "stop_study", lambda slug, study, grace=30: stopped.append(slug) or True
-    )
-    result = study_server.reap_idle(registry, current_slug="alpha")
-    assert result == ["beta"]
-    assert stopped == ["beta"]
+    # Master model: the row is a view over the master row; the started
+    # pid and the port land there and the registry saves it.
+    study = study_registry.study_view(registry, "alpha")
+    study["pid"] = None
+    monkeypatch.setattr(study_registry, "port_free", lambda port: True)
+    calls: dict = {}
 
+    def fake_start(cli, slug, row, wait=None):
+        calls.update(cli=cli, slug=slug, port=row["port"])
+        return 4242
 
-def test_reaper_skips_never_used_and_dead_rows(monkeypatch: pytest.MonkeyPatch) -> None:
-    registry = _registry_with("alpha")
-    study_registry.register_study(registry, "beta", "postgresql://x/beta", 8011, "postgres")
-    stopped: list[str] = []
-    monkeypatch.setattr(
-        study_server, "stop_study", lambda slug, study, grace=30: stopped.append(slug) or True
-    )
-    assert study_server.reap_idle(registry, current_slug="alpha") == []
-    assert stopped == []
+    monkeypatch.setattr(study_server, "start", fake_start)
+    monkeypatch.setattr(study_registry, "save_registry", lambda reg: calls.update(saved=True))
+    out = study_server.ensure_running("corpus-kb", registry, "alpha", study)
+    assert out["pid"] == 4242
+    assert calls["cli"] == "corpus-kb" and calls["slug"] == "alpha" and calls["port"] == 8010
+    assert calls["saved"] is True
+    assert registry["master"]["pid"] == 4242
 
 
 def test_wait_healthy_true_when_probe_answers() -> None:
@@ -84,9 +77,7 @@ def test_wait_healthy_fails_fast_when_process_exits() -> None:
 
 
 def test_wait_healthy_times_out() -> None:
-    ok = study_server.wait_healthy(
-        8010, None, 0, sleep=lambda s: None, probe_fn=lambda p: False
-    )
+    ok = study_server.wait_healthy(8010, None, 0, sleep=lambda s: None, probe_fn=lambda p: False)
     assert ok is False
 
 
@@ -123,28 +114,11 @@ def test_ensure_running_reuses_healthy_server(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(study_server, "pid_alive", lambda pid: True)
     monkeypatch.setattr(study_server, "probe", lambda port, timeout=5.0: True)
     monkeypatch.setattr(
-        study_registry, "save_registry",
+        study_registry,
+        "save_registry",
         lambda reg: (_ for _ in ()).throw(AssertionError("no save expected")),
     )
     assert study_server.ensure_running("corpus-kb", registry, "alpha", study) is study
-
-
-def test_ensure_running_starts_and_saves(monkeypatch: pytest.MonkeyPatch) -> None:
-    registry = _registry_with("alpha")
-    study = registry["studies"]["alpha"]
-    study["pid"] = None
-    calls: dict = {}
-
-    def fake_start(cli, slug, row, wait=None):
-        calls.update(cli=cli, slug=slug, port=row["port"])
-        return 4242
-
-    monkeypatch.setattr(study_server, "start", fake_start)
-    monkeypatch.setattr(study_registry, "save_registry", lambda reg: calls.update(saved=True))
-    out = study_server.ensure_running("corpus-kb", registry, "alpha", study)
-    assert out["pid"] == 4242
-    assert calls["cli"] == "corpus-kb" and calls["slug"] == "alpha" and calls["port"] == 8010
-    assert calls["saved"] is True
 
 
 def test_ensure_running_moves_off_a_busy_port(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -166,7 +140,7 @@ def test_ensure_running_moves_off_a_busy_port(monkeypatch: pytest.MonkeyPatch) -
 
 def test_start_builds_detached_command_with_study_env(monkeypatch: pytest.MonkeyPatch) -> None:
     registry = _registry_with("alpha")
-    study = registry["studies"]["alpha"]
+    study = study_registry.study_view(registry, "alpha")
     seen: dict = {}
 
     class FakeProcess:
@@ -178,33 +152,33 @@ def test_start_builds_detached_command_with_study_env(monkeypatch: pytest.Monkey
 
     monkeypatch.setattr(subprocess, "Popen", fake_popen)
     monkeypatch.setattr(study_server, "wait_healthy", lambda port, pid, timeout, **kw: True)
+    monkeypatch.setattr(study_server, "_windows_listener_pid", lambda port: None)
     pid = study_server.start("corpus-kb", "alpha", study, wait=1)
     assert pid == 4242
     assert seen["command"][:5] == ["corpus-kb", "start", "--transport", "http", "--port"]
     assert "--no-ui" in seen["command"] and "8010" in seen["command"]
+    # One master socket and one master log, whatever project asked.
     assert seen["env"]["CORPUS_KB_DATABASE_URL"] == "postgresql://x/alpha"
     assert seen["env"]["CORPUS_KB_DATABASE_BACKEND"] == "postgres"
-    assert seen["env"]["CORPUS_KB_SOCKET_PATH"].endswith("alpha.sock")
-    log = study_server.logs_dir() / "alpha.log"
+    assert seen["env"]["CORPUS_KB_SOCKET_PATH"].endswith("master.sock")
+    log = study_server.logs_dir() / "master.log"
     assert log.parent.name == "logs"
 
 
 def test_start_error_names_log_path(monkeypatch: pytest.MonkeyPatch) -> None:
     registry = _registry_with("alpha")
-    study = registry["studies"]["alpha"]
+    study = study_registry.study_view(registry, "alpha")
 
     class FakeProcess:
         pid = 4242
 
-    monkeypatch.setattr(
-        subprocess, "Popen", lambda *a, **kw: FakeProcess()
-    )
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: FakeProcess())
     monkeypatch.setattr(study_server, "wait_healthy", lambda port, pid, timeout, **kw: False)
     monkeypatch.setattr(study_server, "pid_alive", lambda pid: False)
     monkeypatch.setattr(study_registry, "port_free", lambda port: True)
     with pytest.raises(study_server.ServerError) as excinfo:
         study_server.start("corpus-kb", "alpha", study, wait=1)
-    assert "alpha.log" in str(excinfo.value)
+    assert "master.log" in str(excinfo.value)
 
 
 def test_start_error_says_port_busy_on_a_collision(
@@ -216,7 +190,7 @@ def test_start_error_says_port_busy_on_a_collision(
     start names the port in plain words beside the log path.
     """
     registry = _registry_with("alpha")
-    study = registry["studies"]["alpha"]
+    study = study_registry.study_view(registry, "alpha")
 
     class FakeProcess:
         pid = 4242
@@ -230,4 +204,70 @@ def test_start_error_says_port_busy_on_a_collision(
     message = str(excinfo.value)
     assert "The port 8010 is busy." in message
     assert "Another process holds it." in message
-    assert "alpha.log" in message
+    assert "master.log" in message
+
+
+# ---------------------------------------------------------------------------
+# The recorded pid names the real server, not the pip shim (#638 F5)
+# ---------------------------------------------------------------------------
+
+
+def test_parse_netstat_listener_picks_the_listening_pid() -> None:
+    """The parser reads the LISTENING row for the port, nothing else."""
+    text = "\n".join(
+        [
+            "  TCP    127.0.0.1:8011         0.0.0.0:0              LISTENING       14796",
+            "  TCP    127.0.0.1:8011         127.0.0.1:51000        ESTABLISHED     999",
+            "  TCP    127.0.0.1:9010         0.0.0.0:0              LISTENING       19892",
+        ]
+    )
+    assert study_server._parse_netstat_listener(text, 8011) == 14796
+    assert study_server._parse_netstat_listener(text, 59999) is None
+
+
+def test_windows_listener_pid_names_the_test_process(monkeypatch: pytest.MonkeyPatch) -> None:
+    """On Windows the helper names the pid that bound the port."""
+    if os.name != "nt":
+        pytest.skip("Windows-only: POSIX venv scripts exec, so the pid never splits.")
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        sock.listen(1)
+        port = sock.getsockname()[1]
+        assert study_server._windows_listener_pid(port) == os.getpid()
+
+
+def test_start_records_the_listener_pid_on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The registry pid must be the DuckDB lock holder, not the pip shim (#638 F5).
+
+    The pip ``corpus-kb.exe`` shim stays resident and spawns the python
+    child that binds the port, so ``Popen.pid`` names the wrong process:
+    the lock-note match and ``stop`` would both miss.
+    """
+    registry = _registry_with("alpha")
+    study = registry["studies"]["alpha"]
+
+    class FakeProcess:
+        pid = 4242
+
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: FakeProcess())
+    monkeypatch.setattr(study_server, "wait_healthy", lambda port, pid, timeout, **kw: True)
+    monkeypatch.setattr(study_server, "_windows_listener_pid", lambda port: 14796)
+    monkeypatch.setattr(study_server, "_IS_NT", True)
+    assert study_server.start("corpus-kb", "alpha", study, wait=1) == 14796
+
+
+def test_start_keeps_the_spawned_pid_outside_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    """POSIX venv scripts exec, so the spawned pid stays the server pid."""
+    registry = _registry_with("alpha")
+    study = registry["studies"]["alpha"]
+
+    class FakeProcess:
+        pid = 4242
+
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: FakeProcess())
+    monkeypatch.setattr(study_server, "wait_healthy", lambda port, pid, timeout, **kw: True)
+    monkeypatch.setattr(study_server, "_windows_listener_pid", lambda port: 14796)
+    monkeypatch.setattr(study_server, "_IS_NT", False)
+    assert study_server.start("corpus-kb", "alpha", study, wait=1) == 4242

@@ -152,4 +152,8 @@ async def verify_answer(
         )
         handler = QueryHandler(pg_pool, judge=judge, config=cfg)
         result = await handler.handle_verify_answer(verified)
-        return attach_trace_id({"status": "success", "result": result.model_dump(mode="json")})
+        # exclude_none: the W10 handoff rides the dead-judge path only,
+        # so the success and honest-abstain shapes stay byte-identical.
+        return attach_trace_id(
+            {"status": "success", "result": result.model_dump(mode="json", exclude_none=True)}
+        )

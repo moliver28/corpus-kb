@@ -46,6 +46,12 @@ async def scan_statements(
 ) -> list[CascadeVerdict]:
     """Run the cascade over live statements (superseded rows excluded).
 
+    Live-set policy (#635): superseded rows are EXCLUDED here in Python
+    (line after this docstring) — a reader that hands the cascade raw
+    rows keeps its own supersede state, and the cascade still never
+    pairs a retired claim. Pinned by
+    ``tests/test_statements_liveset_policy.py``.
+
     ``nli`` is an async callable ``(a_text, b_text) -> str | None`` (Gate
     C). When absent, Gate B conflicts stand as-is and Gate C candidates
     stay ``uncertain``.

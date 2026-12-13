@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import importlib
 import inspect
-import json
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -42,6 +41,7 @@ if TYPE_CHECKING:
 from corpus_kb.errors import DependencyMissingError
 from corpus_kb.storage.gateway import Row
 from corpus_kb.storage.tenant_conn import tenant_connection
+from corpus_kb.utils.vector_parse import read_vector_doubles
 
 from .settings import AUTO_MIN_TOPIC_SIZE, UMAP_RANDOM_STATE, TopicsSettings
 
@@ -267,7 +267,9 @@ def _stored_chunk(row: Row) -> StoredChunk:
     return StoredChunk(
         chunk_id=str(row["chunk_id"]),
         text=str(row["text"]),
-        vector=_parse_halfvec_text(str(row["embedding"])),
+        # Postgres hands over halfvec text; DuckDB hands over the FLOAT[]
+        # list itself — the shared reader takes both shapes.
+        vector=read_vector_doubles(row["embedding"]),
         doc_id=str(row["doc_id"]),
         document_date=_as_datetime(row["document_date"]),
         source_timestamp=_as_datetime(row["source_timestamp"]),
@@ -279,12 +281,9 @@ def _as_datetime(value: object) -> datetime | None:
     return value if isinstance(value, datetime) else None
 
 
-def _parse_halfvec_text(raw: str) -> list[float]:
-    """pgvector text form ``[0.1,0.2,...]`` is valid JSON."""
-    parsed: object = json.loads(raw)
-    if not isinstance(parsed, list):
-        return []
-    return [float(value) for value in parsed]
+def _parse_halfvec_text(raw: object) -> list[float]:
+    """Parse one stored embedding to doubles (the shared C-level reader)."""
+    return read_vector_doubles(raw)
 
 
 def build_topics(

@@ -88,6 +88,7 @@ class TranscriptStrategy:
         if parsed.parse_quality != "verified":
             warnings.append(f"parse_quality={parsed.parse_quality}")
         map_roles(parsed.turns)
+        _apply_roles_sidecar(parsed, profile)
         exchanges = link_exchanges(parsed.turns)
         positioned = positioned_chunks(parsed.turns, exchanges, starts, warnings, profile.config)
         positioned.sort(key=lambda item: item[0])
@@ -111,6 +112,24 @@ class TranscriptStrategy:
             if path.exists():
                 return parse_transcript(path)
         return parse_transcript_text(raw, detect_format(Path(profile.path)))
+
+
+def _apply_roles_sidecar(parsed: ParsedTranscript, profile: SourceProfile) -> None:
+    """Apply a ``speaker,role`` sidecar CSV after map_roles (issue #733)."""
+    if not profile.is_file:
+        return
+    path = Path(profile.path)
+    sidecar = path.with_name(f"{path.stem}.roles.csv")
+    if not sidecar.exists():
+        return
+    roles: dict[str, str] = {}
+    with sidecar.open(encoding="utf-8", errors="replace") as handle:
+        for row in csv.reader(handle):
+            if len(row) >= 2 and row[0].strip() and row[1].strip().lower() != "role":
+                roles[row[0].strip()] = row[1].strip()
+    for turn in parsed.turns:
+        if turn.speaker in roles:
+            turn.role = roles[turn.speaker]
 
 
 def _head_speakers(head: str) -> list[str]:

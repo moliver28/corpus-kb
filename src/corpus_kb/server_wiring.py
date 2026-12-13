@@ -397,8 +397,8 @@ async def run_all(services: dict[str, Any]) -> None:
     """Run the servers until stopped; projections and HTTP share one loop."""
     import uvicorn
 
+    from corpus_kb.recovery import start_recovery, stop_recovery
     from corpus_kb.server_port import coerce_server_port
-    from corpus_kb.warm_pass import start_warm_pass, stop_warm_pass
 
     http_app = services["http_app"]
     socket_server = services["socket_server"]
@@ -419,7 +419,7 @@ async def run_all(services: dict[str, Any]) -> None:
     default_tenant = UUID(DEFAULT_TENANT_ID)
     projection_task = asyncio.create_task(embed_projection.run(default_tenant, event_reader))
     docs_projection_task = asyncio.create_task(docs_projection.run(default_tenant, event_reader))
-    warm_task = start_warm_pass(config)  # F5(i): one bounded background pass, once
+    warm_task = start_recovery(config, services["pool"] or services.get("gateway"))  # F5(i)+#655
 
     # Browser auto-open (UX Wave 3): only when the [ui] extra mounted and CORPUS_KB_UI_OPEN != "0".
     from corpus_kb.ui.browser_open import schedule_browser_open
@@ -449,7 +449,7 @@ async def run_all(services: dict[str, Any]) -> None:
             browser_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await browser_task
-        await asyncio.gather(socket_server.stop(), stop_warm_pass(warm_task))
+        await asyncio.gather(socket_server.stop(), stop_recovery(warm_task))
         projection_task.cancel()
         docs_projection_task.cancel()
         await _await_cancelled(projection_task, docs_projection_task)

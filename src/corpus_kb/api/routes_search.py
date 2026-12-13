@@ -22,7 +22,6 @@ from corpus_kb.domain.models import (
     RoutedQuery,
     SearchContextQuery,
     SearchQuery,
-    SearchSimilarQuery,
     SQLQuery,
     VerifyAnswerQuery,
 )
@@ -54,26 +53,66 @@ async def search(request: Request) -> JSONResponse:
 
 @route_errors
 async def search_similar(request: Request) -> JSONResponse:
-    """POST /api/search/similar — find chunks similar to a given chunk."""
-    from corpus_kb.handlers.query_handler import get_query_handler
+    """POST /api/search/similar — find chunks similar to a given chunk.
+
+    Thin adapter (zero-drift law 1): the ONE tool layer
+    (``tools.search_tools.search_similar``) owns the envelope, so the
+    honest seed-vector abstain reaches every surface identically.
+    """
+    from corpus_kb.api.research_http import research_pool
+    from corpus_kb.tools.search_tools import search_similar as search_similar_tool
 
     body = await parse_body(request)
-    query = SearchSimilarQuery(
-        tenant_id=UUID(body.get("tenant_id", DEFAULT_TENANT_ID)),
-        chunk_id=UUID(body["chunk_id"]),
+    result = await search_similar_tool(
+        await research_pool(),
+        body["chunk_id"],
+        tenant_id=body.get("tenant_id", DEFAULT_TENANT_ID),
         k=opt_int(body.get("k"), 10, name="k"),
     )
-    handler = get_query_handler()
-    results = await handler.handle_search_similar(query)
-    return JSONResponse(
-        {"status": "success", "result": [r.model_dump(mode="json") for r in results]}
+    return JSONResponse(result)
+
+
+@route_errors
+async def lexical_similar(request: Request) -> JSONResponse:
+    """POST /api/search/lexical-similar — word-overlap neighbors, no vectors."""
+    from corpus_kb.api.research_http import research_pool
+    from corpus_kb.tools.lexical_similar_tools import lexical_similar as tool
+
+    body = await parse_body(request)
+    result = await tool(
+        await research_pool(),
+        body["chunk_id"],
+        tenant_id=body.get("tenant_id", DEFAULT_TENANT_ID),
+        k=opt_int(body.get("k"), 10, name="k"),
     )
+    return JSONResponse(result)
+
+
+@route_errors
+async def lexical_duplicates(request: Request) -> JSONResponse:
+    """POST /api/search/lexical-duplicates — near-duplicate chunks, no vectors."""
+    from corpus_kb.api.research_http import research_pool
+    from corpus_kb.tools.lexical_similar_tools import lexical_duplicates as tool
+
+    body = await parse_body(request)
+    result = await tool(
+        await research_pool(),
+        tenant_id=body.get("tenant_id", DEFAULT_TENANT_ID),
+        k=opt_int(body.get("k"), 10, name="k"),
+    )
+    return JSONResponse(result)
 
 
 @route_errors
 async def search_context(request: Request) -> JSONResponse:
-    """POST /api/search/context — search with surrounding context chunks."""
+    """POST /api/search/context — search with surrounding context chunks.
+
+    W8-3: the envelope (never the rows) carries the degraded record; the
+    payload builder is the tool layer's ``context_payload`` (Law 1), so
+    every surface serializes the declared key-set identically.
+    """
     from corpus_kb.handlers.query_handler import get_query_handler
+    from corpus_kb.tools.search_tools import context_payload
 
     body = await parse_body(request)
     query = SearchContextQuery(
@@ -83,10 +122,8 @@ async def search_context(request: Request) -> JSONResponse:
         context_chunks=opt_int(body.get("context_chunks"), 2, name="context_chunks"),
     )
     handler = get_query_handler()
-    results = await handler.handle_search_context(query)
-    return JSONResponse(
-        {"status": "success", "result": [r.model_dump(mode="json") for r in results]}
-    )
+    envelope = await handler.handle_search_context_with_meta(query)
+    return JSONResponse(context_payload(envelope))
 
 
 @route_errors
@@ -102,8 +139,12 @@ async def verify(request: Request) -> JSONResponse:
     # matches the MCP leg's key-set exactly.
     with span(SPAN_VERIFY_ANSWER):
         result = await get_query_handler().handle_verify_answer(query)
+        # exclude_none: the W10 handoff rides the dead-judge path only,
+        # so the success and honest-abstain shapes stay byte-identical.
         return JSONResponse(
-            attach_trace_id({"status": "success", "result": result.model_dump(mode="json")})
+            attach_trace_id(
+                {"status": "success", "result": result.model_dump(mode="json", exclude_none=True)}
+            )
         )
 
 

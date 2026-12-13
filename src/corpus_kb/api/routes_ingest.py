@@ -1,14 +1,9 @@
 """Ingest route family (zero-drift split of api/http.py).
-
-POST /api/ingest/file, /api/ingest/text, /api/ingest/directory, /api/ingest/url
-POST /api/ingest/upload                       (UI SPA Task 5a, multipart)
-GET  /api/ingest/status
-POST /api/ingest/reembed
-
-Thin adapters: parse JSON, call the shared tool/handler layer, return
-JSONResponse. Every route runs through ``@route_errors`` (api._body) —
-ONE error path. Handler imports stay inside the route bodies so tests can
-monkeypatch the handler-module singletons.
+POST /api/ingest/{file,text,directory,url}, /api/ingest/upload (multipart),
+GET /api/ingest/status, POST /api/ingest/reembed. Thin adapters: parse JSON,
+call the shared tool layer, return JSONResponse. Every route runs through
+``@route_errors`` (api._body) — ONE error path. Handler imports stay inside
+the route bodies so tests can monkeypatch the singletons.
 """
 
 from __future__ import annotations
@@ -40,11 +35,9 @@ from corpus_kb.tools.ingest_upload_tools import BYTES_PER_MB
 
 
 def _counting_receive(receive: Receive, max_mb: int) -> Receive:
-    """Wrap one receive channel; abort the body read past the size cap.
-
-    Every body chunk is counted as it arrives, so a chunked or
-    lying-header client hits the typed 413 DURING form parsing — before
-    the parser can spool an unbounded body to a temp file.
+    """Wrap one receive; a lying-header client hits the typed 413 mid-parse.
+    The counter runs DURING form parsing, so the parser can never spool an
+    unbounded body to a temp file first.
     """
     cap_bytes = max_mb * BYTES_PER_MB
     received = 0
@@ -63,7 +56,6 @@ def _counting_receive(receive: Receive, max_mb: int) -> Receive:
 
 def _declared_content_length(request: Request) -> int | None:
     """The declared body size; junk or duplicated headers are a typed 400.
-
     A missing header is fine (chunked upload). Anything unparsable is a
     client fault, so it maps to validation_error — never a bare 500.
     """
@@ -81,9 +73,14 @@ def _declared_content_length(request: Request) -> int | None:
 @route_errors
 async def ingest_file(request: Request) -> JSONResponse:
     """POST /api/ingest/file — ingest a file from disk."""
+    from corpus_kb.api.research_http import research_pool
     from corpus_kb.handlers.command_handler import get_command_handler
 
     body = await parse_body(request)
+    if not opt_bool(body.get("wait"), True):
+        from corpus_kb.api._ingest_async import async_ingest_file
+
+        return JSONResponse(await async_ingest_file(body, await research_pool()))
     cmd = IngestFileCommand(
         tenant_id=UUID(body.get("tenant_id", DEFAULT_TENANT_ID)),
         file_path=body["file_path"],
@@ -99,9 +96,15 @@ async def ingest_file(request: Request) -> JSONResponse:
 @route_errors
 async def ingest_text(request: Request) -> JSONResponse:
     """POST /api/ingest/text — ingest raw text."""
+    from corpus_kb.api.research_http import research_pool
     from corpus_kb.handlers.command_handler import get_command_handler
 
     body = await parse_body(request)
+    if not opt_bool(body.get("wait"), True):
+        # Async run (issue #716): see _ingest_async (audit stays on wait).
+        from corpus_kb.api._ingest_async import async_ingest_text
+
+        return JSONResponse(await async_ingest_text(body, await research_pool()))
     cmd = IngestTextCommand(
         tenant_id=UUID(body.get("tenant_id", DEFAULT_TENANT_ID)),
         text=body["text"],
@@ -116,10 +119,15 @@ async def ingest_text(request: Request) -> JSONResponse:
 
 @route_errors
 async def ingest_directory(request: Request) -> JSONResponse:
-    """POST /api/ingest/directory — ingest all files in a directory."""
+    """POST /api/ingest/directory — ingest all files in one walk."""
+    from corpus_kb.api.research_http import research_pool
     from corpus_kb.handlers.command_handler import get_command_handler
 
     body = await parse_body(request)
+    if not opt_bool(body.get("wait"), True):
+        from corpus_kb.api._ingest_async import async_ingest_directory
+
+        return JSONResponse(await async_ingest_directory(body, await research_pool()))
     cmd = IngestDirectoryCommand(
         tenant_id=UUID(body.get("tenant_id", DEFAULT_TENANT_ID)),
         directory_path=body["directory_path"],
@@ -146,13 +154,14 @@ async def ingest_url_route(request: Request) -> JSONResponse:
         source_type=body.get("source_type"),
         validate=opt_str(body.get("validate")),
         visibility=body.get("visibility"),
+        wait=opt_bool(body.get("wait"), True),
     )
     return JSONResponse(result)
 
 
 @route_errors
 async def ingest_upload_route(request: Request) -> JSONResponse:
-    """POST /api/ingest/upload — one multipart file through the standard pipeline."""
+    """POST /api/ingest/upload — one multipart file through the pipeline."""
     from corpus_kb.api.research_http import research_pool
     from corpus_kb.tools.ingest_upload_tools import (
         enforce_request_caps,
@@ -163,9 +172,9 @@ async def ingest_upload_route(request: Request) -> JSONResponse:
 
     require_multipart_support()
     max_mb = upload_cap_mb(None)
-    # The Content-Length check is only the fast path. The wrapped receive
-    # below counts every byte DURING form parsing, so a chunked or lying
-    # header cannot spool an unbounded body to disk before the 413.
+    # The Content-Length check is only the fast path; the wrapped receive
+    # counts every byte DURING form parsing, so a chunked or lying header
+    # cannot spool an unbounded body to disk before the 413.
     raw_length = _declared_content_length(request)
     enforce_request_caps(
         request.headers.get("content-type"),
@@ -237,7 +246,5 @@ async def ingest_reembed_route(request: Request) -> JSONResponse:
         limit=opt_int(body.get("limit"), None, name="limit"),
         doc_id=body.get("doc_id"),
     )
-    # Same contract as ingest-status: a pre-migration database is 503,
-    # never a silent 200.
-    status_code = 503 if result.get("status") == "unavailable" else 200
-    return JSONResponse(result, status_code=status_code)
+    # Same contract as ingest-status: a pre-migration database is 503.
+    return JSONResponse(result, status_code=503 if result.get("status") == "unavailable" else 200)

@@ -35,6 +35,7 @@ from ..analysis.question_intent import QuestionIntent
 from ..analysis.question_router import RouteResult
 from .analysis_route_next import attach_next_methods
 from .analysis_route_suggestions import attach_suggestions
+from .analysis_route_swap import _SWAP_WHY, effective_record, run_hint
 
 __all__ = ["build_envelope", "build_override_envelope", "record_for"]
 
@@ -66,28 +67,42 @@ def _matched_phrase(question: str, record: MethodRecord) -> str | None:
     return None
 
 
-def _row(record: MethodRecord, why: str) -> dict[str, object]:
+def _row(record: MethodRecord, why: str, question: str = "") -> dict[str, object]:
     """One ranked row: id, name, why, and the run hint."""
     return {
         "method_id": record.id,
         "name": record.name,
         "why": why,
-        "run_hint": {"op": record.op, "params": {}},
+        "run_hint": run_hint(record, question),
     }
 
 
-def _ranked_rows(question: str, ranked: list[MethodRecommendation]) -> list[dict[str, object]]:
+def _ranked_rows(
+    question: str, ranked: list[MethodRecommendation], register: MethodRegister, degraded: bool
+) -> list[dict[str, object]]:
     """Ranked rows: the top row carries the matched phrase, the rest the
     rubric's ``rank_reason``. With no phrase hit (the fallback pool), the
-    top why is the rubric reason too — a name is never a reason."""
+    top why is the rubric reason too — a name is never a reason.
+
+    A degraded run swaps the pinned vector-dependent rows to their
+    working lexical sibling; the swap's why names the swap, and a row
+    the swap would duplicate is dropped (first occurrence wins).
+    """
     rows: list[dict[str, object]] = []
+    seen: set[str] = set()
     for index, record in enumerate(ranked):
-        if index == 0:
+        effective, swapped = effective_record(register, record, degraded)
+        if effective.id in seen:
+            continue
+        seen.add(effective.id)
+        if swapped:
+            rows.append(_row(effective, _SWAP_WHY.format(name=effective.name), question))
+        elif index == 0:
             matched = _matched_phrase(question, record)
             why = matched if matched is not None else record.rank_reason
-            rows.append(_row(record, why))
+            rows.append(_row(record, why, question))
         else:
-            rows.append(_row(record, record.rank_reason))
+            rows.append(_row(record, record.rank_reason, question))
     return rows
 
 
@@ -107,11 +122,16 @@ def build_envelope(
     question: str, register: MethodRegister, result: RouteResult
 ) -> dict[str, object]:
     """The shared envelope: stable key order, deterministic bytes."""
-    ranked = _ranked_rows(question, result.ranked)
-    chosen = (
+    ranked = _ranked_rows(question, result.ranked, register, result.degraded)
+    chosen_raw = (
         record_for(register, result.intent.method_id)
         if result.intent.method_id is not None
         else None
+    )
+    chosen, swapped = (
+        effective_record(register, chosen_raw, result.degraded)
+        if chosen_raw is not None
+        else (None, False)
     )
     if chosen is not None and all(row["method_id"] != chosen.id for row in ranked):
         # The capped rubric list dropped the score winner (the no-phrase-
@@ -123,10 +143,16 @@ def build_envelope(
         # rank_reason otherwise.
         matched = _matched_phrase(question, chosen)
         why = matched if matched is not None else _rubric_reason(register, chosen.id)
-        ranked.append(_row(chosen, why))
+        ranked.append(_row(chosen, why, question))
+    intent_envelope = result.intent.to_envelope()
+    if chosen is not None and swapped and intent_envelope.get("method_id") is not None:
+        # The hint serves the sibling, so the intent names the sibling
+        # too; ``ranked_method_ids`` stays the router's own order (the
+        # audit of what was scored).
+        intent_envelope["method_id"] = chosen.id
     envelope: dict[str, object] = {
         "status": "degraded" if result.degraded else result.status,
-        "intent": result.intent.to_envelope(),
+        "intent": intent_envelope,
         "ranked": ranked,
     }
     if result.intent.status == "ambiguous":
@@ -154,8 +180,8 @@ def build_override_envelope(
     override record with the same rules as the automatic path.
     """
     rest = [rec for rec in result.ranked if rec.id != record.id][: _RANKED_CAP - 1]
-    rows = [_row(record, _OVERRIDE_WHY)]
-    rows.extend(_row(rec, rec.rank_reason) for rec in rest)
+    rows = [_row(record, _OVERRIDE_WHY, question)]
+    rows.extend(_row(rec, rec.rank_reason, question) for rec in rest)
     intent = _override_intent(result.intent, record)
     envelope: dict[str, object] = {
         "status": "resolved",

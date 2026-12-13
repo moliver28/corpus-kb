@@ -50,7 +50,9 @@ def _sender(cli: str, study: dict, inventory: dict) -> ingest_queue.Sender:
     base = study_server.base_url(study)
 
     def send(name: str, pairs: list[str]) -> dict:
-        return op_runner.run_op(cli, name, pairs, base, inventory=inventory)
+        return op_runner.run_op(
+            cli, name, pairs, base, inventory=inventory, project_id=study.get("project_id")
+        )
 
     return send
 

@@ -6,18 +6,15 @@ guaranteed-on-success envelope keys. The old SKIP set is gone: the parity
 gate runs every row (the offline stubs live in the gate's harness), and
 the inventory prints zero skipped operations.
 
-Guaranteed keys only (the envelopes.py rule): outcome-specific keys (the
-cycle's gate payload, the report's dynamic sections, promote's block
-reason) stay off the tuples when they are conditional.
-
-Long-running honesty: ``research_cycle`` and ``research_demo`` are
-SYNCHRONOUS long-running calls on http/mcp/socket, exactly like the CLI.
+Guaranteed keys only (the envelopes.py rule): conditional outcome keys stay
+off the tuples. Long-running honesty: ``research_cycle`` and
+``research_demo`` are SYNCHRONOUS long-running calls on http/mcp/socket.
 ``codebook_promote`` stays an EXPLICIT human act; no surface automates it.
 """
 
 from __future__ import annotations
 
-from corpus_kb.contracts.envelopes import TOKEN_KEYS, VALIDATION_KEYS
+from corpus_kb.contracts import envelopes
 from corpus_kb.contracts.model import (
     CLI,
     DEFAULT_TENANT_ID,
@@ -55,6 +52,8 @@ RESEARCH_OPERATIONS: tuple[Operation, ...] = (
             "source_type",
             "parse_quality",
             "file_sha256",
+            # W8-2: the degraded key family (count + reasons, link-embed health).
+            "degraded_excluded",
         ),
         surfaces=(
             SurfaceSpec(MCP, "research_ingest_transcript"),
@@ -62,8 +61,8 @@ RESEARCH_OPERATIONS: tuple[Operation, ...] = (
             SurfaceSpec(HTTP, "/api/research/ingest-transcript", "POST"),
             SurfaceSpec(SOCKET, "research_ingest_transcript"),
         ),
-        http_extra=VALIDATION_KEYS | TOKEN_KEYS,
-        socket_extra=VALIDATION_KEYS | TOKEN_KEYS,
+        http_extra=envelopes.VALIDATION_KEYS | envelopes.TOKEN_KEYS,
+        socket_extra=envelopes.VALIDATION_KEYS | envelopes.TOKEN_KEYS,
     ),
     Operation(
         name="research_ingest",
@@ -77,15 +76,15 @@ RESEARCH_OPERATIONS: tuple[Operation, ...] = (
             _TENANT,
             ParamSpec("force", default=False),
         ),
-        envelope_keys=("status", "files_found", "ingested", "skipped", "errors", "results"),
+        envelope_keys=envelopes.RESEARCH_INGEST_KEYS,
         surfaces=(
             SurfaceSpec(MCP, "research_ingest"),
             SurfaceSpec(CLI, "research ingest"),
             SurfaceSpec(HTTP, "/api/research/ingest", "POST"),
             SurfaceSpec(SOCKET, "research_ingest"),
         ),
-        http_extra=VALIDATION_KEYS | TOKEN_KEYS,
-        socket_extra=VALIDATION_KEYS | TOKEN_KEYS,
+        http_extra=envelopes.VALIDATION_KEYS | envelopes.TOKEN_KEYS,
+        socket_extra=envelopes.VALIDATION_KEYS | envelopes.TOKEN_KEYS,
     ),
     Operation(
         name="coding_run",
@@ -343,7 +342,7 @@ RESEARCH_OPERATIONS: tuple[Operation, ...] = (
             ParamSpec("halt_on"),
             _TENANT,
         ),
-        envelope_keys=("status", "exit_code", "gate", "checkpoint_kind", "resume_hint"),
+        envelope_keys=envelopes.RESEARCH_CYCLE_KEYS,
         surfaces=(
             SurfaceSpec(MCP, "research_cycle"),
             SurfaceSpec(CLI, "research cycle"),

@@ -17,8 +17,12 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import yaml
+
+if TYPE_CHECKING:
+    from corpus_kb.profiles.loader import IngestionProfile
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_PROFILES_DIR = REPO_ROOT / "profiles"
@@ -80,6 +84,7 @@ def _validate_one(path: Path, profiles_dir: Path, template_ids: set[str]) -> lis
     errors: list[str] = []
     errors.extend(_check_strategies(path.name, profile))
     errors.extend(_check_calibrate(path.name, profile, profiles_dir))
+    errors.extend(_check_coder(path.name, profile, profiles_dir))
     for template_id in profile.templates:
         if template_ids and template_id not in template_ids:
             errors.append(
@@ -115,6 +120,29 @@ def _check_calibrate(name: str, profile: object, profiles_dir: Path) -> list[str
     if not sample.exists():
         errors.append(f"{name}: calibrate.sample {spec.sample!r} not found under {profiles_dir}.")
     return errors
+
+
+def _check_coder(name: str, profile: IngestionProfile, profiles_dir: Path) -> list[str]:
+    """The coder prompt block: prompt_file must exist; the text must parse.
+
+    The resolution (inline text, or file read inside the profiles
+    directory) goes through the one loader, ``resolve_coder_template``;
+    a missing file, an unreadable file, or a broken Jinja2 text fails
+    the gate here and never waits for a run.
+    """
+    from corpus_kb.coding.prompt_templates import resolve_coder_template
+    from corpus_kb.errors import ValidationError
+
+    spec = profile.coder
+    if spec is None:
+        return []
+    if spec.prompt_file is not None and not (profiles_dir / spec.prompt_file).is_file():
+        return [f"{name}: coder.prompt_file {spec.prompt_file!r} not found under {profiles_dir}."]
+    try:
+        resolve_coder_template(profile, str(profiles_dir))
+    except ValidationError as exc:
+        return [f"{name}: {exc}"]
+    return []
 
 
 def _check_lock(path: Path, profiles_dir: Path) -> list[str]:

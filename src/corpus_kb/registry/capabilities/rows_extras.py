@@ -81,6 +81,8 @@ def _extra_row(extra_id: str) -> Row:
         required=required,
         hint=f'run: pip install "corpus-kb[{name}]" (or setup)',
         applies=_applies(extra_id),
+        ollama_class=None,
+        needs_vectors=None,
     )
 
 

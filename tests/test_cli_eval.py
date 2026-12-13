@@ -9,6 +9,7 @@ a database, Ollama, or deepeval.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -146,6 +147,70 @@ def test_run_human_output_shows_the_summary(
     assert "eval status: success" in result.output
     assert "recall@k=0.5" in result.output
     assert "answer: skipped (answer metrics disabled by --skip-answer-metrics)" in result.output
+
+
+def test_run_json_emits_the_degraded_status(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """W8-1 pin: a degraded report serializes the degraded status verbatim."""
+    from corpus_kb.eval.report import to_envelope
+
+    report = _report(status="degraded")
+    report = replace(
+        report,
+        degraded_excluded={"count": 1, "reasons": ["lexical-only-retrieval"]},
+    )
+    pool, _ = _patch_world(monkeypatch, report)
+    result = runner.invoke(app, ["eval", "run", "--golden", str(_golden_file(tmp_path)), "--json"])
+    assert result.exit_code == 0, result.output
+    envelope = json.loads(result.stdout)
+    assert envelope == to_envelope(report)
+    assert envelope["status"] == "degraded"
+    assert envelope["degraded_excluded"] == {"count": 1, "reasons": ["lexical-only-retrieval"]}
+    assert pool.closed is True
+
+
+async def test_run_eval_flips_status_when_retrieval_is_lexical_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """W8-1 pin: an abstained dense arm flips the status to ``degraded``."""
+    from corpus_kb.eval import runner as runner_module
+    from corpus_kb.eval.answers import NO_DEGRADED, AnswerOutcome
+    from corpus_kb.eval.report import LEXICAL_ONLY_REASON
+
+    async def fake_retrieval(*args: object, **kwargs: object) -> tuple[list[object], list[str]]:
+        return [], [LEXICAL_ONLY_REASON]
+
+    async def fake_answers(*args: object, **kwargs: object) -> AnswerOutcome:
+        return AnswerOutcome({"skipped": "answer metrics disabled"}, dict(NO_DEGRADED))
+
+    monkeypatch.setattr(runner_module, "_retrieval_section", fake_retrieval)
+    monkeypatch.setattr(runner_module, "run_answer_section", fake_answers)
+    record = GoldenRecord(query="q", relevant_chunk_ids=("00000000-0000-0000-0000-000000000001",))
+    report = await runner_module.run_eval([record], {}, pool=None, k=2)  # type: ignore[arg-type]
+    assert report.status == "degraded"
+    assert report.degraded_excluded == {"count": 0, "reasons": [LEXICAL_ONLY_REASON]}
+
+
+async def test_run_eval_stays_success_when_retrieval_is_hybrid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """W8-1 pin: a clean run keeps ``success`` and an empty degraded record."""
+    from corpus_kb.eval import runner as runner_module
+    from corpus_kb.eval.answers import NO_DEGRADED, AnswerOutcome
+
+    async def fake_retrieval(*args: object, **kwargs: object) -> tuple[list[object], list[str]]:
+        return [], []
+
+    async def fake_answers(*args: object, **kwargs: object) -> AnswerOutcome:
+        return AnswerOutcome({"skipped": "answer metrics disabled"}, dict(NO_DEGRADED))
+
+    monkeypatch.setattr(runner_module, "_retrieval_section", fake_retrieval)
+    monkeypatch.setattr(runner_module, "run_answer_section", fake_answers)
+    record = GoldenRecord(query="q", relevant_chunk_ids=("00000000-0000-0000-0000-000000000001",))
+    report = await runner_module.run_eval([record], {}, pool=None, k=2)  # type: ignore[arg-type]
+    assert report.status == "success"
+    assert report.degraded_excluded == {"count": 0, "reasons": []}
 
 
 def test_run_writes_the_report_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

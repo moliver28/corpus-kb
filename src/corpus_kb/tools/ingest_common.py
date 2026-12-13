@@ -4,21 +4,16 @@ All writes go directly to Postgres via asyncpg (see ``ingest_store`` for the
 write layer and the ``ingest_runs`` integrity ledger). No LanceDB, no SQLite.
 The ingest pipeline is async — callers must await run_pipeline().
 
-Unified-ingestion Wave 2: the pipeline stages moved to the
-``tools/pipeline/`` package (``document.py``: the canonical IngestDocument
-and its char-span coordinate system; ``stages.py``: one callable per stage;
-``sinks.py``: the IngestSink write port wrapping ingest_store verbatim).
-This module stays the facade: it re-exports every moved public name, so
-existing imports and the ``monkeypatch`` targets
-``ingest_common.embed_chunks`` / ``ingest_common.PostgresIngestStore`` /
-``ingest_common.run_pipeline`` keep working unchanged. The stages resolve
-these names through THIS module's namespace at call time.
+Unified-ingestion Wave 2 moved the pipeline stages to ``tools/pipeline/``
+(``document.py`` the canonical IngestDocument, ``stages.py`` one callable per
+stage, ``sinks.py`` the IngestSink write port). This module stays the facade:
+it re-exports every moved name, so existing imports and the ``monkeypatch``
+targets ``ingest_common.embed_chunks`` / ``PostgresIngestStore`` /
+``run_pipeline`` keep working; the stages resolve these names HERE.
 
-Kept here (not moved): the advisory-lock pair (its SQL is pinned by a
-source-inspection test), the shared config-read helpers, and the
-embed+store stage ``_stage_store_and_embed`` (its ``build_embedding_input``
-call site is pinned the same way; moving it needs a test change, queued
-for Wave 3).
+Kept here: the advisory-lock pair (its SQL is pinned by a source-inspection
+test), the shared config reads, and ``_stage_store_and_embed`` (its
+``build_embedding_input`` call site is pinned the same way).
 """
 
 from __future__ import annotations
@@ -74,6 +69,7 @@ from .ingest_extract import (
     extract_with_fallback,
 )
 from .ingest_reembed import reembed_degraded
+from .ingest_runs import maybe_async_run
 from .ingest_store import DEFAULT_TENANT_ID, PostgresIngestStore
 from .pipeline.plan import run_pipeline
 from .pipeline.sinks import IngestSink
@@ -393,24 +389,28 @@ async def ingest_text(
     tenant_id: str = DEFAULT_TENANT_ID,
     source: str = "raw_text",
     validate: str | None = None,
+    wait: bool = True,
 ) -> dict[str, Any]:
     """Ingest raw text with optional type hint and source identifier.
-
     ``ingest_tools.ingest_text`` re-exports this function. ``source_type``
-    feeds the strategy mapping, detection, and the registry gate.
-    ``validate`` is the gate (off | advisory | enforce | calibrate); None
-    falls back to the profile value, then ``off``.
+    feeds the strategy mapping, detection, and the registry gate. ``validate``
+    is the gate (off | advisory | enforce | calibrate); None falls back to the
+    profile value, then ``off``. ``wait=false`` answers the accepted envelope
+    (issue #716); the run-status op polls the final.
     """
     if not is_accepted_ingest_text_type(source_type):
         raise SourceTypeUnknownError(f"Unknown source type {source_type!r}.")
     config = load_config_or_pass(config)
-    return await run_pipeline(
-        text,
-        source_type,
-        source,
-        config,
-        pg_pool,
-        tenant_id,
-        is_file=False,
-        validate_mode=validate,
+    return await maybe_async_run(
+        wait,
+        lambda: run_pipeline(
+            text,
+            source_type,
+            source,
+            config,
+            pg_pool,
+            tenant_id,
+            is_file=False,
+            validate_mode=validate,
+        ),
     )

@@ -42,9 +42,27 @@ export interface DoctorResult {
     backend: string | null;
     model: string;
   };
+  /** The W4 runtime capability block; absent on older servers. */
+  capability?: CapabilityBlock;
   env: DoctorCheck;
   research_checks: DoctorCheck[];
   storage_checks: DoctorCheck[];
+}
+
+/**
+ * The pinned runtime capability block (registry/capabilities/
+ * capability_block.py): reachable plus one boolean per model class.
+ */
+export interface CapabilityBlock {
+  ollama: {
+    reachable: boolean;
+    classes: {
+      embed: boolean;
+      generate: boolean;
+      rerank: boolean;
+    };
+  };
+  generated_at: string;
 }
 
 /** One table row for the detailed checks (stable key per position). */
@@ -138,4 +156,65 @@ const STATE_WORDS: Record<string, string> = {
 /** One plain word for a server probe status. */
 export function stateWord(status: string): string {
   return STATE_WORDS[status] ?? strings.setupStateNotChecked;
+}
+
+/** The capability block when the payload carries a readable one. */
+export function capabilityOf(result: DoctorResult): CapabilityBlock | null {
+  const cap: unknown = result.capability;
+  if (typeof cap !== "object" || cap === null) return null;
+  const inner = cap as Record<string, unknown>;
+  const ollama: unknown = inner.ollama;
+  if (typeof ollama !== "object" || ollama === null) return null;
+  const outer = ollama as Record<string, unknown>;
+  const classes: unknown = outer.classes;
+  if (typeof classes !== "object" || classes === null) return null;
+  const c = classes as Record<string, unknown>;
+  const reachable = outer.reachable;
+  if (typeof reachable !== "boolean") return null;
+  if (
+    typeof c.embed !== "boolean" ||
+    typeof c.generate !== "boolean" ||
+    typeof c.rerank !== "boolean"
+  ) {
+    return null;
+  }
+  return {
+    ollama: {
+      reachable,
+      classes: { embed: c.embed, generate: c.generate, rerank: c.rerank },
+    },
+    generated_at: typeof inner.generated_at === "string" ? inner.generated_at : "",
+  };
+}
+
+/**
+ * The per-class rows in the pinned order, each with its plain label and
+ * a working/missing word. The class names (embed/generate/rerank) are
+ * the server's pinned key set, so the rows mirror the block exactly.
+ */
+export interface CapabilityRow {
+  key: "embed" | "generate" | "rerank";
+  label: string;
+  present: boolean;
+}
+
+export function capabilityRows(block: CapabilityBlock): CapabilityRow[] {
+  return [
+    { key: "embed", label: strings.setupCapabilityEmbed, present: block.ollama.classes.embed },
+    { key: "generate", label: strings.setupCapabilityGenerate, present: block.ollama.classes.generate },
+    { key: "rerank", label: strings.setupCapabilityRerank, present: block.ollama.classes.rerank },
+  ];
+}
+
+/** The one honest summary sentence for the class set. */
+export function capabilitySummary(block: CapabilityBlock): { kind: "ok" | "warn"; text: string } {
+  const c = block.ollama.classes;
+  if (c.embed && c.generate && c.rerank) {
+    return { kind: "ok", text: strings.setupCapabilityAllOk };
+  }
+  const missing: string[] = [];
+  if (!c.embed) missing.push(strings.setupCapabilityEmbedMissing);
+  if (!c.generate) missing.push(strings.setupCapabilityGenerateMissing);
+  if (!c.rerank) missing.push(strings.setupCapabilityRerankMissing);
+  return { kind: "warn", text: missing.join(" ") };
 }

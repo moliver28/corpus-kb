@@ -55,7 +55,7 @@ def _question(text: str, header: str, options: list[dict], multi: bool = False) 
 def study_question(folder_name: str) -> dict:
     slug = study_registry.slugify(folder_name)
     return _question(
-        "What is the study name (a slug)? It names the database and the study.",
+        "What is the project name (a slug)? It names the project in the master database.",
         HEADER_STUDY,
         [
             {
@@ -86,13 +86,9 @@ def watch_question(subfolders: list[str]) -> dict:
 
 def backend_question() -> dict:
     return _question(
-        "Which storage backend should this study use?",
+        "Which storage backend should the master database use?",
         HEADER_BACKEND,
         [
-            {
-                "label": "postgres",
-                "description": "Postgres with pgvector. One database per study.",
-            },
             {
                 "label": "duckdb",
                 "description": "One local file. Single-user, no server.",

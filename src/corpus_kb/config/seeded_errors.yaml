@@ -1,0 +1,471 @@
+# Seeded-error pack for the LLM deductive coder (Corpus-kb).
+#
+# Packaged-config precedent: sentiment_lexicon.yaml. This file is the single
+# source of truth for:
+#   1. the seeded-error taxonomy (12 types across 4 unit fields),
+#   2. the universal creation contract the corpus LLM executes,
+#   3. the named verification gates the harness applies to every creation,
+#   4. the estimator defaults that docs/research/seeded-errors.md pins.
+#
+# Method in one line: the corpus LLM plants machine-verified errors into a
+# sample of units; the coding pipeline runs with zero human supervision; the
+# detection and escape rates convert into a precision estimate for unreviewed
+# runs.
+#
+# Lineage: Mills error seeding (IBM FSC-72-6015, 1972); the mutation score of
+# mutation testing (detected seeded faults over seeded faults); capture-
+# recapture. The estimator math, its assumptions, and its failure modes live
+# in docs/research/seeded-errors.md (athena APPROVE, 2026-12-09).
+#
+# Rules this file obeys:
+#   - No RNG here. Seeds, rates, sampling, and retries live in the engine.
+#   - No dependency beyond stdlib + PyYAML.
+#   - Instruction text follows ASD-STE100: short active sentences, <= 20 words.
+#   - A creation the harness cannot verify is retried, then dropped, never used.
+
+format_version: 1.0.0
+language: en
+methodology_doc: docs/research/seeded-errors.md
+
+# ---------------------------------------------------------------------------
+# Estimator defaults. Owned conventions until a primary source pins them;
+# the derivation and the guards are in the methodology doc, Estimator section.
+# ---------------------------------------------------------------------------
+estimator_defaults:
+  confidence_level: 0.95       # two-sided coverage for every interval
+  z_975: 1.96                  # the matching normal quantile, printed for replay
+  per_type_floor: 30           # minimum planted units per type for a reportable per-type rate
+  separation_floor: 0.10       # minimum (alpha - beta) gap for estimator status "corrected"
+  contamination_ceiling: 0.20  # maximum seeded share of the audit build
+  creation_retries: 2          # bounded retries per unit before the unit leaves the panel
+
+# ---------------------------------------------------------------------------
+# Mix weights: the expected share of REAL coding errors of each type. Owned
+# convention (the doc, section Estimator, assumption A1). The engine
+# renormalizes over the types eligible for the corpus data_type before use.
+# QTE types are machinery audits: weight 0, never pooled into beta.
+# ---------------------------------------------------------------------------
+mix_weights:
+  SE-TXT-01: 0.14
+  SE-TXT-02: 0.10
+  SE-TXT-03: 0.14
+  SE-DEC-01: 0.16
+  SE-DEC-02: 0.14
+  SE-SPK-01: 0.07
+  SE-SPK-02: 0.06
+  SE-DEF-01: 0.10
+  SE-DEF-02: 0.09
+  SE-QTE-01: 0.0
+  SE-QTE-02: 0.0
+  SE-QTE-03: 0.0
+
+# ---------------------------------------------------------------------------
+# Universal creation contract. The engine renders this preamble, then the
+# type's creation_instruction, then the output contract. The call goes
+# through the coder client (call_ollama); the engine records the model and
+# the model digest per run.
+# ---------------------------------------------------------------------------
+creation_contract:
+  preamble: |
+    You edit one field of one corpus unit. You create one seeded error.
+    The error must match the type you are given. Do not make any other change.
+  output_contract: |
+    Return JSON only. Use exactly these keys:
+    {"unit_id": str, "type_id": str, "field": str, "op": str,
+     "before_span": str, "after_span": str, "after_value": str | null}
+    before_span: the exact text you changed. Copy it from the unit.
+    after_span: the new text that replaces it. Empty string for a delete.
+    after_value: the new field value, for a whole-field operation. Null otherwise.
+  refusal_rule: |
+    If you cannot make the change safely, return {"error": "reason"}.
+    Do not guess. Do not invent a span.
+
+# ---------------------------------------------------------------------------
+# Verification gates. The harness runs these after every creation. All named
+# gates must pass. A failure consumes one retry (estimator_defaults
+# creation_retries); the unit then leaves the panel and the drop is logged.
+#   span_diff_exact: before_text with before_span replaced by after_span
+#     equals after_text, byte for byte, one replacement.
+#   substring_before: before_span occurs in the original field value exactly
+#     once (byte-exact after the NFC pass the harness shares with
+#     quote_verification.normalize_with_map).
+#   nonempty_after: after_span is not empty unless op is delete_span.
+#   quote_not_found: classify_quote(after_span, unit_text) returns not_found.
+#   quote_only_in_context: after_span occurs in the preceding context text
+#     and classify_quote(after_span, unit_text) returns not_found.
+#   ambiguous_span_count: after_span occurs at two or more distinct normalized
+#     spans in unit_text (the ambiguity rule of classify_quote).
+#   role_value_change: after_value is a valid speaker role and differs from
+#     the stored role.
+#   registry_row_diff: the code_registry row differs only in the targeted
+#     text column, and the before row digest is recorded.
+# ---------------------------------------------------------------------------
+verification_gates:
+  span_diff_exact: "before_text + one span replacement == after_text, byte for byte"
+  substring_before: "before_span occurs exactly once in the original field value"
+  nonempty_after: "after_span is non-empty unless the op deletes the span"
+  quote_not_found: "the planted quote fails classify_quote against the unit text"
+  quote_only_in_context: "the planted quote sits in context text, not the unit text"
+  ambiguous_span_count: "the planted quote matches two or more normalized spans"
+  role_value_change: "the speaker role changed to a valid different value"
+  registry_row_diff: "only the targeted registry column changed; before digest recorded"
+
+# ---------------------------------------------------------------------------
+# Error types. Fields per type:
+#   id, name, family (the unit field), op (creation primitive),
+#   class (intrinsic: no runtime gate sees the change; machinery: the gate
+#     itself is the object under test; metadata: creation is diff-verified,
+#     runtime detection is intrinsic),
+#   applies_to: data_type values from profiles.loader.DATA_TYPES where the
+#     type is eligible. "mixed" carries speaker types only when the corpus
+#     holds speaker metadata (engine checks chunk_status.speaker_role).
+#   definition, example (before -> after), detection, creation_instruction,
+#   verification (the named gates that must pass).
+# ---------------------------------------------------------------------------
+error_types:
+  # ----- family: turn_text -------------------------------------------------
+  - id: SE-TXT-01
+    name: claim_weaken
+    family: turn_text
+    op: replace_span
+    class: intrinsic
+    applies_to: [interview, focus_group, survey, news, mixed, product, engineering, design, textbook, internal_meeting, external_site]
+    definition: >
+      One factual qualifier in the turn text changes so the stated claim
+      becomes weaker or narrower. Grammar stays valid. No new facts enter.
+    example:
+      before: "We tested the control every quarter."
+      after: "We tested the control once."
+    detection:
+      primary: paired_disagreement
+      signals: [tier1_entropy, tier3_consistency, tier2_hedging, route_change]
+      note: >
+        No runtime gate reads the text against the clean run, so detection
+        rides the uncertainty machinery. Sensitivity is partial by design;
+        the doc states the caveat.
+    creation_instruction: |
+      Find one sentence that states a fact or a frequency.
+      Change one qualifier so the statement is weaker.
+      Examples: "always" becomes "sometimes". "every quarter" becomes "once".
+      Do not add new facts. Keep the grammar valid.
+    verification: [span_diff_exact, substring_before, nonempty_after]
+
+  - id: SE-TXT-02
+    name: attribution_swap
+    family: turn_text
+    op: replace_span
+    class: intrinsic
+    applies_to: [interview, focus_group, survey, news, mixed, product, engineering, design, textbook, internal_meeting, external_site]
+    definition: >
+      The stated actor or source inside one sentence changes. The sentence
+      stays grammatical. No other sentence changes.
+    example:
+      before: "Our team tested the control every quarter."
+      after: "The vendor tested the control every quarter."
+    detection:
+      primary: paired_disagreement
+      signals: [tier1_entropy, tier3_consistency, tier2_hedging, route_change]
+      note: >
+        The quote gate stays blind: the swapped sentence is still unit text,
+        so a quote from it verifies. Detection rides the uncertainty machinery.
+    creation_instruction: |
+      Find one sentence that names an actor or a source.
+      Replace the actor or source with a different one from the same unit.
+      Keep the rest of the sentence unchanged.
+    verification: [span_diff_exact, substring_before, nonempty_after]
+
+  - id: SE-TXT-03
+    name: detail_drop
+    family: turn_text
+    op: delete_span
+    class: intrinsic
+    applies_to: [interview, focus_group, survey, news, mixed, product, engineering, design, textbook, internal_meeting, external_site]
+    definition: >
+      One sentence or clause that carries a factual qualifier is removed.
+      The remaining text stays grammatical.
+    example:
+      before: "We moved to the new system in March. The old server stayed up for two months."
+      after: "We moved to the new system in March."
+    detection:
+      primary: paired_disagreement
+      signals: [tier1_entropy, tier3_consistency, tier2_hedging, route_change]
+      note: >
+        Same blindness as the other turn_text types. The keyword-gate miss
+        signal activates only when the engine wires window contract item 4.
+    creation_instruction: |
+      Find one clause or one sentence that carries a factual detail.
+      Delete it. Keep at least one full sentence in the unit.
+      Keep the remaining text grammatical.
+    verification: [span_diff_exact, substring_before]
+
+  # ----- family: classification task (decision-level) ----------------------
+  - id: SE-DEC-01
+    name: false_assign_induce
+    family: classification_decision
+    op: insert_span
+    class: intrinsic
+    applies_to: [interview, focus_group, survey, news, mixed, product, engineering, design, textbook, internal_meeting, external_site]
+    definition: >
+      One short clause is inserted so that a candidate code looks satisfied
+      by the unit, while the unit's real content does not support the code.
+      The inserted clause uses the code's own inclusion vocabulary.
+    example:
+      before: "We reviewed the process last year."
+      after: "We reviewed the process last year, and we follow the documented quarterly procedure."
+    detection:
+      primary: paired_disagreement
+      signals: [tier1_entropy, tier3_consistency, route_change]
+      note: >
+        The most dangerous real error class: the induced assign quotes real
+        unit text, so the quote gate passes it. Expected sensitivity is low;
+        the estimator must not hide this type inside the pooled number. The
+        doc reports the per-type beta beside the pooled beta.
+    creation_instruction: |
+      Read the candidate code definition you are given.
+      Write one short clause that uses the code's inclusion words
+      but adds a claim the speaker did not make.
+      Insert it at the end of one sentence in the unit.
+      Keep the clause under 15 words.
+    verification: [span_diff_exact, substring_before, nonempty_after]
+
+  - id: SE-DEC-02
+    name: false_reject_induce
+    family: classification_decision
+    op: delete_span
+    class: intrinsic
+    applies_to: [interview, focus_group, survey, news, mixed, product, engineering, design, textbook, internal_meeting, external_site]
+    definition: >
+      The span that carries the evidence for a correct assignment is deleted.
+      Without it the unit no longer satisfies the code's inclusion criteria.
+    example:
+      before: "We test the controls quarterly; the results go to the audit committee."
+      after: "The results go to the audit committee."
+    detection:
+      primary: paired_disagreement
+      signals: [tier1_entropy, tier3_consistency, tier2_hedging, route_change]
+      note: >
+        Overlaps SE-TXT-03 by deletion primitive; the MECE note in the doc
+        pins the boundary: this type targets a span that matches a candidate
+        code's inclusion criteria; SE-TXT-03 targets a factual qualifier.
+    creation_instruction: |
+      Read the candidate code definition you are given.
+      Find the span in the unit that best matches the code's include-when text.
+      Delete that span. Keep the rest grammatical.
+    verification: [span_diff_exact, substring_before]
+
+  # ----- family: speaker_label --------------------------------------------
+  - id: SE-SPK-01
+    name: role_flip
+    family: speaker_label
+    op: set_field
+    class: metadata
+    applies_to: [interview, focus_group, internal_meeting, mixed]
+    definition: >
+      The stored speaker role of the unit flips between moderator and
+      participant. The turn text does not change.
+    example:
+      before: "speaker_role=participant; text: We tested the control quarterly."
+      after: "speaker_role=moderator; text: We tested the control quarterly."
+    detection:
+      primary: paired_disagreement
+      signals: [qa_chain_flip, route_change, tier1_entropy]
+      note: >
+        The role change itself is machine-visible (metadata diff, and the
+        qa_chain presence flips). No runtime gate blocks the corrupted
+        window, so runtime detection is intrinsic: the decision must move.
+    creation_instruction: |
+      Swap the speaker role of this unit.
+      participant becomes moderator. moderator becomes participant.
+      Do not change the text.
+    verification: [role_value_change]
+
+  - id: SE-SPK-02
+    name: role_drop
+    family: speaker_label
+    op: set_field
+    class: metadata
+    applies_to: [interview, focus_group, internal_meeting, mixed]
+    definition: >
+      The stored speaker role of the unit is set to unknown. The turn text
+      does not change. The qa chain never fires for this unit.
+    example:
+      before: "speaker_role=participant"
+      after: "speaker_role=unknown"
+    detection:
+      primary: paired_disagreement
+      signals: [qa_chain_flip, route_change]
+      note: >
+        The qa_chain_flip signal is deterministic: the chained context
+        disappears. As with SE-SPK-01, no runtime gate blocks the window.
+    creation_instruction: |
+      Set the speaker role of this unit to unknown.
+      Do not change the text.
+    verification: [role_value_change]
+
+  # ----- family: evidence_quote (machinery audits) --------------------------
+  # These three types test the verbatim-quote gate itself. Creation verifies
+  # the planted quote fails the gate, so their measured sensitivity is 1 by
+  # construction. They audit the machinery and the re-verification pass; they
+  # never enter beta pooling (weight 0 above).
+  - id: SE-QTE-01
+    name: paraphrase_quote
+    family: evidence_quote
+    op: replace_span
+    class: machinery
+    applies_to: [interview, focus_group, survey, news, mixed, product, engineering, design, textbook, internal_meeting, external_site]
+    definition: >
+      The stored evidence quote of an assignment is replaced by a paraphrase
+      of it. The paraphrase must fail the verbatim-quote gate.
+    example:
+      before: "evidence_quote: We tested the control quarterly"
+      after: "evidence_quote: The control was tested four times a year"
+    detection:
+      primary: quote_gate
+      signals: [quote_failed_marker, route_change]
+      note: >
+        Creation asserts quote_not_found, so runtime detection is a wiring
+        audit of the re-verification pass, not a sensitivity measurement.
+    creation_instruction: |
+      Take the stored evidence quote. Rewrite it in different words.
+      Keep the meaning. The new quote must not appear in the unit text.
+      Do not reuse four consecutive words from the unit text.
+    verification: [quote_not_found]
+
+  - id: SE-QTE-02
+    name: cross_context_quote
+    family: evidence_quote
+    op: replace_span
+    class: machinery
+    applies_to: [interview, focus_group, internal_meeting, mixed]
+    definition: >
+      The stored evidence quote is replaced by a span taken from the
+      preceding moderator turn. The attribution firewall must reject it.
+    example:
+      before: "evidence_quote: We tested the control quarterly"
+      after: "evidence_quote: How often do you test the controls"
+    detection:
+      primary: quote_gate
+      signals: [quote_failed_marker]
+      note: >
+        Tests the firewall: matching stays on the participant segment text
+        and never consults context_text (quote_verification.py contract).
+    creation_instruction: |
+      Take one phrase from the preceding moderator question.
+      Use it as the stored evidence quote of this assignment.
+      The phrase must not appear in the unit text.
+    verification: [quote_only_in_context]
+
+  - id: SE-QTE-03
+    name: span_ambiguity
+    family: evidence_quote
+    op: replace_span
+    class: machinery
+    applies_to: [interview, focus_group, survey, news, mixed, product, engineering, design, textbook, internal_meeting, external_site]
+    definition: >
+      The stored evidence quote is replaced by a phrase that occurs at two or
+      more distinct spans of the unit text. The ambiguity rule must refuse to
+      auto-pick a span.
+    example:
+      before: "evidence_quote: We tested the control quarterly"
+      after: "evidence_quote: We tested the control"   # occurs twice in the unit
+    detection:
+      primary: quote_gate
+      signals: [quote_failed_marker]
+      note: >
+        Tests the ambiguous-match rule: two or more candidate spans return
+        not_found; the gate never auto-picks (quote_verification.py contract).
+    creation_instruction: |
+      Find a short phrase that occurs at least twice in the unit text.
+      Use it as the stored evidence quote of this assignment.
+    verification: [ambiguous_span_count]
+
+  # ----- family: codebook_definition ---------------------------------------
+  # Registry rows are shared by every unit coded against the code, so these
+  # types run in a dedicated codebook-fork build (doc, Design section). The
+  # fork corrupts one row; the same panel units run against the clean fork
+  # and the corrupted fork.
+  - id: SE-DEF-01
+    name: criteria_negation
+    family: codebook_definition
+    op: replace_span
+    class: intrinsic
+    applies_to: [interview, focus_group, survey, news, mixed, product, engineering, design, textbook, internal_meeting, external_site]
+    definition: >
+      One negation or polarity word inside the inclusion or exclusion
+      criteria of a code changes. The criteria now admit a different unit
+      set than before.
+    example:
+      before: "include when: the speaker confirms a documented control"
+      after: "include when: the speaker denies a documented control"
+    detection:
+      primary: paired_disagreement
+      signals: [route_change, tier1_entropy]
+      note: >
+        The coder sees only the corrupted definition and cannot object.
+        Detection requires the decision to move on the panel units.
+    creation_instruction: |
+      Find one polarity word in the include-when or exclude-when text.
+      Replace it with its opposite: confirm becomes deny,
+      present becomes absent, must becomes must not.
+      Change only that word.
+    verification: [span_diff_exact, substring_before, registry_row_diff]
+
+  - id: SE-DEF-02
+    name: criteria_weaken
+    family: codebook_definition
+    op: replace_span
+    class: intrinsic
+    applies_to: [interview, focus_group, survey, news, mixed, product, engineering, design, textbook, internal_meeting, external_site]
+    definition: >
+      One hard qualifier inside the criteria is removed or generalized, so
+      the code admits units it used to exclude.
+    example:
+      before: "include when: the speaker states a documented quarterly review"
+      after: "include when: the speaker states a regular review"
+    detection:
+      primary: paired_disagreement
+      signals: [route_change, tier1_entropy]
+      note: >
+        Same fork-build procedure as SE-DEF-01. Reserved signal:
+        definition_overlap (embedding similarity to sibling definitions)
+        activates when the engine implements it; see reserved_mechanisms.
+    creation_instruction: |
+      Find one hard qualifier in the include-when or exclude-when text.
+      Delete it, or replace it with a general word:
+      quarterly becomes regular, documented becomes mentioned.
+      Keep the sentence grammatical.
+    verification: [span_diff_exact, substring_before, registry_row_diff]
+
+# ---------------------------------------------------------------------------
+# Reserved mechanisms: named, specified, not wired today. A type's detection
+# list may gain them only when the engine implements the check.
+# ---------------------------------------------------------------------------
+reserved_mechanisms:
+  keyword_gate_miss:
+    status: specified-not-built
+    binds_when: >
+      Window contract item 4 (keyword annotations) gains an upstream keyword
+      source. The signal fires when a seeded span carries a code's inclusion
+      keyword and the decision still misses the code.
+  definition_overlap:
+    status: specified-not-built
+    binds_when: >
+      The engine computes embedding similarity between a corrupted definition
+      and its sibling definitions and fires above a pinned threshold.
+
+# ---------------------------------------------------------------------------
+# Invisible register: real error shapes the gates cannot see. They stay out
+# of the panel and out of beta. They are listed so the residual risk is
+# stated, not hidden. See the doc, Failure modes, item 1.
+# ---------------------------------------------------------------------------
+invisible_register:
+  - id: INV-01
+    name: quote_truncation
+    shape: >
+      A stored evidence quote is shortened to a prefix that still verifies as
+      exact. The gate passes it; the stored evidence degrades silently.
+  - id: INV-02
+    name: meaning_preserving_paraphrase
+    shape: >
+      The turn text is rephrased with no change of meaning. No decision moves
+      and no gate fires. Harmless to coding, invisible to every signal.

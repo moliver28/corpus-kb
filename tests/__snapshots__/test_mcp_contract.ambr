@@ -18,6 +18,9 @@
         'question': 'KEYWORD_ONLY',
         'tenant_id': 'POSITIONAL_OR_KEYWORD',
       }),
+      'cast_ranked': dict({
+        'envelope': 'POSITIONAL_OR_KEYWORD',
+      }),
     }),
     'corpus_kb.tools.analysis_tools': dict({
       'analysis_backfill_dates': dict({
@@ -344,6 +347,7 @@
         'source_type': 'POSITIONAL_OR_KEYWORD',
         'tenant_id': 'POSITIONAL_OR_KEYWORD',
         'validate': 'POSITIONAL_OR_KEYWORD',
+        'wait': 'POSITIONAL_OR_KEYWORD',
       }),
       'ingest_file': dict({
         'config': 'POSITIONAL_OR_KEYWORD',
@@ -353,6 +357,7 @@
         'source_type': 'POSITIONAL_OR_KEYWORD',
         'tenant_id': 'POSITIONAL_OR_KEYWORD',
         'validate': 'POSITIONAL_OR_KEYWORD',
+        'wait': 'POSITIONAL_OR_KEYWORD',
       }),
       'list_documents': dict({
         'config': 'POSITIONAL_OR_KEYWORD',
@@ -400,6 +405,7 @@
         'url': 'POSITIONAL_OR_KEYWORD',
         'validate': 'POSITIONAL_OR_KEYWORD',
         'visibility': 'POSITIONAL_OR_KEYWORD',
+        'wait': 'POSITIONAL_OR_KEYWORD',
       }),
     }),
     'corpus_kb.tools.keyphrase_tools': dict({
@@ -448,6 +454,26 @@
         'limit': 'POSITIONAL_OR_KEYWORD',
         'pg_pool': 'POSITIONAL_OR_KEYWORD',
         'tenant_id': 'POSITIONAL_OR_KEYWORD',
+      }),
+    }),
+    'corpus_kb.tools.lexical_similar_tools': dict({
+      'lexical_duplicates': dict({
+        'k': 'POSITIONAL_OR_KEYWORD',
+        'pg_pool': 'POSITIONAL_OR_KEYWORD',
+        'tenant_id': 'POSITIONAL_OR_KEYWORD',
+      }),
+      'lexical_similar': dict({
+        'chunk_id': 'POSITIONAL_OR_KEYWORD',
+        'k': 'POSITIONAL_OR_KEYWORD',
+        'pg_pool': 'POSITIONAL_OR_KEYWORD',
+        'tenant_id': 'POSITIONAL_OR_KEYWORD',
+      }),
+      'signature': dict({
+        'text': 'POSITIONAL_OR_KEYWORD',
+      }),
+      'similarity': dict({
+        'first': 'POSITIONAL_OR_KEYWORD',
+        'second': 'POSITIONAL_OR_KEYWORD',
       }),
     }),
     'corpus_kb.tools.lexical_tools': dict({
@@ -638,10 +664,26 @@
         'tenant_id': 'POSITIONAL_OR_KEYWORD',
       }),
       'project_provision': dict({
+        'description': 'POSITIONAL_OR_KEYWORD',
         'pg_pool': 'POSITIONAL_OR_KEYWORD',
         'project_id': 'POSITIONAL_OR_KEYWORD',
         'slug': 'POSITIONAL_OR_KEYWORD',
         'tenant_id': 'POSITIONAL_OR_KEYWORD',
+      }),
+    }),
+    'corpus_kb.tools.prompt_test_tools': dict({
+      'coding_prompt_test': dict({
+        'codes': 'POSITIONAL_OR_KEYWORD',
+        'config': 'POSITIONAL_OR_KEYWORD',
+        'ledger': 'POSITIONAL_OR_KEYWORD',
+        'pg_pool': 'POSITIONAL_OR_KEYWORD',
+        'reliability': 'POSITIONAL_OR_KEYWORD',
+        'remainder_accepted': 'POSITIONAL_OR_KEYWORD',
+        'remainder_total': 'POSITIONAL_OR_KEYWORD',
+        'sample_n': 'POSITIONAL_OR_KEYWORD',
+        'template': 'POSITIONAL_OR_KEYWORD',
+        'tenant_id': 'POSITIONAL_OR_KEYWORD',
+        'unit_ids': 'POSITIONAL_OR_KEYWORD',
       }),
     }),
     'corpus_kb.tools.query_tools': dict({
@@ -794,6 +836,9 @@
       }),
     }),
     'corpus_kb.tools.search_tools': dict({
+      'context_payload': dict({
+        'envelope': 'POSITIONAL_OR_KEYWORD',
+      }),
       'search': dict({
         'config': 'POSITIONAL_OR_KEYWORD',
         'k': 'POSITIONAL_OR_KEYWORD',

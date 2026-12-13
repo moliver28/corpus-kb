@@ -9,17 +9,22 @@ a wedged store degrades to a miss instead of hanging ingest.
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
 from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 
+from corpus_kb.errors import DatabaseUnavailableError
 from corpus_kb.rag import embedder_cache_runtime as runtime_module
-from corpus_kb.rag.embedder_cache_runtime import CACHE_CALL_TIMEOUT_SECONDS, CacheRuntime
+from corpus_kb.rag.embedder_cache_runtime import (
+    BREAKER_COOLDOWN_SECONDS,
+    BREAKER_FAILURE_THRESHOLD,
+    CACHE_CALL_TIMEOUT_SECONDS,
+    CacheRuntime,
+)
 from corpus_kb.storage.gateway import PostgresGateway
-
-pytestmark = [pytest.mark.ollama]
 
 
 def test_calls_pin_to_one_loop() -> None:
@@ -34,7 +39,9 @@ def test_calls_pin_to_one_loop() -> None:
     assert runtime.run(_grab) == "ok"
     assert runtime.run(_grab) == "ok"
     assert seen[0] is seen[1]
-    assert seen[0] is not asyncio.new_event_loop()
+    # The one pinned loop is the module's cache loop, and it answers.
+    assert seen[0] is runtime_module.cache_loop()
+    assert seen[0].is_running()
     seen[0].call_soon_threadsafe(lambda: None)
 
 
@@ -117,3 +124,104 @@ def test_pool_failure_disables_cleanly(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_bound_constant_is_bounded() -> None:
     """The shipped bound stays a sane wall clock (regression guard)."""
     assert 0 < CACHE_CALL_TIMEOUT_SECONDS <= 300
+
+
+def test_timeout_cancels_the_wedged_call(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A timed-out call is cancelled on the cache loop, not left to burn (issue #551)."""
+    cancelled = threading.Event()
+
+    async def _wedge(gateway: Any) -> None:
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    monkeypatch.setattr(runtime_module, "CACHE_CALL_TIMEOUT_SECONDS", 0.2)
+    runtime = CacheRuntime(_fake_gateway())
+    start = time.monotonic()
+    with pytest.raises(TimeoutError):
+        runtime.run(_wedge)
+    assert time.monotonic() - start < 5
+    # The cancel lands on the cache loop soon after; wait for it, bounded.
+    deadline = time.monotonic() + 5
+    while not cancelled.is_set() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert cancelled.is_set()
+
+
+def test_breaker_constants_are_fixed() -> None:
+    """Fixed constants (owner decision K1: no new config leaf)."""
+    assert BREAKER_FAILURE_THRESHOLD == 3
+    assert BREAKER_COOLDOWN_SECONDS == 60.0
+
+
+def test_breaker_opens_after_consecutive_failures(monkeypatch: pytest.MonkeyPatch) -> None:
+    """After three straight failures the breaker refuses without touching the store."""
+    calls = {"n": 0}
+
+    async def _boom(gateway: Any) -> None:
+        calls["n"] += 1
+        raise OSError("store down")
+
+    async def _noop(gateway: Any) -> None:
+        calls["n"] += 1
+        return None
+
+    monkeypatch.setattr(runtime_module, "CACHE_CALL_TIMEOUT_SECONDS", 0.5)
+    runtime = CacheRuntime(_fake_gateway())
+    for _ in range(BREAKER_FAILURE_THRESHOLD):
+        with pytest.raises(OSError):
+            runtime.run(_boom)
+    assert calls["n"] == BREAKER_FAILURE_THRESHOLD
+    with pytest.raises(DatabaseUnavailableError):
+        runtime.run(_noop)
+    assert calls["n"] == BREAKER_FAILURE_THRESHOLD, "an open breaker must not call the store"
+
+
+def test_breaker_success_resets_the_count() -> None:
+    """One success between failures keeps the breaker closed."""
+    calls = {"n": 0}
+
+    async def _flip(gateway: Any) -> str:
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise OSError("once")
+        return "ok"
+
+    runtime = CacheRuntime(_fake_gateway())
+    assert runtime.run(_flip) == "ok"
+    with pytest.raises(OSError):
+        runtime.run(_flip)
+    assert runtime.run(_flip) == "ok"
+    assert calls["n"] == 3, "all three calls reached the store"
+
+
+def test_breaker_half_open_probe_decides(monkeypatch: pytest.MonkeyPatch) -> None:
+    """After the cooldown one probe passes; a probe failure re-opens, a probe win closes."""
+    monkeypatch.setattr(runtime_module, "BREAKER_COOLDOWN_SECONDS", 0.05)
+    calls = {"n": 0}
+
+    async def _boom(gateway: Any) -> None:
+        calls["n"] += 1
+        raise OSError("still down")
+
+    async def _ok(gateway: Any) -> str:
+        return "ok"
+
+    runtime = CacheRuntime(_fake_gateway())
+    for _ in range(BREAKER_FAILURE_THRESHOLD):
+        with pytest.raises(OSError):
+            runtime.run(_boom)
+    with pytest.raises(DatabaseUnavailableError):
+        runtime.run(_ok)
+    time.sleep(0.15)
+    # Half-open: the probe call reaches the store and fails, so it re-opens.
+    with pytest.raises(OSError):
+        runtime.run(_boom)
+    with pytest.raises(DatabaseUnavailableError):
+        runtime.run(_ok)
+    time.sleep(0.15)
+    # Half-open again: the probe succeeds and closes the breaker.
+    assert runtime.run(_ok) == "ok"
+    assert runtime.run(_ok) == "ok", "a closed breaker passes calls through"

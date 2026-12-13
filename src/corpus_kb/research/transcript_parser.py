@@ -28,6 +28,11 @@ VTT_CUE_TIME = re.compile(r"^\s*(\d{1,2}:)?\d{2}:\d{2}[.,]\d{3}\s*-->\s*")
 VTT_SPEAKER = re.compile(r"<v\s+([^>]+)>")
 SRT_BLOCK_ID = re.compile(r"^\d+$")
 
+# A bare timestamp line ("4:07", "1:02:03") is never a speaker label; a
+# name-only line just before one holds the next speaker's name.
+_TIMESTAMP_LINE = re.compile(r"^\d{1,2}:\d{2}(:\d{2})?([.,]\d{1,3})?$")
+_NAME_LINE = re.compile(r"^[A-Z0-9][\w .'\-]{0,60}$")
+
 DOCX_PARSE_QUALITY = "verified"
 TXT_PARSE_QUALITY = "verified"
 FALLBACK_PARSE_QUALITY = "unverified"
@@ -102,18 +107,30 @@ def parse_transcript_text(raw: str, fmt: str = "txt") -> ParsedTranscript:
 def _parse_labelled(lines: list[str]) -> list[TurnSpec]:
     """'Speaker: text' recovery; unlabelled prose merges into the last turn."""
     turns: list[TurnSpec] = []
-    for line in lines:
+    pending: str | None = None
+    for idx, line in enumerate(lines):
         stripped = line.strip()
-        if not stripped:
+        if not stripped or _TIMESTAMP_LINE.match(stripped):
             continue
         match = SPEAKER_LINE.match(stripped)
         if match:
+            pending = None
             turns.append(
                 TurnSpec(
                     seq=len(turns), speaker=match.group(1).strip(), text=match.group(2).strip()
                 )
             )
-        elif turns:
+            continue
+        if pending is not None:
+            turns.append(TurnSpec(seq=len(turns), speaker=pending, text=stripped))
+            pending = None
+            continue
+        if _NAME_LINE.match(stripped) and any(
+            _TIMESTAMP_LINE.match(s) for s in (t.strip() for t in lines[idx + 1 :]) if s
+        ):
+            pending = stripped
+            continue
+        if turns:
             turns[-1].text += " " + stripped
     return turns
 
