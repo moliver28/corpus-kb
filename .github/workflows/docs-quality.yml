@@ -33,9 +33,7 @@ jobs:
       - name: Run Vale
         uses: errata-ai/vale-action@v2
         with:
-          files: |
-            README.md
-            docs/*.md
+          files: '["README.md", "docs"]'
           reporter: github-pr-check
           # `level` is the valid input name (v2 has no `filter_level`).
           # Error-level alerts block; warnings show on the PR check.
