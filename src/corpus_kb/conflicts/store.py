@@ -1,5 +1,12 @@
 """Conflict persistence (Living Corpus W3): flag-don't-delete writes,
-deterministic reads, and the human resolve path."""
+deterministic reads, and the human resolve path.
+
+Live-set policy for ``superseded_by`` (issue #635): superseded rows are
+EXCLUDED. The detector's scan filters them at SQL, so a retired claim
+never enters a conflict pair; the human resolve path is the one writer
+of ``superseded_by`` (SUPERSEDE_SQL), gated behind a live-only guard.
+Pinned by ``tests/test_statements_liveset_policy.py``.
+"""
 
 from __future__ import annotations
 
@@ -48,6 +55,8 @@ WHERE tenant_id = $1 AND statement_id = $3::uuid AND superseded_by IS NULL
 """
 
 SCAN_SQL = """
+-- Live-set policy (#635): EXCLUDED — the detector never pairs a
+-- superseded claim; a retired statement cannot enter a conflict.
 SELECT statement_id::text, text, template_id, entities, valid_at, observed_at,
        superseded_by::text
 FROM statements

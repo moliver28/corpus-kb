@@ -38,8 +38,9 @@ NO_DOCKER_HINTS = (
 class StepResult:
     """One step's honest outcome; ``extra`` lines print under ``detail``.
 
-    ``gates_exit`` is False for the preflight report lines: they state
-    what the probes saw, while the postgres/models steps decide the run.
+    ``gates_exit`` is False for the report lines (the two preflights and
+    models): they state what the probes saw. A models FAIL is a degrade,
+    not a crash. The database-stage steps decide the run's exit.
     """
 
     name: str
@@ -91,6 +92,7 @@ OllamaGet = Callable[[str, str], Awaitable[tuple[int, dict[str, object]] | None]
 PgProbeFn = Callable[[str], Awaitable[PgProbe]]
 ProvisionFn = Callable[[str, DsnParts], Awaitable[str]]
 ApplySchemaFn = Callable[[str], Awaitable["SchemaApplyResult"]]
+EnsureExtensionsFn = Callable[[str, DsnParts], Awaitable[str]]
 PullFn = Callable[[str], int]
 DoctorFn = Callable[[dict[str, object]], Awaitable[int]]
 
@@ -109,6 +111,8 @@ class QuickstartDeps:
     pull_model: PullFn
     run_doctor: DoctorFn
     set_env_dsn: Callable[[str], None]
+    #: The pgvector pre-grant via the superuser DSN (#534 D3); None = DuckDB.
+    ensure_extensions: EnsureExtensionsFn | None = None
 
 
 class RouteRunner(Protocol):

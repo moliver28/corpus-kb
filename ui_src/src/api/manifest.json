@@ -360,6 +360,16 @@
     "required": []
   },
   {
+    "description": "Run one prompt template over sample units; summarize coder decisions.",
+    "id": "coding-prompt-test",
+    "longRunning": false,
+    "method": "POST",
+    "optional": [],
+    "paramsKnown": false,
+    "path": "/api/coding/prompt-test",
+    "required": []
+  },
+  {
     "description": "Sample the coded corpus and compute alpha/kappa reliability.",
     "id": "coding-reliability",
     "longRunning": false,
@@ -456,7 +466,7 @@
     "required": []
   },
   {
-    "description": "Event counts by topic, latest notification id, checkpoints, dead letters, recent ingest runs (read-only).",
+    "description": "Event counts by topic, checkpoints, dead letters, runs (read-only).",
     "id": "events-summary",
     "longRunning": false,
     "method": "GET",
@@ -496,6 +506,16 @@
     "required": []
   },
   {
+    "description": "Read one async ingest run: live state plus the final envelope.",
+    "id": "ingest-run-status",
+    "longRunning": false,
+    "method": "GET",
+    "optional": [],
+    "paramsKnown": false,
+    "path": "/api/ingest/runs/{run_id}",
+    "required": []
+  },
+  {
     "description": "Recent ingest_runs ledger entries + degraded-chunk counts (honest history).",
     "id": "ingest-status",
     "longRunning": false,
@@ -506,7 +526,7 @@
     "required": []
   },
   {
-    "description": "Upload one file by multipart form (field name file); the receipt is the standard file-ingest envelope.",
+    "description": "Upload one file by multipart form; the receipt is the standard envelope.",
     "id": "ingest-upload",
     "longRunning": false,
     "method": "POST",
@@ -1009,6 +1029,26 @@
     "optional": [],
     "paramsKnown": false,
     "path": "/api/search/context",
+    "required": []
+  },
+  {
+    "description": "Rank chunks by near-duplicate word overlap.",
+    "id": "lexical-duplicates",
+    "longRunning": false,
+    "method": "POST",
+    "optional": [],
+    "paramsKnown": false,
+    "path": "/api/search/lexical-duplicates",
+    "required": []
+  },
+  {
+    "description": "Find chunks with similar words to one stored chunk.",
+    "id": "lexical-similar",
+    "longRunning": false,
+    "method": "POST",
+    "optional": [],
+    "paramsKnown": false,
+    "path": "/api/search/lexical-similar",
     "required": []
   },
   {

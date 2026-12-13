@@ -8,7 +8,6 @@ locked stages in ``pipeline.stages``.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -16,14 +15,11 @@ if TYPE_CHECKING:
 
 from ...analysis.dates import plan_document_date
 from ...ingestion.base import (
-    DETECT_HEAD_CHARS,
     PlanConformanceError,
-    SourceProfile,
     chunks_from_plan,
     validate_plan,
 )
 from ...ingestion.dedup import dedup_chunks, dedup_config
-from ...ingestion.registry import resolve_strategy
 from ...profiles import load_profile, with_profile_overrides
 from ...storage.gateway import SqlGateway
 from ...storage.rag_backend import RagBackend
@@ -41,6 +37,7 @@ from ..ingest_store import DEFAULT_TENANT_ID
 from ._facade import _ic
 from .document import IngestDocument
 from .gate import _validation_gate
+from .off_loop import resolve_and_build, to_thread
 from .stages import _run_document_stages
 
 
@@ -121,18 +118,16 @@ async def run_pipeline(
         # chunk count doubles as the element count here). `chunk` covers the
         # plan -> Chunk model conversion.
         with span(SPAN_PARTITION) as partition_span:
-            resolution = resolve_strategy(
+            resolution, plan = await to_thread(
+                resolve_and_build,
+                text,
+                path,
                 source_type,
-                Path(path).name,
-                text[:DETECT_HEAD_CHARS],
                 config,
-                strategy_override=strategy_name,
-                profile=ingestion_profile,
+                strategy_name,
+                ingestion_profile,
+                is_file,
             )
-            profile = SourceProfile(
-                source_type=source_type, is_file=is_file, path=path, config=config
-            )
-            plan = resolution.strategy.build_chunks(text, Path(path).name, profile)
             partition_span.set_attribute(ATTR_STRATEGY, resolution.strategy.name)
             partition_span.set_attribute(ATTR_ELEMENT_COUNT, len(plan.chunks))
         # Conformance escalation (Section 0): a non-conformant plan would
@@ -164,7 +159,7 @@ async def run_pipeline(
         if document_date is not None:
             document.metadata["document_date"] = document_date.isoformat()
         with span(SPAN_CHUNK, **{ATTR_STRATEGY: resolution.strategy.name}) as chunk_span:
-            chunks = chunks_from_plan(plan, document.document_id)
+            chunks = await to_thread(chunks_from_plan, plan, document.document_id)
             chunk_span.set_attribute(ATTR_CHUNK_COUNT, len(chunks))
         file_hash = _ic()._sha256(text)
 

@@ -8,35 +8,29 @@ Every route is wrapped in ``@route_errors`` (api._body): ONE error path; a
 
 Route families (the Route order below is the original single-file order):
   api/routes_ingest.py         POST /api/ingest/{file,text,directory,url}
-                               GET /api/ingest/status  POST /api/ingest/reembed
-  api/routes_search.py         POST /api/search, /api/search/similar,
-                               /api/search/context, /api/verify, /api/query,
-                               /api/query/sql, /api/embed
+                               GET /api/ingest/status POST reembed
+                               GET /api/ingest/runs/{run_id}
+  api/routes_search.py         POST /api/search /similar /context /verify
+                               /api/query /sql /embed, lexical-similar/duplicates
   api/routes_ask.py            POST /api/ask
-  api/routes_coding.py         POST /api/coding/* (seven routes)
+  api/routes_coding.py         POST /api/coding/* (ten routes; CODING_ROUTES)
   api/routes_meta.py           GET /api/documents, /api/entities, /api/versions,
                                /api/stats, /api/tables, /api/document-stats
-  api/routes_graph.py          POST /api/entities, /api/relations
-                               DELETE /api/documents/{doc_id}
-                               POST /api/graph/{search,bfs}
-                               GET  /api/graph/relations/{entity_id}
+  api/routes_graph.py          POST /api/entities /relations
+                               DELETE /api/documents/{doc_id} /graph/{search,bfs}
+                               GET /api/graph/relations/{entity_id}
   api/routes_tags_metadata.py  POST /api/tags, /api/metadata  GET /api/metadata
                                POST+GET /api/documents/{doc_id}/tags
   api/research_http.py         research + release surfaces (U5/P7)
-  api/routes_topics.py         POST /api/topics/build  GET /api/topics
-                               POST /api/topics/trends
-  api/routes_labeling.py       POST /api/labeling/build  GET /api/labeling
-                               GET  /api/labeling/lfs
-                               POST /api/labeling/triage
-                               POST /api/labeling/gold-check
+  api/routes_topics.py         POST /api/topics/{build,trends}  GET /api/topics
+  api/routes_labeling.py       POST /api/labeling/{build,triage,gold-check}
+                               GET  /api/labeling /lfs
   api/routes_classification.py POST /api/classification/build  GET /api/classification
   api/routes_analysis.py       POST /api/analysis/backfill-dates  POST /api/analyze
-  api/routes_analysis_methods.py  POST /api/analysis/{select-method,
-                               keyphrases-extract, lexical-classify,
-                               neighbors-classify, centroids-classify,
-                               clusters-inspect, duplicates-screen,
-                               outliers-rank, nli-classify,
-                               contradictions-screen, sentiment-screen,
+  api/routes_analysis_methods.py  POST /api/analysis/{select-method, keyphrases-extract,
+                               lexical-classify, neighbors-classify, centroids-classify,
+                               clusters-inspect, duplicates-screen, outliers-rank,
+                               nli-classify, contradictions-screen, sentiment-screen,
                                active-learn-next, survey-openend-codes,
                                usability-severity, emotion-tag} (AMR)
   api/routes_v1.py             OpenAI-compatible /v1/* (gate: server.openai_compat)
@@ -49,6 +43,7 @@ from fastapi import FastAPI
 from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import BaseRoute, Route
 
+from corpus_kb.api._ingest_async import ingest_run_status_route
 from corpus_kb.api.research_http import research_routes
 from corpus_kb.api.routes_analysis import (
     analysis_backfill_dates_route,
@@ -81,17 +76,7 @@ from corpus_kb.api.routes_classification import (
     classification_build_route,
     classification_list_route,
 )
-from corpus_kb.api.routes_coding import (
-    coding_calibrate_floors,
-    coding_code_batch,
-    coding_embed_codebook,
-    coding_export_route,
-    coding_pool,
-    coding_prompt_render_route,
-    coding_reliability,
-    coding_saturation,
-    coding_status_route,
-)
+from corpus_kb.api.routes_coding import CODING_ROUTES
 from corpus_kb.api.routes_conflicts import (
     conflicts_list_route,
     conflicts_resolve_route,
@@ -155,6 +140,8 @@ from corpus_kb.api.routes_queue import (
 from corpus_kb.api.routes_reingest import ingest_reingest_route
 from corpus_kb.api.routes_search import (
     embed_text,
+    lexical_duplicates,
+    lexical_similar,
     query_sql,
     route_query,
     search,
@@ -201,6 +188,7 @@ def create_http_app() -> FastAPI:
         # UI SPA Task 5a (B3): the browser upload front door (multipart).
         Route("/api/ingest/upload", ingest_upload_route, methods=["POST"]),
         # Stage-5 ingest front door: status + reembed surfaces.
+        Route("/api/ingest/runs/{run_id}", ingest_run_status_route, methods=["GET"]),
         Route("/api/ingest/status", ingest_status_route, methods=["GET"]),
         Route("/api/ingest/reembed", ingest_reembed_route, methods=["POST"]),
         # U3 (#202): the bulk re-embed front door for model switches.
@@ -267,6 +255,8 @@ def create_http_app() -> FastAPI:
         Route("/api/beliefs/compare", beliefs_compare_route, methods=["POST"]),
         Route("/api/search", search, methods=["POST"]),
         Route("/api/search/similar", search_similar, methods=["POST"]),
+        Route("/api/search/lexical-similar", lexical_similar, methods=["POST"]),
+        Route("/api/search/lexical-duplicates", lexical_duplicates, methods=["POST"]),
         Route("/api/search/context", search_context, methods=["POST"]),
         Route("/api/verify", verify, methods=["POST"]),
         Route("/api/query", route_query, methods=["POST"]),
@@ -276,17 +266,8 @@ def create_http_app() -> FastAPI:
         Route("/api/ask", ask, methods=["POST"]),
         # UI SPA Task 5a: the demo slice — sample corpus load for investors.
         Route("/api/demo/load", demo_load, methods=["POST"]),
-        Route("/api/coding/embed-codebook", coding_embed_codebook, methods=["POST"]),
-        Route("/api/coding/pool", coding_pool, methods=["POST"]),
-        Route("/api/coding/code-batch", coding_code_batch, methods=["POST"]),
-        Route("/api/coding/reliability", coding_reliability, methods=["POST"]),
-        Route("/api/coding/calibrate-floors", coding_calibrate_floors, methods=["POST"]),
-        Route("/api/coding/saturation", coding_saturation, methods=["POST"]),
-        # Issue #350: the two coding reads + the event-store health read.
-        Route("/api/coding/status", coding_status_route, methods=["GET"]),
-        Route("/api/coding/export", coding_export_route, methods=["POST"]),
-        # TAO T1: the registry prompt render op (TD-03).
-        Route("/api/coding/prompt-render", coding_prompt_render_route, methods=["POST"]),
+        # Issue #350 + the prompt lanes: the coding family owns its routes.
+        *CODING_ROUTES,
         Route("/api/events/summary", events_summary_route, methods=["GET"]),
         Route("/api/documents", list_documents, methods=["GET"]),
         Route("/api/entities", list_entities, methods=["GET"]),

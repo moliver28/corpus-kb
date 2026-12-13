@@ -1,12 +1,9 @@
 """MCP ingest tools for Corpus-KB.
-All ingest functions are async and take the storage seam: an asyncpg.Pool
-(Postgres) or any ``SqlGateway`` (e.g. ``DuckDbGateway``) — one pipeline, both
-backends. A ``source_type`` override names a REGISTERED INGESTION STRATEGY;
-unknown names return a clear error listing the valid strategies.
+All ingest functions take the storage seam (asyncpg.Pool or ``SqlGateway``);
+a ``source_type`` override names a registered strategy, unknown names error.
 
-``ingest_url`` lives in ``ingest_url_tools.py`` (250-line soft limit; the
-registration helper there is private plumbing) and is re-exported here so the
-``corpus_kb.tools.ingest_tools`` import path stays the one-stop tool layer.
+``ingest_url`` lives in ``ingest_url_tools.py`` and re-exports here so the
+``corpus_kb.tools.ingest_tools`` path stays the one-stop tool layer.
 """
 
 from __future__ import annotations
@@ -30,6 +27,7 @@ from .ingest_common import (
     run_pipeline,
 )
 from .ingest_reingest import ingest_reingest
+from .ingest_runs import maybe_async_run
 from .ingest_store import as_gateway, gateway_backend
 from .ingest_surface_tools import ingest_reembed, ingest_status
 from .ingest_url_tools import ingest_url
@@ -68,6 +66,7 @@ async def ingest_file(
     source_type: str | None = None,
     validate: str | None = None,
     project_id: str | None = None,
+    wait: bool = True,
 ) -> dict[str, object]:
     """Ingest a single file (auto-detects type).
 
@@ -75,7 +74,12 @@ async def ingest_file(
     (e.g. "transcript"); the DOCUMENT source type is still auto-detected
     from the file extension. ``validate`` is the optional validation gate
     (off | advisory | enforce | calibrate); None falls back to the active
-    profile's ``validate`` value, then ``off``.
+    profile's ``validate`` value, then ``off``. ``wait=false`` answers the
+    accepted envelope (issue #716); the run-status op polls the final.
+
+    Do NOT read the bytes here: run_pipeline(is_file=True) partitions the
+    file via the ingestion strategy, so binary formats (PDF, DOCX, ...)
+    work instead of failing on a UTF-8 decode.
     """
     config = load_config_or_pass(config)
     path = Path(file_path)
@@ -85,21 +89,20 @@ async def ingest_file(
         error = _validate_strategy_override(source_type)
         if error is not None:
             return {"status": "error", "message": error}
-    # Do NOT read the bytes here: run_pipeline(is_file=True) partitions the file
-    # via the ingestion strategy and derives its text from the parsed content,
-    # so binary formats (PDF, DOCX, ...) work instead of failing on a UTF-8
-    # decode.
-    return await run_pipeline(
-        "",
-        _detect_source_type(path),
-        str(path),
-        config,
-        pg_pool,
-        tenant_id,
-        is_file=True,
-        strategy_name=source_type,
-        validate_mode=validate,
-        project_id=project_id,
+    return await maybe_async_run(
+        wait,
+        lambda: run_pipeline(
+            "",
+            _detect_source_type(path),
+            str(path),
+            config,
+            pg_pool,
+            tenant_id,
+            is_file=True,
+            strategy_name=source_type,
+            validate_mode=validate,
+            project_id=project_id,
+        ),
     )
 
 
@@ -111,6 +114,7 @@ async def ingest_directory(
     source_type: str | None = None,
     recursive: bool = True,
     validate: str | None = None,
+    wait: bool = True,
 ) -> dict[str, object]:
     """Ingest the supported files in a directory. This is the ONE walk.
 
@@ -119,24 +123,19 @@ async def ingest_directory(
     file for its per-file output. A file is ingested only when its suffix
     is in ``ingest_watch.WATCH_SUFFIXES`` — the one modality table.
 
-    Envelope (one meaning per key on every surface):
-
-    * ``status``: ``success`` when the walk completed. Per-file failures
-      live inside ``results``. ``error`` means a bad path or an unknown
-      strategy; nothing was ingested.
-    * ``directory``: the requested directory path.
-    * ``files_processed``: files attempted (``len(results)``).
-    * ``total_documents``: files whose own ingest returned ``success``.
-    * ``total_entities``: sum of ``entity_count`` over those successes.
-    * ``results``: the per-file envelopes, in walk order.
-    * ``skipped``: files the walk saw but did not try; each entry names
-      the file and the reason (``unsupported extension``).
+    Envelope (one meaning per key on every surface): ``status`` success
+    when the walk completed (``error`` = bad path or unknown strategy);
+    ``directory``; ``files_processed``; ``total_documents`` (files whose
+    own ingest returned success); ``total_entities`` (sum over successes);
+    ``results`` (per-file envelopes, in walk order); ``skipped`` (files
+    the walk saw but did not try, each with ``unsupported extension``).
 
     ``source_type`` optionally pins the ingestion strategy for every file
     (validated once up front against the registry). ``validate`` is the
     optional validation gate passed to every per-file ingest (off |
-    advisory | enforce | calibrate); None falls back to the active
-    profile's ``validate`` value, then ``off``.
+    advisory | enforce | calibrate); None falls back to the active profile's
+    ``validate`` value, then ``off``. ``wait=false`` runs the WHOLE walk as
+    one background run (issue #716); the run-status op polls the final.
     """
     config = load_config_or_pass(config)
     directory = Path(directory_path)
@@ -147,39 +146,40 @@ async def ingest_directory(
         if error is not None:
             return {"status": "error", "message": error}
 
-    results: list[dict[str, object]] = []
-    total_documents = 0
-    total_entities = 0
+    async def _run() -> dict[str, object]:
+        results: list[dict[str, object]] = []
+        pattern = "**/*" if recursive else "*"
+        walked = sorted(p for p in directory.glob(pattern) if p.is_file())
+        files = [p for p in walked if p.suffix.lower() in WATCH_SUFFIXES]
+        # The walk saw the rest; no strategy supports their extension.
+        skipped = [
+            f"{p} (unsupported extension)" for p in walked if p.suffix.lower() not in WATCH_SUFFIXES
+        ]
+        concurrency = file_ingest_concurrency(config, pg_pool)
+        results = await gather_bounded(
+            files,
+            lambda path: ingest_file(str(path), pg_pool, config, tenant_id, source_type, validate),
+            concurrency,
+        )
+        total_documents = 0
+        total_entities = 0
+        for result in results:
+            if result.get("status") == "success":
+                total_documents += 1
+                raw_count = result.get("entity_count", 0)
+                if isinstance(raw_count, int):
+                    total_entities += raw_count
+        return {
+            "status": "success",
+            "directory": str(directory),
+            "files_processed": len(results),
+            "total_documents": total_documents,
+            "total_entities": total_entities,
+            "results": results,
+            "skipped": skipped,
+        }
 
-    pattern = "**/*" if recursive else "*"
-    walked = sorted(p for p in directory.glob(pattern) if p.is_file())
-    files = [p for p in walked if p.suffix.lower() in WATCH_SUFFIXES]
-    # The walk saw the rest; no strategy supports their extension.
-    skipped = [
-        f"{p} (unsupported extension)" for p in walked if p.suffix.lower() not in WATCH_SUFFIXES
-    ]
-    concurrency = file_ingest_concurrency(config, pg_pool)
-    results = await gather_bounded(
-        files,
-        lambda path: ingest_file(str(path), pg_pool, config, tenant_id, source_type, validate),
-        concurrency,
-    )
-    for result in results:
-        if result.get("status") == "success":
-            total_documents += 1
-            raw_count = result.get("entity_count", 0)
-            if isinstance(raw_count, int):
-                total_entities += raw_count
-
-    return {
-        "status": "success",
-        "directory": str(directory),
-        "files_processed": len(results),
-        "total_documents": total_documents,
-        "total_entities": total_entities,
-        "results": results,
-        "skipped": skipped,
-    }
+    return await maybe_async_run(wait, _run)
 
 
 async def list_documents(

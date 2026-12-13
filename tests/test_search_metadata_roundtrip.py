@@ -29,7 +29,8 @@ from corpus_kb.domain.models import (
     SearchResult,
     SearchSimilarQuery,
 )
-from corpus_kb.handlers.query_crud import _expand_context, _similar_results
+from corpus_kb.handlers.query_context import _expand_context
+from corpus_kb.handlers.query_crud import _similar_results
 from corpus_kb.handlers.query_stages import fuse_outcome_legs
 from corpus_kb.storage.duckdb_gateway import DuckDbGateway
 from corpus_kb.storage.search_backend import SearchOutcome
@@ -238,10 +239,10 @@ async def test_duckdb_search_round_trips_citation_and_units(tmp_path: Path) -> N
         assert similar_by_id[C_PLAIN].citation is None
         assert similar_by_id[C_PLAIN].units is None
 
-        context = await handler.handle_search_context(
+        context = await handler.handle_search_context_with_meta(
             SearchContextQuery(query="quick", k=5, tenant_id=UUID(TENANT1))
         )
-        context_by_id = {str(r.chunk_id): r for r in context}
+        context_by_id = {str(r.chunk_id): r for r in context.results}
         assert context_by_id[C_PLAIN].citation is None
         assert context_by_id[C_PLAIN].units is None
     finally:

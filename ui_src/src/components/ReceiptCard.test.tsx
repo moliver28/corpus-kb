@@ -115,4 +115,23 @@ describe("ReceiptCard", () => {
       screen.queryByText(strings.receiptDedupDropped.replace("{n}", "0")),
     ).toBeNull();
   });
+
+  it("renders the degraded-excluded note with its reason word", () => {
+    render(
+      <ReceiptCard
+        result={resultOf("success", {
+          degraded_excluded: { count: 2, reasons: ["zero-embed-fallback"] },
+        })}
+      />,
+    );
+    expect(screen.getByText(strings.receiptDegradedExcluded.replace("{count}", "2"))).toBeTruthy();
+    expect(screen.getByText(strings.askReasonLabel + strings.askReasonZeroEmbedFallback)).toBeTruthy();
+  });
+
+  it("renders no degraded note when the receipt lacks it", () => {
+    render(<ReceiptCard result={resultOf("success")} />);
+    expect(
+      screen.queryByText(strings.receiptDegradedExcluded.replace("{count}", "0")),
+    ).toBeNull();
+  });
 });

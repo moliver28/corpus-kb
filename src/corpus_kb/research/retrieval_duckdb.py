@@ -45,7 +45,8 @@ _DENSE_UNIT_SQL = """
                     JOIN documents d ON d.doc_id = u.doc_id
                     LEFT JOIN research_speakers s ON s.speaker_id = u.speaker_id
                     WHERE u.tenant_id = $1 AND d.project_id = $2
-                      AND u.embedding IS NOT NULL{filters}
+                      AND u.embedding IS NOT NULL
+                      AND u.embedding <> '{zero}'::FLOAT[1024]{filters}
                 )
                 SELECT candidate.unit_id, candidate.doc_id, candidate.exchange_id,
                        candidate.seq, candidate.text, candidate.role_in_exchange,
@@ -62,7 +63,8 @@ _DENSE_EXCHANGE_SQL = """
                     FROM research_exchanges e
                     JOIN documents d ON d.doc_id = e.doc_id
                     WHERE e.tenant_id = $1 AND d.project_id = $2
-                      AND e.embedding IS NOT NULL{filters}
+                      AND e.embedding IS NOT NULL
+                      AND e.embedding <> '{zero}'::FLOAT[1024]{filters}
                 )
                 SELECT candidate.exchange_id, candidate.doc_id, candidate.seq,
                        candidate.text, candidate.score + 0 AS score
@@ -112,6 +114,11 @@ _FTS_EXCHANGE_SQL = """
 assert f"FLOAT[{RESEARCH_EMBEDDING_DIMENSIONS}]" in _DENSE_UNIT_SQL
 assert f"FLOAT[{RESEARCH_EMBEDDING_DIMENSIONS}]" in _DENSE_EXCHANGE_SQL
 
+# Zero-vector guard (Wave 7): a zero embedding fails is_usable_vector, so
+# the dense arms exclude it like a NULL row (DuckDB array equality on the
+# FLOAT[k] column; array_cosine_distance scores a zero vector as a real 2.0).
+_ZERO_LITERAL = "[" + ",".join(["0"] * RESEARCH_EMBEDDING_DIMENSIONS) + "]"
+
 
 async def unit_arms_duck(
     conn: Any, query_vector: list[float] | None, q: Any, depth: int
@@ -126,7 +133,8 @@ async def unit_arms_duck(
         limit = sql.p(depth)
         filters = _unit_filters(sql, q, duck=True)
         rows = await conn.fetch(
-            _DENSE_UNIT_SQL.format(vec=vec, limit=limit, filters=filters), *sql.values
+            _DENSE_UNIT_SQL.format(vec=vec, limit=limit, filters=filters, zero=_ZERO_LITERAL),
+            *sql.values,
         )
         dense = [_unit_payload(r) for r in rows]
 
@@ -153,7 +161,8 @@ async def exchange_arms_duck(
         limit = sql.p(depth)
         filters = _exchange_filters(sql, q, duck=True)
         rows = await conn.fetch(
-            _DENSE_EXCHANGE_SQL.format(vec=vec, limit=limit, filters=filters), *sql.values
+            _DENSE_EXCHANGE_SQL.format(vec=vec, limit=limit, filters=filters, zero=_ZERO_LITERAL),
+            *sql.values,
         )
         dense = [_exchange_payload(r) for r in rows]
 

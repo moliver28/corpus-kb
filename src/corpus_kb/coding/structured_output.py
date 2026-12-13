@@ -137,7 +137,7 @@ def _validate_node(node: object, schema: dict[str, Any], path: str) -> list[str]
     return []
 
 
-def _decode_json(raw: object) -> dict[str, Any] | None:
+def decode_json(raw: object) -> dict[str, Any] | None:
     """Best-effort decode of a model reply (tolerates one fenced block)."""
     text = str(raw or "").strip()
     if text.startswith("```"):
@@ -175,7 +175,7 @@ def run_canary(
         raw = call_fn(_CANARY_PROMPT, model)
     except Exception as exc:
         return CanaryResult(model=model, status="unknown", detail=f"transport: {exc}")
-    decoded = _decode_json(raw)
+    decoded = decode_json(raw)
     if decoded is None:
         return CanaryResult(
             model=model,
@@ -244,7 +244,7 @@ def structured_call(
                 attempts=attempt,
                 errors=[str(exc)],
             )
-        decoded = _decode_json(raw)
+        decoded = decode_json(raw)
         if decoded is not None:
             errors = validate_against_schema(decoded, schema)
             if not errors:

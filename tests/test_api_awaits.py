@@ -142,7 +142,9 @@ class _Dump:
     def __init__(self, payload: dict[str, object]) -> None:
         self._payload = payload
 
-    def model_dump(self, mode: str = "python") -> dict[str, object]:
+    def model_dump(self, mode: str = "python", **kwargs: object) -> dict[str, object]:
+        # The W10 verify arm serializes with mode="json", exclude_none=True;
+        # the fake must accept the real pydantic keyword set.
         return dict(self._payload)
 
 
@@ -350,6 +352,7 @@ async def test_socket_ingest_url_awaits_tool(monkeypatch: Any) -> None:
         source_type: str | None = None,
         validate: str = "off",
         visibility: str | None = None,
+        wait: bool = True,
     ) -> dict[str, object]:
         seen.append((url, crawl))
         return {"status": "success", "handler": "ingest_url"}

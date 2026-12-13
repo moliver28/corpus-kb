@@ -1,0 +1,186 @@
+"""Provision, migrate, and backup pins (split from test_study_commands).
+
+The size ratchet caps the parent file (Law 7). Fake seams only; no server.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+PLUGIN = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PLUGIN))
+
+import study_admin  # noqa: E402
+import study_commands  # noqa: E402
+import study_maintenance  # noqa: E402
+import study_registry  # noqa: E402
+import study_server  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def plugin_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("CORPUS_KB_STATE_DIR", str(tmp_path / "engine-state"))
+    monkeypatch.delenv("CLAUDE_PLUGIN_OPTION_SUPERUSER_DSN", raising=False)
+
+
+class Args:
+    def __init__(self, **kwargs: object) -> None:
+        self.study_slug = None
+        for key, value in kwargs.items():
+            setattr(self, key, value)
+
+
+def _fake_completed(returncode: int, stdout: str = "", stderr: str = ""):
+    return subprocess.CompletedProcess(["fake"], returncode, stdout, stderr)
+
+
+def _registry_with(slug: str = "alpha", backend: str = "postgres", pid: object = None) -> dict:
+    registry = study_registry.empty_registry()
+    study_registry.register_study(
+        registry, slug, f"postgresql://corpus_user:pw@localhost:5432/corpus_kb_{slug}",
+        8010, backend,
+    )
+    registry["studies"][slug]["pid"] = pid
+    registry["active"] = slug
+    study_registry.save_registry(registry)
+    return registry
+
+
+def test_provision_project_id_keeps_0_7_x_behavior(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: dict = {}
+    monkeypatch.setattr(
+        study_admin, "cmd_raw_provision",
+        lambda args: seen.update(slug=args.slug, project_id=args.project_id) or 0,
+    )
+    code = study_admin.cmd_provision(Args(slug="meeting-notes", project_id="p-1"))
+    assert code == 0
+    assert seen == {"slug": "meeting-notes", "project_id": "p-1"}
+
+
+def test_provision_duckdb_registers_study(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    monkeypatch.setattr(study_commands, "require_engine", lambda: "corpus-kb")
+    monkeypatch.setattr(
+        subprocess, "run", lambda *a, **kw: _fake_completed(0, stdout="ok")
+    )
+    code = study_admin.cmd_provision(Args(slug="Interview Study!", backend="duckdb"))
+    out = capsys.readouterr().out
+    assert code == 0
+    # Master model: the study row is a pointer; backend, port, and the
+    # master file live on the one master row.
+    registry = study_registry.load_registry()
+    assert "interview_study" in registry["studies"]
+    master = registry["master"]
+    assert master["backend"] == "duckdb"
+    assert master["database_url"].endswith("corpus_kb_master.duckdb")
+    assert master["port"] >= 8010
+    assert "project 'interview_study' is ready in the master database" in out
+
+
+def test_provision_failure_prints_cleanup_command(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(study_commands, "require_engine", lambda: "corpus-kb")
+    monkeypatch.setattr(
+        subprocess, "run", lambda *a, **kw: _fake_completed(1, stderr="connection refused")
+    )
+    code = study_admin.cmd_provision(Args(slug="alpha", backend="duckdb"))
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "Cleanup:" in out
+    assert "corpus_kb_master.duckdb" in out
+
+
+# The postgres superuser-DSN plumbing (study_config.superuser_dsn, the
+# env handoff, and the masked cleanup hint) is gone with the per-study
+# design: the plugin provisions the duckdb master only. The three tests
+# that pinned it are deleted, not rewritten.
+
+
+def test_migrate_stops_duckdb_server_before_the_engine_run(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    registry = _registry_with("alpha", backend="duckdb", pid=99)
+    # Master model: the server pid lives on the master row.
+    study_registry.master_row(registry)["pid"] = 99
+    study_registry.save_registry(registry)
+    order: list[str] = []
+    monkeypatch.setattr(study_commands, "require_engine", lambda: "corpus-kb")
+    monkeypatch.setattr(
+        study_server, "stop_before",
+        lambda slug, study, reason, grace=30: order.append(f"stop:{reason}") or True,
+    )
+    monkeypatch.setattr(
+        study_admin, "subprocess",
+        type("S", (), {
+            "run": staticmethod(
+                lambda command, **kw: order.append("migrate") or _fake_completed(
+                    0, stdout='{"applied_now": [], "pending": []}'
+                )
+            )
+        }),
+    )
+    code = study_admin.cmd_migrate(Args(all=False, reset_embeddings=False))
+    out = capsys.readouterr().out
+    assert code == 0
+    assert order == ["stop:migrate", "migrate"]
+    assert "master: applied now 0; pending 0." in out
+
+
+def test_migrate_all_is_an_alias_for_the_master_database(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    registry = _registry_with("alpha", backend="duckdb")
+    study_registry.register_study(registry, "beta")
+    study_registry.save_registry(registry)
+    runs: list[str] = []
+    monkeypatch.setattr(study_commands, "require_engine", lambda: "corpus-kb")
+    monkeypatch.setattr(study_server, "stop_before", lambda *a, **kw: False)
+    monkeypatch.setattr(
+        study_admin, "subprocess",
+        type("S", (), {
+            "run": staticmethod(
+                lambda command, **kw: runs.append(kw["env"]["CORPUS_KB_DATABASE_URL"])
+                or _fake_completed(0, stdout='{"applied_now": [], "pending": []}')
+            )
+        }),
+    )
+    code = study_admin.cmd_migrate(Args(all=True, reset_embeddings=False))
+    assert code == 0
+    # Master model: one database, so one migrate run targets the master.
+    assert len(runs) == 1
+    loaded = study_registry.load_registry()
+    assert runs[0] == study_registry.master_row(loaded)["database_url"]
+
+
+def test_backup_duckdb_copies_all_files_and_stops_first(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    registry = _registry_with("alpha", backend="duckdb", pid=99)
+    master = study_registry.master_row(registry)
+    master["pid"] = 99
+    study_registry.save_registry(registry)
+    db_file = study_registry.duckdb_file()
+    db_file.parent.mkdir(parents=True, exist_ok=True)
+    db_file.write_bytes(b"db")
+    Path(str(db_file) + ".wal").write_bytes(b"wal")
+    Path(str(db_file) + ".events.db").write_bytes(b"events")
+    order: list[str] = []
+    monkeypatch.setattr(
+        study_server, "stop_before",
+        lambda slug, study, reason, grace=30: order.append(f"stop:{reason}") or True,
+    )
+    code = study_maintenance.cmd_backup(Args(study_slug="alpha"))
+    out = capsys.readouterr().out
+    assert code == 0
+    assert order == ["stop:backup"]
+    # The backup names the master database, whatever slug the call carried.
+    backups = list((tmp_path / "data" / "backups" / "master").iterdir())
+    assert len(backups) == 3
+    assert "Restore:" in out

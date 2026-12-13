@@ -36,6 +36,7 @@ from ..coding.aggregation import aggregate_signals
 from ..labeling import engine
 from ..labeling.lfs import LFSpec
 from ..labeling.protocol import LabelingFunction
+from ..resource_paths import resolve_sentiment_lexicon_path
 from .ingest_common import DEFAULT_TENANT_ID, load_config_or_pass
 
 __all__ = ["load_lexicon", "sentiment_screen"]
@@ -62,7 +63,7 @@ EVIDENCE_NOTE = (
 _ROUND = 6
 
 
-def load_lexicon(path: str) -> tuple[list[str], list[str]]:
+def load_lexicon(path: str | Path) -> tuple[list[str], list[str]]:
     """Parse the lexicon YAML; a broken file raises with the fix named."""
     try:
         raw: object = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
@@ -145,14 +146,14 @@ async def sentiment_screen(
     settings = load_analysis_settings(cfg)
     if not settings.sentiment.enabled:
         return _honest("disabled", _DISABLED_REASON, _DISABLED_REMEDY)
-    lexicon_path = settings.sentiment.lexicon_path
-    if not lexicon_path or not Path(lexicon_path).is_file():
+    lexicon_file = resolve_sentiment_lexicon_path(settings.sentiment.lexicon_path)
+    if lexicon_file is None or not lexicon_file.is_file():
         return _honest(
             "unavailable",
-            f"the sentiment lexicon file was not found: {lexicon_path}.",
+            f"the sentiment lexicon file was not found: {lexicon_file}.",
             "Check analysis.sentiment.lexicon_path, or reinstall the package.",
         )
-    positive, negative = load_lexicon(lexicon_path)
+    positive, negative = load_lexicon(lexicon_file)
     chunks = await engine.read_chunks(pg_pool, tenant_id, MAX_SCREEN_CHUNKS)
     if chunk_ids is not None:
         wanted = {str(chunk_id) for chunk_id in chunk_ids}
@@ -188,7 +189,7 @@ async def sentiment_screen(
         "screened_count": len(chunks),
         "evidence_note": EVIDENCE_NOTE,
         "params": {
-            "lexicon_path": lexicon_path,
+            "lexicon_path": str(lexicon_file),
             "positive_terms": len(positive),
             "negative_terms": len(negative),
             "min_signals": MIN_SIGNALS,

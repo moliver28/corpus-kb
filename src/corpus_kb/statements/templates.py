@@ -88,11 +88,17 @@ def load_templates(directory: str | Path) -> TemplateCatalogue:
     """Load and validate every ``*.yaml`` template in the directory.
 
     A malformed file raises immediately — a broken template must fail the
-    gate, never silently disable a claim shape.
+    gate, never silently disable a claim shape. Unchanged directories hit
+    a process-lifetime cache (the mtime/size stamp covers every ``*.yaml``
+    file, so an edit rebuilds on the next call; perf cut, 2026-12).
     """
     root = Path(directory)
     if not root.is_dir():
         raise FileNotFoundError(f"claim template directory not found: {root}")
+    stamp = _directory_stamp(root)
+    cached = _TEMPLATE_CACHE.get((str(root.resolve()), stamp))
+    if cached is not None:
+        return cached
     templates: list[TemplateSpec] = []
     for path in sorted(root.glob("*.yaml")):
         import yaml
@@ -101,4 +107,17 @@ def load_templates(directory: str | Path) -> TemplateCatalogue:
         if not isinstance(raw, dict):
             raise ValueError(f"{path.name}: template must be a mapping")
         templates.append(TemplateSpec.model_validate(raw))
-    return TemplateCatalogue(templates)
+    catalogue = TemplateCatalogue(templates)
+    _TEMPLATE_CACHE[(str(root.resolve()), stamp)] = catalogue
+    return catalogue
+
+
+def _directory_stamp(root: Path) -> tuple[tuple[str, int, int], ...]:
+    """The (name, mtime_ns, size) stamp of every ``*.yaml`` in the directory."""
+    return tuple(
+        (path.name, path.stat().st_mtime_ns, path.stat().st_size)
+        for path in sorted(root.glob("*.yaml"))
+    )
+
+
+_TEMPLATE_CACHE: dict[tuple[str, tuple[tuple[str, int, int], ...]], TemplateCatalogue] = {}

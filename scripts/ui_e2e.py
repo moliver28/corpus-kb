@@ -82,6 +82,13 @@ def write_llm_override() -> Path:
     # duckdb too, and the Postgres boot refuses it (this stack runs AGE).
     graph = config.setdefault("graph", {})
     graph["backend"] = "age"
+    # Windows derives the JSON-RPC socket port as HTTP + 1000 (9010 for
+    # the e2e port 8010); a desktop app that happens to hold 9010 would
+    # abort the boot (api/socket.py _probe_live). The pin rides the
+    # existing server.socket_port leaf; POSIX names a socket file and
+    # ignores this key, so CI legs are unaffected.
+    server = config.setdefault("server", {})
+    server["socket_port"] = 9014
     # The ask path re-loads config per request. Playwright cleans its
     # test-results dir at run start, so the override must live outside it.
     path = Path(tempfile.gettempdir()) / f"corpus-kb-e2e-config-{os.getpid()}.yaml"

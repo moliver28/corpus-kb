@@ -569,6 +569,8 @@ async def test_pre043_scratch_applies_037_to_044_once() -> None:
             "050_analysis_steps.sql",
             "051_source_type_backfill.sql",
             "052_coding_grade_columns.sql",
+            # PORT-01: the master catalog migration joins the tail.
+            "053_master_catalog.sql",
         ]
         assert first.applied_now == first.pending
         second = await run_migrations(app_dsn)

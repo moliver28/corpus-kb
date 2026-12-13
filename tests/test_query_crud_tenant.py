@@ -15,17 +15,19 @@ import os
 
 import pytest
 
+import corpus_kb.handlers.query_context as query_context
 import corpus_kb.handlers.query_crud as query_crud
 import corpus_kb.handlers.query_crud_reads as query_crud_reads
 
 # name -> home module. sql_query/list_entities/verify_answer live in
-# query_crud_reads (the sp-suite-hardening 250-line split); the pin must
-# keep covering all five operations wherever they reside.
+# query_crud_reads (the sp-suite-hardening 250-line split); search_context
+# moved to query_context (W8-3); the pin must keep covering every
+# operation wherever it resides.
 _TEST_DOCS = [
     ("sql_query", query_crud_reads),
     ("list_documents", query_crud),
     ("list_entities", query_crud_reads),
-    ("search_context", query_crud),
+    ("search_context", query_context),
     ("verify_answer", query_crud_reads),
 ]
 

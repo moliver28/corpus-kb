@@ -63,6 +63,8 @@ GET_SURFACE_NAMES = frozenset(
     {
         "release-status",
         "ingest-status",
+        # Issue #716: the run poll answers GET /api/ingest/runs/{run_id}.
+        "ingest-run-status",
         "doctor",
         "projects-list",
         "codebooks-list",

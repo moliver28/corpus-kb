@@ -14,6 +14,8 @@ from uuid import UUID
 if TYPE_CHECKING:
     import asyncpg
 
+from corpus_kb.ask.composer import GENERATION_UNAVAILABLE
+from corpus_kb.contracts.handoff import build_handoff
 from corpus_kb.contracts.model import DEFAULT_TENANT_ID as DEFAULT_TENANT
 from corpus_kb.research.notebook import NotebookQuery, notebook_ask
 from corpus_kb.research.notebook_views import (
@@ -98,7 +100,7 @@ async def notebook_ask_tool(
     cfg = _config()
     embedder = ResearchEmbedder(pg_pool, create_embedder(cfg, pg_pool))
     llm = None if retrieval_only else LlmHandler(cfg)
-    return await notebook_ask(
+    out = await notebook_ask(
         pg_pool,
         embedder,
         llm,
@@ -117,6 +119,15 @@ async def notebook_ask_tool(
             review_status=review_status,
         ),
     )
+    # W10: the dead-seam handoff. The evidence rows are the units the
+    # caller can answer from itself; they carry no chunk ids, so the op
+    # itself is the submit (re-run when the model is warm).
+    evidence = out.get("evidence", [])
+    if out.get("note") == GENERATION_UNAVAILABLE and isinstance(evidence, list):
+        out["handoff"] = build_handoff(
+            "notebook_ask", GENERATION_UNAVAILABLE, evidence, "notebook_ask"
+        )
+    return out
 
 
 async def notebook_evidence_tool(

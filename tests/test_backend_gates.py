@@ -289,3 +289,31 @@ class TestCloudConsentAndRestrictionGates:
 
         with pytest.raises(CloudRestrictedError, match="interviews_raw"):
             check_restricted(restricted=True, table="interviews_raw")
+
+
+# ---------------------------------------------------------------------------
+# Google Slides ingest (#336): the unset service-account leaf refuses.
+# ---------------------------------------------------------------------------
+
+
+def test_google_slides_unset_service_account_refuses() -> None:
+    """The default config carries no service account; ingest refuses loudly.
+
+    The refusal is typed (ConfigError), names the exact config key, and
+    carries the fix. It fires before any network or file work.
+    """
+    import asyncio
+
+    from corpus_kb.errors import ConfigError
+    from corpus_kb.web.google_slides import fetch_slides_pptx, slides_settings
+
+    config = get_default_config()
+    settings = slides_settings(config)
+    assert settings.service_account_file is None
+    with pytest.raises(ConfigError, match=r"ingestion\.google_slides\.service_account_file"):
+        asyncio.run(
+            fetch_slides_pptx(
+                "https://docs.google.com/presentation/d/DECK123/edit",
+                settings,
+            )
+        )

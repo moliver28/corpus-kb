@@ -92,6 +92,8 @@ _RAW: list[str] = [
     "rag/contextual_settings.py||document_first_prompt|",
     "ingestion.concurrency|honored-both-serial-by-design-on-duck|tools/ingest_common.py|R8: serial "
     "by design on duckdb||",
+    "ingestion.google_slides.service_account_file|honored|web/google_slides.py|Slides auth; "
+    "unset refuses (issue #336)|service_account_file|",
     "ingestion.default ingestion.strategies.survey|honored|ingestion/registry.py||survey|",
     "ingestion.strategies.pptx|honored|ingestion/strategies/_pptx_parts.py||strategies|",
     "ingestion.strategies.transcript|honored|research/transcript_parser.py|||",

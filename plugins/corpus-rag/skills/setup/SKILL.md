@@ -1,15 +1,15 @@
 ---
 name: setup
-description: Guided setup for a research folder. Run when the user says yes to the setup offer, or asks to set a corpus study up in this folder. Runs preflight, a PII scan, a few questions, and a journaled apply that can be undone.
+description: Guided setup for a research folder. Run when the user says yes to the setup offer, or asks to set a corpus project up in this folder. Runs preflight, a PII scan, a few questions, and a journaled apply that can be undone.
 disable-model-invocation: true
 ---
 
-# Setup a Corpus Study in This Folder
+# Setup a Corpus Project in This Folder
 
-Turn this folder of transcripts into a working study: a database, a
-seed file the user can search right away. The rest of the files wait
-in the queue. Every step is journaled in `.claude/corpus.setup.json` and can
-be undone with `corpus-rag setup --off`.
+Turn this folder of transcripts into a working project. You get a project in
+the master database and a seed file the user can search right away. The rest
+of the files wait in the queue. Every step is journaled in
+`.claude/corpus.setup.json` and can be undone with `corpus-rag setup --off`.
 
 ## Steps
 

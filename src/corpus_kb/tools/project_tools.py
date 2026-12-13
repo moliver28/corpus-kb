@@ -24,6 +24,7 @@ from ..storage.project_tables import (
     create_project_table,
     drop_project_table,
     list_project_tables,
+    set_project_description,
 )
 from .ingest_common import DEFAULT_TENANT_ID
 
@@ -72,10 +73,13 @@ async def project_provision(
     slug: str,
     project_id: str | None = None,
     tenant_id: str = DEFAULT_TENANT_ID,
+    description: str | None = None,
 ) -> dict[str, object]:
     """Create ``raw_<slug>`` plus its registry row; idempotent per tenant.
 
-    Returns ``{status, table, registry_id, backend, already_provisioned}``.
+    With ``description`` set, also writes ``research_projects.description``
+    for the project id. Returns ``{status, table, registry_id, backend,
+    already_provisioned}``.
     """
     clean_slug = _clean_slug(slug)
     if not project_id:
@@ -83,6 +87,8 @@ async def project_provision(
         # registry row still names one project deterministically.
         project_id = str(uuid5(NAMESPACE_URL, f"{tenant_id}:{clean_slug}"))
     out = await create_project_table(pg_pool, tenant_id, project_id, clean_slug)
+    if description:
+        await set_project_description(pg_pool, tenant_id, project_id, description)
     return {
         "status": "success",
         "table": out["table"],

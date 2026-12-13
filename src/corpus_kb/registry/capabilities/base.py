@@ -47,6 +47,12 @@ SECTION5_KINDS = (
     KIND_FILE,
 )
 
+#: The Ollama capability classes (degraded program W4). A row's
+#: ``ollama_class`` names the one class its feature depends on;
+#: ``None`` says the row binds no class. ``needs_vectors`` says the
+#: feature reads stored vectors; ``None`` says not known.
+OLLAMA_CLASSES: tuple[str, ...] = ("embed", "generate", "rerank")
+
 
 @dataclass
 class ProbeContext:
@@ -91,6 +97,10 @@ class Row:
     digest: str | None = None
     hint: str = ""
     applies: AppliesFn | None = None
+    #: Degraded program W4: the row's Ollama class and vector need.
+    #: Optional keys with ``None`` defaults, so absent rows stay valid.
+    ollama_class: str | None = None
+    needs_vectors: bool | None = None
 
 
 def backend_is(config: dict[str, object], backend: str) -> bool:
@@ -149,6 +159,7 @@ __all__ = [
     "KIND_PYTHON_EXTRA",
     "KIND_SERVICE",
     "MISSING",
+    "OLLAMA_CLASSES",
     "PRESENT",
     "SECTION5_KINDS",
     "AppliesFn",

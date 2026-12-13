@@ -1,15 +1,11 @@
 """The EECS math: confusion matrix and per-class precision/recall (pure).
 
-The error-analysis report section (``eecs`` in ``analyze_run``) compares
-stored ``chunk_predictions`` against gold ``chunk_labels`` through these
-helpers. Both are pure functions with one determinism contract: labels
-sort ascending unless the caller passes an explicit order, matrix rows
-are true labels and columns are predicted labels, and every float is
-rounded to 6 places (the byte-determinism convention). A class with no
-true positives and no predictions scores 0.0 — never NaN, never a guess.
-
-The Postgres readers for the paired rows live at the bottom of this
-module; ``tools/analysis_tools.py`` is their only consumer.
+The error-analysis section (``eecs`` in ``analyze_run``) compares stored
+``chunk_predictions`` against gold ``chunk_labels`` through these helpers.
+Determinism contract: labels sort ascending unless ordered explicitly,
+matrix rows are true labels, columns are predicted, every float rounds to
+6 places, and a class with no true positives and no predictions scores
+0.0 — never NaN. ``tools/analysis_tools.py`` is the only consumer.
 """
 
 from __future__ import annotations
@@ -24,6 +20,7 @@ from corpus_kb.errors import ValidationError
 
 from ..analysis import report as report_mod
 from ..analysis.settings import AnalysisSettings
+from ..classification import engine as classification_engine
 from ..classification import store as classification_store
 from ..labeling import writer
 from ..storage.tenant_conn import tenant_connection
@@ -130,8 +127,7 @@ def evaluate(y_true: Sequence[str], y_pred: Sequence[str]) -> dict[str, object]:
 
 # --- The EECS data path: paired stored predictions vs gold labels ----------
 
-# Working-set bound for both reads (a guard, not a target).
-MAX_PAIRED_WINDOW = 100_000
+MAX_PAIRED_WINDOW = 100_000  # working-set bound for both reads (guard, not target)
 
 
 async def read_paired_rows(
@@ -139,10 +135,10 @@ async def read_paired_rows(
 ) -> tuple[list[tuple[str, str, str]], int, int, str | None]:
     """Pair the newest prediction set with the gold chunk labels.
 
-    Returns ``(paired, gold_count, prediction_count, set_id)`` where each
-    paired row is ``(chunk_id, gold, predicted)`` in chunk-id order.
-    The evaluated set is the newest ``label_sets`` row (created_at desc,
-    set_id tiebreak) — one set per report, deterministically chosen.
+    Returns ``(paired, gold_count, prediction_count, set_id)``; each paired
+    row is ``(chunk_id, gold, predicted)`` in chunk-id order. The evaluated
+    set is the newest ``label_sets`` row (created_at desc, set_id
+    tiebreak) — one set per report, deterministically chosen.
     """
     async with tenant_connection(pg_pool, tenant_id) as conn:
         set_rows = await conn.fetch(
@@ -200,9 +196,9 @@ async def eecs_section(
     """The ``eecs`` report section: error counts over the paired rows.
 
     The caller gates on ``analysis.eecs.enabled``. Both table families
-    (migrations 028 and 029) must exist; with no overlap between stored
+    (migrations 028/029) must exist; with no overlap between stored
     predictions and gold labels the section is honestly skipped. A
-    failing read becomes a ``failed`` section (the report house rule).
+    failing read becomes a ``failed`` section (report house rule).
     """
     del config, settings  # the gate ran in analyze_run; the section reads only
     if not await classification_store.classification_tables_present(pg_pool) or not (
@@ -217,6 +213,12 @@ async def eecs_section(
                 "remedy": "Run corpus-kb setup, then retry.",
             },
         )
+    guard = classification_engine.zero_vector_guard(
+        await classification_engine.usable_vector_count(pg_pool, tenant_id)
+    )
+    if guard is not None:
+        detail = cast("dict[str, object]", guard)
+        return report_mod.AnalysisSection(name="eecs", status="unavailable", detail=detail)
     return await report_mod.run_section("eecs", _run_eecs(pg_pool, tenant_id))
 
 
@@ -229,10 +231,8 @@ def _run_eecs(pg_pool: asyncpg.Pool, tenant_id: str) -> Callable[[], Awaitable[d
             return {
                 "status": "skipped",
                 "reason": "no chunk holds both a stored prediction and a gold label.",
-                "remedy": (
-                    "Build labels (labeling-build) and predictions (classification-build) "
-                    "over the same corpus, then retry."
-                ),
+                "remedy": "Build labels (labeling-build) and predictions"
+                " (classification-build) over the same corpus, then retry.",
                 "gold_count": gold_count,
                 "prediction_count": prediction_count,
             }

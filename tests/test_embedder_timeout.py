@@ -27,8 +27,11 @@ import httpx
 import pytest
 from ollama import Client as RealOllamaClient
 
+from corpus_kb.errors import EmbedderUnavailable
 from corpus_kb.rag import embedder as embedder_module
 from corpus_kb.rag.embedder import OllamaEmbedder
+from corpus_kb.rag.query_embed import embed_query_with_deadline
+from corpus_kb.socket_frames import typed_error_frame
 
 pytestmark = [pytest.mark.ollama]
 
@@ -122,7 +125,11 @@ class TestStalledReadDegrades:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A silent server degrades inside the budget and the deadline stops
-        new sub-batches: zero vectors, a recorded note, one API request."""
+        new sub-batches: zero vectors, a recorded note, one API request.
+
+        W9a-1 flip: this stays the INGEST contract (the 120 s budget; zero
+        vectors + note). The query path pins its own deadline below.
+        """
         server = _StalledServer()
         try:
             monkeypatch.setattr(embedder_module, "EMBED_TIMEOUT_SECONDS", _STUB_TIMEOUT)
@@ -137,6 +144,51 @@ class TestStalledReadDegrades:
         assert vectors == [[0.0] * _DIMENSIONS for _ in range(4)]
         assert embedder.last_note is not None
         assert server.requests == 1
+
+    async def test_stalled_query_embed_fast_fails_at_query_deadline(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """W9a-1: the query path fast-fails at QUERY_EMBED_DEADLINE_SECONDS.
+
+        The ingest budget stays at its real 120 s value here, so the fast
+        fail can only come from the query deadline. The caller serves the
+        lexical arm and records the note instead of hanging for 120 s.
+        """
+        server = _StalledServer()
+        try:
+            monkeypatch.setattr(embedder_module, "QUERY_EMBED_DEADLINE_SECONDS", _STUB_TIMEOUT)
+            embedder = OllamaEmbedder(_config(server.base_url))
+            assert embedder_module.EMBED_TIMEOUT_SECONDS == 120.0
+            started = time.monotonic()
+            vectors, note = await embed_query_with_deadline(
+                lambda: embedder.embed("the stalled query")
+            )
+            elapsed = time.monotonic() - started
+        finally:
+            server.close()
+
+        assert vectors is None
+        assert note is not None and "deadline" in note
+        assert elapsed < _STUB_TIMEOUT + 5.0, "the query must not hit the 120 s budget"
+
+
+class TestEmbedderUnavailableContract:
+    """W9a-2: the 503 house class and its socket-query marshal."""
+
+    def test_class_carries_the_law4_triple(self) -> None:
+        error = EmbedderUnavailable("the embedder cannot answer")
+        assert error.http_status == 503
+        assert error.socket_code == -32007
+        assert error.cli_exit == 3
+        assert str(error) == "the embedder cannot answer"
+
+    def test_socket_query_path_marshals_the_typed_frame(self) -> None:
+        error = EmbedderUnavailable("the embedder cannot answer")
+        frame = typed_error_frame(error, req_id=7)
+        assert frame["id"] == 7
+        assert frame["error"]["code"] == -32007
+        assert frame["error"]["type"] == "embedder_unavailable"
+        assert frame["error"]["remediation"] == error.remediation
 
 
 class TestOversizedBatchSplits:

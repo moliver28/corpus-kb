@@ -14,11 +14,9 @@ Configurable embedding model via config (default qwen3-embedding:4b at
 its native 2560 dims, stored as halfvec). Vectors are derived data — never
 stored in event payloads. All writes run in one transaction with the tenant
 context (the ``SqlGateway`` scope: tenant GUC on Postgres, BEGIN..COMMIT on
-DuckDB).
-
-Vector storage is the one per-backend SQL twin in this module: Postgres
-binds the halfvec text form (``$3::halfvec``), DuckDB the native float
-array (``$3::FLOAT[2560]`` — the migration-000/025 column regime).
+DuckDB). Vector storage is the one per-backend SQL twin: Postgres binds the
+halfvec text form (``$3::halfvec``), DuckDB the ``$3::FLOAT[2560]`` cast
+(migration-000/025 column regime).
 """
 
 from __future__ import annotations
@@ -45,6 +43,7 @@ from corpus_kb.projections.ids import deterministic_chunk_id
 from corpus_kb.projections.wake import get_write_wake
 from corpus_kb.rag.embedder import OllamaEmbedder, PgmlEmbedder
 from corpus_kb.rag.embedder_factory import aembed_batch
+from corpus_kb.rag.vector_check import is_usable_vector
 from corpus_kb.storage.duckdb_gateway import DuckDbGateway
 from corpus_kb.storage.duckdb_support import vector_literal
 from corpus_kb.storage.gateway import SqlGateway
@@ -90,11 +89,10 @@ class EmbedChunksProjection:
         """Bind form for one embedding.
 
         Postgres keeps the halfvec text form (byte-identical to the
-        pre-port call site). DuckDB takes the canonical compact
+        pre-port call site). DuckDB takes the compact
         :func:`duckdb_support.vector_literal` string behind the
-        ``FLOAT[k]`` cast: a 2560-float Python list parameter costs
-        seconds per statement to bind, the string form milliseconds
-        (sp-duckdb-search binding measurement).
+        ``FLOAT[k]`` cast: the string form binds in milliseconds where
+        the 2560-float list form costs seconds (sp-duckdb-search).
         """
         if isinstance(self._gateway, DuckDbGateway):
             return vector_literal(vector)
@@ -138,17 +136,19 @@ class EmbedChunksProjection:
                         await tx.execute(
                             f"""
                             INSERT INTO chunks_vectors
-                            (chunk_id, tenant_id, embedding, embedding_model)
-                            VALUES ($1, $2, {self._vector_cast}, $4)
+                            (chunk_id, tenant_id, embedding, embedding_model, degraded)
+                            VALUES ($1, $2, {self._vector_cast}, $4, $5)
                             ON CONFLICT (chunk_id) DO UPDATE SET
                                 embedding = {self._vector_cast},
                                 embedding_model = $4,
+                                degraded = $5,
                                 embedded_at = NOW()
                             """,
                             str(chunk_id),
                             str(tenant_id),
                             self._vector_arg(vector),
                             self._embedder.model,
+                            not is_usable_vector(vector, EMBEDDING_DIMENSIONS),
                         )
 
             # Update checkpoint after success

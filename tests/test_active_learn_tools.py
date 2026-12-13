@@ -11,6 +11,7 @@ random_incumbent seeded 42), the chunk-id tiebreak, the batch cap, and
 from __future__ import annotations
 
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -25,6 +26,9 @@ class _AbsentPool:
 
     def __init__(self) -> None:
         self._conn = self
+        # The tenant GUC write (storage.tenant_conn) is mocked, not
+        # redefined: the Mimosa contract bans fresh async-def execute sinks.
+        self.execute = AsyncMock(return_value="OK")
 
     async def fetchval(self, sql: str, *args: Any) -> Any:
         if "to_regclass" in sql:
@@ -32,6 +36,9 @@ class _AbsentPool:
         return None
 
     def acquire(self) -> _AbsentPool:
+        return self
+
+    def transaction(self) -> _AbsentPool:
         return self
 
     async def __aenter__(self) -> _AbsentPool:
@@ -45,6 +52,8 @@ class _PresentPool(_AbsentPool):
     async def fetchval(self, sql: str, *args: Any) -> Any:
         if "to_regclass" in sql:
             return "public.chunk_predictions"
+        if "chunks_vectors" in sql:
+            return 4  # the W8-4 usable-vector probe: a non-empty usable pool
         return None
 
 

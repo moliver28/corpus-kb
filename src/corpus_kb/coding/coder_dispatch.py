@@ -15,7 +15,7 @@ from uuid import UUID
 
 from corpus_kb.coding._scope import CodingStore, tenant_scope
 from corpus_kb.coding.coder_cell import _write_cell
-from corpus_kb.coding.coder_client import call_ollama
+from corpus_kb.coding.coder_client import DEFAULT_OLLAMA_URL, call_ollama
 from corpus_kb.coding.coder_steps import _judgment_means, _read_window, _unresolved_error
 from corpus_kb.coding.coder_window import (
     CODER_WINDOW_CONTRACT,
@@ -135,7 +135,18 @@ async def dispatch_chunk(
     # prompt digest binds the fitted body actually sent.
     prompt = build_window_prompt_fitted(code_rows, chunk_text, qa_context)
     window = prompt.rendered.rstrip("\n")
-    raw = await (call_fn(window) if call_fn is not None else call_ollama(window, model))
+    if call_fn is not None:
+        raw = await call_fn(window)
+    else:
+        # W9b-3: the live call reads the configured URL (llm.base_url).
+        from corpus_kb.config import load_config
+        from corpus_kb.utils.config_sections import section_base_url
+
+        raw = await call_ollama(
+            window,
+            model,
+            base_url=section_base_url(load_config(), "llm", DEFAULT_OLLAMA_URL),
+        )
 
     decisions, error = parse_decisions(raw, [r["code_id"] for r in code_rows])
     if error:

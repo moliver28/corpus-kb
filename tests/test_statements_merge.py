@@ -235,6 +235,7 @@ async def test_write_mode_is_refused_with_blockers() -> None:
         await statements_merge(None, config={}, write=True)
     message = str(excinfo.value)
     assert "AM-08" in message and "AM-10" in message
+    assert "#635" in message and "#636" in message
     assert "not shipped" in message
 
 

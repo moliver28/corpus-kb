@@ -219,3 +219,37 @@ def test_http_error_surfaces_body_excerpt() -> None:
     with pytest.raises(op_client.HttpError) as excinfo:
         op_client.request_json("http://127.0.0.1:1/nothing", timeout=2)
     assert "Cannot reach" in str(excinfo.value)
+
+
+# --- scope parameter (PORT-05, issue #746) ----------------------------------
+
+
+def test_scope_args_slug_forms() -> None:
+    scope_row = {"params": [{"name": "q"}, {"name": "scope"}]}
+    ids_row = {"params": [{"name": "project_ids"}]}
+    plain_row = {"params": [{"name": "q"}]}
+    # (a) an op that declares scope gets scope=<slug>
+    assert op_runner.scope_args(scope_row, {"q": 1}, "pid", "alpha") == {
+        "q": 1,
+        "scope": "alpha",
+    }
+    # (b) a scope the caller set stays.
+    assert op_runner.scope_args(scope_row, {"q": 1, "scope": "mine"}, "pid", "alpha") == {
+        "q": 1,
+        "scope": "mine",
+    }
+    # (c) an op that declares project_ids still gets [project_id].
+    assert op_runner.scope_args(ids_row, {}, "pid", "alpha") == {"project_ids": ["pid"]}
+    # (d) an op with none of the three gets no change.
+    assert op_runner.scope_args(plain_row, {"q": 1}, "pid", "alpha") == {"q": 1}
+    # (e) no slug and no project id: no change.
+    assert op_runner.scope_args(scope_row, {"q": 1}, None, None) == {"q": 1}
+
+
+def test_study_view_carries_the_slug(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path / "data"))
+    import study_registry
+
+    reg = study_registry.empty_registry()
+    study_registry.register_study(reg, "alpha")
+    assert study_registry.study_view(reg, "alpha")["slug"] == "alpha"

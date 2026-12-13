@@ -1,30 +1,27 @@
-"""Corpus-KB user-facing CLI.
-
-Wires the setup/doctor diagnostics and server start commands behind a single
-``corpus-kb`` entry point.
+"""Corpus-KB user-facing CLI: setup/doctor diagnostics + server start
+behind a single ``corpus-kb`` entry point.
 """
 
 from __future__ import annotations
 
 import typer
 
-# Zero-drift Wave 3B split: the research/coding/codebook commands live in
-# cli_research* / cli_coding, the shared CLI plumbing in cli_support. None
-# of them imports corpus_kb.cli, so these imports stay acyclic; cli.py
+# Zero-drift Wave 3B split: research/coding/codebook commands live in
+# cli_research* / cli_coding, shared CLI plumbing in cli_support. None of
+# them imports corpus_kb.cli, so these imports stay acyclic; cli.py
 # re-exports the moved helper names so tests and cli_release keep paths.
 from corpus_kb.cli.cli_coding import codebook_app, coding_app
 
-# Stage-5 ingest front door (top-level ingest commands; lazy corpus_kb.cli import).
+# Stage-5 ingest front door (lazy corpus_kb.cli import inside).
 from corpus_kb.cli.cli_ingest import register as register_ingest_commands
 
 # Operation inventory (Wave 2): `corpus-kb operations` emits the catalogue.
 from corpus_kb.cli.cli_operations import register as register_operations
 
-# Release lifecycle group (U5, P7): the commands live in cli_release.py (the
-# 250-line soft limit; cli.py is already the largest surface file) and share
-# the handlers/release_handlers.py layer with the MCP + HTTP surfaces.
-# cli_release imports corpus_kb.cli only lazily (inside functions), so this
-# top-level import is acyclic.
+# Release lifecycle group (U5, P7): cli_release.py holds the commands (the
+# 250-line soft limit; cli.py is the largest surface file) and shares the
+# handlers/release_handlers.py layer with MCP + HTTP. Its corpus_kb.cli
+# imports stay lazy, so this top-level import is acyclic.
 from corpus_kb.cli.cli_release import release_app
 from corpus_kb.cli.cli_research import research_app
 from corpus_kb.cli.cli_research_ingest import _print_detection_summary, _print_override_notice
@@ -50,6 +47,9 @@ _DEFAULT_TENANT = DEFAULT_TENANT
 app = typer.Typer(help="Corpus-KB command-line interface")
 
 register_ingest_commands(app)
+from corpus_kb.cli.cli_ingest_runs import register as register_ingest_runs  # noqa: E402
+
+register_ingest_runs(app)
 register_operations(app)
 
 # Wave 4 topics front door: cli_topics imports corpus_kb.cli nowhere (it
@@ -91,8 +91,7 @@ from corpus_kb.cli.cli_analysis_route import (  # noqa: E402
 
 register_analysis_route_commands(app)
 
-# Living Corpus W2 statement-atom front doors: cli_statements mirrors
-# cli_analysis_methods (same cli_ingest plumbing, no corpus_kb.cli import).
+# Living Corpus W2 statement-atom front doors (same cli_ingest plumbing).
 from corpus_kb.cli.cli_statements import (  # noqa: E402
     register as register_statement_commands,
 )
@@ -137,19 +136,20 @@ from corpus_kb.cli.cli_textbook import register as register_textbook_commands  #
 
 register_textbook_commands(app)
 
-# The core search op's CLI leg: cli_search mirrors cli_topics (it reuses
-# the cli_ingest plumbing and imports corpus_kb.cli nowhere), so this
-# import stays acyclic.
+# The core search op's CLI leg (reuses the cli_ingest plumbing; acyclic).
 from corpus_kb.cli.cli_search import register as register_search_commands  # noqa: E402
 
 register_search_commands(app)
 
-# UX Wave 1 ask front door: cli_ask mirrors cli_search (it reuses the
-# cli_ingest plumbing and imports corpus_kb.cli nowhere), so this import
-# stays acyclic.
+# UX Wave 1 ask front door (same acyclic shape as the search leg).
 from corpus_kb.cli.cli_ask import register as register_ask_command  # noqa: E402
 
 register_ask_command(app)
+
+# Degraded-mode wave 3: the vector-free lexical read pair (same shape).
+from corpus_kb.cli.cli_lexical_reads import register as register_lexical_reads  # noqa: E402
+
+register_lexical_reads(app)
 
 # Full-surface parity front doors: the graph/documents commands, the
 # query/verify commands, the tags/metadata read commands, and the

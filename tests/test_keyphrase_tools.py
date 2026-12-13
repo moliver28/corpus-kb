@@ -248,3 +248,33 @@ async def test_llm_unreachable_answers_unavailable(monkeypatch: pytest.MonkeyPat
     result = await keyphrase_tools.keyphrases_extract(None, tenant_id=TENANT, variant="llm")
     assert result["status"] == "unavailable"
     assert str(result["remedy"])
+
+
+async def test_llm_dead_model_carries_the_handoff(monkeypatch: pytest.MonkeyPatch) -> None:
+    """W10: the unavailable llm variant hands the chunk rows to the caller.
+
+    Status stays ``unavailable``; items are the chunk rows; the submit
+    is the op itself (the tfidf variant is the no-model alternative).
+    A parse failure (the model answered) carries no handoff.
+    """
+    chunks = [_FakeChunk(cid, text) for cid, text in EMBED_TEXTS.items()]
+    _patch_chunks(monkeypatch, chunks)
+
+    def dead(prompt: str, model: str, base_url: str) -> str:
+        raise ConnectionError("refused")
+
+    monkeypatch.setattr(keyphrase_llm, "_generate", dead)
+    result = await keyphrase_tools.keyphrases_extract(None, tenant_id=TENANT, variant="llm")
+    assert result["status"] == "unavailable"
+    block = result["handoff"]
+    assert set(block) == {"operation", "reason", "items", "overflow", "submit"}
+    assert block["operation"] == "keyphrases_extract"
+    assert block["submit"] == "keyphrases_extract"
+    assert block["items"] == [
+        {"chunk_id": cid, "text": EMBED_TEXTS[cid]} for cid, _text in EMBED_TEXTS.items()
+    ]
+
+    monkeypatch.setattr(keyphrase_llm, "_generate", lambda prompt, model, base_url: "no json")
+    parsed = await keyphrase_tools.keyphrases_extract(None, tenant_id=TENANT, variant="llm")
+    assert parsed["status"] == "empty"
+    assert "handoff" not in parsed

@@ -119,7 +119,7 @@ def build_deps(config: dict[str, object], backend: str = "postgres") -> Quicksta
             run_doctor=_run_doctor,
             set_env_dsn=_set_env_dsn,
         )
-    from corpus_kb._setup.db_provision import ensure_role_and_database, probe_dsn
+    from corpus_kb._setup.db_provision import ensure_extensions, ensure_role_and_database, probe_dsn
 
     return QuickstartDeps(
         config=config,
@@ -127,6 +127,7 @@ def build_deps(config: dict[str, object], backend: str = "postgres") -> Quicksta
         pg_probe=probe_dsn,
         docker_available=lambda: shutil.which("docker") is not None,
         provision=ensure_role_and_database,
+        ensure_extensions=ensure_extensions,
         apply_schema=_apply_schema,
         write_dsn=lambda dsn: write_connection_string(config_write_target(), dsn),
         pull_model=_pull_model,

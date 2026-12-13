@@ -37,10 +37,13 @@ SPEC_NAME = re.compile(r"^([A-Z][A-Z0-9]+)-(\d+)\.spec\.json$")
 
 
 def engine_document_count(slug_arg: str | None) -> int | None:
-    """The study's document count, or None when the engine is unreachable."""
+    """The project's document count, or None when the engine is unreachable."""
     try:
-        _slug, study = study_commands.scoped_study_off(slug_arg)
-        stats = op_client.get_json(study_server.base_url(study) + "/api/stats", timeout=30)
+        slug, study = study_commands.scoped_study_off(slug_arg)
+        suffix = f"?scope={slug}"
+        stats = op_client.get_json(
+            study_server.base_url(study) + "/api/stats" + suffix, timeout=30
+        )
         documents = stats.get("documents")
         return int(documents) if documents is not None else None
     except Exception:

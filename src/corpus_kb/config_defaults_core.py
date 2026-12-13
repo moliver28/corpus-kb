@@ -82,6 +82,11 @@ _CORE_CONFIG: dict[str, object] = {
             "survey": "survey",
         },
         "default": "default",
+        # Google Slides ingest (#336): docs.google.com/presentation URLs
+        # export through the Drive API and feed the pptx_structure
+        # strategy. Null refuses with a fix hint until the operator
+        # points it at the service-account JSON file.
+        "google_slides": {"service_account_file": None},
     },
     # Textbook ingestion (textbook-ingestion program). Full parses
     # need the [docling] extra; these are the gate + window + parser

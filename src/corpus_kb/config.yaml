@@ -92,6 +92,12 @@ ingestion:
     # the source_type "survey" for callers that label it explicitly.
     survey: survey
   default: default
+  # Google Slides ingest (#336): docs.google.com/presentation URLs export
+  # through the Drive API and feed the pptx_structure strategy. Null
+  # refuses with a fix hint until the operator points it at the
+  # service-account JSON file.
+  google_slides:
+    service_account_file: null
 
 # Textbook ingestion (textbook-ingestion program; full parses need the
 # [docling] extra; the paddle-vl challenger needs the [ocr-vl] extra).

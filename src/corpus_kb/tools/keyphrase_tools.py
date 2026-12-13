@@ -31,10 +31,12 @@ if TYPE_CHECKING:
     import asyncpg
 
 from ..classification import engine as classification_engine
+from ..contracts.handoff import attach_handoff
 from ..errors import ValidationError
 from ..labeling import engine as labeling_engine
+from ..utils.config_sections import section_base_url
 from .ingest_common import DEFAULT_TENANT_ID, load_config_or_pass
-from .keyphrase_llm import honest_envelope, llm_variant
+from .keyphrase_llm import LLM_BASE_URL, honest_envelope, llm_variant
 
 __all__ = ["SUPPORTED_VARIANTS", "keyphrases_extract"]
 
@@ -198,7 +200,20 @@ async def keyphrases_extract(
         )
     texts = [chunk.text for chunk in chunks]
     if variant == "llm":
-        return await llm_variant(texts, bounded, len(chunks))
+        # W9b-2: the model call reads the configured URL (llm.base_url).
+        out = await llm_variant(
+            texts, bounded, len(chunks), base_url=section_base_url(cfg, "llm", LLM_BASE_URL)
+        )
+        if out["status"] == "unavailable":
+            # W10: hand off the chunk rows; the op itself is the only
+            # path that accepts keyphrases (tfidf needs no model).
+            return attach_handoff(
+                out,
+                "keyphrases_extract",
+                [{"chunk_id": chunk.chunk_id, "text": chunk.text} for chunk in chunks],
+                "keyphrases_extract",
+            )
+        return out
     candidates = _candidate_phrases(texts)
     if not candidates:
         return honest_envelope(

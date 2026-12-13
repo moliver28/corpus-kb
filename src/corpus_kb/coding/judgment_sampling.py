@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from corpus_kb.coding.coder_client import call_ollama
+from corpus_kb.coding.coder_client import DEFAULT_OLLAMA_URL, call_ollama
 from corpus_kb.coding.coder_window import parse_decisions
 from corpus_kb.coding.uncertainty.judgment_distribution import (
     JudgmentMeanResult,
@@ -100,12 +100,22 @@ async def sample_judgments(
     """
     replies: list[dict[str, Any]] = [greedy_reply]
     seed = judgment_seed()
+    # W9b-3: the live draws read the configured URL (llm.base_url).
+    from corpus_kb.utils.config_sections import section_base_url
+
+    base_url = section_base_url(load_config(), "llm", DEFAULT_OLLAMA_URL)
     for _ in range(JUDGMENT_MEAN_SAMPLES):
         replies.append(
             await (
                 call_fn(window)
                 if call_fn is not None
-                else call_ollama(window, model, temperature=JUDGMENT_SAMPLE_TEMPERATURE, seed=seed)
+                else call_ollama(
+                    window,
+                    model,
+                    base_url=base_url,
+                    temperature=JUDGMENT_SAMPLE_TEMPERATURE,
+                    seed=seed,
+                )
             )
         )
     samples: dict[str, list[float]] = {code_id: [] for code_id in code_ids}
