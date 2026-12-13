@@ -17,8 +17,12 @@ from typing import Any, cast
 from corpus_kb.server_port import coerce_server_port
 
 # How long the live-socket probe waits for one connect before it calls
-# the endpoint dead (issue #348).
-_SOCKET_PROBE_TIMEOUT_S = 1.0
+# the endpoint dead (issue #348). 0.2 s: a live local listener accepts in
+# single-digit milliseconds, while a dead port can sit in the OS's slow
+# refusal path for seconds — every boot (and every CLI send) paid the old
+# 1.0 s bound there (perf cut, 2026-12; the free/taken decision is
+# unchanged for any listener that answers within the bound).
+_SOCKET_PROBE_TIMEOUT_S = 0.2
 
 # The unix-stream helper exists only on POSIX builds (asyncio defines it
 # behind the AF_UNIX guard), so the alias resolves lazily inside the
