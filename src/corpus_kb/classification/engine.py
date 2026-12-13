@@ -9,7 +9,6 @@ id so every build sees one stable sequence.
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -22,6 +21,7 @@ from corpus_kb.rag.vector_check import is_usable_vector
 from corpus_kb.storage.dialect import DUCKDB
 from corpus_kb.storage.gateway import SqlGateway, is_gateway
 from corpus_kb.storage.tenant_conn import tenant_connection
+from corpus_kb.utils.vector_parse import read_vector_array
 
 __all__ = [
     "ZERO_VECTOR_REASON",
@@ -84,6 +84,22 @@ ORDER BY cv.chunk_id
 LIMIT $3
 """
 
+# The DuckDB twin (same rows, same order): the FLOAT[] column crosses the
+# driver as a list and numpy converts it directly, skipping the per-row
+# 25 KB text cast and its re-parse (perf cut, 2026-12; values identical —
+# both paths round the same stored floats to float32).
+_VECTOR_QUERY_DUCK = f"""
+SELECT cv.chunk_id::text AS chunk_id, c.text, cv.embedding AS embedding
+FROM chunks_vectors cv
+JOIN chunks c ON c.chunk_id = cv.chunk_id AND c.tenant_id = cv.tenant_id
+WHERE cv.tenant_id = $1
+  AND cv.embedding IS NOT NULL
+  AND cv.degraded = FALSE
+  AND cv.chunk_id > COALESCE($2, '{_UUID_FLOOR}')
+ORDER BY cv.chunk_id
+LIMIT $3
+"""
+
 
 @dataclass(frozen=True)
 class StoredVector:
@@ -131,12 +147,16 @@ async def read_stored_vectors(pg_pool: asyncpg.Pool, tenant_id: str) -> list[Sto
     stay deterministic across builds.
     """
     vectors: list[StoredVector] = []
+    vector_query = _VECTOR_QUERY_DUCK if is_gateway(pg_pool) else _VECTOR_QUERY
     async with tenant_connection(pg_pool, tenant_id) as conn:
         last: str | None = None
         while True:
-            rows = await conn.fetch(_VECTOR_QUERY, tenant_id, last, READ_BATCH)
+            rows = await conn.fetch(vector_query, tenant_id, last, READ_BATCH)
             for row in rows:
-                vector = _parse_halfvec_text(str(row["embedding"]))
+                # Postgres hands over halfvec text; DuckDB hands over the
+                # FLOAT[] list itself — the parser takes both shapes, so
+                # the list never pays a repr + re-parse round trip.
+                vector = _parse_halfvec_text(row["embedding"])
                 # Zero vectors fail is_usable_vector and drop like NULL rows do.
                 # (No width test here: the halfvec column fixes the width.)
                 if not is_usable_vector(vector):
@@ -153,9 +173,14 @@ async def read_stored_vectors(pg_pool: asyncpg.Pool, tenant_id: str) -> list[Sto
             last = str(rows[-1]["chunk_id"])
 
 
-def _parse_halfvec_text(raw: str) -> np.ndarray:
-    """pgvector text form ``[0.1,0.2,...]`` is valid JSON; parse to float32."""
-    parsed: object = json.loads(raw)
-    if not isinstance(parsed, list):
+def _parse_halfvec_text(raw: object) -> np.ndarray:
+    """Parse one stored embedding to float32 (the shared C-level reader).
+
+    Postgres hands over pgvector text; DuckDB hands over the FLOAT[] list
+    itself. Values and errors match the historical JSON read exactly —
+    see ``utils.vector_parse`` for the wire-format contract.
+    """
+    arr = read_vector_array(raw, np.float32)
+    if arr is None:
         return np.zeros(0, dtype=np.float32)
-    return np.asarray([float(value) for value in parsed], dtype=np.float32)
+    return arr
