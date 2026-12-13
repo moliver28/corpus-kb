@@ -664,6 +664,7 @@
         'tenant_id': 'POSITIONAL_OR_KEYWORD',
       }),
       'project_provision': dict({
+        'description': 'POSITIONAL_OR_KEYWORD',
         'pg_pool': 'POSITIONAL_OR_KEYWORD',
         'project_id': 'POSITIONAL_OR_KEYWORD',
         'slug': 'POSITIONAL_OR_KEYWORD',

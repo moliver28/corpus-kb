@@ -73,13 +73,15 @@ def build_parser() -> argparse.ArgumentParser:
     status = subs.add_parser("status", help="Per-study status; doctor decides the verdict.")
     status.add_argument("-p", "--study-slug", default=None, help="The study slug")
 
-    subs.add_parser("connect", help="Print the MCP config JSON: one entry per study.")
+    subs.add_parser("connect", help="Print the MCP config JSON that pins the master database.")
 
-    prov = subs.add_parser("provision", help="Create, migrate, and register one study.")
+    prov = subs.add_parser(
+        "provision", help="Add one project. The first call creates the master database."
+    )
     prov.add_argument("slug", nargs="?", default=None, help="The study slug, like interview-study")
     prov.add_argument("-p", "--study-slug", dest="study_slug_flag", help="Same as the positional")
     prov.add_argument(
-        "--backend", default=None, help="postgres or duckdb (default: the userConfig value)"
+        "--backend", default=None, help="The storage backend. Only duckdb is supported."
     )
     prov.add_argument(
         "--project-id",
@@ -94,16 +96,16 @@ def build_parser() -> argparse.ArgumentParser:
     raw.add_argument("-p", "--study-slug", dest="study_slug_flag", help="Same as the positional")
     raw.add_argument("--project-id", default=None, help="Research project id")
 
-    subs.add_parser("list", help="Studies with database, port, up or down, active mark.")
+    subs.add_parser("list", help="Master database, port, up or down, and the projects.")
 
     use = subs.add_parser("use", help="Set the active study.")
     use.add_argument("slug", nargs="?", default=None, help="A study slug from corpus-rag list")
     use.add_argument("-p", "--study-slug", dest="study_slug_flag", help="Same as the positional")
 
-    serve = subs.add_parser("serve", help="Start the study's server.")
+    serve = subs.add_parser("serve", help="Start the master server.")
     serve.add_argument("-p", "--study-slug", default=None, help="The study slug")
 
-    stop = subs.add_parser("stop", help="Stop the study's server.")
+    stop = subs.add_parser("stop", help="Stop the master server. It serves every project.")
     stop.add_argument("-p", "--study-slug", default=None, help="The study slug")
 
     ingest = subs.add_parser("ingest", help="Ingest one file or folder into the study.")
@@ -140,24 +142,31 @@ def build_parser() -> argparse.ArgumentParser:
     doctor = subs.add_parser("doctor", help="Engine diagnostics with the study's database.")
     doctor.add_argument("-p", "--study-slug", default=None, help="The study slug")
 
-    migrate = subs.add_parser("migrate", help="Apply pending migrations per study.")
+    migrate = subs.add_parser("migrate", help="Apply pending migrations to the master database.")
     migrate.add_argument("study_slug", nargs="?", default=None, help="A study slug")
     migrate.add_argument(
         "-p", "--study-slug", dest="study_slug_flag", help="Same as the positional"
     )
-    migrate.add_argument("--all", action="store_true", help="Every registered study")
+    migrate.add_argument("--all", action="store_true", help="Same as no flag; kept for old scripts")
     migrate.add_argument(
         "--reset-embeddings", action="store_true", help="Accept that heavy migrations drop vectors"
     )
-    migrate.add_argument("--superuser-dsn", default=None, help="Override the userConfig DSN")
 
     reembed = subs.add_parser("reembed", help="Rebuild missing vectors for the study.")
     reembed.add_argument("-p", "--study-slug", default=None, help="The study slug")
     reembed.add_argument("--limit", type=int, default=None, help="Cap on chunks re-embedded")
 
-    backup = subs.add_parser("backup", help="Back one study up (pg_dump or file copy).")
-    backup.add_argument("study_slug", nargs="?", default=None, help="The study slug")
+    backup = subs.add_parser("backup", help="Back the master database up (DuckDB file copy).")
+    backup.add_argument(
+        "study_slug", nargs="?", default=None, help="Ignored; the backup covers the master database"
+    )
     backup.add_argument("-p", "--study-slug", dest="study_slug_flag", help="Same as the positional")
+    backup.add_argument(
+        "--keep",
+        type=int,
+        default=0,
+        help="Keep only the newest N timestamped copies (0 keeps all)",
+    )
 
     ops = subs.add_parser("ops", help="The live op inventory.")
     ops.add_argument("--family", default=None, help="Only this family")
@@ -185,6 +194,10 @@ def build_parser() -> argparse.ArgumentParser:
     inst.add_argument(
         "--force", action="store_true", help="Reinstall, even when this version is already present."
     )
+    engine_subs.add_parser(
+        "ensure",
+        help="Install the engine only when none is present. Setup runs this first.",
+    )
 
     codify = subs.add_parser(
         "codify",
@@ -200,7 +213,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--paradigm", required=True, choices=PARADIGMS, help="codebook (deductive) or reflexive"
     )
     cprov.add_argument(
-        "--backend", default=None, help="postgres or duckdb (default: the userConfig value)"
+        "--backend", default=None, help="The storage backend. Only duckdb is supported."
     )
 
     cload = codify_subs.add_parser(
@@ -278,7 +291,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     setup.add_argument(
         "--backend",
-        choices=("postgres", "duckdb"),
+        choices=("duckdb",),
         default=None,
         help="Pre-answer the backend question (with --questions) and scope its checks",
     )
@@ -295,7 +308,7 @@ def build_parser() -> argparse.ArgumentParser:
     snooze.add_argument("--days", type=int, default=7, help="Days to hide the offer (default 7)")
 
     subs.add_parser("decline", help="Never offer setup in this folder.")
-    subs.add_parser("pause", help="Stop the study server and silence this folder's hooks.")
+    subs.add_parser("pause", help="Silence this folder's hooks. The master server keeps running.")
     subs.add_parser("resume", help="Run this folder's hooks again.")
     subs.add_parser("signals", help="Print the folder's signal-scan counts.")
 

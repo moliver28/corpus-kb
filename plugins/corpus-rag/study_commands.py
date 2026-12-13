@@ -1,7 +1,7 @@
 """Study lifecycle commands and shared resolution helpers (issue #351).
 
-Every per-study command resolves the engine and the study (4-step
-selection), notes use, reaps idle servers, turns the server up. Errors
+Every per-project command resolves the engine and the project (4-step
+selection) and turns the master server up when it needs HTTP. Errors
 raise ``CommandError``; ``main`` prints them as one honest line.
 
 Stdlib only.
@@ -50,14 +50,11 @@ def require_engine() -> str:
 def scoped_study(slug_arg: str | None, ensure_server: bool = True) -> tuple[str, dict, str]:
     """Engine CLI plus the selected study, ready to use.
 
-    Notes use, reaps other studies' idle servers, and turns the study's
-    server up by default. Returns ``(cli, slug, study)``.
+    By default it turns the master server up. Returns ``(cli, slug, study)``.
     """
     cli = require_engine()
     registry = study_registry.load_registry()
     slug, study = study_registry.resolve_study(registry, slug_arg)
-    for reaped in study_server.note_use_and_reap(registry, slug):
-        print(f"Stopped the idle server for '{reaped}' (idle over 30 minutes).")
     if ensure_server:
         study = study_server.ensure_running(cli, registry, slug, study)
     return cli, slug, study
@@ -77,19 +74,20 @@ def cmd_list(_args) -> int:
     registry = study_registry.load_registry()
     studies = registry.get("studies", {})
     if not studies:
-        print("No studies yet. Create one: corpus-rag provision <slug>")
+        print("No projects yet. Create one: corpus-rag provision <slug>")
         return 0
+    master = study_registry.master_row(registry)
+    port = int(master.get("port") or 0)
+    up = study_server.pid_alive(master.get("pid")) and study_server.probe(port, timeout=2.0)
+    print(
+        f"Master: {master.get('backend', 'duckdb')}  port {port}  "
+        f"{'up' if up else 'down'}  {mask_dsn(str(master.get('database_url', '')))}"
+    )
     active = registry.get("active")
     for slug in sorted(studies):
-        study = studies[slug]
-        port = int(study.get("port") or 0)
-        up = study_server.pid_alive(study.get("pid")) and study_server.probe(port, timeout=2.0)
         mark = "*" if slug == active else " "
-        print(
-            f"{mark} {slug}  {study.get('backend', 'postgres')}  port {port}  "
-            f"{'up' if up else 'down'}  {mask_dsn(str(study.get('database_url', '')))}"
-        )
-    print("\n* marks the active study.")
+        print(f"{mark} {slug}")
+    print("\n* marks the active project.")
     return 0
 
 
@@ -124,47 +122,75 @@ def cmd_use(args) -> int:
 def cmd_serve(args) -> int:
     _cli, slug, study = scoped_study(args.study_slug)
     print(
-        f"Study '{slug}' serves on http://127.0.0.1:{study.get('port')} (pid {study.get('pid')})."
+        f"The master server serves project '{slug}' on http://127.0.0.1:{study.get('port')} "
+        f"(pid {study.get('pid')})."
     )
     return 0
 
 
-def cmd_stop(args) -> int:
+def cmd_stop(_args) -> int:
     registry = study_registry.load_registry()
-    slug, study = study_registry.resolve_study(registry, args.study_slug)
-    if study_server.stop_study(slug, study):
+    master = study_registry.master_row(registry)
+    if study_server.stop_study(study_config.MASTER_SLUG, master):
         study_registry.save_registry(registry)
-        print(f"Stopped the '{slug}' server.")
+        print("Stopped the master server. It served every project.")
     else:
-        print(f"The '{slug}' server is not running.")
+        print("The master server is not running.")
     return 0
 
 
 def cmd_connect(_args) -> int:
-    """One MCP entry per study with its env, plus the default entry."""
+    """One MCP entry that pins the master database."""
     root = engine_root()
     cli = engine_cli(root) if root is not None else None
     command = cli if cli else "corpus-kb"
     if cli is None:
         print(NOT_FOUND, file=sys.stderr)
         print("Printing a config that expects `corpus-kb` on PATH.", file=sys.stderr)
-    config: dict = {
-        "mcpServers": {"corpus-kb": {"command": command, "args": ["--transport", "stdio"]}}
-    }
     registry = study_registry.load_registry()
-    for slug, study in sorted(registry.get("studies", {}).items()):
-        child_env = study_config.study_env(slug, study)
-        env = {key: value for key, value in child_env.items() if key.startswith("CORPUS_KB_")}
-        config["mcpServers"][f"corpus-kb-{slug}"] = {
-            "command": command,
-            "args": ["--transport", "stdio"],
-            "env": env,
+    master = study_registry.master_row(registry)
+    env = {
+        key: value
+        for key, value in study_config.study_env(study_config.MASTER_SLUG, master).items()
+        if key.startswith("CORPUS_KB_")
+    }
+    config = {
+        "mcpServers": {
+            "corpus-kb": {"command": command, "args": ["--transport", "stdio"], "env": env}
         }
+    }
     print(json.dumps(config, indent=2))
     return 0
 
 
+_REACHABILITY_CHECKS = {"DuckDB file lock", "DuckDB file read", "database config pair"}
+
+
+def _doctor_from_running_server(study: dict) -> subprocess.CompletedProcess[str] | None:
+    """Ask the running server. A second doctor process cannot open a DuckDB file it holds."""
+    port = int(study.get("port") or 0)
+    if not port or not study_server.probe(port):
+        return None
+    try:
+        body = op_client.get_json(study_server.base_url(study) + "/api/doctor", timeout=60)
+    except (op_client.HttpError, ValueError):
+        return None
+    report = body.get("result")
+    if not isinstance(report, dict):
+        return None
+    down = any(
+        check.get("status") == "fail" and check.get("name") in _REACHABILITY_CHECKS
+        for check in report.get("storage_checks") or []
+    )
+    return subprocess.CompletedProcess(
+        ["GET /api/doctor"], 3 if down else 0, json.dumps({"checks": report}), ""
+    )
+
+
 def _run_doctor_json(cli: str, slug: str, study: dict) -> subprocess.CompletedProcess[str]:
+    live = _doctor_from_running_server(study)
+    if live is not None:
+        return live
     return subprocess.run(
         [cli, "doctor", "--json"],
         env=study_config.study_env(slug, study),
@@ -212,9 +238,8 @@ def cmd_status(args) -> int:
         if root is not None:
             print(f"Engine: {root}")
         raise CommandError(str(exc)) from exc
-    print(f"Study: {slug}")
+    print(f"Project: {slug} ({study.get('project_id')})")
     print(f"Database: {mask_dsn(str(study.get('database_url', '')))} ({study.get('backend')})")
-    study_server.note_use_and_reap(registry, slug)
     doctor = _run_doctor_json(cli, slug, study)
     note = study_locks.lock_note(doctor.stdout, study)
     if doctor.returncode == 3 and note is None:
@@ -231,9 +256,12 @@ def cmd_status(args) -> int:
     _print_doctor_warnings(doctor.stdout)
     study = study_server.ensure_running(cli, registry, slug, study)
     try:
-        stats = op_client.get_json(study_server.base_url(study) + "/api/stats", timeout=30)
+        suffix = f"?scope={slug}"
+        stats = op_client.get_json(
+            study_server.base_url(study) + "/api/stats" + suffix, timeout=30
+        )
     except op_client.HttpError as exc:
-        print(f"not ok: the study server answered but stats failed: {exc}")
+        print(f"not ok: the master server answered but stats failed: {exc}")
         return 1
     for key in ("documents", "chunks", "chunks_vectors", "entities", "relations", "tags"):
         if key in stats:

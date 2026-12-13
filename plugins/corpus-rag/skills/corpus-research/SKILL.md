@@ -1,6 +1,6 @@
 ---
 name: corpus-research
-description: Run the research pipeline on one study. Use when the user wants to ingest transcripts for a study, propose themes, promote a code into the codebook, run deductive coding, review assignments, build a research report, ask the notebook, plan a release, or run the narrated demo.
+description: Run the research pipeline on one project. Use for "propose themes", "find duplicates", "deductive coding", "research report", "plan a release", or "ask the notebook".
 ---
 
 # Corpus Research
@@ -11,21 +11,21 @@ events, so health checks come from the event store.
 
 ## Stage map
 
-Pick the study first (`-p <slug>`), then send the stage's op:
+Pick the project first (`-p <slug>`), then send the stage's op:
 
 | Stage | Command |
 |---|---|
-| Ingest transcripts | `corpus-rag op research_ingest -p <slug> path="<path>" project_id=interviews-2026` |
-| Ingest one transcript | `corpus-rag op research_ingest_transcript -p <slug> file_path="<path>" project_id=interviews-2026` |
-| Propose themes (inductive) | `corpus-rag op inductive_run -p <slug> project_id=interviews-2026` |
+| Ingest transcripts | `corpus-rag op research_ingest -p <slug> path="<path>"` |
+| Ingest one transcript | `corpus-rag op research_ingest_transcript -p <slug> file_path="<path>"` |
+| Propose themes (inductive) | `corpus-rag op inductive_run -p <slug>` |
 | Promote a code (human gate) | `corpus-rag op codebook_promote -p <slug> proposed_id=<id> name="Trust in vendor" definition="The participant expects the vendor to deliver."` |
-| Code (deductive) | `corpus-rag op coding_run -p <slug> codebook_version_id=<id> project_id=interviews-2026` |
+| Code (deductive) | `corpus-rag op coding_run -p <slug> codebook_version_id=<id>` |
 | Review (human gate) | `corpus-rag op review_execute -p <slug> assignment_id=<id> decision=accept reviewer=ana` |
 | Report | `corpus-rag op research_report -p <slug> level=novice` |
-| Ask the notebook | `corpus-rag op notebook_ask -p <slug> question="<question>" project_id=interviews-2026` |
-| Evidence for one code | `corpus-rag op notebook_evidence -p <slug> code=trust project_id=interviews-2026` |
-| Missing-code radar | `corpus-rag op notebook_uncoded -p <slug> project_id=interviews-2026` |
-| Code overlap | `corpus-rag op notebook_overlap -p <slug> project_id=interviews-2026` |
+| Ask the notebook | `corpus-rag op notebook_ask -p <slug> question="<question>"` |
+| Evidence for one code | `corpus-rag op notebook_evidence -p <slug> code=trust` |
+| Missing-code radar | `corpus-rag op notebook_uncoded -p <slug>` |
+| Code overlap | `corpus-rag op notebook_overlap -p <slug>` |
 | Full cycle | `corpus-rag op research_cycle -p <slug> mode=in` |
 | Narrated demo | `corpus-rag op research_demo -p <slug>` |
 
@@ -65,8 +65,9 @@ arguments; do not guess parameter names.
 
 ## Rules the pipeline runs on
 
-1. Pick one `project_id` per study and pass it on every call. Mixing
-   project ids splits the evidence.
+1. The plugin passes the active project's `project_id` on every op that
+   takes one. Do not type `project_id=...` unless you mean another project.
+   Mixing project ids splits the evidence.
 2. Four decisions belong to a human. The agent asks; it never decides:
    - a code definition (what a code means, when it applies);
    - a reviewer decision (accept or override an assignment);
@@ -111,7 +112,7 @@ corpus-codify skills instead. They share this caution.
 
 ## Notes
 
-- The plugin starts the study's server when it is down; the first
+- The plugin starts the master server when it is down; the first
   command may take a few seconds longer.
 - `research_cycle` and `research_demo` are long-running and synchronous:
   the command answers when the run finishes or halts.

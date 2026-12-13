@@ -10,10 +10,22 @@
     {
       "name": "corpus-rag",
       "source": "./plugins/corpus-rag",
-      "version": "0.11.1",
-      "description": "Local RAG study plugin for the corpus-kb engine. One database and one server per study: provision, guided folder setup, ingest, search, ask, migrate, back up, chunk-code studies, and run the UX research study layer from a registry.",
-      "keywords": ["rag", "search", "local", "knowledge", "research"],
-      "tags": ["rag", "search", "local-first", "knowledge-base", "research"]
+      "version": "0.12.4",
+      "description": "Ask cited questions, search your corpus, ingest documents, run chunk coding, run the UX research study layer, and set projects up in research folders with the Corpus-KB engine, in one master database with project scope.",
+      "keywords": [
+        "rag",
+        "search",
+        "local",
+        "knowledge",
+        "research"
+      ],
+      "tags": [
+        "rag",
+        "search",
+        "local-first",
+        "knowledge-base",
+        "research"
+      ]
     }
   ]
 }

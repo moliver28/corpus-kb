@@ -1,0 +1,11 @@
+# Corpus-KB on DuckDB: the whole config a new machine needs.
+# Copy this file to config.yaml in the folder where you run corpus-kb.
+# `corpus-kb quickstart --backend duckdb` writes the database block for you.
+database:
+  backend: duckdb
+  connection_string: duckdb:///./corpus.duckdb
+# The default reranker model (qwen3-reranker:4b) is not in the Ollama registry yet.
+# Until it is, every search logs a warning and falls back to the fused order.
+# Turn reranking off to keep the log clean. Remove this block when the model exists.
+reranking:
+  enabled: false

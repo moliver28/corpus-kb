@@ -88,25 +88,10 @@ def test_ask_sends_query_to_the_engine_op(
     assert "Two studies moved to duckdb." in out
 
 
-def test_migrate_postgres_keeps_the_memory_flags(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Finding 2 (postgres): heavy migrations still get the memory flags."""
-    _registry_with("alpha", "postgres")
-    monkeypatch.setenv(
-        "CLAUDE_PLUGIN_OPTION_SUPERUSER_DSN", "postgresql://su:pw@localhost:5432/postgres"
-    )
-    monkeypatch.setattr(study_commands, "require_engine", lambda: "corpus-kb")
-    monkeypatch.setattr(study_server, "stop_before", lambda *a, **kw: False)
-    seen: dict = {}
-    report = '{"applied_now": [], "pending": []}'
-    monkeypatch.setattr(study_admin, "subprocess", _fake_run(seen, stdout=report))
-    args = SimpleNamespace(all=False, reset_embeddings=False, study_slug=None, study_slug_flag=None)
-    code = study_admin.cmd_migrate(args)
-    assert code == 0
-    assert "--work-mem" in seen["command"]
-    assert "--maintenance-work-mem" in seen["command"]
-    assert "alpha: applied now 0; pending 0." in capsys.readouterr().out
+# The postgres migrate path (work-mem flags plus the superuser DSN env
+# handoff) is gone with the per-study design; the plugin migrates the
+# duckdb master only. The postgres memory-flags test is deleted, not
+# rewritten.
 
 
 def test_migrate_duckdb_omits_the_memory_flags(
@@ -124,7 +109,8 @@ def test_migrate_duckdb_omits_the_memory_flags(
     assert code == 0
     assert "--work-mem" not in seen["command"]
     assert "--maintenance-work-mem" not in seen["command"]
-    assert "alpha: applied now 0; pending 0." in capsys.readouterr().out
+    # Master model: the migrate report names the master database.
+    assert "master: applied now 0; pending 0." in capsys.readouterr().out
 
 
 def test_provision_duckdb_appends_yes_without_a_tty(
@@ -141,7 +127,7 @@ def test_provision_duckdb_appends_yes_without_a_tty(
     assert code == 0
     assert seen["command"][:4] == ["corpus-kb", "setup", "--backend", "duckdb"]
     assert "--yes" in seen["command"]
-    assert "study 'alpha' is ready" in out
+    assert "project 'alpha' is ready in the master database" in out
 
 
 def test_provision_keeps_the_prompt_for_a_tty(
@@ -156,70 +142,31 @@ def test_provision_keeps_the_prompt_for_a_tty(
     code = study_admin.cmd_provision(args)
     assert code == 0
     assert "--yes" not in seen["command"]
-    assert "study 'alpha' is ready" in capsys.readouterr().out
-
-
-def _provision_with_quickstart_json(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    steps: list[dict],
-    exit_code: int,
-) -> tuple[int, str]:
-    """Run cmd_provision for postgres against a canned quickstart JSON."""
-    monkeypatch.setattr(study_commands, "require_engine", lambda: "corpus-kb")
-    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: False))
-    report = json.dumps(
-        {
-            "status": "ok" if exit_code == 0 else "failed",
-            "exit_code": exit_code,
-            "adopted_dsn": "postgresql://corpus_user:pw@localhost:5432/corpus_kb_alpha",
-            "steps": steps,
-        }
-    )
-    seen: dict = {}
-    monkeypatch.setattr(
-        study_admin, "subprocess", _fake_run(seen, returncode=exit_code, stdout=report)
-    )
-    args = SimpleNamespace(slug="alpha", backend="postgres", project_id=None)
-    code = study_admin.cmd_provision(args)
-    return code, capsys.readouterr().out
-
-
-def test_provision_models_down_prints_start_steps_not_cleanup_hint(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """A models-stage failure must never read like a data-destruction hint.
-
-    The engine exits 0 with a FAIL models step (the degraded state
-    serves), so the study registers and the output carries the start and
-    pull steps. No "Cleanup:" line appears.
-    """
-    steps = [
-        {"name": "preflight-ollama", "state": "FAIL", "detail": "Ollama unreachable"},
-        {"name": "postgres", "state": "OK", "detail": "adopted"},
-        {"name": "schema", "state": "OK", "detail": "6 migrations applied, 2 skipped"},
-        {"name": "models", "state": "FAIL", "detail": "cannot check the models"},
-    ]
-    code, out = _provision_with_quickstart_json(monkeypatch, capsys, steps, exit_code=0)
-    assert code == 0
-    assert "study 'alpha' is ready" in out
-    assert "Cleanup" not in out
-    assert "DROP DATABASE" not in out
-    assert "Start Ollama." in out
-    assert "Then run: corpus-kb models pull <model> for each configured model." in out
+    assert "project 'alpha' is ready in the master database" in capsys.readouterr().out
 
 
 def test_provision_database_failure_keeps_the_cleanup_hint(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A database-stage failure still prints the cleanup hint, not pull steps."""
-    steps = [
-        {"name": "postgres", "state": "FAIL", "detail": "No reachable Postgres."},
-        {"name": "models", "state": "OK", "detail": "All configured models are present"},
-    ]
-    code, out = _provision_with_quickstart_json(monkeypatch, capsys, steps, exit_code=1)
+    """A database-stage failure still prints the cleanup hint, not pull steps.
+
+    The postgres quickstart JSON flow is gone with the per-study design,
+    so this drives the duckdb master provisioning to a failure instead.
+    The models-degrade hint test is deleted: the hint path no longer
+    exists in the master model.
+    """
+    monkeypatch.setattr(study_commands, "require_engine", lambda: "corpus-kb")
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: False))
+    seen: dict = {}
+    monkeypatch.setattr(
+        study_admin, "subprocess", _fake_run(seen, returncode=1, stdout="connection refused")
+    )
+    args = SimpleNamespace(slug="alpha", backend="duckdb", project_id=None)
+    code = study_admin.cmd_provision(args)
+    out = capsys.readouterr().out
     assert code == 1
-    assert "DROP DATABASE" in out
+    assert "Cleanup:" in out
+    assert "corpus_kb_master.duckdb" in out
     assert "Start Ollama." not in out
 
 

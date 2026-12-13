@@ -86,6 +86,11 @@ def project_provision(
         "--project-id",
         help="Research project id. corpus-kb research projects prints the list.",
     ),
+    description: str = typer.Option(
+        None,
+        "--description",
+        help="One-line project summary stored with the project.",
+    ),
     tenant_id: str = _TENANT_OPT,
     json_output: bool = _JSON_OPT,
 ) -> int:
@@ -94,6 +99,7 @@ def project_provision(
         "slug": slug,
         "project_id": project_id,
         "tenant_id": tenant_id,
+        "description": description,
     }
     return _dispatch("project_provision", kwargs, json_output)
 

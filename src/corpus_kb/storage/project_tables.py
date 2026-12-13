@@ -33,6 +33,7 @@ __all__ = [
     "drop_project_table",
     "list_project_tables",
     "raw_table_name",
+    "set_project_description",
     "store_raw_content",
 ]
 
@@ -121,6 +122,30 @@ async def create_project_table(
         "backend": backend,
         "already_provisioned": False,
     }
+
+
+async def set_project_description(
+    store: asyncpg.Pool | SqlGateway,
+    tenant_id: str,
+    project_id: str,
+    description: str,
+) -> bool:
+    """Write ``research_projects.description`` for one project id.
+
+    Returns True when a project row matched. The column is additive
+    (migration 053/054); a repeat write is a plain overwrite.
+    """
+    gw = as_gateway(store)
+    async with tenant_connection(gw, tenant_id) as conn:
+        updated = await conn.fetchval(
+            "UPDATE research_projects SET description = $3"
+            " WHERE tenant_id = $1 AND project_id = $2"
+            " RETURNING project_id",
+            tenant_id,
+            project_id,
+            description,
+        )
+    return updated is not None
 
 
 async def list_project_tables(

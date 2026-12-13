@@ -1,6 +1,6 @@
 ---
 name: corpus-codify-code
-description: Run chunk coding on a study. Use when the user says "run the coder", "continue coding", or "check reliability", wants to pool candidates, build a cells file, code a batch, calibrate floors, check saturation, or measure agreement.
+description: Run chunk coding on a study. Use for "run the coder", "continue coding", "check reliability", "code a batch", "check saturation", or "measure agreement".
 ---
 
 # Corpus Codify Code

@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """Thin ``corpus-rag`` CLI for the corpus-rag plugin (issue #351).
 
-Stdlib only. Every subcommand is one thin surface over the study
-registry, the per-study server manager, the op runner, or one engine
+Stdlib only. Every subcommand is one thin surface over the project
+registry, the master server manager, the op runner, or one engine
 CLI command. The parser and the command map live in ``cli_spec.py``;
 command bodies live in the ``study_*.py`` modules.
 
 Short map:
 
-``status``   Per-study status; the study's doctor decides the verdict.
-``connect``  One MCP entry per study with its env.
-``provision``  Create, migrate, and register one study. ``--project-id``
-             keeps the 0.7.x raw-table behavior (same as raw-provision).
+``status``   Per-project status; the doctor decides the verdict.
+``connect``  One MCP entry that pins the master database.
+``provision``  Add one project. The first call creates the master database.
+             ``--project-id`` keeps the 0.7.x raw-table behavior (same as
+             raw-provision).
 ``raw-provision``  The 0.7.x Track C raw table.
 ``list`` / ``use`` / ``serve`` / ``stop``  Registry and server lifecycle.
 ``ingest`` / ``search`` / ``similar`` / ``ask`` / ``sql`` / ``events``
@@ -61,6 +62,16 @@ def cmd_engine_install(args) -> int:
         return 1
 
 
+def cmd_engine_ensure(args) -> int:
+    """Install the engine only when none is present (setup and first run)."""
+    try:
+        print(engine_install.run_ensure())
+        return 0
+    except engine_install.EngineInstallError as exc:
+        print(f"not ok: {exc}")
+        return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     args = cli_spec.parse_argv(sys.argv[1:] if argv is None else argv)
     command = getattr(args, "codify_command", None)
@@ -72,6 +83,8 @@ def main(argv: list[str] | None = None) -> int:
         # codify provision counts as provision (issue #354 resolution).
         study_queue.auto_drain()
     if args.command == "engine":
+        if getattr(args, "engine_command", None) == "ensure":
+            return cmd_engine_ensure(args)
         return cmd_engine_install(args)
     try:
         return cli_spec.HANDLERS[args.command](args)

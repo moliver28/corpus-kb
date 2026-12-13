@@ -1,9 +1,9 @@
 """The codify command group: chunk coding over the coding ops (issue #354).
 
 Every command picks its study like the rest of the plugin (4-step
-selection), reaps idle servers, and turns the study server up, then sends
-ONE coding op through the op runner. ``codify cells`` builds the next
-cells file from read-only SQL instead (see ``codify_cells``).
+selection), turns the master server up, then
+sends ONE coding op through the op runner. ``codify cells`` builds the
+next cells file from read-only SQL instead (see ``codify_cells``).
 
 The paradigm gate: ``codify provision`` records the study's paradigm, and
 ``reliability`` refuses for any study whose paradigm is not ``codebook``

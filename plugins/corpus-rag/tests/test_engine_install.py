@@ -139,7 +139,8 @@ def test_install_success_clones_tag_and_syncs(
         str(target),
     ]
     sync = next(c for c in runner.calls if c[:1] == ["uv"])
-    assert sync == ["uv", "sync", "--frozen", "--no-dev"]
+    # The plugin is duckdb-only: the sync carries the duckdb extra.
+    assert sync == ["uv", "sync", "--frozen", "--no-dev", "--extra", "duckdb"]
     marker = json.loads((target / ".corpus-rag-engine.json").read_text(encoding="utf-8"))
     assert marker["version"] == "0.7.1"
     assert marker["tag"] == "corpus-rag-v0.7.1"
@@ -456,3 +457,17 @@ def test_wrapper_maps_error_to_exit_one(
     monkeypatch.setattr(binmod.engine_install, "run_install", boom)
     assert binmod.main(["engine", "install"]) == 1
     assert "not ok: bad thing happened" in capsys.readouterr().out
+
+
+def test_install_sync_installs_the_duckdb_extra(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The plugin is duckdb-only: the tag install sync carries the extra."""
+    set_state(monkeypatch, tmp_path)
+    mod = load()
+    allow_uv(monkeypatch, mod)
+    runner = fake_run(mod, monkeypatch, make_plan(["corpus-rag-v0.12.4"]))
+    mod.run_install(version="0.12.4")
+    sync_calls = [c for c in runner.calls if c[:2] == ["uv", "sync"]]
+    assert sync_calls, "the install ran no uv sync"
+    assert "--extra" in sync_calls[0] and "duckdb" in sync_calls[0]

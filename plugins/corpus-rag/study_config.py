@@ -16,10 +16,10 @@ from pathlib import Path
 
 from engine_paths import plugin_data_dir, state_dir
 
-APP_DSN_TEMPLATE_DEFAULT = "postgresql://corpus_user:<password>@localhost:5432/{database}"
-SUPERUSER_DSN_DEFAULT = "postgresql:///postgres"
 BASE_PORT_DEFAULT = 8010
-DEFAULT_BACKEND_DEFAULT = "postgres"
+DEFAULT_BACKEND_DEFAULT = "duckdb"
+MASTER_DATABASE_DEFAULT = "corpus_kb_master"
+MASTER_SLUG = "master"
 
 OVERLAY_FILENAME = "config.overlay.yaml"
 LEGACY_OVERLAY_FILENAME = "config.overrides.yaml"
@@ -28,16 +28,6 @@ LEGACY_OVERLAY_FILENAME = "config.overrides.yaml"
 def option(key: str) -> str:
     """One userConfig value from the environment; empty when unset."""
     return os.environ.get(f"CLAUDE_PLUGIN_OPTION_{key.upper()}", "").strip()
-
-
-def app_dsn_template() -> str:
-    """The DSN template for one study database; ``{database}`` is replaced."""
-    return option("app_dsn_template") or APP_DSN_TEMPLATE_DEFAULT
-
-
-def superuser_dsn() -> str:
-    """The superuser DSN for provision, migrate, and backup."""
-    return option("superuser_dsn") or SUPERUSER_DSN_DEFAULT
 
 
 def base_port() -> int:
@@ -51,19 +41,19 @@ def base_port() -> int:
     return BASE_PORT_DEFAULT
 
 
+def master_database() -> str:
+    """The one database name that holds every project."""
+    return option("master_database") or MASTER_DATABASE_DEFAULT
+
+
 def default_backend() -> str:
-    """The storage backend new studies get: ``postgres`` or ``duckdb``."""
-    return option("default_backend") or DEFAULT_BACKEND_DEFAULT
+    """The storage backend. DuckDB is the only backend the plugin supports."""
+    return DEFAULT_BACKEND_DEFAULT
 
 
-def study_dsn(database_name: str) -> str:
-    """The app DSN for one study: the template with ``{database}`` filled."""
-    return app_dsn_template().replace("{database}", database_name)
-
-
-def socket_path(slug: str) -> Path:
-    """One socket file per study, under the plugin data folder."""
-    return plugin_data_dir() / "sockets" / f"{slug}.sock"
+def socket_path(slug: str = MASTER_SLUG) -> Path:
+    """The one socket file of the master server. The slug is ignored."""
+    return plugin_data_dir() / "sockets" / f"{MASTER_SLUG}.sock"
 
 
 def overlay_path() -> Path | None:
@@ -91,7 +81,7 @@ def study_env(slug: str, study: dict[str, object]) -> dict[str, str]:
     """
     env = dict(os.environ)
     env["CORPUS_KB_DATABASE_URL"] = str(study.get("database_url", ""))
-    env["CORPUS_KB_DATABASE_BACKEND"] = str(study.get("backend", "postgres"))
+    env["CORPUS_KB_DATABASE_BACKEND"] = str(study.get("backend", "duckdb"))
     env["CORPUS_KB_SOCKET_PATH"] = str(socket_path(slug))
     overlay = overlay_path()
     if overlay is not None:

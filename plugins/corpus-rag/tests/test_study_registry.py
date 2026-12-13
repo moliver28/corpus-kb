@@ -36,20 +36,29 @@ def test_slug_rule() -> None:
     assert study_registry.slugify("13 Studies!") == "13_studies"
     assert study_registry.slugify("My--Study__x") == "my_study_x"
     assert study_registry.slugify("_edge_") == "edge"
-    assert study_registry.database_name("alpha") == "corpus_kb_alpha"
+    # Master model: one database for every project, so the slug
+    # argument is ignored and the name ends in corpus_kb_master.
+    assert study_registry.database_name("alpha") == study_registry.database_name()
+    assert study_registry.database_name().endswith("corpus_kb_master")
     with pytest.raises(study_registry.RegistryError):
         study_registry.slugify("///")
 
 
 def test_registry_roundtrip() -> None:
     registry = study_registry.load_registry()
-    assert registry == {"active": None, "studies": {}}
+    assert registry == {"active": None, "master": None, "studies": {}}
     study_registry.register_study(registry, "alpha", "postgresql://x/a", 8010, "postgres")
     study_registry.set_active(registry, "alpha")
     study_registry.save_registry(registry)
     loaded = study_registry.load_registry()
     assert loaded["active"] == "alpha"
-    assert loaded["studies"]["alpha"]["port"] == 8010
+    # The connection values live in the master row; the study row stays
+    # a pointer the view fills from the master.
+    assert loaded["master"]["port"] == 8010
+    assert loaded["master"]["database_url"] == "postgresql://x/a"
+    view = study_registry.study_view(loaded, "alpha")
+    assert view["port"] == 8010
+    assert view["database_url"] == "postgresql://x/a"
 
 
 def test_save_is_atomic_under_two_writers() -> None:
@@ -110,10 +119,11 @@ def test_projects_json_import_on_first_run(tmp_path: Path) -> None:
     )
     registry = study_registry.load_registry()
     study = registry["studies"]["interviews"]
-    assert study["database_url"].endswith("corpus_kb_interviews")
-    assert study["port"] == 8021
-    assert study["backend"] == "postgres"
-    assert study["pid"] == 4321
+    # Master model: the per-study connection rows are dropped on import.
+    # The master row stays empty until the project is used; only the
+    # study pointer (plus paradigm keys, none here) moves over.
+    assert study == {}
+    assert registry["master"] is None
     study_registry.save_registry(registry)
     assert study_registry.registry_path().is_file()
     assert legacy.is_file()  # the old file stays
@@ -280,21 +290,15 @@ def test_legacy_import_keeps_dsn_active_and_paradigm(tmp_path: Path) -> None:
     studies = registry["studies"]
     assert set(studies) == {slug for slug, _b, _p in LEGACY_STUDIES}
     assert registry["active"] == "discovery"
-    for slug, backend, paradigm in LEGACY_STUDIES:
+    # Master model: only the study pointers and paradigms move over.
+    # The per-study connections and ports stay in the 0.6.0 file.
+    for slug, _backend, paradigm in LEGACY_STUDIES:
         study = studies[slug]
-        assert study["port"] == 8020 + [s for s, _b, _p in LEGACY_STUDIES].index(slug)
-        assert study["backend"] == backend
-        assert study["pid"] is None
-        if backend == "postgres":
-            assert study["database_url"].startswith("postgresql://")
-            assert study["database_url"].endswith(f"/corpus_kb_{slug}")
-        else:
-            expected = "duckdb:///" + str(study_registry.duckdb_file(slug))
-            assert study["database_url"] == expected
         if paradigm:
             assert study["paradigm"] == paradigm
         else:
-            assert "paradigm" not in study
+            assert study == {}
+    assert registry["master"] is None
     # The 0.6.0 file stays untouched.
     assert study_registry.legacy_path().read_bytes() == old_bytes
     # The registry file now exists, so a second load reads it and never

@@ -35,39 +35,32 @@ def _registry_with(slug: str, port: int = 8010, backend: str = "postgres") -> di
     return registry
 
 
-def test_use_mark_written_and_aged() -> None:
-    assert study_server.last_used_age("alpha") is None
-    study_server.note_use("alpha")
-    age = study_server.last_used_age("alpha")
-    assert age is not None and age < 5
+# The per-study idle-reaper (last_used_age, note_use, last_used_path,
+# reap_idle, IDLE_LIMIT_SECONDS) is gone with the per-study design: one
+# master server stays up for every project. Its three tests are deleted,
+# not rewritten. Their subjects no longer exist.
 
 
-def test_reaper_stops_idle_and_never_current(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_ensure_running_starts_and_saves(monkeypatch: pytest.MonkeyPatch) -> None:
     registry = _registry_with("alpha")
-    study_registry.register_study(registry, "beta", "postgresql://x/beta", 8011, "postgres")
-    study_registry.register_study(registry, "gamma", "postgresql://x/gamma", 8012, "postgres")
-    old = time.time() - (study_server.IDLE_LIMIT_SECONDS + 60)
-    study_server.note_use("beta")
-    os.utime(study_server.last_used_path("beta"), (old, old))
-    study_server.note_use("gamma")  # fresh
-    stopped: list[str] = []
-    monkeypatch.setattr(
-        study_server, "stop_study", lambda slug, study, grace=30: stopped.append(slug) or True
-    )
-    result = study_server.reap_idle(registry, current_slug="alpha")
-    assert result == ["beta"]
-    assert stopped == ["beta"]
+    # Master model: the row is a view over the master row; the started
+    # pid and the port land there and the registry saves it.
+    study = study_registry.study_view(registry, "alpha")
+    study["pid"] = None
+    monkeypatch.setattr(study_registry, "port_free", lambda port: True)
+    calls: dict = {}
 
+    def fake_start(cli, slug, row, wait=None):
+        calls.update(cli=cli, slug=slug, port=row["port"])
+        return 4242
 
-def test_reaper_skips_never_used_and_dead_rows(monkeypatch: pytest.MonkeyPatch) -> None:
-    registry = _registry_with("alpha")
-    study_registry.register_study(registry, "beta", "postgresql://x/beta", 8011, "postgres")
-    stopped: list[str] = []
-    monkeypatch.setattr(
-        study_server, "stop_study", lambda slug, study, grace=30: stopped.append(slug) or True
-    )
-    assert study_server.reap_idle(registry, current_slug="alpha") == []
-    assert stopped == []
+    monkeypatch.setattr(study_server, "start", fake_start)
+    monkeypatch.setattr(study_registry, "save_registry", lambda reg: calls.update(saved=True))
+    out = study_server.ensure_running("corpus-kb", registry, "alpha", study)
+    assert out["pid"] == 4242
+    assert calls["cli"] == "corpus-kb" and calls["slug"] == "alpha" and calls["port"] == 8010
+    assert calls["saved"] is True
+    assert registry["master"]["pid"] == 4242
 
 
 def test_wait_healthy_true_when_probe_answers() -> None:
@@ -128,24 +121,6 @@ def test_ensure_running_reuses_healthy_server(monkeypatch: pytest.MonkeyPatch) -
     assert study_server.ensure_running("corpus-kb", registry, "alpha", study) is study
 
 
-def test_ensure_running_starts_and_saves(monkeypatch: pytest.MonkeyPatch) -> None:
-    registry = _registry_with("alpha")
-    study = registry["studies"]["alpha"]
-    study["pid"] = None
-    calls: dict = {}
-
-    def fake_start(cli, slug, row, wait=None):
-        calls.update(cli=cli, slug=slug, port=row["port"])
-        return 4242
-
-    monkeypatch.setattr(study_server, "start", fake_start)
-    monkeypatch.setattr(study_registry, "save_registry", lambda reg: calls.update(saved=True))
-    out = study_server.ensure_running("corpus-kb", registry, "alpha", study)
-    assert out["pid"] == 4242
-    assert calls["cli"] == "corpus-kb" and calls["slug"] == "alpha" and calls["port"] == 8010
-    assert calls["saved"] is True
-
-
 def test_ensure_running_moves_off_a_busy_port(monkeypatch: pytest.MonkeyPatch) -> None:
     registry = _registry_with("alpha")
     study = registry["studies"]["alpha"]
@@ -165,7 +140,7 @@ def test_ensure_running_moves_off_a_busy_port(monkeypatch: pytest.MonkeyPatch) -
 
 def test_start_builds_detached_command_with_study_env(monkeypatch: pytest.MonkeyPatch) -> None:
     registry = _registry_with("alpha")
-    study = registry["studies"]["alpha"]
+    study = study_registry.study_view(registry, "alpha")
     seen: dict = {}
 
     class FakeProcess:
@@ -182,16 +157,17 @@ def test_start_builds_detached_command_with_study_env(monkeypatch: pytest.Monkey
     assert pid == 4242
     assert seen["command"][:5] == ["corpus-kb", "start", "--transport", "http", "--port"]
     assert "--no-ui" in seen["command"] and "8010" in seen["command"]
+    # One master socket and one master log, whatever project asked.
     assert seen["env"]["CORPUS_KB_DATABASE_URL"] == "postgresql://x/alpha"
     assert seen["env"]["CORPUS_KB_DATABASE_BACKEND"] == "postgres"
-    assert seen["env"]["CORPUS_KB_SOCKET_PATH"].endswith("alpha.sock")
-    log = study_server.logs_dir() / "alpha.log"
+    assert seen["env"]["CORPUS_KB_SOCKET_PATH"].endswith("master.sock")
+    log = study_server.logs_dir() / "master.log"
     assert log.parent.name == "logs"
 
 
 def test_start_error_names_log_path(monkeypatch: pytest.MonkeyPatch) -> None:
     registry = _registry_with("alpha")
-    study = registry["studies"]["alpha"]
+    study = study_registry.study_view(registry, "alpha")
 
     class FakeProcess:
         pid = 4242
@@ -202,7 +178,7 @@ def test_start_error_names_log_path(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(study_registry, "port_free", lambda port: True)
     with pytest.raises(study_server.ServerError) as excinfo:
         study_server.start("corpus-kb", "alpha", study, wait=1)
-    assert "alpha.log" in str(excinfo.value)
+    assert "master.log" in str(excinfo.value)
 
 
 def test_start_error_says_port_busy_on_a_collision(
@@ -214,7 +190,7 @@ def test_start_error_says_port_busy_on_a_collision(
     start names the port in plain words beside the log path.
     """
     registry = _registry_with("alpha")
-    study = registry["studies"]["alpha"]
+    study = study_registry.study_view(registry, "alpha")
 
     class FakeProcess:
         pid = 4242
@@ -228,7 +204,7 @@ def test_start_error_says_port_busy_on_a_collision(
     message = str(excinfo.value)
     assert "The port 8010 is busy." in message
     assert "Another process holds it." in message
-    assert "alpha.log" in message
+    assert "master.log" in message
 
 
 # ---------------------------------------------------------------------------

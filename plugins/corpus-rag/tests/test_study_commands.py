@@ -303,15 +303,21 @@ def test_op_unknown_name_exits_2(
     assert "Unknown op 'nonsense'" in out
 
 
-def test_connect_prints_one_entry_per_study(
+def test_connect_prints_one_master_entry(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    # Master model: one MCP entry, pinned to the one master database.
     _registry_with("alpha")
     monkeypatch.setattr(study_commands, "engine_root", lambda: Path("/engine"))
     monkeypatch.setattr(study_commands, "engine_cli", lambda root: "/engine/corpus-kb")
     study_commands.cmd_connect(Args())
     config = json.loads(capsys.readouterr().out)
-    assert "corpus-kb" in config["mcpServers"]
-    entry = config["mcpServers"]["corpus-kb-alpha"]
-    assert entry["env"]["CORPUS_KB_DATABASE_BACKEND"] == "postgres"
-    assert entry["env"]["CORPUS_KB_DATABASE_URL"].endswith("corpus_kb_alpha")
+    assert set(config["mcpServers"]) == {"corpus-kb"}
+    entry = config["mcpServers"]["corpus-kb"]
+    assert entry["args"] == ["--transport", "stdio"]
+    # The entry env mirrors the master row exactly.
+    registry = study_registry.load_registry()
+    master = study_registry.master_row(registry)
+    assert entry["env"]["CORPUS_KB_DATABASE_BACKEND"] == master["backend"]
+    assert entry["env"]["CORPUS_KB_DATABASE_URL"] == master["database_url"]
+    assert entry["env"]["CORPUS_KB_SOCKET_PATH"].endswith("master.sock")

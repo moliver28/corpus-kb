@@ -92,28 +92,9 @@ def test_duckdb_missing_import_fails_hard(tmp_path: Path, monkeypatch) -> None:
     assert duck and duck[0]["ok"] is False
 
 
-def test_postgres_checks_require_psql(tmp_path: Path, monkeypatch) -> None:
-    setup_state(tmp_path, monkeypatch)
-    monkeypatch.setattr(preflight.shutil, "which", lambda name: None)
-    report = preflight.run("postgres")
-    psql = [row for row in report["hard"] if row["name"] == "psql"]
-    vector = [row for row in report["hard"] if row["name"] == "pgvector"]
-    assert psql and psql[0]["ok"] is False
-    assert vector and vector[0]["ok"] is False
-
-
-def test_pgvector_probe_uses_the_superuser_dsn(tmp_path: Path, monkeypatch) -> None:
-    setup_state(tmp_path, monkeypatch)
-    monkeypatch.setattr(preflight.shutil, "which", lambda name: "/usr/bin/psql")
-    seen: dict = {}
-
-    def fake_run(command: list[str], timeout: int = 30):
-        seen["command"] = [str(part) for part in command]
-        return type("R", (), {"returncode": 0, "stdout": "1\n", "stderr": ""})()
-
-    monkeypatch.setattr(preflight, "_run", fake_run)
-    assert preflight.pgvector_available() is True
-    assert "pg_available_extensions" in " ".join(seen["command"])
+# The postgres and pgvector preflight checks are gone with the per-study
+# design (the plugin ships the duckdb backend only). Their two tests had
+# no master-model subject left, so they are deleted, not rewritten.
 
 
 # ---------------------------------------------------------------------------

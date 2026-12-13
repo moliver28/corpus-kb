@@ -23,7 +23,7 @@ import registry_io
 
 JOURNAL_DIR = ".claude"
 JOURNAL_NAME = "corpus.setup.json"
-STEP_ORDER = ("database", "allow_rules", "engine_override", "config")
+STEP_ORDER = ("engine", "database", "allow_rules", "engine_override", "config")
 
 
 def journal_path(folder: Path) -> Path:
