@@ -21,6 +21,11 @@ from corpus_kb.coding.codebook_loader import (
     load_codebook,
 )
 from corpus_kb.coding.coder_dispatch import dispatch_chunk
+from corpus_kb.coding.coding_sweep_settings import (
+    # SYNC-06 #748 batch worker count; the typed reader lives in the
+    # sweep-settings module and re-exports here for the call site below.
+    coding_concurrency as coding_concurrency,
+)
 from corpus_kb.coding.confidence_routing import Bands
 from corpus_kb.coding.judgment_sampling import judgment_mean_enabled
 from corpus_kb.coding.keyword_governance_report import compute_keyword_governance
@@ -83,22 +88,22 @@ async def code_batch(
     batch_id: str | None,
     coding_pass: int,
     bands: Bands | None,
+    concurrency: int | None = None,
 ) -> dict[str, Any]:
     """Code a batch of cells.
 
     `cells` maps one dispatch call to its {"chunk_id", "code_ids"} pair
     (<=5 candidate codes); a raising cell is recorded and the batch keeps
-    going.
+    going. ``concurrency`` (default: ``research.coding.concurrency``)
+    bounds how many cells dispatch at once; results keep cell order.
     """
-    results: list[dict[str, Any]] = []
-    cells_coded = 0
-    cells_rejected = 0
-    rows_written = 0
     # Resolve the U35 flag once per batch (it reads config from disk).
     batch_use_judgment_mean = judgment_mean_enabled()
     # Ruling 9a: the active codebook version's paradigm rides every batch.
     batch_paradigm = await active_paradigm(pool, str(tenant_id))
-    for cell in cells:
+    workers = concurrency if concurrency is not None else coding_concurrency()
+
+    async def run_cell(cell: dict[str, Any]) -> dict[str, Any]:
         raw_chunk_id = cell.get("chunk_id")
         try:
             chunk_id = raw_chunk_id if isinstance(raw_chunk_id, UUID) else UUID(str(raw_chunk_id))
@@ -124,13 +129,23 @@ async def code_batch(
                 "error": f"{type(exc).__name__}: {exc}",
                 "written": 0,
             }
-        if result["status"] == "success":
-            cells_coded += 1
-            rows_written += result["written"]
-        else:
-            cells_rejected += 1
         result["chunk_id"] = str(raw_chunk_id)
-        results.append(result)
+        return result
+
+    if workers > 1 and len(cells) > 1:
+        semaphore = asyncio.Semaphore(workers)
+
+        async def bounded(cell: dict[str, Any]) -> dict[str, Any]:
+            async with semaphore:
+                return await run_cell(cell)
+
+        results = list(await asyncio.gather(*(bounded(cell) for cell in cells)))
+    else:
+        results = [await run_cell(cell) for cell in cells]
+
+    cells_coded = sum(1 for item in results if item["status"] == "success")
+    cells_rejected = len(results) - cells_coded
+    rows_written = sum(item["written"] for item in results if item["status"] == "success")
     return {
         "status": "success",
         "cells_coded": cells_coded,

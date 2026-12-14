@@ -113,15 +113,20 @@ async def pgml_vector_arm(
     dynamic_predicates: list[Predicate],
     degraded_pred: str,
     exact_threshold: float,
+    vector_index: bool = True,
 ) -> tuple[list[asyncpg.Record], str | None]:
-    """In-database pgml.embed vector arm (exact or relaxed-order ANN scan)."""
+    """In-database pgml.embed vector arm (exact or relaxed-order ANN scan).
+
+    ``vector_index=False`` (``retrieval.vector_index``, SYNC-06 #748)
+    forces the exact scan: the ANN index ordering is out of the picture.
+    """
     from corpus_kb.rag.self_query import build_filter_sql
 
     frag, params = build_filter_sql(dynamic_predicates, start_index=5)
     vector_limit = _candidate_limit(k, vector_candidates)
 
     async def fetch() -> tuple[list[asyncpg.Record], str | None]:
-        use_exact = await _use_exact_scan(
+        use_exact = not vector_index or await _use_exact_scan(
             conn, dynamic_predicates, degraded_pred, tenant_id, exact_threshold
         )
         fetch_rows = _pgml_exact_rows if use_exact else _pgml_relaxed_rows

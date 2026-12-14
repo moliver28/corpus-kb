@@ -72,6 +72,10 @@ RUNTIME_CONFIG_KEYS: dict[str, type] = {
     "retrieval.lexical_candidates": int,
     "retrieval.rrf_k": int,
     "retrieval.expand_to_parent": bool,
+    # SYNC-06 re-landed keys (#748); backend rules in backend_gates.py.
+    "retrieval.vector_index": bool,
+    "retrieval.qa_context_in_fts": bool,
+    "retrieval.fts_rebuild_debounce_s": float,
     "retrieval.hnsw.m": int,
     "retrieval.hnsw.ef_construction": int,
     # -- reranking (renamed from search.rerank.*) ---------------------------
@@ -100,6 +104,12 @@ RUNTIME_CONFIG_KEYS: dict[str, type] = {
     "topics.zeroshot_min_similarity": float,
     # -- server (HTTP adapter gates) -----------------------------------------
     "server.openai_compat": bool,
+    # SYNC-06 re-landed key (#748): transport default for `corpus-kb start`.
+    "server.transport": str,
+    # -- storage (SYNC-06 re-landed key #748; gate in backend_gates.py) ------
+    "storage.vector_type": str,
+    # -- research coding sweep (SYNC-06 re-landed key #748) ------------------
+    "research.coding.concurrency": int,
     # -- database (storage-portability program §3) ----------------------------
     "database.backend": str,
     # -- graph traversal ------------------------------------------------------

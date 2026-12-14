@@ -21,6 +21,9 @@ from corpus_kb.backend_gates import (
     GRAPH_BACKEND_POSTGRES_ON_DUCKDB_ERROR,
     HNSW_GATE_KEYS,
     HNSW_ON_DUCKDB_ERROR,
+    QA_CONTEXT_FTS_ON_DUCKDB_ERROR,
+    VECTOR_INDEX_ON_DUCKDB_ERROR,
+    VECTOR_TYPE_MISMATCH_ERROR,
     backend_key_errors,
 )
 from corpus_kb.config import (
@@ -317,3 +320,56 @@ def test_google_slides_unset_service_account_refuses() -> None:
                 settings,
             )
         )
+
+
+# ---------------------------------------------------------------------------
+# SYNC-06 re-landed keys (#748): vector_index + qa_context_in_fts refuse
+# under duckdb when the raw file sets them off the shipped defaults;
+# storage.vector_type refuses any value the schema cannot serve.
+# ---------------------------------------------------------------------------
+
+
+def test_sync06_vector_index_off_refused_under_duckdb() -> None:
+    """retrieval.vector_index: false is pgvector-only (no ANN index on duckdb)."""
+    config = _duck_config()
+    tuned: dict[str, object] = {"retrieval": {"vector_index": False}}
+    assert VECTOR_INDEX_ON_DUCKDB_ERROR in backend_key_errors(config, tuned, "duckdb")
+    assert backend_key_errors(config, {}, "duckdb") == []
+    assert backend_key_errors(config, tuned, "postgres") == []
+
+
+def test_sync06_qa_context_in_fts_refused_under_duckdb() -> None:
+    """retrieval.qa_context_in_fts: true needs the Postgres tsvector arm."""
+    config = _duck_config()
+    tuned: dict[str, object] = {"retrieval": {"qa_context_in_fts": True}}
+    assert QA_CONTEXT_FTS_ON_DUCKDB_ERROR in backend_key_errors(config, tuned, "duckdb")
+    assert backend_key_errors(config, {}, "duckdb") == []
+    assert backend_key_errors(config, tuned, "postgres") == []
+
+
+def test_sync06_storage_vector_type_refused_when_not_schema_type() -> None:
+    """storage.vector_type must name the schema-derived cast family."""
+    for backend in ("duckdb", "postgres"):
+        config = _backend_config(backend)
+        tuned: dict[str, object] = {"storage": {"vector_type": "vector"}}
+        assert VECTOR_TYPE_MISMATCH_ERROR in backend_key_errors(config, tuned, backend)
+        shipped: dict[str, object] = {"storage": {"vector_type": "halfvec"}}
+        assert backend_key_errors(config, shipped, backend) == []
+        assert backend_key_errors(config, {}, backend) == []
+
+
+def test_sync06_refusals_fire_at_load(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_env_overrides: None
+) -> None:
+    """load_config feeds the raw file tree in, so the new gates fire at load."""
+    monkeypatch.chdir(tmp_path)
+    raw: dict[str, object] = {
+        "database": {"backend": "duckdb"},
+        "retrieval": {"vector_index": False},
+        "storage": {"vector_type": "vector"},
+    }
+    (tmp_path / "config.yaml").write_text(yaml.safe_dump(raw), encoding="utf-8")
+    with pytest.raises(ValueError) as excinfo:
+        load_config()
+    message = str(excinfo.value)
+    assert VECTOR_INDEX_ON_DUCKDB_ERROR in message or VECTOR_TYPE_MISMATCH_ERROR in message

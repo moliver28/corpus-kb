@@ -167,7 +167,7 @@ async def evaluate_arms(
 
     async with tenant_connection(pool, tenant_id) as conn:
         if duck:
-            await ensure_research_fts(conn)
+            await ensure_research_fts(conn, debounce_s=settings.fts_rebuild_debounce_s)
         for eq in queries:
             q = ResearchQuery(
                 query=eq.text,

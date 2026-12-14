@@ -44,6 +44,18 @@ PGML_EXTRACTION_ON_DUCKDB_ERROR = (
 HNSW_ON_DUCKDB_ERROR = (
     "retrieval.hnsw.* is pgvector-only. Remove the block, or set database.backend to postgres."
 )
+VECTOR_INDEX_ON_DUCKDB_ERROR = (
+    "retrieval.vector_index: false runs only on Postgres. DuckDB has no ANN index."
+    " Remove the key, or set database.backend to postgres."
+)
+QA_CONTEXT_FTS_ON_DUCKDB_ERROR = (
+    "retrieval.qa_context_in_fts runs only on Postgres. The DuckDB fts index is static text."
+    " Remove the key, or set database.backend to postgres."
+)
+VECTOR_TYPE_MISMATCH_ERROR = (
+    "storage.vector_type must stay halfvec. The schema fixes the column and"
+    " cast family (storage/dialect.py). Remove the key, or set it to halfvec."
+)
 DUCKDB_GRAPH_BACKEND_ON_POSTGRES_ERROR = (
     "graph.duckdb_graph_backend is a DuckDB setting. Remove it, or set database.backend to duckdb."
 )
@@ -135,14 +147,18 @@ def backend_key_errors(
     """Every backend-mismatch refusal for ``database_backend``, in fixed order.
 
     Order: age, pgml embedder, pgml reranker, pgml extraction (always on
-    under duckdb); the retrieval.hnsw block (G16-G20); an explicit
-    ``graph.backend: postgres`` under duckdb (G09); an explicit non-default
-    ``graph.duckdb_graph_backend`` under postgres (the mirror). The
-    explicit-set rules compare against the raw ``file_config`` tree — pass
-    ``None`` (hand-built dicts, the factory re-check) and only the
-    always-on rules can fire. An unknown ``database.backend`` is NOT a
-    mix and returns no errors — ``validate_configs``' enum rule owns that
-    refusal. Pure: no IO, no globals.
+    under duckdb); the retrieval.hnsw block (G16-G20); the SYNC-06
+    re-landed keys (#748): ``retrieval.vector_index: false`` and
+    ``retrieval.qa_context_in_fts: true`` under duckdb, and an explicit
+    ``storage.vector_type`` that the schema cannot serve (both engines);
+    an explicit ``graph.backend: postgres`` under duckdb (G09); an
+    explicit non-default ``graph.duckdb_graph_backend`` under postgres
+    (the mirror). The explicit-set rules compare against the raw
+    ``file_config`` tree — pass ``None`` (hand-built dicts, the factory
+    re-check) and only the always-on rules can fire. An unknown
+    ``database.backend`` is NOT a mix and returns no errors —
+    ``validate_configs``' enum rule owns that refusal. Pure: no IO, no
+    globals.
     """
     errors: list[str] = []
     if database_backend == "duckdb":
@@ -162,6 +178,10 @@ def backend_key_errors(
             for key in HNSW_GATE_KEYS
         ):
             errors.append(HNSW_ON_DUCKDB_ERROR)
+        if _tuned_off_default(file_config, "retrieval.vector_index", True):
+            errors.append(VECTOR_INDEX_ON_DUCKDB_ERROR)
+        if _tuned_off_default(file_config, "retrieval.qa_context_in_fts", False):
+            errors.append(QA_CONTEXT_FTS_ON_DUCKDB_ERROR)
         if _explicitly_set(file_config, "graph.backend") and graph.get("backend") == "postgres":
             # Both checks matter: the file must CHOOSE postgres (the
             # follow-flip writes "duckdb" and must never trip), and the
@@ -170,4 +190,8 @@ def backend_key_errors(
     elif database_backend == "postgres":
         if _tuned_off_default(file_config, "graph.duckdb_graph_backend", "cte"):
             errors.append(DUCKDB_GRAPH_BACKEND_ON_POSTGRES_ERROR)
+    # Both engines: the schema-derived vector cast family is the only
+    # servable value; a file that names anything else refuses at load.
+    if _tuned_off_default(file_config, "storage.vector_type", "halfvec"):
+        errors.append(VECTOR_TYPE_MISMATCH_ERROR)
     return errors
