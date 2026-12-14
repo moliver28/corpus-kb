@@ -14,6 +14,8 @@ Covers:
 from __future__ import annotations
 
 import hashlib
+import os
+import re
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -22,6 +24,7 @@ import duckdb
 import pytest
 
 from corpus_kb._setup.migrate import run_migrations
+from corpus_kb._setup.schema_apply import apply_schema
 from corpus_kb.config import get_default_config, load_config
 from corpus_kb.projections.research._embed import (
     RESEARCH_DIMENSIONS,
@@ -317,105 +320,164 @@ async def _pg_column_typ(conn: Any, table: str, column: str) -> tuple[Any, str, 
     return row, "present" if table_row is not None else "missing", tail
 
 
-@pytest.mark.requires_postgres
-async def test_postgres_migration_055_apply_rollback_and_2560_retrieval(research_pool) -> None:
-    """Postgres proof: 055 columns + 2560 insert/read/retrieval + rollback round-trip.
+async def _own_database() -> str:
+    """Create a unique throwaway Postgres DB with vector + uuid-ossp.
 
-    The session research DB is shared and other tests drop/recreate it, so
-    the test arranges its own state first: run_migrations converges the DB
-    to head (the fixture's apply_schema never records the extension-gated
-    004/005, so whether the runner back-fills them depends on
-    pg_available_extensions and is environment-dependent, not drift).
-    Convergence is proven by a second pass that applies nothing.
+    Order independence by construction: nothing else touches this DB, so
+    no shared-fixture lifecycle can interfere with the assertions. The
+    admin pattern mirrors tests/research_db.create_research_db (env-derived
+    DSN, so the CI service container and a local compose stack both work).
     """
+    import asyncpg
     import research_db
 
-    await run_migrations(research_db.DSN)
-    second = await run_migrations(research_db.DSN)
-    assert second.applied_now == [], (
-        "run_migrations did not converge on the research fixture DB; "
-        f"the second pass applied {second.applied_now}"
-    )
+    db_name = f"corpus_kb_sync09_{os.getpid() % 100000}_{uuid4().hex[:8]}"
+    admin = await asyncpg.connect(research_db.SUPER_DSN)
+    try:
+        await admin.execute(f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)')
+        await admin.execute(f'CREATE DATABASE "{db_name}" OWNER {research_db._PG_USER}')
+    finally:
+        await admin.close()
+    superconn = await asyncpg.connect(research_db.super_dsn_for(db_name))
+    try:
+        await superconn.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        await superconn.execute('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"')
+    finally:
+        await superconn.close()
+    return f"{research_db.BASE_DSN}/{db_name}"
 
-    async with tenant_scope(research_pool, TENANT) as conn:
-        for table in ("research_units", "research_exchanges", "embedding_cache"):
-            row, table_state, migration_tail = await _pg_column_typ(conn, table, "embedding_2560")
-            assert row is not None and row["typ"] == "halfvec(2560)", (
-                f"{table}: row={row} table={table_state} migration_tail=[{migration_tail}]"
+
+async def _drop_database(dsn: str) -> None:
+    """Drop a throwaway DB by DSN (the last path segment is the name)."""
+    import asyncpg
+    import research_db
+
+    db_name = dsn.rsplit("/", 1)[1]
+    if not re.fullmatch(r"[a-z_0-9]+", db_name):
+        raise ValueError(f"scratch database name must be a bare identifier: {db_name!r}")
+    admin = await asyncpg.connect(research_db.SUPER_DSN)
+    try:
+        await admin.execute(f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)')
+    finally:
+        await admin.close()
+
+
+@pytest.mark.requires_postgres
+async def test_postgres_migration_055_apply_rollback_and_2560_retrieval() -> None:
+    """Postgres proof: 055 columns + 2560 insert/read/retrieval + rollback round-trip.
+
+    The test OWNS its database (unique throwaway, migrated to head by the
+    runner itself), so no shared-fixture lifecycle can interfere with any
+    assertion: apply -> 2560 dual-write insert/read -> retrieval ->
+    rollback drops the columns -> re-apply restores them.
+    """
+    import asyncpg
+    import research_db
+
+    try:
+        probe = await asyncpg.connect(research_db.SUPER_DSN, timeout=5)
+        await probe.close()
+    except Exception as exc:
+        pytest.skip(
+            f"Postgres admin role unreachable ({type(exc).__name__}). Set "
+            "POSTGRES_SUPERUSER, POSTGRES_SUPERUSER_PASSWORD, and "
+            "CORPUS_KB_DATABASE_URL for your server. "
+            "See docs/DEVELOPMENT.md, section 'Local test database'."
+        )
+
+    dsn = await _own_database()
+    pool = await asyncpg.create_pool(dsn, min_size=1, max_size=4)
+    try:
+        # The shared bootstrap (storage/schema.sql + every numbered
+        # migration): run_migrations alone assumes the base schema exists.
+        await apply_schema(dsn)
+
+        async with tenant_scope(pool, TENANT) as conn:
+            for table in ("research_units", "research_exchanges", "embedding_cache"):
+                row, table_state, migration_tail = await _pg_column_typ(
+                    conn, table, "embedding_2560"
+                )
+                assert row is not None and row["typ"] == "halfvec(2560)", (
+                    f"{table}: row={row} table={table_state} migration_tail=[{migration_tail}]"
+                )
+
+        doc_id = str(uuid4())
+        project_id = str(uuid4())
+        text = "Postgres research unit embedded natively at 2560 dimensions."
+        sha = hashlib.sha256(text.encode()).hexdigest()
+
+        async with tenant_scope(pool, TENANT) as conn:
+            await conn.execute(
+                "INSERT INTO research_projects (project_id, tenant_id, name, slug)"
+                " VALUES ($1, $2, 'Sync09 PG', $3)",
+                project_id,
+                TENANT,
+                f"sync09-{project_id[:8]}",
+            )
+            await conn.execute(
+                "INSERT INTO documents (doc_id, tenant_id, source, source_type, project_id, title)"
+                " VALUES ($1, $2, 'sync09://pg', 'interview', $3, 'PG 2560')",
+                doc_id,
+                TENANT,
+                project_id,
+            )
+            await conn.execute(
+                "INSERT INTO research_units"
+                " (tenant_id, doc_id, seq, text, text_sha256, role_in_exchange)"
+                " VALUES ($1, $2, 1, $3, $4, 'answer')",
+                TENANT,
+                doc_id,
+                text,
+                sha,
             )
 
-    doc_id = str(uuid4())
-    project_id = str(uuid4())
-    text = "Postgres research unit embedded natively at 2560 dimensions."
-    sha = hashlib.sha256(text.encode()).hexdigest()
+        fake_2560 = _CountingFake(2560)
+        embedder = ResearchEmbedder(pool, fake_2560)
+        await apply_unit_embeddings(pool, embedder, TENANT, doc_id, {sha: text})
 
-    async with tenant_scope(research_pool, TENANT) as conn:
-        await conn.execute(
-            "INSERT INTO research_projects (project_id, tenant_id, name, slug)"
-            " VALUES ($1, $2, 'Sync09 PG', $3)",
-            project_id,
-            TENANT,
-            f"sync09-{project_id[:8]}",
+        async with tenant_scope(pool, TENANT) as conn:
+            row = await conn.fetchrow(
+                "SELECT dimensions, model_revision, embedding IS NOT NULL AS has_1024,"
+                " embedding_2560 IS NOT NULL AS has_2560"
+                " FROM research_units WHERE tenant_id = $1 AND doc_id = $2",
+                TENANT,
+                doc_id,
+            )
+            assert row is not None
+            assert row["dimensions"] == 2560
+            assert row["model_revision"] == "2560"
+            assert row["has_1024"] is True
+            assert row["has_2560"] is True
+
+        hits = await research_search(
+            pool,
+            embedder,
+            ResearchQuery(
+                query="embedded natively at 2560 dimensions",
+                tenant_id=UUID(TENANT),
+                project_id=UUID(project_id),
+                k=5,
+                rerank=False,
+            ),
         )
-        await conn.execute(
-            "INSERT INTO documents (doc_id, tenant_id, source, source_type, project_id, title)"
-            " VALUES ($1, $2, 'sync09://pg', 'interview', $3, 'PG 2560')",
-            doc_id,
-            TENANT,
-            project_id,
+        assert hits
+        assert any("2560 dimensions" in c.answer_text for c in hits)
+
+        # Verify rollback_055 cleanly drops embedding_2560, then re-apply 055.
+        rollback_sql = (MIGRATIONS_PG / "rollback_055_research_embeddings_2560.sql").read_text(
+            encoding="utf-8"
         )
-        await conn.execute(
-            "INSERT INTO research_units"
-            " (tenant_id, doc_id, seq, text, text_sha256, role_in_exchange)"
-            " VALUES ($1, $2, 1, $3, $4, 'answer')",
-            TENANT,
-            doc_id,
-            text,
-            sha,
+        forward_sql = (MIGRATIONS_PG / "055_research_embeddings_2560.sql").read_text(
+            encoding="utf-8"
         )
-
-    fake_2560 = _CountingFake(2560)
-    embedder = ResearchEmbedder(research_pool, fake_2560)
-    await apply_unit_embeddings(research_pool, embedder, TENANT, doc_id, {sha: text})
-
-    async with tenant_scope(research_pool, TENANT) as conn:
-        row = await conn.fetchrow(
-            "SELECT dimensions, model_revision, embedding IS NOT NULL AS has_1024,"
-            " embedding_2560 IS NOT NULL AS has_2560"
-            " FROM research_units WHERE tenant_id = $1 AND doc_id = $2",
-            TENANT,
-            doc_id,
-        )
-        assert row is not None
-        assert row["dimensions"] == 2560
-        assert row["model_revision"] == "2560"
-        assert row["has_1024"] is True
-        assert row["has_2560"] is True
-
-    hits = await research_search(
-        research_pool,
-        embedder,
-        ResearchQuery(
-            query="embedded natively at 2560 dimensions",
-            tenant_id=UUID(TENANT),
-            project_id=UUID(project_id),
-            k=5,
-            rerank=False,
-        ),
-    )
-    assert hits
-    assert any("2560 dimensions" in c.answer_text for c in hits)
-
-    # Verify rollback_055 cleanly drops embedding_2560, then re-apply 055.
-    rollback_sql = (MIGRATIONS_PG / "rollback_055_research_embeddings_2560.sql").read_text(
-        encoding="utf-8"
-    )
-    forward_sql = (MIGRATIONS_PG / "055_research_embeddings_2560.sql").read_text(encoding="utf-8")
-    async with research_pool.acquire() as conn:
-        try:
-            await conn.execute(rollback_sql)
-            for table in ("research_units", "research_exchanges", "embedding_cache"):
-                row = await conn.fetchrow(_pg_column_sql(), table, "embedding_2560")
-                assert row is None, f"{table}.embedding_2560 survived rollback"
-        finally:
-            await conn.execute(forward_sql)
+        async with pool.acquire() as conn:
+            try:
+                await conn.execute(rollback_sql)
+                for table in ("research_units", "research_exchanges", "embedding_cache"):
+                    row = await conn.fetchrow(_pg_column_sql(), table, "embedding_2560")
+                    assert row is None, f"{table}.embedding_2560 survived rollback"
+            finally:
+                await conn.execute(forward_sql)
+    finally:
+        await pool.close()
+        await _drop_database(dsn)
