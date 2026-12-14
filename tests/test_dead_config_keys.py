@@ -1,9 +1,14 @@
-"""Dead-config-key parity pins (parity program PR-7, gaps G05/G06/G21-G24/G29).
+"""Dead-config-key parity pins (parity program PR-7, gaps G05/G21-G24/G29).
 
-Five keys shipped validated-but-inert and are removed here; one key
+The five PR-7 removals (G06/G21/G22/G23/G29) re-landed with live readers
+in SYNC-06 (#748) — their absence pins moved to
+``tests/test_sync06_retrieval_plane_keys.py`` and the backend gates.
+This module keeps the pins that still hold: the dead enum banks stay
+gone, a stale user config carrying the re-landed keys loads clean, the
+``CORPUS_KB_TRANSPORT`` env var stays unknown to doctor, one key
 (``retrieval.self_query.enabled``) was wired and its default flipped to
-the safe off state; one key (``topics.zeroshot_min_similarity``) joined
-the three-ways lockstep. Each test names the gap it pins.
+the safe off state, and one key (``topics.zeroshot_min_similarity``)
+joined the three-way lockstep.
 """
 
 from __future__ import annotations
@@ -15,11 +20,9 @@ from typing import Any, cast
 import pytest
 import yaml
 
-from corpus_kb._setup.config_lockstep import flatten_leaves
 from corpus_kb._setup.doctor_env import env_var_check, unknown_env_vars
 from corpus_kb._setup.doctor_research import STATUS_WARN
 from corpus_kb._setup.setup_steps import setup_update_config
-from corpus_kb._setup.validate_configs_keys import RUNTIME_CONFIG_KEYS
 from corpus_kb._setup.validate_configs_runtime import validate_runtime_config
 from corpus_kb.config import KNOWN_CORPUS_KB_ENV_VARS, get_default_config
 from corpus_kb.handlers import query_handler as query_handler_module
@@ -36,14 +39,6 @@ from corpus_kb.topics.settings import TOPICS_CONFIG_DEFAULTS, load_topics_settin
 
 REPO = Path(__file__).resolve().parents[1]
 PACKAGED_YAML = REPO / "src" / "corpus_kb" / "config.yaml"
-
-REMOVED_KEYS = (
-    "retrieval.vector_index",
-    "retrieval.fts_rebuild_debounce_s",
-    "storage.vector_type",
-    "retrieval.qa_context_in_fts",
-    "server.transport",
-)
 
 
 def _offline_wiring_config(self_query_enabled: bool | None) -> dict[str, Any]:
@@ -112,28 +107,14 @@ async def test_self_query_default_off(_singletons_restored: None) -> None:
     assert handler._self_query_parser is None
 
 
-def test_removed_keys_absent_from_defaults() -> None:
-    """G21/G22/G23/G06/G29: no removed key survives in defaults or yaml."""
-    code_leaves = flatten_leaves(get_default_config())
-    packaged = yaml.safe_load(PACKAGED_YAML.read_text(encoding="utf-8"))
-    yaml_leaves = flatten_leaves(packaged)
-    for dotted in REMOVED_KEYS:
-        assert dotted not in code_leaves, dotted
-        assert dotted not in yaml_leaves, dotted
-
-
-def test_removed_keys_accepted_silently() -> None:
-    """G21-G23/G06/G29: the validator no longer requires the dead keys.
+def test_relanded_keys_validate_clean() -> None:
+    """SYNC-06: the re-landed keys are typed, and the dead enum banks stay gone.
 
     The runtime validator is presence-plus-type over RUNTIME_CONFIG_KEYS;
-    an unknown key is not an error. Removal means the keys leave the
-    required set (a stale user config neither fails installs nor loads a
-    value), and the validator modules carry no dead enum banks.
-    Unknown-key WARN is PR-9 scope (the config-backend-parity gate).
+    the re-landed keys joined it with their shipped types. A stale user
+    config that carries the keys loads clean, and the PR-7 dead enum
+    banks (validated-enum-only readers) stay absent.
     """
-    for dotted in REMOVED_KEYS:
-        assert dotted not in RUNTIME_CONFIG_KEYS, dotted
-
     import corpus_kb._setup.validate_configs_keys as keys_module
     import corpus_kb._setup.validate_configs_runtime as runtime_module
 
@@ -146,7 +127,7 @@ def test_removed_keys_accepted_silently() -> None:
         dict[str, Any],
         yaml.safe_load((REPO / "config.yaml").read_text(encoding="utf-8")),
     )
-    stale_user_config["retrieval"]["vector_index"] = "hnsw"
+    stale_user_config["retrieval"]["vector_index"] = False
     stale_user_config["retrieval"]["fts_rebuild_debounce_s"] = 2.0
     stale_user_config["retrieval"]["qa_context_in_fts"] = True
     stale_user_config["storage"] = {"vector_type": "halfvec"}

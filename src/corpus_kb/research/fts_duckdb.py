@@ -16,6 +16,7 @@ with length zero and score NULL, which the lexical arm drops.
 
 from __future__ import annotations
 
+import time
 from contextlib import suppress
 from typing import Any
 
@@ -40,18 +41,30 @@ _RESEARCH_FTS_SQL: dict[str, tuple[str, str]] = {
     ),
 }
 
+#: Per-table monotonic stamp of the last rebuild start. Rate-limits the
+#: automatic search-time rebuilds (retrieval.fts_rebuild_debounce_s).
+_last_rebuild: dict[str, float] = {}
+
+
+def reset_fts_debounce() -> None:
+    """Forget the rebuild stamps (test seam; a fresh process starts empty)."""
+    _last_rebuild.clear()
+
 
 def fts_schema(table: str) -> str:
     """The schema the fts extension builds for one table (``fts_main_`` + name)."""
     return f"fts_main_{table}"
 
 
-async def ensure_research_fts(gateway: Any) -> bool:
+async def ensure_research_fts(gateway: Any, *, debounce_s: float = 0.0) -> bool:
     """Rebuild every missing or stale research fts index. True when rebuilt.
 
     A missing index reads as zero rows. Only a missing catalog entry takes
     the rebuild path silently; every other read error propagates (a locked
-    file must fail loudly, not rebuild).
+    file must fail loudly, not rebuild). ``debounce_s`` (the
+    ``retrieval.fts_rebuild_debounce_s`` setting) skips a DUE rebuild when
+    one ran less than that many seconds ago; a missing index always
+    rebuilds, so a first contact is never debounced away.
     """
     import duckdb
 
@@ -66,9 +79,22 @@ async def ensure_research_fts(gateway: Any) -> bool:
             indexed = None
         if indexed is not None and int(indexed) == int(total or 0):
             continue
+        if indexed is not None and _within_debounce(table, debounce_s):
+            continue
         await rebuild_research_fts(gateway, table)
+        _last_rebuild[table] = time.monotonic()
         rebuilt = True
     return rebuilt
+
+
+def _within_debounce(table: str, debounce_s: float) -> bool:
+    """True when ``table`` rebuilt less than ``debounce_s`` seconds ago."""
+    if debounce_s <= 0.0:
+        return False
+    stamp = _last_rebuild.get(table)
+    if stamp is None:
+        return False
+    return (time.monotonic() - stamp) < debounce_s
 
 
 async def rebuild_research_fts(gateway: Any, table: str) -> None:

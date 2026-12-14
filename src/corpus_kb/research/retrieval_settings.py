@@ -18,6 +18,12 @@ Keys (under ``retrieval``):
 * ``expand_to_parent`` — post-fusion small-to-big parent expansion (moved
   from ``ingest.hierarchy``; fail-open).
 * ``exclude_degraded`` — candidate CTEs drop rows flagged degraded.
+* ``vector_index`` — false forces the exact distance scan on the
+  Postgres vector arms (SYNC-06 #748). DuckDB refuses the off value.
+* ``qa_context_in_fts`` — the Postgres FTS expression gains the
+  transcript qa_context question text (SYNC-06 #748).
+* ``fts_rebuild_debounce_s`` — minimum seconds between research FTS
+  rebuilds on the DuckDB read models (SYNC-06 #748; 0 = off).
 * ``exact_filter_selectivity_threshold`` — when a filtered vector query's
   estimated selectivity falls BELOW this fraction, the caller runs a
   filtered EXACT distance scan (no ANN) instead of the HNSW probe, because
@@ -31,14 +37,22 @@ Keys (under ``retrieval``):
 
 from __future__ import annotations
 
-import logging
-from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any, Protocol, cast
+from typing import Any, cast
 
 from corpus_kb.dimensions import RESEARCH_EMBEDDING_DIMENSIONS
-
-logger = logging.getLogger(__name__)
+from corpus_kb.research.selectivity import (
+    SelectivityReader as SelectivityReader,
+)
+from corpus_kb.research.selectivity import (
+    estimate_selectivity as estimate_selectivity,
+)
+from corpus_kb.research.selectivity import (
+    selectivity_ratio as selectivity_ratio,
+)
+from corpus_kb.research.selectivity import (
+    should_use_exact_scan as should_use_exact_scan,
+)
 
 SUPPORTED_MODES = frozenset({"hybrid_rrf"})
 
@@ -48,6 +62,11 @@ DEFAULT_VECTOR_CANDIDATES = 150
 DEFAULT_LEXICAL_CANDIDATES = 150
 DEFAULT_EXPAND_TO_PARENT = True
 DEFAULT_EXCLUDE_DEGRADED = True
+# SYNC-06 re-landed keys (#748): the flag defaults keep the pre-landing
+# behavior (ANN index on, plain text FTS, no rebuild debounce).
+DEFAULT_VECTOR_INDEX = True
+DEFAULT_QA_CONTEXT_IN_FTS = False
+DEFAULT_FTS_REBUILD_DEBOUNCE_S = 0.0
 # U21: below 5% estimated selectivity, prefer the filtered exact scan.
 DEFAULT_EXACT_FILTER_SELECTIVITY_THRESHOLD = 0.05
 DEFAULT_CANDIDATE_MULTIPLIER = 8
@@ -69,6 +88,9 @@ RETRIEVAL_CONFIG_DEFAULTS: dict[str, Any] = {
     "rrf_k": DEFAULT_RRF_K,
     "expand_to_parent": DEFAULT_EXPAND_TO_PARENT,
     "exclude_degraded": DEFAULT_EXCLUDE_DEGRADED,
+    "vector_index": DEFAULT_VECTOR_INDEX,
+    "qa_context_in_fts": DEFAULT_QA_CONTEXT_IN_FTS,
+    "fts_rebuild_debounce_s": DEFAULT_FTS_REBUILD_DEBOUNCE_S,
     "exact_filter_selectivity_threshold": DEFAULT_EXACT_FILTER_SELECTIVITY_THRESHOLD,
     "candidate_multiplier": DEFAULT_CANDIDATE_MULTIPLIER,
     "self_query": dict(DEFAULT_SELF_QUERY),
@@ -105,6 +127,9 @@ class RetrievalSettings:
     lexical_candidates: int = DEFAULT_LEXICAL_CANDIDATES
     expand_to_parent: bool = DEFAULT_EXPAND_TO_PARENT
     exclude_degraded: bool = DEFAULT_EXCLUDE_DEGRADED
+    vector_index: bool = DEFAULT_VECTOR_INDEX
+    qa_context_in_fts: bool = DEFAULT_QA_CONTEXT_IN_FTS
+    fts_rebuild_debounce_s: float = DEFAULT_FTS_REBUILD_DEBOUNCE_S
     exact_filter_selectivity_threshold: float = DEFAULT_EXACT_FILTER_SELECTIVITY_THRESHOLD
     candidate_multiplier: int = DEFAULT_CANDIDATE_MULTIPLIER
     matryoshka_enabled: bool = DEFAULT_MATRYOSHKA_ENABLED
@@ -138,6 +163,18 @@ def _fraction(value: object, default: float, name: str) -> float:
     coerced = float(value)
     if not 0.0 <= coerced < 1.0:
         raise ValueError(f"retrieval.{name} must be a number in [0, 1); got {coerced}")
+    return coerced
+
+
+def _seconds(value: object, default: float, name: str) -> float:
+    """A non-negative second amount; 0 disables the rate limit."""
+    if value is None:
+        return default
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"retrieval.{name} must be a number of seconds; got {value!r}")
+    coerced = float(value)
+    if coerced < 0.0:
+        raise ValueError(f"retrieval.{name} must be 0 or more; got {coerced}")
     return coerced
 
 
@@ -177,6 +214,15 @@ def load_retrieval_settings(config: dict[str, Any]) -> RetrievalSettings:
         exclude_degraded=_flag(
             block.get("exclude_degraded"), DEFAULT_EXCLUDE_DEGRADED, "exclude_degraded"
         ),
+        vector_index=_flag(block.get("vector_index"), DEFAULT_VECTOR_INDEX, "vector_index"),
+        qa_context_in_fts=_flag(
+            block.get("qa_context_in_fts"), DEFAULT_QA_CONTEXT_IN_FTS, "qa_context_in_fts"
+        ),
+        fts_rebuild_debounce_s=_seconds(
+            block.get("fts_rebuild_debounce_s"),
+            DEFAULT_FTS_REBUILD_DEBOUNCE_S,
+            "fts_rebuild_debounce_s",
+        ),
         exact_filter_selectivity_threshold=_fraction(
             block.get("exact_filter_selectivity_threshold"),
             DEFAULT_EXACT_FILTER_SELECTIVITY_THRESHOLD,
@@ -191,66 +237,3 @@ def load_retrieval_settings(config: dict[str, Any]) -> RetrievalSettings:
         ),
         self_query=self_query,
     )
-
-
-def selectivity_ratio(matched: int, total: int) -> float:
-    """matched/total clamped to [0, 1]; an empty scope is maximally selective."""
-    if total <= 0:
-        return 0.0
-    return min(1.0, max(0.0, matched / total))
-
-
-class SelectivityReader(Protocol):
-    """Minimal asyncpg.Connection surface the selectivity probe needs."""
-
-    async def fetchrow(self, sql: str, *args: object) -> object | None:
-        """Run one paired-count query; returns the row or None."""
-        ...
-
-
-async def estimate_selectivity(
-    conn: SelectivityReader,
-    count_sql: str,
-    params: list[object],
-) -> float | None:
-    """Run one paired-count probe (total + FILTER-matched) and return the ratio.
-
-    ``count_sql`` must select ``total`` and ``matched`` (see the
-    ``*_COUNT_SQL`` constants at the call sites). Any probe failure returns
-    None and the caller fails OPEN to the ANN path — a broken probe must
-    never break search; it only costs the U21 optimization.
-    """
-    try:
-        row = await conn.fetchrow(count_sql, *params)
-    except Exception as exc:
-        logger.warning("Selectivity probe failed; staying on the ANN path: %s", exc)
-        return None
-    if row is None:
-        return None
-    record = cast("Mapping[str, Any]", row)
-    try:
-        return selectivity_ratio(int(record["matched"]), int(record["total"]))
-    except (KeyError, TypeError, ValueError) as exc:
-        logger.warning("Selectivity probe returned unusable row: %s", exc)
-        return None
-
-
-def should_use_exact_scan(
-    has_filters: bool,
-    selectivity: float | None,
-    threshold: float,
-) -> bool:
-    """U21 arm-selection policy.
-
-    Exact scan only for FILTERED queries whose estimated selectivity falls
-    below the threshold. Unfiltered queries never take the exact path (a
-    full-table exact distance scan defeats the index for no correctness
-    gain — selectivity 1.0 is above any sane threshold anyway).
-    ``selectivity=None`` (probe failed) fails OPEN to the ANN path: the ANN
-    answer is approximate, the exact answer is merely slow.
-    """
-    if not has_filters:
-        return False
-    if selectivity is None:
-        return False
-    return selectivity < threshold

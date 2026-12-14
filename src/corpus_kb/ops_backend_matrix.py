@@ -50,6 +50,7 @@ OPS_DELTA_ROWS: tuple[OpsBackendRow, ...] = tuple(
         "ingest_status list_documents get_document_tags get_metadata "
         "release_assess notebook_evidence notebook_uncoded notebook_overlap "
         "delete_document project_provision project_list project_drop "
+        "project_merge "
         "coding_status coding_export events_summary keyphrases_extract "
         "lexical_classify neighbors_classify centroids_classify "
         "clusters_inspect duplicates_screen outliers_rank sentiment_screen "

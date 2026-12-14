@@ -93,7 +93,8 @@ class _Grain:
     cols: str  # arm SELECT list; the FTS arm reuses it
     outer_cols: str  # CTE outer SELECT list (candidate-qualified)
     row_id: str  # stable tiebreak column: "unit_id" / "exchange_id"
-    embedding: str  # dense vector column
+    embedding: str  # dense 1024-dim vector column
+    embedding_2560: str  # parallel dense 2560-dim vector column (D5)
     text_expr: str  # FTS text expression
     fts_guard: str  # extra FTS WHERE guard ('' for units)
     key: str  # child key prefix: "unit" / "exchange"
@@ -128,6 +129,7 @@ _UNIT_GRAIN = _Grain(
     ),
     row_id="unit_id",
     embedding="u.embedding",
+    embedding_2560="u.embedding_2560",
     text_expr="u.text",
     fts_guard="",
     key="unit",
@@ -153,6 +155,7 @@ _EXCHANGE_GRAIN = _Grain(
     outer_cols="candidate.exchange_id, candidate.doc_id, candidate.seq, candidate.text",
     row_id="exchange_id",
     embedding="e.embedding",
+    embedding_2560="e.embedding_2560",
     text_expr="coalesce(e.qa_text, '')",
     fts_guard=" AND coalesce(e.qa_text, '') <> ''",
     key="exchange",

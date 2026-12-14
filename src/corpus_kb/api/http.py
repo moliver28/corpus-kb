@@ -130,6 +130,7 @@ from corpus_kb.api.routes_project import (
     project_claim_route,
     project_drop_route,
     project_list_route,
+    project_merge_route,
     project_provision_route,
 )
 from corpus_kb.api.routes_queue import (
@@ -252,6 +253,7 @@ def create_http_app() -> FastAPI:
         Route("/api/project/drop", project_drop_route, methods=["POST"]),
         Route("/api/project/claim", project_claim_route, methods=["POST"]),
         Route("/api/project/claim-list", project_claim_list_route, methods=["POST"]),
+        Route("/api/project/merge", project_merge_route, methods=["POST"]),
         Route("/api/beliefs/compare", beliefs_compare_route, methods=["POST"]),
         Route("/api/search", search, methods=["POST"]),
         Route("/api/search/similar", search_similar, methods=["POST"]),

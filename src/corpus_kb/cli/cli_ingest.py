@@ -1,13 +1,4 @@
-"""The ``corpus-kb ingest`` front door (Stage 5).
-
-Top-level commands registered on the main app (see ``register``):
-
-  * ``corpus-kb ingest`` — file/dir ingest; ``--watch`` poll loop (F3a routing).
-  * ``ingest-status``/``-reembed``/``-reingest``/``-url`` — the other front doors.
-
-HONEST EXIT CODES (stable for scripting, each command's help): ``0`` ok,
-``1`` partial, ``2`` total failure, ``3`` configuration error — no silent successes.
-"""
+"""The ``corpus-kb ingest`` front door (Stage 5)."""
 
 from __future__ import annotations
 
@@ -141,20 +132,12 @@ def _ingest_exit_code(results: list[dict[str, object]]) -> int:
 
 
 async def _open_pool(cfg: dict[str, object]) -> asyncpg.Pool:
-    """The configured store, typed for the pipeline signatures.
-
-    One opener for both engines (issue #330); refuses beside a live server.
-    """
+    """Open the configured store (issue #330); refuses beside a live server."""
     from corpus_kb.socket_client import refuse_if_routed
     from corpus_kb.storage.connect import config_conn_str, open_pool_typed_store
 
     await refuse_if_routed(cfg)
     return await open_pool_typed_store(config_conn_str(cfg))
-
-
-# ---------------------------------------------------------------------------
-# flows
-# ---------------------------------------------------------------------------
 
 
 def _watch_interval(cfg: dict[str, object]) -> float:
@@ -169,7 +152,11 @@ def _watch_interval(cfg: dict[str, object]) -> float:
 
 
 async def _ingest_files(
-    path: Path, source_type: str | None, json_output: bool, validate: ValidateMode | None
+    path: Path,
+    source_type: str | None,
+    json_output: bool,
+    validate: ValidateMode | None,
+    scope: str | None = None,
 ) -> int:
     from corpus_kb.tools.ingest_tools import ingest_file
 
@@ -180,7 +167,7 @@ async def _ingest_files(
     if route is not None:
         from corpus_kb.cli.cli_ingest_route import ingest_files_routed
 
-        return await ingest_files_routed(route, path, source_type, json_output, validate)
+        return await ingest_files_routed(route, path, source_type, json_output, validate, scope)
     pool = await _open_pool(cfg)
     results: list[dict[str, object]] = []
     skipped = _unsupported_files(path)
@@ -193,9 +180,13 @@ async def _ingest_files(
             print(f"ERROR: no supported files under {path}")
             return INGEST_EXIT_CONFIG
         for file in files:
-            result = await ingest_file(
-                str(file), pool, cfg, TENANT_DEFAULT, source_type, **validate_kwargs(validate)
-            )
+            vkw = validate_kwargs(validate)
+            if scope is not None:
+                result = await ingest_file(
+                    str(file), pool, cfg, TENANT_DEFAULT, source_type, scope=scope, **vkw
+                )
+            else:
+                result = await ingest_file(str(file), pool, cfg, TENANT_DEFAULT, source_type, **vkw)
             results.append(result)
             if not json_output:
                 print_ingest_result(result)
@@ -405,9 +396,7 @@ async def _watch_flow(
 def ingest(
     path: str | None = typer.Argument(None, help="File or directory to ingest"),
     source_type: str = typer.Option(
-        None,
-        "--source-type",
-        help="Ingestion strategy override (validated against the registry)",
+        None, "--source-type", help="Ingestion strategy override (validated against the registry)"
     ),
     watch: bool = typer.Option(
         False, "--watch", help="Poll the directory; auto-heal embedder outages"
@@ -419,6 +408,7 @@ def ingest(
     doc_id: str | None = typer.Option(
         None, "--doc-id", help="--reembed: restrict to one document UUID"
     ),
+    scope: str | None = typer.Option(None, "--scope", help="Project slug for claims"),
     json_output: bool = typer.Option(False, "--json", help="Machine-readable JSON output"),
     no_heal: bool = typer.Option(
         False, "--no-heal", help="--watch: disable auto-heal (failures are never retried)"
@@ -443,7 +433,7 @@ def ingest(
         raise typer.Exit(code=INGEST_EXIT_CONFIG) from None
     if watch:
         return _run_sync(lambda: _watch_flow(target, source_type, no_heal, validate))
-    return _run_sync(lambda: _ingest_files(target, source_type, json_output, validate))
+    return _run_sync(lambda: _ingest_files(target, source_type, json_output, validate, scope))
 
 
 def ingest_status(

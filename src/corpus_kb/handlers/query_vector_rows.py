@@ -25,12 +25,16 @@ QueryHandler and no longer inflates the arm LIMITs.
 
 from __future__ import annotations
 
+import inspect
 import logging
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     import asyncpg
+
+    from corpus_kb.domain.models import SearchQuery
+    from corpus_kb.rag.embedder import OllamaEmbedder, PgmlEmbedder
 
 from corpus_kb.handlers.query_integrity import REASON_VECTOR_ARM_ERROR
 from corpus_kb.rag.self_query import Predicate
@@ -137,3 +141,80 @@ async def _use_exact_scan(
             [tenant_id, *probe_params],
         )
     return should_use_exact_scan(bool(dynamic_predicates), selectivity, exact_threshold)
+
+
+def fts_vector_expression(qa_context_in_fts: bool) -> str:
+    """The Postgres lexical arm's tsvector expression over the chunks join.
+
+    ``retrieval.qa_context_in_fts`` (SYNC-06 #748) adds the transcript
+    qa_context question text. It stays off by default: question text
+    repeats heavily and would skew lexical ranking (migration 023 note).
+    """
+    parts = "coalesce(chunks.context_blurb,'') || ' ' || chunks.text"
+    if qa_context_in_fts:
+        parts += " || ' ' || coalesce(chunks.qa_context->>'question', '')"
+    return f"to_tsvector('english', {parts})"
+
+
+# Meta arm (Living Corpus W6): coarse aggregate routing over meta_embeddings.
+# Moved here from query_search_pg.py (SYNC-06 size split); the SQL is
+# byte-identical and the arm degrades on its own (no savepoint wrapper).
+_META_ARM_SQL = """
+SELECT meta_kind, meta_key, label, source_count,
+       (embedding <=> $1::halfvec) AS distance
+FROM meta_embeddings
+WHERE tenant_id = $2
+ORDER BY distance ASC, meta_kind ASC, meta_key ASC
+LIMIT $3
+"""
+
+_META_ARM_PGML_SQL = """
+SELECT meta_kind, meta_key, label, source_count,
+       (embedding <=> pgml.embed($2, $1)) AS distance
+FROM meta_embeddings
+WHERE tenant_id = $3
+ORDER BY distance ASC, meta_kind ASC, meta_key ASC
+LIMIT $4
+"""
+
+META_ARM_K = 5
+
+
+async def meta_arm_rows(
+    conn: asyncpg.Connection,
+    query: SearchQuery,
+    semantic_query: str,
+    config: dict[str, Any],
+    embedder: OllamaEmbedder | PgmlEmbedder | None,
+) -> list[asyncpg.Record]:
+    """Cosine top-k over meta_embeddings (empty on any impairment).
+
+    The query vector comes from the same embedding config as the
+    vector arm: pgml embeds SQL-side, ollama rides the wired embedder
+    (an in-memory cache hit for the already-embedded query). A zero
+    vector (degraded embedder) skips the arm — distance is undefined.
+    """
+    embedding_cfg = config.get("embedding", {}) or {}
+    provider = str(embedding_cfg.get("provider", "ollama"))
+    try:
+        async with conn.transaction():
+            if provider == "pgml":
+                model = str(embedding_cfg.get("model", "qwen3-embedding:4b"))
+                return await conn.fetch(
+                    _META_ARM_PGML_SQL,
+                    semantic_query,
+                    model,
+                    str(query.tenant_id),
+                    META_ARM_K,
+                )
+            if embedder is None:
+                return []
+            embedded = embedder.embed(semantic_query)
+            vector = await embedded if inspect.isawaitable(embedded) else embedded
+            if not vector or all(abs(v) < 1e-9 for v in vector):
+                return []
+            literal = "[" + ",".join(repr(float(v)) for v in vector) + "]"
+            return await conn.fetch(_META_ARM_SQL, literal, str(query.tenant_id), META_ARM_K)
+    except Exception as exc:
+        logger.warning("Meta arm skipped: %s", exc)
+        return []

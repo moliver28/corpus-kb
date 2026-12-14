@@ -37,6 +37,7 @@ ASK_OPERATIONS: tuple[Operation, ...] = (
         params=(
             ParamSpec("query", required=True),
             ParamSpec("k"),
+            ParamSpec("scope"),
             _TENANT,
         ),
         envelope_keys=ASK_ENVELOPE,

@@ -13,7 +13,6 @@ import json
 from pathlib import Path
 
 import gate_state
-import pii_scan
 import preflight
 import setup_apply
 import setup_journal
@@ -45,7 +44,7 @@ def cmd_setup(args) -> int:
 
 
 def cmd_setup_questions(args) -> int:
-    """Preflight, PII scan, and the question payload. Changes nothing."""
+    """Preflight and the question payload. Changes nothing."""
     folder = _cwd()
     backend = getattr(args, "backend", None)
     report = preflight.run(backend)
@@ -60,8 +59,7 @@ def cmd_setup_questions(args) -> int:
         return 0
     counts = setup_offer.signal_scan(folder)
     subfolders = _subfolders(folder)
-    pii_rows = pii_scan.scan_folder(folder)
-    payload = setup_questions.payload(folder.name, subfolders, pii_rows, report["soft"], backend)
+    payload = setup_questions.payload(folder.name, subfolders, report["soft"], backend)
     payload["signals"] = counts
     print(json.dumps(payload, indent=2))
     return 0

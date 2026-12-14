@@ -24,7 +24,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from corpus_kb.dimensions import RESEARCH_EMBEDDING_DIMENSIONS
+from corpus_kb.dimensions import EMBEDDING_DIMENSIONS, RESEARCH_EMBEDDING_DIMENSIONS
+from corpus_kb.projections.research._embed import _slice_normalize
 from corpus_kb.research.retrieval import (
     _exchange_filters,
     _exchange_payload,
@@ -35,8 +36,9 @@ from corpus_kb.research.retrieval import (
 )
 from corpus_kb.storage.dialect import sanitize_fts_query
 
-# The research vectors are exactly 1024 dims (the D6 contract); the probe
-# literal rides as the compact varchar (vector_literal) plus the cast.
+# Dense arms probe the parallel 2560 plane (D5), then fall back to the
+# 1024 plane for legacy rows; the probe literal rides as the compact
+# varchar (vector_literal) plus the cast.
 _DENSE_UNIT_SQL = """
                 WITH candidate AS MATERIALIZED (
                     SELECT u.unit_id, u.doc_id, u.exchange_id, u.seq, u.text, u.role_in_exchange,
@@ -106,37 +108,73 @@ _FTS_EXCHANGE_SQL = """
                 LIMIT {limit}
                 """
 
-# The dense arms pin the research width in SQL text (the cast must match
-# the FLOAT[k] column). These are .format(vec=, limit=, filters=)
-# templates, so the width cannot ride an f-string; the asserts tie the
-# pinned width to the shared constant, and a width change fails here at
-# import instead of per query.
+_DENSE_UNIT_2560_SQL = _DENSE_UNIT_SQL.replace("u.embedding", "u.embedding_2560").replace(
+    f"FLOAT[{RESEARCH_EMBEDDING_DIMENSIONS}]", f"FLOAT[{EMBEDDING_DIMENSIONS}]"
+)
+_DENSE_EXCHANGE_2560_SQL = _DENSE_EXCHANGE_SQL.replace("e.embedding", "e.embedding_2560").replace(
+    f"FLOAT[{RESEARCH_EMBEDDING_DIMENSIONS}]", f"FLOAT[{EMBEDDING_DIMENSIONS}]"
+)
+
 assert f"FLOAT[{RESEARCH_EMBEDDING_DIMENSIONS}]" in _DENSE_UNIT_SQL
 assert f"FLOAT[{RESEARCH_EMBEDDING_DIMENSIONS}]" in _DENSE_EXCHANGE_SQL
+assert f"FLOAT[{EMBEDDING_DIMENSIONS}]" in _DENSE_UNIT_2560_SQL
+assert f"FLOAT[{EMBEDDING_DIMENSIONS}]" in _DENSE_EXCHANGE_2560_SQL
 
-# Zero-vector guard (Wave 7): a zero embedding fails is_usable_vector, so
-# the dense arms exclude it like a NULL row (DuckDB array equality on the
-# FLOAT[k] column; array_cosine_distance scores a zero vector as a real 2.0).
 _ZERO_LITERAL = "[" + ",".join(["0"] * RESEARCH_EMBEDDING_DIMENSIONS) + "]"
+_ZERO_LITERAL_2560 = "[" + ",".join(["0"] * EMBEDDING_DIMENSIONS) + "]"
+
+
+async def _fetch_dense_duck(
+    conn: Any,
+    query_vector: list[float],
+    q: Any,
+    depth: int,
+    filter_fn: Any,
+    payload_fn: Any,
+    sql_1024: str,
+    sql_2560: str,
+) -> list[dict[str, Any]]:
+    """Run DuckDB dense cosine scan on 2560 plane (falling back to 1024 if empty)."""
+    from corpus_kb.storage.duckdb_support import vector_literal
+
+    async def _run(template: str, vec_vals: list[float], zero: str) -> list[dict[str, Any]]:
+        sql = _Sql(str(q.tenant_id), str(q.project_id))
+        vec = sql.p(vector_literal(vec_vals))
+        limit = sql.p(depth)
+        filters = filter_fn(sql, q, duck=True)
+        rows = await conn.fetch(
+            template.format(vec=vec, limit=limit, filters=filters, zero=zero),
+            *sql.values,
+        )
+        return [payload_fn(r) for r in rows]
+
+    if len(query_vector) == EMBEDDING_DIMENSIONS:
+        dense = await _run(sql_2560, query_vector, _ZERO_LITERAL_2560)
+        if dense:
+            return dense
+        q_1024 = _slice_normalize(query_vector, RESEARCH_EMBEDDING_DIMENSIONS)
+        return await _run(sql_1024, q_1024, _ZERO_LITERAL)
+    return await _run(sql_1024, query_vector, _ZERO_LITERAL)
 
 
 async def unit_arms_duck(
     conn: Any, query_vector: list[float] | None, q: Any, depth: int
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """DuckDB dense + lexical arms over research_units (see module docstring)."""
-    from corpus_kb.storage.duckdb_support import vector_literal
-
-    dense: list[dict[str, Any]] = []
-    if query_vector is not None:
-        sql = _Sql(str(q.tenant_id), str(q.project_id))
-        vec = sql.p(vector_literal(query_vector))
-        limit = sql.p(depth)
-        filters = _unit_filters(sql, q, duck=True)
-        rows = await conn.fetch(
-            _DENSE_UNIT_SQL.format(vec=vec, limit=limit, filters=filters, zero=_ZERO_LITERAL),
-            *sql.values,
+    dense: list[dict[str, Any]] = (
+        await _fetch_dense_duck(
+            conn,
+            query_vector,
+            q,
+            depth,
+            _unit_filters,
+            _unit_payload,
+            _DENSE_UNIT_SQL,
+            _DENSE_UNIT_2560_SQL,
         )
-        dense = [_unit_payload(r) for r in rows]
+        if query_vector is not None
+        else []
+    )
 
     sql = _Sql(str(q.tenant_id), str(q.project_id))
     tsq = sql.p(sanitize_fts_query(q.query))
@@ -152,19 +190,20 @@ async def exchange_arms_duck(
     conn: Any, query_vector: list[float] | None, q: Any, depth: int
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """DuckDB dense + lexical arms over research_exchanges."""
-    from corpus_kb.storage.duckdb_support import vector_literal
-
-    dense: list[dict[str, Any]] = []
-    if query_vector is not None:
-        sql = _Sql(str(q.tenant_id), str(q.project_id))
-        vec = sql.p(vector_literal(query_vector))
-        limit = sql.p(depth)
-        filters = _exchange_filters(sql, q, duck=True)
-        rows = await conn.fetch(
-            _DENSE_EXCHANGE_SQL.format(vec=vec, limit=limit, filters=filters, zero=_ZERO_LITERAL),
-            *sql.values,
+    dense: list[dict[str, Any]] = (
+        await _fetch_dense_duck(
+            conn,
+            query_vector,
+            q,
+            depth,
+            _exchange_filters,
+            _exchange_payload,
+            _DENSE_EXCHANGE_SQL,
+            _DENSE_EXCHANGE_2560_SQL,
         )
-        dense = [_exchange_payload(r) for r in rows]
+        if query_vector is not None
+        else []
+    )
 
     sql = _Sql(str(q.tenant_id), str(q.project_id))
     tsq = sql.p(sanitize_fts_query(q.query))

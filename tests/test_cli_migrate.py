@@ -571,6 +571,10 @@ async def test_pre043_scratch_applies_037_to_044_once() -> None:
             "052_coding_grade_columns.sql",
             # PORT-01: the master catalog migration joins the tail.
             "053_master_catalog.sql",
+            # SYNC-04: the content-identity side table joins the tail.
+            "054_document_content_sha.sql",
+            # SYNC-09: the parallel 2560 research plane joins the tail.
+            "055_research_embeddings_2560.sql",
         ]
         assert first.applied_now == first.pending
         second = await run_migrations(app_dsn)

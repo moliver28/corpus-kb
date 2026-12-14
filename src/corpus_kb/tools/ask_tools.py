@@ -32,6 +32,7 @@ async def ask(
     tenant_id: str = DEFAULT_TENANT_ID,
     k: int | None = None,
     pg_pool: asyncpg.Pool | None = None,
+    scope: str | None = None,
 ) -> dict[str, Any]:
     """Answer one question from retrieved evidence with cited sentences.
 
@@ -56,7 +57,9 @@ async def ask(
     from corpus_kb.handlers.llm_handler import LlmHandler
     from corpus_kb.handlers.query_handler import QueryHandler
     from corpus_kb.rag import create_embedder
+    from corpus_kb.tools.scope_tools import normalize_scope
 
+    normalize_scope(scope)
     tenant = uuid_arg(tenant_id, "tenant_id")
     cfg = load_config_or_pass(config)
     with span(SPAN_ASK):
@@ -79,6 +82,7 @@ async def ask(
                 tenant_id=tenant,
                 k=k,
                 max_sources=_max_sources(cfg),
+                scope=scope,
             )
             payload = bundle.to_payload()
             return attach_trace_id(payload)
@@ -93,6 +97,7 @@ async def ask_stream(
     tenant_id: str = DEFAULT_TENANT_ID,
     k: int | None = None,
     pg_pool: asyncpg.Pool | None = None,
+    scope: str | None = None,
 ) -> AsyncGenerator[object, None]:
     """Stream one grounded answer as delta events, ending with the envelope.
 
@@ -110,7 +115,9 @@ async def ask_stream(
     from corpus_kb.handlers.llm_handler import LlmHandler
     from corpus_kb.handlers.query_handler import QueryHandler
     from corpus_kb.rag import create_embedder
+    from corpus_kb.tools.scope_tools import normalize_scope
 
+    normalize_scope(scope)
     tenant = uuid_arg(tenant_id, "tenant_id")
     cfg = load_config_or_pass(config)
     with span(SPAN_ASK):
@@ -131,6 +138,7 @@ async def ask_stream(
                 tenant_id=tenant,
                 k=k,
                 max_sources=_max_sources(cfg),
+                scope=scope,
             ):
                 yield event
         finally:

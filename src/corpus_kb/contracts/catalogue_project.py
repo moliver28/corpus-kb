@@ -3,10 +3,13 @@
 Three ops over the per-project raw tables: ``project_provision`` (create
 ``raw_<slug>`` + its registry row), ``project_list`` (the registry rows
 with live row counts), ``project_drop`` (drop the table and its row).
-The physical tables are the ONE sanctioned dynamic-DDL seam
-(``storage/project_tables.py``); the registry migration enumerates them
-so every gate sees them. Registry-first rule: change the row first, then
-the surfaces, then the gates. All strings are plain English (ASD-STE100).
+The W4 claim pair joins documents to projects through ``project_claims``;
+``project_merge`` (SYNC-07) folds one study's claims into another
+project on demand. The physical tables are the ONE sanctioned dynamic-DDL
+seam (``storage/project_tables.py``); the registry migration enumerates
+them so every gate sees them. Registry-first rule: change the row first,
+then the surfaces, then the gates. All strings are plain English
+(ASD-STE100).
 """
 
 from __future__ import annotations
@@ -29,6 +32,15 @@ LIST_ENVELOPE = ("status", "entries", "count")
 DROP_ENVELOPE = ("status", "table", "dropped_rows")
 CLAIM_ENVELOPE = ("status", "doc_id", "project_id", "source_project_id", "claimed")
 CLAIM_LIST_ENVELOPE = ("status", "entries", "count")
+MERGE_ENVELOPE = (
+    "status",
+    "source_project_id",
+    "target_project_id",
+    "merged",
+    "skipped_duplicates",
+    "already_claimed",
+    "entries",
+)
 
 PROJECT_OPERATIONS: tuple[Operation, ...] = (
     Operation(
@@ -136,5 +148,28 @@ PROJECT_OPERATIONS: tuple[Operation, ...] = (
             SurfaceSpec(SOCKET, "project_claim_list"),
         ),
         exit_codes=(0, 1, 3),
+    ),
+    Operation(
+        name="project_merge",
+        family="project",
+        description=(
+            "Merge one source study into a target project. Claims each "
+            "source document into the target; skips documents whose "
+            "content hash is already in the target. On demand only."
+        ),
+        handler="corpus_kb.tools.merge_tools:project_merge",
+        params=(
+            ParamSpec("source_slug", required=True),
+            ParamSpec("target_slug", required=True),
+            _TENANT,
+        ),
+        envelope_keys=MERGE_ENVELOPE,
+        surfaces=(
+            SurfaceSpec(MCP, "project_merge"),
+            SurfaceSpec(CLI, "project-merge"),
+            SurfaceSpec(HTTP, "/api/project/merge", "POST"),
+            SurfaceSpec(SOCKET, "project_merge"),
+        ),
+        exit_codes=(0, 1, 2, 3),
     ),
 )

@@ -109,7 +109,15 @@ async def search_similar(
     byte-identical; the DuckDB gateway scans the mirror schema exactly
     (:mod:`corpus_kb.storage.duckdb_similar`).
     """
+    from corpus_kb.rag.self_query import project_lens_exists_sql
+
+    project_id = query.project_id
+    if project_id is None and query.scope and query.scope != "all":
+        from corpus_kb.master.state_store import project_id_only
+
+        project_id = await project_id_only(pool, str(query.tenant_id), query.scope)
     if isinstance(pool, DuckDbGateway):
+        project_pred = f" AND {project_lens_exists_sql(5, 'c_scope.doc_id')}" if project_id else ""
         async with pool.transaction(str(query.tenant_id)) as reader:
             rows = await similar_rows(
                 reader,
@@ -117,6 +125,8 @@ async def search_similar(
                 tenant_id=str(query.tenant_id),
                 k=query.k,
                 degraded_pred=degraded_candidate_predicate(exclude_degraded),
+                project_pred=project_pred,
+                project_id=project_id,
             )
         return _similar_results(rows)
     async with tenant_connection(pool, query.tenant_id) as conn:
@@ -126,6 +136,16 @@ async def search_similar(
         # seed subqueries (SELECT embedding ... WHERE chunk_id = $1) stay
         # unfiltered so a degraded seed document remains discoverable.
         degraded_pred = degraded_candidate_predicate(exclude_degraded)
+        project_join = (
+            "JOIN chunks c_scope ON c_scope.chunk_id = cv.chunk_id "
+            "AND c_scope.tenant_id = cv.tenant_id"
+            if project_id
+            else ""
+        )
+        project_pred = f" AND {project_lens_exists_sql(4, 'c_scope.doc_id')}" if project_id else ""
+        args: list[Any] = [str(query.chunk_id), str(query.tenant_id), query.k]
+        if project_id:
+            args.append(project_id)
         rows = await conn.fetch(
             f"""
             WITH candidate AS MATERIALIZED (
@@ -134,7 +154,8 @@ async def search_similar(
                            SELECT embedding FROM chunks_vectors WHERE chunk_id = $1
                        )) AS score
                 FROM chunks_vectors cv
-                WHERE cv.tenant_id = $2 AND cv.chunk_id != $1 {degraded_pred}
+                {project_join}
+                WHERE cv.tenant_id = $2 AND cv.chunk_id != $1 {degraded_pred}{project_pred}
                 ORDER BY cv.embedding <=> (
                     SELECT embedding FROM chunks_vectors WHERE chunk_id = $1
                 )
@@ -150,9 +171,7 @@ async def search_similar(
             ORDER BY candidate.score + 0 DESC, c.chunk_id ASC
             LIMIT $3
             """,
-            str(query.chunk_id),
-            str(query.tenant_id),
-            query.k,
+            *args,
         )
         return _similar_results(rows)
 

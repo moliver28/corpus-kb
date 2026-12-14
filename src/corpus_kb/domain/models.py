@@ -39,11 +39,9 @@ class IngestFileCommand(DomainCommand):
     file_path: str
     content: str | None = None
     source_type: str | None = None
-    # Wire name is ``validate`` (the surface param); the field carries the
-    # same value. Named validate_mode here: BaseModel already uses `validate`.
-    # None means "the caller did not say": the active profile's ``validate``
-    # value then decides (Wave 6); with no profile it resolves to ``off``.
+    # Wire name is ``validate`` (BaseModel reserves ``validate``); None -> profile/off.
     validate_mode: str | None = None
+    scope: str | None = None
 
 
 class IngestTextCommand(DomainCommand):
@@ -61,6 +59,7 @@ class IngestDirectoryCommand(DomainCommand):
     directory_path: str
     recursive: bool = True
     validate_mode: str | None = None
+    scope: str | None = None
 
 
 class AddEntityCommand(DomainCommand):
@@ -104,8 +103,7 @@ class SearchQuery(BaseModel):
     k: int | None = None
     source_type: str | None = None
     self_query: bool | None = None  # None -> use config default
-    # W5-5 project lens: None rides the active project; "all" is pool-wide;
-    # a slug pins that project. Internal target "project" stays parser-hidden.
+    # W5-5 project lens: None rides active project; "all" is pool-wide; slug pins project.
     scope: str | None = None
 
 
@@ -139,6 +137,8 @@ class SearchSimilarQuery(BaseModel):
     tenant_id: UUID = Field(default=DEFAULT_TENANT_ID)
     chunk_id: UUID
     k: int = 10
+    scope: str | None = None
+    project_id: str | None = None
 
 
 class SearchContextQuery(BaseModel):
@@ -148,6 +148,7 @@ class SearchContextQuery(BaseModel):
     query: str
     k: int = 5
     context_chunks: int = 2
+    scope: str | None = None
 
 
 class VerifyAnswerQuery(BaseModel):

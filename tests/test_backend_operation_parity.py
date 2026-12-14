@@ -64,6 +64,8 @@ PARITY_OPS: ParityLegs = (
     "project_provision",
     "project_list",
     "project_drop",
+    # SYNC-07: the on-demand study merge (brings its own seeds).
+    "project_merge",
     # Issue #350: the coding reads + the event-store health read (the
     # status/export SQL variants and the events sidecar resolution are
     # exactly what the duckdb backend must answer).

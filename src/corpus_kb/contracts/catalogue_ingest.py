@@ -81,6 +81,7 @@ INGEST_OPERATIONS: tuple[Operation, ...] = (
             ParamSpec("source_type"),
             ParamSpec("validate"),
             ParamSpec("wait", default=True),
+            ParamSpec("scope"),
             _TENANT,
         ),
         envelope_keys=INGEST_ENVELOPE,
@@ -108,6 +109,7 @@ INGEST_OPERATIONS: tuple[Operation, ...] = (
             ParamSpec("source_type"),
             ParamSpec("validate"),
             ParamSpec("wait", default=True),
+            ParamSpec("scope"),
             _TENANT,
         ),
         envelope_keys=(

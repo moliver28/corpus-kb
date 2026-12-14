@@ -433,6 +433,7 @@ def _apply_typed_module_defaults(config: dict[str, object]) -> None:
     installer).
     """
     from corpus_kb.chunking.hierarchy_settings import CHUNKING_CONFIG_DEFAULTS
+    from corpus_kb.coding.coding_sweep_settings import CODING_SWEEP_CONFIG_DEFAULTS
     from corpus_kb.coding.measurement_settings import MEASUREMENT_CONFIG_DEFAULTS
     from corpus_kb.rag.contextual_settings import CONTEXTUAL_CONFIG_DEFAULTS
     from corpus_kb.research.cycle_consensus import CONSENSUS_CONFIG_DEFAULTS
@@ -447,6 +448,10 @@ def _apply_typed_module_defaults(config: dict[str, object]) -> None:
     # consensus/hierarchy handling below).
     research.update(_detached_defaults(RELEASE_CONFIG_DEFAULTS))
     research.update(_detached_defaults(MEASUREMENT_CONFIG_DEFAULTS))
+    # SYNC-06 (#748): the coding sweep block (coding/coding_sweep_settings.py
+    # is the typed reader). setdefault so a user YAML that already chose a
+    # worker count wins.
+    research.setdefault("coding", _detached_defaults(CODING_SWEEP_CONFIG_DEFAULTS))
     # U48 N-run inductive consensus (research/cycle_consensus.py is the typed
     # reader): runs = N independent inductive passes per cycle, aggregated by
     # the release-layer consensus before themes surface.

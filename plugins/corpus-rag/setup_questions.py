@@ -3,7 +3,7 @@
 ``corpus-rag setup --questions`` prints one JSON payload:
 
     {"calls": [[4 questions], [up to 4 questions]],
-     "pii_hits": [...], "preflight": {"soft": [...]}}
+     "preflight": {"soft": [...]}}
 
 Each question carries ``question``, ``header`` (12 characters max),
 ``options`` (label + description), and ``multiSelect``. The setup skill
@@ -170,13 +170,11 @@ def calls(folder_name: str, subfolders: list[str], backend: str | None = None) -
 def payload(
     folder_name: str,
     subfolders: list[str],
-    pii_rows: list[dict],
     soft: list[dict],
     backend: str | None = None,
 ) -> dict:
     """The full --questions JSON payload."""
     return {
         "calls": calls(folder_name, subfolders, backend),
-        "pii_hits": pii_rows,
         "preflight": {"soft": soft},
     }

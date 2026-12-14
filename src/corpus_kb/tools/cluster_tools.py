@@ -129,7 +129,10 @@ def _pca_reduce(matrix: np.ndarray) -> tuple[np.ndarray, str]:
         raise _ClusterDependencyError(_CLASSIFY_INSTALL) from exc
     count = min(5, matrix.shape[0] - 1, matrix.shape[1])
     reducer = PCA(n_components=count, svd_solver="full")
-    return np.asarray(reducer.fit_transform(matrix), dtype=np.float64), "pca_fallback"
+    # Degenerate zero-vector input (degraded mode) divides by a zero total
+    # variance; errstate holds that numeric noise at the call site.
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.asarray(reducer.fit_transform(matrix), dtype=np.float64), "pca_fallback"
 
 
 def _cluster(reduced: np.ndarray, min_cluster_size: int) -> np.ndarray:

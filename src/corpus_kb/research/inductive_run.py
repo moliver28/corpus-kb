@@ -1,31 +1,9 @@
 """Inductive run pipeline (todo 15, v5 §9) — the abductive pilot leg.
 
-Sequencing (v5 §7): this is step 1/3 — an inductive pilot pass that drafts
-proposed codes for human promotion; the deductive run (deductive_run.py)
-then scales the promoted codebook; the residual (gray-zone, HDBSCAN noise)
-routes back to review.
-
-One ``run_inductive`` pass:
-  1. summarize units to atomic observations (temp 0, question-context aware,
-     prompt/model logged; prior observations reused across runs);
-  2. embed summaries (embedding_cache-backed 1024-d);
-  3. PILOT: UMAP+HDBSCAN full cluster (determinism pins in the run manifest);
-  4. INCREMENTAL GROWTH: remaining units in batches -> k=2-4 nearest
-     centroids + Student-t soft-assignment entropy (Tier-0 signal rows);
-     only high-entropy units earn the LLM existing-vs-new meta-decision;
-  5. cadence: centroid batch refresh; early refresh when the cosine drift
-     between snapshots exceeds the threshold; full re-cluster every
-     ``recluster_every_batches`` batches;
-  6. FINAL: full re-cluster -> proposed_code log (centroid snapshots =
-     PROVENANCE ONLY, summary space, r7) + noise bucket -> manual-review
-     queue (never discarded) + ISR per batch in CodingRun checkpoints with
-     DBCV tracked against the previous run's baseline (>20% drop flags
-     re-cluster review).
-
-Extras contract (r8): the optional umap/hdbscan stack is reached ONLY via
-``coding._inductive_types``; without the extra the run returns
-``{"status": "unavailable", ...}`` and the deductive path (which never
-imports this module) is unaffected.
+Runs: summarize units -> embed summaries (1024-d MRL space for migration-017
+tables) -> UMAP+HDBSCAN pilot -> incremental batch growth + entropy gate ->
+final re-cluster, proposed codes, and noise queue. Optional umap/hdbscan
+stays behind ``coding._inductive_types`` (r8).
 """
 
 from __future__ import annotations
@@ -53,7 +31,9 @@ from corpus_kb.coding.inductive_cluster import (
 )
 from corpus_kb.coding.inductive_summaries import SummaryChatClient, meta_decide, summarize_unit
 from corpus_kb.coding.saturation import isr
+from corpus_kb.dimensions import RESEARCH_EMBEDDING_DIMENSIONS
 from corpus_kb.handlers.research_handler import ResearchHandler
+from corpus_kb.projections.research._embed import _slice_normalize
 from corpus_kb.research import guide_copy
 from corpus_kb.research.conn import dialect_of, tenant_scope
 from corpus_kb.research.inductive_labels import suggested_label as suggested_label
@@ -319,6 +299,8 @@ async def _observe(
             }
         if embedding is None and embedder is not None:
             embedding = await embedder.embed_cached(tenant_id, stored["summary"])
+        if embedding and len(embedding) > RESEARCH_EMBEDDING_DIMENSIONS:
+            embedding = _slice_normalize(embedding, RESEARCH_EMBEDDING_DIMENSIONS)
         await upsert_observation(
             conn,
             tenant_id,

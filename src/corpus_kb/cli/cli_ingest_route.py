@@ -81,6 +81,7 @@ async def ingest_files_routed(
     source_type: str | None,
     json_output: bool,
     validate: ValidateMode | None,
+    scope: str | None = None,
 ) -> int:
     """The routed ``ingest`` flow: one ``ingest_file`` request per file."""
     from corpus_kb.socket_client import send_request
@@ -99,6 +100,8 @@ async def ingest_files_routed(
             params: dict[str, object] = {"file_path": str(file.resolve())}
             if source_type is not None:
                 params["source_type"] = source_type
+            if scope is not None:
+                params["scope"] = scope
             params.update(_validate_param(validate))
             result = await send_request(
                 route, "ingest_file", params, timeout_s=INGEST_ROUTE_TIMEOUT_S, token=route.token
