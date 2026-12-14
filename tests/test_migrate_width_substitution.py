@@ -48,6 +48,17 @@ PINNED_2560_LINES = frozenset(
         # rollback_025's catalog guards: operator-side rollback only restores
         # the legacy 4096 shape from the shipped 2560 regime (revert = 2560-only).
         "IF col_type = 'halfvec(2560)' THEN",
+        # research_embeddings_2560 (pg 055 / duck 056, SYNC-09 / D5): fixed
+        # parallel 2560-dim plane beside the 1024-dim columns on research_units,
+        # research_exchanges, and embedding_cache. Not primary-width DDL.
+        "ADD COLUMN IF NOT EXISTS embedding_2560 halfvec(2560);",
+        "ADD COLUMN IF NOT EXISTS embedding_2560 FLOAT[2560];",
+        "EXECUTE 'CREATE INDEX IF NOT EXISTS idx_research_units_hnsw_halfvec2560 '",
+        "'ON research_units USING hnsw (embedding_2560 halfvec_cosine_ops) '",
+        "RAISE WARNING 'Skipping idx_research_units_hnsw_halfvec2560: %', SQLERRM;",
+        "EXECUTE 'CREATE INDEX IF NOT EXISTS idx_research_exchanges_hnsw_halfvec2560 '",
+        "'ON research_exchanges USING hnsw (embedding_2560 halfvec_cosine_ops) '",
+        "RAISE WARNING 'Skipping idx_research_exchanges_hnsw_halfvec2560: %', SQLERRM;",
     }
 )
 

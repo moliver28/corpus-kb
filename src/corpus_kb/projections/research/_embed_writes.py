@@ -1,10 +1,9 @@
 """Vector-write legs of the research embed path (split from _embed.py).
 
-Both writers maintain the 1024-d vector AND its 256-d MRL slice. Postgres
-derives the slice in SQL (``l2_normalize(subvector(...))``); DuckDB has no
-subvector/l2_normalize pair, so the slice is normalized in Python and bound
-as ``FLOAT[256]`` — same math, declared divergence (storage portability
-program §13, per-module twins).
+Writes 2560-dim vectors into the parallel ``embedding_2560`` column while
+dual-writing the 1024-d MRL slice into ``embedding`` and the 256-d MRL slice
+into ``embedding_256`` so 1024-plane readers remain readable (D5, SYNC-09).
+Legacy 1024-dim vectors write ``embedding`` and ``embedding_256`` only.
 """
 
 from __future__ import annotations
@@ -12,9 +11,9 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from corpus_kb.dimensions import RESEARCH_EMBEDDING_DIMENSIONS
+from corpus_kb.dimensions import EMBEDDING_DIMENSIONS, RESEARCH_EMBEDDING_DIMENSIONS
 from corpus_kb.projections.research._common import opt_str
-from corpus_kb.projections.research._embed import ResearchEmbedder
+from corpus_kb.projections.research._embed import ResearchEmbedder, _slice_normalize
 from corpus_kb.research.chunking import build_context_prefix, speaker_label
 from corpus_kb.research.conn import dialect_of, tenant_scope
 
@@ -48,6 +47,43 @@ def _turn_timestamp(turn: dict[str, Any]) -> str | None:
     return f"{float(t_start):g}s" if t_start is not None else None
 
 
+def _build_update(
+    table: str, key_col: str, vector: list[float], duck: bool
+) -> tuple[str, str, int, tuple[Any, ...]]:
+    """Build the SQL UPDATE and vector binds for one unit or exchange row."""
+    is_2560 = len(vector) == EMBEDDING_DIMENSIONS
+    vec_1024 = _slice_normalize(vector, RESEARCH_EMBEDDING_DIMENSIONS) if is_2560 else vector
+    lit_1024 = _vector_literal(vec_1024)
+    dims = EMBEDDING_DIMENSIONS if is_2560 else RESEARCH_EMBEDDING_DIMENSIONS
+    if duck:
+        set_2560 = f",\n                    embedding_2560 = $9::FLOAT[{EMBEDDING_DIMENSIONS}]"
+        extra: tuple[Any, ...] = (
+            (_mrl_256_literal(vector), _vector_literal(vector))
+            if is_2560
+            else (_mrl_256_literal(vector),)
+        )
+        sql = f"""
+                UPDATE {table} SET
+                    embedding = $3::FLOAT[{RESEARCH_EMBEDDING_DIMENSIONS}],
+                    embedding_256 = $8::FLOAT[256]{set_2560 if is_2560 else ""},
+                    embedding_model = $4, model_revision = $5, dimensions = $6
+                WHERE tenant_id = $1 AND doc_id = $2 AND {key_col} = $7
+                """
+        return sql, lit_1024, dims, extra
+
+    clause_2560 = f",\n                    embedding_2560 = $8::halfvec({EMBEDDING_DIMENSIONS})"
+    extra_clause = clause_2560 if is_2560 else ""
+    extra = (_vector_literal(vector),) if is_2560 else ()
+    sql = f"""
+                UPDATE {table} SET
+                    embedding = $3::vector,
+                    embedding_256 = l2_normalize(subvector($3::vector, 1, 256)){extra_clause},
+                    embedding_model = $4, model_revision = $5, dimensions = $6
+                WHERE tenant_id = $1 AND doc_id = $2 AND {key_col} = $7
+                """
+    return sql, lit_1024, dims, extra
+
+
 async def apply_unit_embeddings(
     store: Any,
     embedder: ResearchEmbedder,
@@ -56,14 +92,7 @@ async def apply_unit_embeddings(
     texts_by_sha: dict[str, str],
     prefixes_by_sha: dict[str, str] | None = None,
 ) -> None:
-    """Embed unit texts through the cache and maintain embedding_256.
-
-    The embedded string is the DETERMINISTIC context prefix + clean text
-    (todo-12, v5 5.2 contextual retrieval); the stored text column stays
-    clean for generation and citation. The prefix is a pure function of
-    row context, so rebuilds hit the same cache entries and make zero
-    embedder calls beyond misses.
-    """
+    """Embed unit texts through the cache and maintain 2560/1024/256 columns."""
     duck = dialect_of(store).is_duckdb
     prefixes = prefixes_by_sha or {}
     for text_sha, text in texts_by_sha.items():
@@ -71,34 +100,16 @@ async def apply_unit_embeddings(
         vector = await embedder.embed_cached(tenant_id, embed_text)
         if vector is None:
             continue
-        literal = _vector_literal(vector)
-        if duck:
-            sql = f"""
-                UPDATE research_units SET
-                    embedding = $3::FLOAT[{RESEARCH_EMBEDDING_DIMENSIONS}],
-                    embedding_256 = $8::FLOAT[256],
-                    embedding_model = $4, model_revision = $5, dimensions = $6
-                WHERE tenant_id = $1 AND doc_id = $2 AND text_sha256 = $7
-                """
-            extra: tuple[Any, ...] = (_mrl_256_literal(vector),)
-        else:
-            sql = """
-                UPDATE research_units SET
-                    embedding = $3::vector,
-                    embedding_256 = l2_normalize(subvector($3::vector, 1, 256)),
-                    embedding_model = $4, model_revision = $5, dimensions = $6
-                WHERE tenant_id = $1 AND doc_id = $2 AND text_sha256 = $7
-                """
-            extra = ()
+        sql, lit_1024, dims, extra = _build_update("research_units", "text_sha256", vector, duck)
         async with tenant_scope(store, tenant_id) as conn:
             await conn.execute(
                 sql,
                 str(tenant_id),
                 str(doc_id),
-                literal,
+                lit_1024,
                 embedder.model,
                 embedder.model_revision,
-                RESEARCH_EMBEDDING_DIMENSIONS,
+                dims,
                 text_sha,
                 *extra,
             )
@@ -111,47 +122,25 @@ async def embed_exchange_texts(
     doc_id: Any,
     texts_by_exchange_id: dict[int, str],
 ) -> int:
-    """Embed exchange qa texts (prefix + qa_text) into research_exchanges.
-
-    The exchange is the interview RETRIEVAL parent and the qa CHILD source:
-    its embedding indexes the combined "Q: ... A: ..." text so queries
-    matching either side of the exchange retrieve it. Cache-backed like the
-    unit path; returns the number of exchange vectors written.
-    """
+    """Embed exchange qa texts (prefix + qa_text) into research_exchanges."""
     duck = dialect_of(store).is_duckdb
     written = 0
     for exchange_id, embed_text in texts_by_exchange_id.items():
         vector = await embedder.embed_cached(tenant_id, embed_text)
         if vector is None:
             continue
-        literal = _vector_literal(vector)
-        if duck:
-            sql = f"""
-                UPDATE research_exchanges SET
-                    embedding = $3::FLOAT[{RESEARCH_EMBEDDING_DIMENSIONS}],
-                    embedding_256 = $8::FLOAT[256],
-                    embedding_model = $4, model_revision = $5, dimensions = $6
-                WHERE tenant_id = $1 AND doc_id = $2 AND exchange_id = $7
-                """
-            extra: tuple[Any, ...] = (_mrl_256_literal(vector),)
-        else:
-            sql = """
-                UPDATE research_exchanges SET
-                    embedding = $3::vector,
-                    embedding_256 = l2_normalize(subvector($3::vector, 1, 256)),
-                    embedding_model = $4, model_revision = $5, dimensions = $6
-                WHERE tenant_id = $1 AND doc_id = $2 AND exchange_id = $7
-                """
-            extra = ()
+        sql, lit_1024, dims, extra = _build_update(
+            "research_exchanges", "exchange_id", vector, duck
+        )
         async with tenant_scope(store, tenant_id) as conn:
             result = await conn.execute(
                 sql,
                 str(tenant_id),
                 str(doc_id),
-                literal,
+                lit_1024,
                 embedder.model,
                 embedder.model_revision,
-                RESEARCH_EMBEDDING_DIMENSIONS,
+                dims,
                 int(exchange_id),
                 *extra,
             )

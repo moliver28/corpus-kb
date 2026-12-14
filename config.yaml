@@ -374,9 +374,9 @@ research:
     # G1 promotion (todo 13, explicit committed change — never a runtime write):
     # winner = naive per-text pooling + deterministic prefix; late chunking
     # showed no gain on the 52-pair fixture (recall@10 -0.154, MRR -0.496).
-    # The strategy and the "1024" row revision tag are FIXED IN CODE, not
-    # runtime knobs; only the promotion guard below is configurable.
-    dimensions: 1024            # promotion guard: non-1024 winners HALT (research.promotion)
+    # The strategy is FIXED IN CODE, not a runtime knob; dimensions selects
+    # the research vector width (2560 default, 1024 parallel legacy plane).
+    dimensions: 2560            # research vector width: 2560 or 1024 (research.promotion)
   ingest:
     watch_interval_s: 10        # research ingest --watch poll interval
   inductive:
