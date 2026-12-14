@@ -68,9 +68,16 @@ async def _read_state(con: Any, is_postgres: bool) -> tuple[list[str], list[str]
     return registered, orphans, missing
 
 
-async def project_tables_check(config: dict[str, Any], conn_str: str) -> ResearchCheck:
-    """The project raw-table registry check for one backend (never raises)."""
-    backend = str(mapping_section(config, "database").get("backend") or "postgres")
+async def project_tables_check(
+    config: dict[str, Any], conn_str: str, backend: str | None = None
+) -> ResearchCheck:
+    """The project raw-table registry check for one backend (never raises).
+
+    The caller passes the backend it already resolved (env override included).
+    The config value is only the fallback: a config without the key must not
+    send a DuckDB install to asyncpg.
+    """
+    backend = backend or str(mapping_section(config, "database").get("backend") or "postgres")
     name = "project raw tables"
     try:
         if backend == "duckdb":

@@ -86,7 +86,20 @@ def database_name(slug: str | None = None) -> str:
 
 
 def duckdb_file(slug: str | None = None) -> Path:
-    """The master DuckDB file. The slug argument is ignored."""
+    """The master DuckDB file. The slug argument is ignored.
+
+    The registered master URL wins, so a master kept outside the plugin
+    folder (for example ``~/.corpus-kb/duckdb``) is found. The plugin data
+    folder is the fallback for a new master.
+    """
+    try:
+        master = load_registry().get("master")
+    except Exception:  # noqa: BLE001 - a broken registry must not hide the default
+        master = None
+    url = str(master.get("database_url") or "") if isinstance(master, dict) else ""
+    prefix = "duckdb:///"
+    if url.startswith(prefix) and Path(url[len(prefix):]).is_absolute():
+        return Path(url[len(prefix):])
     return data_dir() / "duckdb" / f"{database_name()}.duckdb"
 
 
