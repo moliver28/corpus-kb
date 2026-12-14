@@ -1,7 +1,7 @@
 """Port 0.12.4 symbol table pins (issue #742), one test per table row.
 
 The table rows name the patched plugin symbols. The bundled-engine
-rows (engine_install BUNDLED_EXTRAS, _sync_command, ensure_bundled)
+rows (engine_install BASE_EXTRAS, _sync_command, ensure_bundled)
 stay out by the documented deviation: the engine installs from the
 repository tag instead. Stdlib only.
 """
@@ -137,10 +137,9 @@ def test_plugin_repo_url_prefers_env_then_manifest_repository(
     assert url == "https://github.com/moliver28/corpus-kb"
     monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_ENGINE_REPO", "https://example.com/priv.git")
     assert engine_install.plugin_repo_url() == "https://example.com/priv.git"
-    # The bundled-engine symbols stay out by the documented deviation.
-    assert not hasattr(engine_install, "ensure_bundled")
-    assert not hasattr(engine_install, "BUNDLED_EXTRAS")
-    assert not hasattr(engine_install, "_sync_command")
+    # End users get one package: the bundled-engine symbols are in.
+    assert hasattr(engine_install, "ensure_bundled")
+    assert "duckdb" in engine_install.BASE_EXTRAS
 
 
 def test_run_ensure_uses_engine_pin_without_clone(tmp_path: Path, monkeypatch) -> None:

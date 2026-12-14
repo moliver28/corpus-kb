@@ -61,6 +61,16 @@ def engine_root(plugin_root: Path | None = None) -> Path | None:
     if env and Path(env).is_dir():
         return Path(env)
 
+    # A bundled engine: the plugin folder itself carries the engine source
+    # (the single-plugin Optro build). Its pyproject names the engine project.
+    bundled = root / "pyproject.toml"
+    if bundled.is_file():
+        try:
+            if ENGINE_PROJECT_NAME in bundled.read_text(encoding="utf-8", errors="replace"):
+                return root
+        except OSError:
+            pass
+
     dev = root.parent.parent
     pyproject = dev / "pyproject.toml"
     if pyproject.is_file():

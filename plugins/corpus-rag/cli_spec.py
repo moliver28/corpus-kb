@@ -185,6 +185,11 @@ def build_parser() -> argparse.ArgumentParser:
     op.add_argument("--json", default=None, help="A JSON object merged under the pairs")
     op.add_argument("-p", "--study-slug", default=None, help="The study slug")
 
+    subs.add_parser(
+        "bootstrap",
+        help="Install uv, Python 3.12, Ollama and the embedding model when missing.",
+    )
+
     engine = subs.add_parser("engine", help="Manage the engine install in the state folder.")
     engine_subs = engine.add_subparsers(dest="engine_command", required=True)
     inst = engine_subs.add_parser(
@@ -194,6 +199,10 @@ def build_parser() -> argparse.ArgumentParser:
     inst.add_argument(
         "--force", action="store_true", help="Reinstall, even when this version is already present."
     )
+    extra = engine_subs.add_parser(
+        "extra", help="Install a heavy optional extra (late chunking, topics) on request."
+    )
+    extra.add_argument("name", choices=("latechunk", "topics"))
     engine_subs.add_parser(
         "ensure",
         help="Install the engine only when none is present. Setup runs this first.",

@@ -21,7 +21,7 @@ import io
 from pathlib import Path
 
 from ...research.linking import link_exchanges
-from ...research.roles import map_roles
+from ...research.roles import apply_roles_sidecar, map_roles
 from ...research.transcript_parser import (
     SPEAKER_LINE,
     ParsedTranscript,
@@ -115,21 +115,9 @@ class TranscriptStrategy:
 
 
 def _apply_roles_sidecar(parsed: ParsedTranscript, profile: SourceProfile) -> None:
-    """Apply a ``speaker,role`` sidecar CSV after map_roles (issue #733)."""
-    if not profile.is_file:
-        return
-    path = Path(profile.path)
-    sidecar = path.with_name(f"{path.stem}.roles.csv")
-    if not sidecar.exists():
-        return
-    roles: dict[str, str] = {}
-    with sidecar.open(encoding="utf-8", errors="replace") as handle:
-        for row in csv.reader(handle):
-            if len(row) >= 2 and row[0].strip() and row[1].strip().lower() != "role":
-                roles[row[0].strip()] = row[1].strip()
-    for turn in parsed.turns:
-        if turn.speaker in roles:
-            turn.role = roles[turn.speaker]
+    """Apply the ``speaker,role`` sidecar after map_roles (issue #733)."""
+    if profile.is_file:
+        apply_roles_sidecar(parsed.turns, profile.path)
 
 
 def _head_speakers(head: str) -> list[str]:

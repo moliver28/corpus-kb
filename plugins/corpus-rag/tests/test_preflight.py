@@ -167,7 +167,8 @@ REPO = Path(PLUGIN).parent.parent
 
 def _packaged_embedding_model() -> str | None:
     """The ``embedding.model`` default from the packaged engine config."""
-    path = REPO / "src" / "corpus_kb" / "config.yaml"
+    bundled = Path(__file__).resolve().parents[1] / "src" / "corpus_kb" / "config.yaml"
+    path = bundled if bundled.is_file() else REPO / "src" / "corpus_kb" / "config.yaml"
     block = False
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.startswith("embedding:"):
