@@ -140,6 +140,8 @@ _RAW: list[str] = [
     "research.inductive.recluster_every_batches research.inductive.tau_dup|honored|"
     "research/inductive_run.py||tau_dup|",
     "research.ingest.watch_interval_s|honored|cli/cli_ingest.py|||",
+    "research.coding.concurrency|honored|handlers/coding_ops.py|Coding cell batch worker "
+    "count (SYNC-06 #748)|research.coding.concurrency|",
     "research.judgment_distribution.use_mean|honored|coding/judgment_sampling.py|||",
     "research.release.default_profile|honored|research/release/profiles.py||default_profile|",
     "research.release.enforcement|honored|research/release/enforcement_settings.py|||",
@@ -155,20 +157,32 @@ _RAW: list[str] = [
     "optimization|matryoshka|",
     "retrieval.exact_filter_selectivity_threshold|postgres-query-arm-plus-research-both|"
     "handlers/query_search_pg.py|PG query-arm scan; research both|exact_filter|",
+    "retrieval.fts_rebuild_debounce_s|duckdb-only|research/fts_duckdb.py|Research FTS "
+    "rebuild rate limit (SYNC-06 #748)||",
     "retrieval.hnsw.m retrieval.hnsw.ef_construction retrieval.hnsw.iterative_scan "
     "retrieval.hnsw.ef_search retrieval.hnsw.max_scan_tuples|refused-under-duckdb-when-set|"
     "backend_gates.py|G16-G20: pgvector-only knobs|retrieval.hnsw.|HNSW_GATE_KEYS",
+    "retrieval.qa_context_in_fts|refused-under-duckdb-when-set|backend_gates.py|"
+    "Postgres tsvector arm; the DuckDB fts_bm25 index is static text "
+    "(SYNC-06 #748)|qa_context_in_fts|QA_CONTEXT_FTS_ON_DUCKDB_ERROR",
+    "retrieval.vector_index|refused-under-duckdb-when-set|backend_gates.py|"
+    "ANN gate: false forces the exact scan on the Postgres arms "
+    "(SYNC-06 #748)||VECTOR_INDEX_ON_DUCKDB_ERROR",
     "retrieval.multi_query.enabled retrieval.multi_query.variants "
     "retrieval.multi_query.timeout_seconds retrieval.multi_query.model "
     "retrieval.multi_query.base_url|honored|research/multi_query_settings.py||base_url|",
     "routing.prototypes.graph routing.prototypes.relational routing.prototypes.semantic|honored|"
     "handlers/router_handler.py||prototypes|",
     "server.port|honored|server_port.py|HTTP bind port||",
+    "server.transport|honored|cli/cli_serve.py|Transport default for a bare start "
+    "(SYNC-06 #748)|server.transport|",
     "server.openai_compat|honored|api/http.py|||",
     "server.socket_path server.socket_port|honored|socket_target.py|||",
     "statements.enabled statements.templates_dir|honored|tools/pipeline/atomize.py|Atomizer gate "
     "and templates|templates_dir|",
     "statements.max_per_chunk|honored|statements/atomize.py|Per-chunk statement cap||",
+    "storage.vector_type|honored-when-schema-derived|backend_gates.py|Must name the schema "
+    "cast family (SYNC-06 #748)|storage.vector_type|VECTOR_TYPE_MISMATCH_ERROR",
     "telemetry.enabled telemetry.log_dir|honored|telemetry/settings.py|||",
     "textbook.min_pages textbook.window_pages textbook.parser textbook.cache_dir "
     "textbook.window_subprocess textbook.window_timeout_s textbook.cache_max_mb "

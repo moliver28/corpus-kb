@@ -4,6 +4,9 @@
 server:
   host: localhost
   port: 8010
+  # The transport a bare `corpus-kb start` runs (stdio, http, or sse).
+  # An explicit --transport flag wins over this value.
+  transport: http
   # Gates the OpenAI-compatible /v1 adapter (POST /v1/chat/completions,
   # POST /v1/embeddings, GET /v1/models).
   openai_compat: true
@@ -166,6 +169,19 @@ retrieval:
   # rows whose stored vector is flagged degraded (all-zero backfill,
   # migration 022). Seed documents stay discoverable either way.
   exclude_degraded: true
+  # SYNC-06 re-landed keys (#748), each with a live reader.
+  # vector_index: false forces the exact distance scan on the Postgres
+  # vector arms. DuckDB refuses the false value: it has no ANN index.
+  vector_index: true
+  # qa_context_in_fts adds the transcript qa_context question text to the
+  # Postgres FTS expression. DuckDB refuses the true value: its fts_bm25
+  # index is static text. Off by default: question text repeats heavily,
+  # so it would skew lexical ranking (migration 023 note).
+  qa_context_in_fts: false
+  # Minimum seconds between research FTS rebuilds on the DuckDB read
+  # models. 0 keeps the row-count watermark behavior: every missed
+  # watermark rebuilds.
+  fts_rebuild_debounce_s: 0.0
   # U21: below this estimated selectivity, filtered queries take the exact
   # scan instead of the HNSW probe.
   exact_filter_selectivity_threshold: 0.05
@@ -377,6 +393,8 @@ research:
     # The strategy is FIXED IN CODE, not a runtime knob; dimensions selects
     # the research vector width (2560 default, 1024 parallel legacy plane).
     dimensions: 2560            # research vector width: 2560 or 1024 (research.promotion)
+  coding:
+    concurrency: 1              # worker count for one coding cell batch (coding_ops)
   ingest:
     watch_interval_s: 10        # research ingest --watch poll interval
   inductive:
@@ -739,3 +757,8 @@ master:
     schedule: daily
     time_local: "03:00"
     target_dir: backups
+storage:
+  # SYNC-06 re-landed key (#748). The schema fixes the column and cast
+  # family (storage/dialect.py); the declared value must match it. The
+  # backend gate refuses any other value at load time.
+  vector_type: halfvec

@@ -114,9 +114,10 @@ def test_llm_timeout_default_absent(no_env_overrides: None) -> None:
 def test_dead_env_mappings_are_ignored(no_env_overrides: None) -> None:
     """Removed mappings neither crash config load nor invent config keys.
 
-    ``CORPUS_KB_STORAGE_PATH`` used to KeyError at load (no ``storage``
-    section exists in the defaults and NOTHING read the key); the removed
-    installer/graph mappings wrote keys with zero consumers.
+    ``CORPUS_KB_STORAGE_PATH`` used to KeyError at load (nothing read the
+    key); the removed installer/graph mappings wrote keys with zero
+    consumers. The ``storage`` section re-landed in SYNC-06 (#748) with
+    ``vector_type``, so the dead env var must not override it either.
     """
     dead_vars = {
         "CORPUS_KB_STORAGE_PATH": "/tmp/storage",
@@ -131,9 +132,10 @@ def test_dead_env_mappings_are_ignored(no_env_overrides: None) -> None:
     with patch.dict("os.environ", dead_vars, clear=False):
         cfg = load_config()  # must not raise
 
-    # The dead storage env var must not invent a storage section (the
-    # section left the defaults with its dead vector_type key).
-    assert "storage" not in cfg
+    # The dead env vars write nothing; storage carries only its shipped
+    # SYNC-06 leaf with the schema-derived value.
+    storage = cast(dict[str, object], cfg["storage"])
+    assert storage == {"vector_type": "halfvec"}
     installer = cast(dict[str, object], cfg["installer"])
     assert "profile" not in installer
 

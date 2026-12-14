@@ -134,8 +134,9 @@ async def _halfvec_rows(
     dynamic_predicates: list[Predicate],
     degraded_pred: str,
     exact_threshold: float,
+    vector_index: bool = True,
 ) -> tuple[list[asyncpg.Record], str | None]:
-    """The halfvec arm fetch: selectivity probe, exact or relaxed ANN scan."""
+    """The halfvec arm fetch: selectivity probe; ``vector_index=False`` forces exact."""
     from corpus_kb.rag.self_query import build_filter_sql
 
     frag, params = build_filter_sql(dynamic_predicates, start_index=4)
@@ -144,7 +145,7 @@ async def _halfvec_rows(
         return [], REASON_ZERO_QUERY
     # U21: same selectivity probe + exact-scan fallback as the pgml arm
     # (identical result schema and params).
-    use_exact = await _use_exact_scan(
+    use_exact = not vector_index or await _use_exact_scan(
         conn, dynamic_predicates, degraded_pred, tenant_id, exact_threshold
     )
     if use_exact:
@@ -207,6 +208,7 @@ async def ollama_vector_arm(
     matryoshka_dim: int,
     candidate_multiplier: int,
     exact_threshold: float,
+    vector_index: bool = True,
 ) -> tuple[list[asyncpg.Record], str | None]:
     """Local Ollama vector arm (optional matryoshka two-tier retrieval)."""
 
@@ -240,6 +242,7 @@ async def ollama_vector_arm(
             dynamic_predicates,
             degraded_pred,
             exact_threshold,
+            vector_index,
         )
 
     return await _run_in_savepoint(conn, fetch)

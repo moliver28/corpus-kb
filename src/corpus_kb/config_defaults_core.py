@@ -14,6 +14,9 @@ _CORE_CONFIG: dict[str, object] = {
     "server": {
         "host": "localhost",
         "port": 8010,
+        # The transport a bare `corpus-kb start` runs (server_wiring.py).
+        # An explicit --transport flag wins over this value.
+        "transport": "http",
         # Gates the OpenAI-compatible /v1 adapter (api/routes_v1.py);
         # on by default so chat frontends work out of the box.
         "openai_compat": True,
@@ -146,6 +149,18 @@ _CORE_CONFIG: dict[str, object] = {
         # Stage 3 degraded policy: candidate CTEs drop rows flagged
         # degraded (migration 022).
         "exclude_degraded": True,
+        # SYNC-06 re-landed keys (#748), each with a live reader:
+        # vector_index: false forces the exact distance scan on the
+        # Postgres vector arms (DuckDB refuses the off value: it has no
+        # ANN index). qa_context_in_fts adds the transcript qa_context
+        # question text to the Postgres FTS expression (DuckDB refuses
+        # the on value: its fts_bm25 index is static text).
+        "vector_index": True,
+        "qa_context_in_fts": False,
+        # Minimum seconds between research FTS rebuilds on the DuckDB
+        # read models (research/fts_duckdb.py). 0 keeps the row-count
+        # watermark behavior: every missed watermark rebuilds.
+        "fts_rebuild_debounce_s": 0.0,
         # U21: below this estimated selectivity, filtered queries take
         # the exact scan instead of the HNSW probe.
         "exact_filter_selectivity_threshold": 0.05,
@@ -244,5 +259,11 @@ _CORE_CONFIG: dict[str, object] = {
                 "what entities are linked to X",
             ],
         },
+    },
+    "storage": {
+        # SYNC-06 re-landed key (#748). The schema fixes the column and
+        # cast family (storage/dialect.py); the declared value must match
+        # it. The backend gate refuses any other value at load time.
+        "vector_type": "halfvec",
     },
 }

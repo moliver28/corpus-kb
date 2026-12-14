@@ -12,7 +12,6 @@ engine defaults here, so no conditional ``*_index_note`` is emitted.
 
 from __future__ import annotations
 
-import inspect
 import logging
 from typing import TYPE_CHECKING, Any, cast
 
@@ -34,6 +33,7 @@ from corpus_kb.handlers.query_vector_arms import (
     ollama_vector_arm,
     pgml_vector_arm,
 )
+from corpus_kb.handlers.query_vector_rows import fts_vector_expression, meta_arm_rows
 from corpus_kb.rag.embedder import OllamaEmbedder, PgmlEmbedder
 from corpus_kb.rag.rerank_settings import load_rerank_settings
 from corpus_kb.research.retrieval_settings import load_retrieval_settings
@@ -59,27 +59,8 @@ JOIN documents ON chunks.doc_id = documents.doc_id
 WHERE cv.tenant_id = $1 {dedup} {frag}
 """
 
-# Living Corpus W6 meta arm: coarse aggregate routing hits. Small table,
-# plain scan; deterministic order (distance, kind, key) per rule 9.
-_META_ARM_SQL = """
-SELECT meta_kind, meta_key, label, source_count,
-       (embedding <=> $1::halfvec) AS distance
-FROM meta_embeddings
-WHERE tenant_id = $2
-ORDER BY distance ASC, meta_kind ASC, meta_key ASC
-LIMIT $3
-"""
-
-_META_ARM_PGML_SQL = """
-SELECT meta_kind, meta_key, label, source_count,
-       (embedding <=> pgml.embed($2, $1)) AS distance
-FROM meta_embeddings
-WHERE tenant_id = $3
-ORDER BY distance ASC, meta_kind ASC, meta_key ASC
-LIMIT $4
-"""
-
-META_ARM_K = 5
+# Living Corpus W6 meta arm: coarse aggregate routing hits. The SQL and
+# the fetch live in query_vector_rows (SYNC-06 size split).
 
 
 class PostgresSearchBackend:
@@ -120,9 +101,7 @@ class PostgresSearchBackend:
         # NOTE: arms join "chunks"/"documents" under their real names so
         # build_filter_sql()'s fully-qualified predicates resolve; degraded
         # candidate CTEs drop flagged rows, seed subqueries are never filtered.
-        fts_vector = (
-            "to_tsvector('english', coalesce(chunks.context_blurb,'') || ' ' || chunks.text)"
-        )
+        fts_vector = fts_vector_expression(self._retrieval_settings.qa_context_in_fts)
 
         # 1. Vector search (pgml in-database, or local Ollama; each arm
         #    returns (rows, reason|None) — a reason is an arm impairment).
@@ -170,7 +149,9 @@ class PostgresSearchBackend:
         #    Savepoint-isolated like every arm — a missing meta_embeddings
         #    table (un-migrated DB) or a failed embed must never degrade
         #    the chunk-level search.
-        meta_results = await self._meta_arm_rows(conn, query, semantic_query)
+        meta_results = await meta_arm_rows(
+            conn, query, semantic_query, self._config, self._embedder
+        )
 
         return SearchOutcome(
             vector_rows=vector_results,
@@ -180,44 +161,6 @@ class PostgresSearchBackend:
             lexical_index_mode=PG_LEXICAL_INDEX_MODE,
             meta_rows=meta_results,
         )
-
-    async def _meta_arm_rows(
-        self,
-        conn: asyncpg.Connection,
-        query: SearchQuery,
-        semantic_query: str,
-    ) -> list[asyncpg.Record]:
-        """Cosine top-k over meta_embeddings (empty on any impairment).
-
-        The query vector comes from the same embedding config as the
-        vector arm: pgml embeds SQL-side, ollama rides the wired embedder
-        (an in-memory cache hit for the already-embedded query). A zero
-        vector (degraded embedder) skips the arm — distance is undefined.
-        """
-        embedding_cfg = self._config.get("embedding", {}) or {}
-        provider = str(embedding_cfg.get("provider", "ollama"))
-        try:
-            async with conn.transaction():
-                if provider == "pgml":
-                    model = str(embedding_cfg.get("model", "qwen3-embedding:4b"))
-                    return await conn.fetch(
-                        _META_ARM_PGML_SQL,
-                        semantic_query,
-                        model,
-                        str(query.tenant_id),
-                        META_ARM_K,
-                    )
-                if self._embedder is None:
-                    return []
-                embedded = self._embedder.embed(semantic_query)
-                vector = await embedded if inspect.isawaitable(embedded) else embedded
-                if not vector or all(abs(v) < 1e-9 for v in vector):
-                    return []
-                literal = "[" + ",".join(repr(float(v)) for v in vector) + "]"
-                return await conn.fetch(_META_ARM_SQL, literal, str(query.tenant_id), META_ARM_K)
-        except Exception as exc:
-            logger.warning("Meta arm skipped: %s", exc)
-            return []
 
     async def _vector_arm_rows(
         self,
@@ -250,6 +193,7 @@ class PostgresSearchBackend:
                 dynamic_predicates=dynamic_predicates,
                 degraded_pred=degraded_pred,
                 exact_threshold=self._retrieval_settings.exact_filter_selectivity_threshold,
+                vector_index=self._retrieval_settings.vector_index,
             )
         elif provider == "ollama" and self._embedder:
             vector_results, arm_reason = await ollama_vector_arm(
@@ -265,6 +209,7 @@ class PostgresSearchBackend:
                 matryoshka_dim=self._matryoshka_dim,
                 candidate_multiplier=self._candidate_multiplier,
                 exact_threshold=self._retrieval_settings.exact_filter_selectivity_threshold,
+                vector_index=self._retrieval_settings.vector_index,
             )
         elif provider == "ollama":
             # Provider is ollama but no embedder was wired: the vector arm
