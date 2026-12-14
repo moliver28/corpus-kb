@@ -230,8 +230,8 @@ _FEATURE_CONFIG: dict[str, object] = {
     "master": {
         # Root folder whose <slug>/ subfolders name projects; "" is off.
         "workspace_root": "",
-        # Adopt every plugin-era per-study database on first start.
-        "adopt_on_start": True,
+        # Adoption runs on demand (decision D3, SYNC-07); start never adopts.
+        "adopt_on_start": False,
         # Named databases the adoption step leaves alone.
         "adopt_skip": [],
         # Folder mtime sampling cadence for the active-state rule (s).
