@@ -71,7 +71,11 @@ def recorder(monkeypatch) -> CliRecorder:
     # corpus-rag-v0.12.4 tag exists only after the publish step.
     import engine_install
 
+    import bootstrap
+
     monkeypatch.setattr(engine_install, "run_ensure", lambda: "engine ready")
+    monkeypatch.setattr(bootstrap, "ensure_uv", lambda: "/fake/uv")
+    monkeypatch.setattr(bootstrap, "ensure_ollama", lambda *a, **k: "/fake/ollama")
     return stub
 
 

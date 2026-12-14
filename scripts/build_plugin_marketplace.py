@@ -1,17 +1,15 @@
-"""Build the plugin-only marketplace tree from plugins/corpus-rag.
+"""Build the marketplace tree from plugins/corpus-rag, engine included.
 
-The output holds the plugin and nothing of the engine: no ``src/``, no
-``pyproject.toml``, no ``uv.lock``. The plugin installs the
-engine from moliver28/corpus-kb at tag ``corpus-rag-v<version>``.
+End users install ONE package: the plugin folder carries the engine
+(``src/``, ``pyproject.toml``, ``uv.lock``), and the plugin syncs its venv
+with ``uv sync --frozen`` on first run. No clone, no second repository.
+``--plugin-only`` builds the lean tree (no engine) and is never the
+default; ``apply_to_marketplace`` refuses to replace a bundled install
+with a lean one unless ``allow_lean`` is set.
 
 Usage::
 
-    python scripts/build_plugin_marketplace.py [--out dist/plugin]
     python scripts/build_plugin_marketplace.py --into <marketplace checkout>
-
-``--into`` replaces ``plugins/corpus-rag`` in a marketplace checkout and updates
-only the ``corpus-rag`` entry of its ``.claude-plugin/marketplace.json``.
-This script never pushes. Stdlib only.
 """
 
 from __future__ import annotations
@@ -23,18 +21,30 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN_SRC = ROOT / "plugins" / "corpus-rag"
-SKIP_NAMES = {"src", "pyproject.toml", "uv.lock", "__pycache__", ".pytest_cache", ".venv"}
+# Tests, fixtures and caches stay in the source repository. End users never install them.
+SKIP_NAMES = {"__pycache__", ".pytest_cache", ".venv", "tests", "conftest.py", "pytest.ini"}
+ENGINE_ITEMS = ("src", "pyproject.toml", "uv.lock")
 
 
 def _ignore(_dir: str, names: list[str]) -> set[str]:
     return {n for n in names if n in SKIP_NAMES or n.endswith(".pyc")}
 
 
-def build(out: Path) -> Path:
+def build(out: Path, bundle_engine: bool = True) -> Path:
     if out.exists():
         shutil.rmtree(out)
     dst = out / "plugins" / "corpus-rag"
     shutil.copytree(PLUGIN_SRC, dst, ignore=_ignore)
+    if bundle_engine:
+        for name in ENGINE_ITEMS:
+            src = ROOT / name
+            if not src.exists():
+                raise FileNotFoundError(f"engine item missing, cannot bundle: {src}")
+            if src.is_dir():
+                shutil.copytree(src, dst / name, ignore=_ignore)
+            else:
+                shutil.copy2(src, dst / name)
+        assert_bundled(dst)
     manifest = json.loads((dst / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
     entry = {
         "name": "corpus-rag",
@@ -49,12 +59,21 @@ def build(out: Path) -> Path:
     return out
 
 
-def apply_to_marketplace(built: Path, checkout: Path) -> Path:
+def assert_bundled(plugin: Path) -> None:
+    missing = [n for n in ENGINE_ITEMS if not (plugin / n).exists()]
+    if missing:
+        raise ValueError(f"{plugin} lacks the bundled engine: {missing}")
+
+
+def apply_to_marketplace(built: Path, checkout: Path, allow_lean: bool = False) -> Path:
     """Replace ``plugins/corpus-rag`` in ``checkout``. Other plugins stay."""
     market_path = checkout / ".claude-plugin" / "marketplace.json"
     if not market_path.is_file():
         raise ValueError(f"{checkout} is not a marketplace checkout")
     dst = checkout / "plugins" / "corpus-rag"
+    lean = not (built / "plugins" / "corpus-rag" / "src").is_dir()
+    if lean and not allow_lean and (dst / "src").is_dir():
+        raise ValueError("refusing to replace a bundled corpus-rag with a lean build (use --plugin-only)")
     if dst.exists():
         shutil.rmtree(dst)
     shutil.copytree(built / "plugins" / "corpus-rag", dst)
@@ -69,11 +88,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--out", default=str(ROOT / "dist" / "plugin"))
     parser.add_argument("--into", help="marketplace checkout: replaces plugins/corpus-rag only")
+    parser.add_argument("--plugin-only", action="store_true", help="lean tree without the engine")
     args = parser.parse_args(argv)
-    out = build(Path(args.out))
+    out = build(Path(args.out), bundle_engine=not args.plugin_only)
     print(f"ok: plugin tree at {out}")
     if args.into:
-        apply_to_marketplace(out, Path(args.into))
+        apply_to_marketplace(out, Path(args.into), allow_lean=args.plugin_only)
         print(f"ok: corpus-rag updated in {args.into}")
     return 0
 

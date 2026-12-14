@@ -16,5 +16,11 @@ hook_python() {
     command -v python
     return 0
   fi
+  # A Python that the launcher fetched with uv. Lookup only, never an install.
+  for uv in "$HOME/.local/bin/uv" "$HOME/.cargo/bin/uv"; do
+    if [ -x "$uv" ]; then
+      py=$("$uv" python find 3.12 2>/dev/null) && [ -n "$py" ] && { printf '%s\n' "$py"; return 0; }
+    fi
+  done
   return 1
 }

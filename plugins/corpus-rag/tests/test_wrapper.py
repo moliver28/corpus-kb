@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -15,7 +16,7 @@ def run_wrapper(*args: str) -> subprocess.CompletedProcess[str]:
     skip = ("CORPUS_KB_REPO", "CORPUS_KB_STATE_DIR")
     env = {k: v for k, v in os.environ.items() if k not in skip}
     return subprocess.run(
-        [sys.executable, str(PLUGIN / "bin" / "corpus-rag"), *args],
+        [sys.executable, str(PLUGIN / "bin" / "corpus_rag.py"), *args],
         capture_output=True,
         text=True,
         timeout=120,
@@ -54,7 +55,7 @@ def test_status_reports_missing_cli_honestly(tmp_path: Path) -> None:
     env["PATH"] = ""
     env["CORPUS_KB_STATE_DIR"] = str(tmp_path / "empty")
     result = subprocess.run(
-        [sys.executable, str(PLUGIN / "bin" / "corpus-rag"), "status"],
+        [sys.executable, str(PLUGIN / "bin" / "corpus_rag.py"), "status"],
         capture_output=True,
         text=True,
         timeout=120,
@@ -75,7 +76,7 @@ def test_status_uses_dev_checkout(tmp_path: Path) -> None:
         if k not in ("CORPUS_KB_REPO", "CORPUS_KB_STATE_DIR")
     }
     result = subprocess.run(
-        [sys.executable, str(PLUGIN / "bin" / "corpus-rag"), "connect"],
+        [sys.executable, str(PLUGIN / "bin" / "corpus_rag.py"), "connect"],
         capture_output=True,
         text=True,
         timeout=120,
@@ -108,7 +109,7 @@ def test_provision_reports_missing_engine_honestly(tmp_path: Path) -> None:
     env["CORPUS_KB_REPO"] = str(fake_repo)
     env["CORPUS_KB_STATE_DIR"] = str(tmp_path / "state")
     result = subprocess.run(
-        [sys.executable, str(PLUGIN / "bin" / "corpus-rag"), "provision", "meeting-notes"],
+        [sys.executable, str(PLUGIN / "bin" / "corpus_rag.py"), "provision", "meeting-notes"],
         capture_output=True,
         text=True,
         timeout=120,
@@ -123,3 +124,52 @@ def test_provision_reports_missing_engine_honestly(tmp_path: Path) -> None:
 def test_provision_requires_a_slug() -> None:
     result = run_wrapper("provision")
     assert result.returncode != 0
+
+
+def test_launcher_uses_the_python_on_the_machine(tmp_path: Path) -> None:
+    """Lazy: with a usable python3 the launcher never touches uv."""
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    uv = fake_bin / "uv"
+    uv.write_text("#!/bin/sh\necho UV-WAS-CALLED >&2\nexit 9\n", encoding="utf-8")
+    uv.chmod(0o755)
+    env = {**os.environ, "PATH": f"{fake_bin}{os.pathsep}{os.environ['PATH']}", "HOME": str(tmp_path)}
+    result = subprocess.run(
+        ["sh", str(PLUGIN / "bin" / "corpus-rag"), "--help"],
+        capture_output=True, text=True, env=env, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "UV-WAS-CALLED" not in result.stderr
+
+
+def test_launcher_gets_python_from_uv_when_none_exists(tmp_path: Path) -> None:
+    """A bare machine: no python on PATH, so the launcher asks uv for one."""
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for name in ("dirname", "uname", "cat"):
+        found = shutil.which(name)
+        if found:
+            (tools / name).symlink_to(found)
+    uv = tools / "uv"
+    uv.write_text(f'#!/bin/sh\n[ "$1 $2" = "python find" ] && echo "{sys.executable}"\n', encoding="utf-8")
+    uv.chmod(0o755)
+    sh = shutil.which("sh") or "/bin/sh"
+    result = subprocess.run(
+        [sh, str(PLUGIN / "bin" / "corpus-rag"), "--help"],
+        capture_output=True, text=True, check=False,
+        env={"PATH": str(tools), "HOME": str(tmp_path)},
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_launcher_caches_the_python_path(tmp_path: Path) -> None:
+    """The second call reads the cache and skips the probe."""
+    data = tmp_path / "data"
+    env = {**os.environ, "HOME": str(tmp_path), "CLAUDE_PLUGIN_DATA": str(data)}
+    launcher = str(PLUGIN / "bin" / "corpus-rag")
+    first = subprocess.run(["sh", launcher, "--help"], capture_output=True, text=True, env=env, check=False)
+    assert first.returncode == 0, first.stderr
+    cached = (data / "python-path").read_text(encoding="utf-8").strip()
+    assert Path(cached).is_file()
+    second = subprocess.run(["sh", launcher, "--help"], capture_output=True, text=True, env=env, check=False)
+    assert second.returncode == 0
