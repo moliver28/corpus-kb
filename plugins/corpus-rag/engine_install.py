@@ -166,7 +166,12 @@ def ensure_bundled(root: Path) -> str:
     The plugin folder carries the engine source, so only the dependency
     sync remains. ``uv sync --frozen`` never rewrites the lockfile.
     """
-    if (root / ".venv" / "bin" / "corpus-kb").is_file():
+    # Windows venvs put the CLI in Scripts, not bin.
+    ready = any(
+        (root / ".venv" / folder / name).is_file()
+        for folder, name in (("bin", "corpus-kb"), ("Scripts", "corpus-kb.exe"))
+    )
+    if ready:
         return f"ok: engine bundled at {root} is ready."
     sync = _run(_sync_command(), cwd=root, timeout=SYNC_TIMEOUT)
     if sync.returncode != 0:
