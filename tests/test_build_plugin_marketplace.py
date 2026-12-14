@@ -43,7 +43,9 @@ def test_plugin_only_build_has_no_engine(tmp_path: Path) -> None:
 def test_lean_build_cannot_replace_a_bundled_install(tmp_path: Path) -> None:
     checkout = tmp_path / "checkout"
     (checkout / ".claude-plugin").mkdir(parents=True)
-    (checkout / ".claude-plugin" / "marketplace.json").write_text('{"plugins": []}', encoding="utf-8")
+    (checkout / ".claude-plugin" / "marketplace.json").write_text(
+        '{"plugins": []}', encoding="utf-8"
+    )
     (checkout / "plugins" / "corpus-rag" / "src").mkdir(parents=True)
     lean = bpm.build(tmp_path / "lean", bundle_engine=False)
     with pytest.raises(ValueError, match="bundled"):
