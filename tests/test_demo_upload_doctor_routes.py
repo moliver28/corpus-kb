@@ -566,8 +566,8 @@ def test_doctor_snapshot_reuses_the_cli_probes(monkeypatch: pytest.MonkeyPatch) 
     # the same config the CLI doctor checks (defaults in this fixture).
     # The default provider is ollama, and the stub reports it down, so the
     # embedder is degraded (zero-vector fallback) even though the config
-    # width reads 1024.
-    assert result["embedding"] == {"model": "", "dimensions": 1024, "degraded": True}
+    # width reads 2560 (SYNC-09 research default).
+    assert result["embedding"] == {"model": "", "dimensions": 2560, "degraded": True}
     assert result["reranker"]["enabled"] is True
     assert result["storage_checks"][0]["name"] == "engine"
     assert result["env"]["status"] == "ok"
@@ -582,7 +582,7 @@ def test_doctor_embedding_degraded_follows_provider_health(
 
     client = TestClient(create_http_app())
     result = client.get("/api/doctor").json()["result"]
-    assert result["embedding"] == {"model": "", "dimensions": 1024, "degraded": False}
+    assert result["embedding"] == {"model": "", "dimensions": 2560, "degraded": False}
 
 
 def test_doctor_embedding_degraded_when_pgml_extension_absent(
@@ -601,7 +601,7 @@ def test_doctor_embedding_degraded_when_pgml_extension_absent(
     result = client.get("/api/doctor").json()["result"]
     assert result["embedding"] == {
         "model": "pgml-text",
-        "dimensions": 1024,
+        "dimensions": 2560,
         "degraded": False,
     }
 
@@ -615,7 +615,7 @@ def test_doctor_embedding_degraded_when_pgml_extension_absent(
     result = client.get("/api/doctor").json()["result"]
     assert result["embedding"] == {
         "model": "pgml-text",
-        "dimensions": 1024,
+        "dimensions": 2560,
         "degraded": True,
     }
 

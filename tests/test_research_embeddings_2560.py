@@ -291,19 +291,55 @@ async def test_duckdb_2560_query_reads_legacy_1024_only_rows(tmp_path: Path) -> 
         await gateway.close()
 
 
+def _pg_column_sql() -> str:
+    """Namespace-qualified column probe: no regclass, no search_path dependence."""
+    return """
+        SELECT format_type(a.atttypid, a.atttypmod) AS typ
+        FROM pg_attribute a
+        JOIN pg_class c ON c.oid = a.attrelid
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relname = $1
+          AND a.attname = $2 AND NOT a.attisdropped
+        """
+
+
+async def _pg_column_typ(conn: Any, table: str, column: str) -> tuple[Any, str, str]:
+    """Column type, table-presence flag, and the applied-migration tail."""
+    row = await conn.fetchrow(_pg_column_sql(), table, column)
+    table_row = await conn.fetchrow(
+        "SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = $1",
+        table,
+    )
+    migration_rows = await conn.fetch(
+        "SELECT filename FROM corpus.schema_migrations ORDER BY filename DESC LIMIT 3"
+    )
+    tail = ",".join(str(r["filename"]) for r in migration_rows)
+    return row, "present" if table_row is not None else "missing", tail
+
+
 @pytest.mark.requires_postgres
 async def test_postgres_migration_055_apply_rollback_and_2560_retrieval(research_pool) -> None:
-    """Postgres proof: 055 columns + 2560 insert/read/retrieval + rollback round-trip."""
+    """Postgres proof: 055 columns + 2560 insert/read/retrieval + rollback round-trip.
+
+    The session research DB is shared and other tests drop/recreate it, so
+    the test arranges its own state first: run_migrations is idempotent and
+    at most 055 itself may have been missing (anything else means the
+    fixture DB drifted and the test names it).
+    """
+    import research_db
+
+    report = await run_migrations(research_db.DSN)
+    applied = set(report.applied_now or [])
+    assert applied <= {"055_research_embeddings_2560.sql"}, (
+        f"the research fixture DB was not at head; run_migrations applied {sorted(applied)}"
+    )
+
     async with tenant_scope(research_pool, TENANT) as conn:
         for table in ("research_units", "research_exchanges", "embedding_cache"):
-            row = await conn.fetchrow(
-                "SELECT format_type(a.atttypid, a.atttypmod) AS typ"
-                " FROM pg_attribute a"
-                " WHERE a.attrelid = $1::regclass AND a.attname = 'embedding_2560'"
-                "   AND NOT a.attisdropped",
-                f"public.{table}",
+            row, table_state, migration_tail = await _pg_column_typ(conn, table, "embedding_2560")
+            assert row is not None and row["typ"] == "halfvec(2560)", (
+                f"{table}: row={row} table={table_state} migration_tail=[{migration_tail}]"
             )
-            assert row is not None and row["typ"] == "halfvec(2560)", f"{table}: {row}"
 
     doc_id = str(uuid4())
     project_id = str(uuid4())
@@ -376,12 +412,7 @@ async def test_postgres_migration_055_apply_rollback_and_2560_retrieval(research
         try:
             await conn.execute(rollback_sql)
             for table in ("research_units", "research_exchanges", "embedding_cache"):
-                row = await conn.fetchrow(
-                    "SELECT 1 FROM pg_attribute"
-                    " WHERE attrelid = $1::regclass AND attname = 'embedding_2560'"
-                    "   AND NOT attisdropped",
-                    f"public.{table}",
-                )
+                row = await conn.fetchrow(_pg_column_sql(), table, "embedding_2560")
                 assert row is None, f"{table}.embedding_2560 survived rollback"
         finally:
             await conn.execute(forward_sql)
