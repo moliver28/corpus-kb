@@ -266,7 +266,7 @@ corpus-rag use interview-study
 | `codify status [-p]` | Coding corpus counts, coverage by disposition, routes. |
 | `codify export [-p] [--format csv]` | Accepted codes joined with chunk text and document source. |
 | `codify cells [-p] --coder <id> [--limit N] [--out cells.json]` | Build the next cells file: uncoded chunks with at most five candidate codes each, read-only SQL. |
-| `setup --questions [--backend postgres\|duckdb]` | Preflight and the PII scan, then print the question payload as JSON. Exit 1 with fix commands on a hard preflight failure. Changes nothing. |
+| `setup --questions [--backend postgres\|duckdb]` | Preflight, then print the question payload as JSON. Exit 1 with fix commands on a hard preflight failure. Changes nothing. |
 | `setup --apply --answers '<json>\|@file'` | Run the four journaled steps. A retry skips finished steps. Prints a verify list. |
 | `setup --off [--all]` | Undo the allow rules and the autorun change, stop the server, set `enabled: false`, decline the offer. The database and the journal stay. `--all` covers every folder setup enabled. |
 | `snooze [--days 7]` / `decline` | Hide the setup offer in this folder for N days, or for good. |
@@ -403,13 +403,10 @@ a scan. `decline` and `setup --off` remove it.
 
 If you say yes, the agent runs the `setup` skill:
 
-1. `corpus-rag setup --questions` — three checks, then the questions:
+1. `corpus-rag setup --questions` — two checks, then the questions:
 
    - Preflight. Hard checks stop setup with fix commands. Ollama and
      the embedding model only warn.
-   - A PII scan: per-file counts of email addresses and person-like
-     names. It reports paths, kinds, and counts. It never reports
-     text. Role labels are skipped.
    - The question payload (AskUserQuestion, four per call): study
      name, watch folders, backend, cloud-model consent, auto ingest,
      allow rules, queue autorun.
