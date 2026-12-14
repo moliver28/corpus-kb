@@ -579,6 +579,52 @@ async def _shared_project_claim_list(ctx: dict[str, Any]) -> dict[str, Any]:
     return await project_tools_module.project_claim_list(ctx["pool"])
 
 
+# SYNC-07 merge leg: two projects + one hashed source document. Fixed ids
+# keep the envelope stable; the canned deep-parity world accepts the seed
+# writes as no-ops, so the leg reports the honest zero-merge envelope there.
+_MERGE_SOURCE_ID = "44444444-4444-4444-4444-444444444445"
+_MERGE_TARGET_ID = "44444444-4444-4444-4444-444444444446"
+_MERGE_DOC_ID = "00000000-0000-0000-0000-00000000d001"
+_MERGE_SOURCE_SLUG = "parity-src-study"
+_MERGE_TARGET_SLUG = "parity-master-project"
+_MERGE_SHA = "e" * 64
+
+_MERGE_PROJECT_SQL = (
+    "INSERT INTO research_projects (project_id, tenant_id, name, slug)"
+    " VALUES ($1::uuid, $2, $3, $4)"
+)
+
+
+async def _shared_project_merge(ctx: dict[str, Any]) -> dict[str, Any]:
+    from corpus_kb.storage.gateway import as_gateway
+    from corpus_kb.tools.merge_tools import project_merge
+
+    pool = ctx["pool"]
+    gateway = as_gateway(pool)
+    async with gateway.transaction(TENANT) as tx:
+        for project_id, slug in (
+            (_MERGE_SOURCE_ID, _MERGE_SOURCE_SLUG),
+            (_MERGE_TARGET_ID, _MERGE_TARGET_SLUG),
+        ):
+            await tx.execute(_MERGE_PROJECT_SQL, project_id, TENANT, slug, slug)
+        await tx.execute(
+            "INSERT INTO documents (doc_id, tenant_id, source, source_type, project_id)"
+            " VALUES ($1::uuid, $2, $3, 'text', $4::uuid)",
+            _MERGE_DOC_ID,
+            TENANT,
+            "parity-merge-seed",
+            _MERGE_SOURCE_ID,
+        )
+        await tx.execute(
+            "INSERT INTO document_content_sha (doc_id, tenant_id, content_sha)"
+            " VALUES ($1::uuid, $2, $3)",
+            _MERGE_DOC_ID,
+            TENANT,
+            _MERGE_SHA,
+        )
+    return await project_merge(pool, _MERGE_SOURCE_SLUG, _MERGE_TARGET_SLUG, tenant_id=TENANT)
+
+
 _SEED_BELIEF = {"subject": "speaker:777", "relation": "preference", "object": "ice cream"}
 
 
@@ -1368,6 +1414,17 @@ LEGS: dict[str, _Leg] = {
         _post("/api/project/claim-list", {"doc_id": DOC_ID, "slug": _PROJECT_SLUG}),
         _sock("project_claim_list", {"doc_id": DOC_ID, "slug": _PROJECT_SLUG}),
         _mcp({"doc_id": DOC_ID, "slug": _PROJECT_SLUG}),
+    ),
+    "project_merge": _Leg(
+        _shared_project_merge,
+        _post(
+            "/api/project/merge",
+            {"source_slug": _MERGE_SOURCE_SLUG, "target_slug": _MERGE_TARGET_SLUG},
+        ),
+        _sock(
+            "project_merge", {"source_slug": _MERGE_SOURCE_SLUG, "target_slug": _MERGE_TARGET_SLUG}
+        ),
+        _mcp({"source_slug": _MERGE_SOURCE_SLUG, "target_slug": _MERGE_TARGET_SLUG}),
     ),
     "analysis_embed_meta": _Leg(
         _shared_analysis_embed_meta,

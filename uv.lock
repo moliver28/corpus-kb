@@ -1086,7 +1086,7 @@ wheels = [
 
 [[package]]
 name = "corpus-kb"
-version = "0.1.1"
+version = "0.12.6"
 source = { editable = "." }
 dependencies = [
     { name = "cymem" },

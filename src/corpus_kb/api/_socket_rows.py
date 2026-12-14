@@ -25,7 +25,9 @@ _STMT = "corpus_kb.tools.statements_tools"
 _CONF = "corpus_kb.tools.conflicts_tools"
 _QUEUE = "corpus_kb.tools.queue_tools"
 _PROJECT = "corpus_kb.tools.project_tools"
+_MERGE = "corpus_kb.tools.merge_tools"
 _CLAIM_OPTS = (_Opt("doc_id", "str"), _Opt("slug", "sdef", ""))
+_MERGE_OPTS = (_Opt("source_slug", "sdef", ""), _Opt("target_slug", "sdef", ""))
 _BELIEFS = "corpus_kb.tools.beliefs_tools"
 _KEY = "corpus_kb.tools.keyphrase_tools"
 _LEX = "corpus_kb.tools.lexical_tools"
@@ -215,6 +217,7 @@ _SPECS: dict[str, _Spec] = {
     "project_drop": _Spec(_PROJECT, "project_drop", opts=(_Opt("slug", "sdef", ""),)),
     "project_claim": _Spec(_PROJECT, "project_claim", opts=_CLAIM_OPTS),
     "project_claim_list": _Spec(_PROJECT, "project_claim_list", opts=_CLAIM_OPTS),
+    "project_merge": _Spec(_MERGE, "project_merge", opts=_MERGE_OPTS),
     "ask": _Spec(
         _ASK,
         "ask",

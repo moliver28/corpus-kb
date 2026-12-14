@@ -742,7 +742,7 @@ master:
   # Root folder whose <slug>/ subfolders name projects; "" is off.
   workspace_root: ""
   # Adopt every plugin-era per-study database on first start.
-  adopt_on_start: true
+  adopt_on_start: false
   # Named databases the adoption step leaves alone.
   adopt_skip: []
   # Folder mtime sampling cadence for the active-state rule (s).
