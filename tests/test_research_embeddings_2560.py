@@ -322,16 +322,19 @@ async def test_postgres_migration_055_apply_rollback_and_2560_retrieval(research
     """Postgres proof: 055 columns + 2560 insert/read/retrieval + rollback round-trip.
 
     The session research DB is shared and other tests drop/recreate it, so
-    the test arranges its own state first: run_migrations is idempotent and
-    at most 055 itself may have been missing (anything else means the
-    fixture DB drifted and the test names it).
+    the test arranges its own state first: run_migrations converges the DB
+    to head (the fixture's apply_schema never records the extension-gated
+    004/005, so whether the runner back-fills them depends on
+    pg_available_extensions and is environment-dependent, not drift).
+    Convergence is proven by a second pass that applies nothing.
     """
     import research_db
 
-    report = await run_migrations(research_db.DSN)
-    applied = set(report.applied_now or [])
-    assert applied <= {"055_research_embeddings_2560.sql"}, (
-        f"the research fixture DB was not at head; run_migrations applied {sorted(applied)}"
+    await run_migrations(research_db.DSN)
+    second = await run_migrations(research_db.DSN)
+    assert second.applied_now == [], (
+        "run_migrations did not converge on the research fixture DB; "
+        f"the second pass applied {second.applied_now}"
     )
 
     async with tenant_scope(research_pool, TENANT) as conn:
