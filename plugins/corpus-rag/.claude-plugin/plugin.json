@@ -1,6 +1,6 @@
 {
   "name": "corpus-rag",
-  "version": "0.12.4",
+  "version": "0.12.5",
   "description": "Ask cited questions, search your corpus, ingest documents, run chunk coding, run the UX research study layer, and set projects up in research folders with the Corpus-KB engine, in one master database with project scope.",
   "author": {
     "name": "moliver28"

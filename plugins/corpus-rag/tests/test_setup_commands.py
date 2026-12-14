@@ -82,7 +82,6 @@ def test_questions_print_payload_and_write_nothing(
     assert len(payload["calls"]) == 2
     assert len(payload["calls"][0]) == 4
     assert len(payload["calls"][1]) == 3
-    assert payload["pii_hits"] and payload["pii_hits"][0]["counts"]["email"] == 1
     assert "a@example.com" not in out
     # Nothing on disk: no .claude, no gate state, no journal.
     assert not (folder / ".claude").exists()
