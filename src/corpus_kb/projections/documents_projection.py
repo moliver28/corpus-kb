@@ -32,6 +32,7 @@ from corpus_kb.projections.dlq import DLQHandler
 from corpus_kb.projections.ids import deterministic_chunk_id
 from corpus_kb.projections.wake import get_write_wake
 from corpus_kb.storage.dialect import DUCKDB, POSTGRES, Dialect
+from corpus_kb.storage.document_content_sha import upsert_projected_content_sha
 from corpus_kb.storage.duckdb_gateway import DuckDbGateway
 from corpus_kb.storage.gateway import SqlGateway
 
@@ -145,6 +146,9 @@ class DocumentsProjection:
         COALESCE mirrors the file_hash merge.
         """
         title = payload.get("title")
+        content_sha = payload.get("content_sha")
+        doc_id = str(payload.get("aggregate_id", ""))
+        source = payload.get("source", "")
         async with self._gateway.transaction(str(tenant_id)) as tx:
             await tx.execute(
                 """
@@ -161,9 +165,9 @@ class DocumentsProjection:
                     title = COALESCE($9, documents.title),
                     updated_at = NOW()
                 """,
-                str(payload.get("aggregate_id", "")),
+                doc_id,
                 str(tenant_id),
-                payload.get("source", ""),
+                source,
                 payload.get("source_type", "text"),
                 payload.get("file_size"),
                 payload.get("file_hash"),
@@ -171,6 +175,10 @@ class DocumentsProjection:
                 json.dumps(payload.get("metadata", {})),
                 title if isinstance(title, str) else None,
             )
+            if isinstance(content_sha, str) and content_sha:
+                await upsert_projected_content_sha(
+                    tx, str(tenant_id), str(source), doc_id, content_sha
+                )
 
     async def _project_chunks(self, tenant_id: UUID, payload: dict[str, Any]) -> None:
         """Insert chunk rows with deterministic ids (fixes UUID(int=0) defect)."""

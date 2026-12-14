@@ -105,6 +105,7 @@ ALLOWED_DRIFT: dict[tuple[str, str, str], str] = {
     ("fk", "chunk_topics", "topic_id"): _DUCK_FK_ACTIONS,
     ("fk", "chunks", "doc_id"): _DUCK_FK_ACTIONS,
     ("fk", "chunks_vectors", "chunk_id"): _DUCK_FK_ACTIONS,
+    ("fk", "document_content_sha", "doc_id"): _DUCK_FK_ACTIONS,
     ("fk", "document_tags", "doc_id"): _DUCK_FK_ACTIONS,
     ("fk", "document_tags", "tag_id"): _DUCK_FK_ACTIONS,
     ("fk", "metadata", "doc_id"): _DUCK_FK_ACTIONS,
