@@ -1,6 +1,6 @@
 """Project-table op CLI commands (Track C2).
 
-Three op commands over the shared handlers, mirroring cli_queue's pool
+Six op commands over the shared handlers, mirroring cli_queue's pool
 lifecycle but calling the handlers directly (their required ``slug``
 sits before any defaulted parameter, so the ``flow`` config-injection
 shape does not apply). Imports corpus_kb.cli nowhere, so the import in
@@ -23,6 +23,7 @@ def register(app: typer.Typer) -> None:
     app.command("project-drop")(project_drop)
     app.command("project-claim")(project_claim)
     app.command("project-claim-list")(project_claim_list)
+    app.command("project-merge")(project_merge)
 
 
 def _emit(result: dict[str, object], json_output: bool) -> None:
@@ -40,6 +41,10 @@ def _emit(result: dict[str, object], json_output: bool) -> None:
         "doc_id",
         "project_id",
         "source_project_id",
+        "target_project_id",
+        "merged",
+        "skipped_duplicates",
+        "already_claimed",
         "claimed",
     ):
         if key in result:
@@ -48,19 +53,28 @@ def _emit(result: dict[str, object], json_output: bool) -> None:
     if isinstance(entries, list):
         for entry in entries:
             if isinstance(entry, dict):
-                print(f"  - {entry.get('table')} rows={entry.get('row_count')}")
+                if "action" in entry:
+                    print(f"  - {entry.get('doc_id')} {entry.get('action')}")
+                else:
+                    print(f"  - {entry.get('table')} rows={entry.get('row_count')}")
 
 
-async def _run(op_name: str, kwargs: dict[str, object], json_output: bool) -> int:
+async def _run(
+    op_name: str,
+    kwargs: dict[str, object],
+    json_output: bool,
+    module_name: str = "corpus_kb.tools.project_tools",
+) -> int:
     """Open the pool (or gateway), call the shared handler, emit, close."""
+    from importlib import import_module
+
     from corpus_kb.cli import cli_ingest
     from corpus_kb.errors import CorpusError
-    from corpus_kb.tools import project_tools
 
     cfg = cli_ingest._load_config()
     pool = await cli_ingest._open_pool(cfg)
     try:
-        handler = getattr(project_tools, op_name)
+        handler = getattr(import_module(module_name), op_name)
         result = await handler(pool, **kwargs)
     except CorpusError as exc:
         print(f"ERROR: {exc}")
@@ -73,10 +87,15 @@ async def _run(op_name: str, kwargs: dict[str, object], json_output: bool) -> in
     return EXIT_OK
 
 
-def _dispatch(op_name: str, kwargs: dict[str, object], json_output: bool) -> int:
+def _dispatch(
+    op_name: str,
+    kwargs: dict[str, object],
+    json_output: bool,
+    module_name: str = "corpus_kb.tools.project_tools",
+) -> int:
     from corpus_kb.cli.cli_ingest import _run_sync
 
-    return _run_sync(lambda: _run(op_name, dict(kwargs), json_output))
+    return _run_sync(lambda: _run(op_name, dict(kwargs), json_output, module_name))
 
 
 def project_provision(
@@ -157,3 +176,23 @@ def project_claim_list(
         "tenant_id": tenant_id,
     }
     return _dispatch("project_claim_list", kwargs, json_output)
+
+
+def project_merge(
+    source_slug: str = typer.Argument(..., help="The source study slug"),
+    target_slug: str = typer.Argument(..., help="The target project slug"),
+    tenant_id: str = _TENANT_OPT,
+    json_output: bool = _JSON_OPT,
+) -> int:
+    """Merge one source study's claims into the target project."""
+    kwargs: dict[str, object] = {
+        "source_slug": source_slug,
+        "target_slug": target_slug,
+        "tenant_id": tenant_id,
+    }
+    return _dispatch(
+        "project_merge",
+        kwargs,
+        json_output,
+        module_name="corpus_kb.tools.merge_tools",
+    )

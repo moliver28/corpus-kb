@@ -541,6 +541,14 @@
         'tenant_id': 'POSITIONAL_OR_KEYWORD',
       }),
     }),
+    'corpus_kb.tools.merge_tools': dict({
+      'project_merge': dict({
+        'pg_pool': 'POSITIONAL_OR_KEYWORD',
+        'source_slug': 'POSITIONAL_OR_KEYWORD',
+        'target_slug': 'POSITIONAL_OR_KEYWORD',
+        'tenant_id': 'POSITIONAL_OR_KEYWORD',
+      }),
+    }),
     'corpus_kb.tools.meta_embed_tools': dict({
       'analysis_embed_meta': dict({
         'config': 'POSITIONAL_OR_KEYWORD',

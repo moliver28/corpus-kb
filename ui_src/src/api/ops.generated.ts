@@ -77,6 +77,7 @@ export const OPS: Readonly<Record<string, OpDescriptor>> = {
   "project-claim-list": { path: "/api/project/claim-list", method: "POST", longRunning: false },
   "project-drop": { path: "/api/project/drop", method: "POST", longRunning: false },
   "project-list": { path: "/api/project/list", method: "POST", longRunning: false },
+  "project-merge": { path: "/api/project/merge", method: "POST", longRunning: false },
   "project-provision": { path: "/api/project/provision", method: "POST", longRunning: false },
   "projects-list": { path: "/api/projects", method: "GET", longRunning: false },
   "queue-cancel": { path: "/api/queue/cancel", method: "POST", longRunning: false },

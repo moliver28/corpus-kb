@@ -1,8 +1,9 @@
 """Project-table op routes (Track C2).
 
-Three thin adapters, one per catalogue row: POST /api/project/{provision,
-list, drop}. Each route parses JSON, calls the shared handler, and
-returns JSONResponse through ``@route_errors`` — ONE error path.
+Thin adapters, one per catalogue row: POST /api/project/{provision,
+list, drop, claim, claim-list, merge}. Each route parses JSON, calls
+the shared handler, and returns JSONResponse through ``@route_errors``
+— ONE error path.
 """
 
 from __future__ import annotations
@@ -89,5 +90,20 @@ async def project_claim_list_route(request: Request) -> JSONResponse:
         tenant_id=str(body.get("tenant_id", _TENANT_DEFAULT)),
         doc_id=opt_str(body.get("doc_id")),
         slug=opt_str(body.get("slug")),
+    )
+    return JSONResponse(result)
+
+
+@route_errors
+async def project_merge_route(request: Request) -> JSONResponse:
+    """POST /api/project/merge — fold one study's claims into a project."""
+    from corpus_kb.tools.merge_tools import project_merge
+
+    body = await parse_body(request)
+    result = await project_merge(
+        await _pool(),
+        tenant_id=str(body.get("tenant_id", _TENANT_DEFAULT)),
+        source_slug=opt_str(body.get("source_slug")) or "",
+        target_slug=opt_str(body.get("target_slug")) or "",
     )
     return JSONResponse(result)

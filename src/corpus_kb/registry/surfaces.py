@@ -573,6 +573,13 @@ SURFACES: tuple[Surface, ...] = (
         description="List the claims for a doc or project slug.",
         http_route="/api/project/claim-list",
     ),
+    Surface(
+        name="project-merge",
+        cli_path="project-merge",
+        mcp_tool="project_merge",
+        description="Merge one source study's claims into a target project.",
+        http_route="/api/project/merge",
+    ),
     # -- UI manifest self-upgrade reads (issue #182, getOp ids) ------------
     Surface(
         name="documents-list",
@@ -802,6 +809,7 @@ AUTO_APPROVE_WRITE_TOOLS: frozenset[str] = frozenset(
         "project_provision",
         "project_drop",
         "project_claim",
+        "project_merge",
         "queue_enqueue",
         "queue_cancel",
         "codebook_promote",
