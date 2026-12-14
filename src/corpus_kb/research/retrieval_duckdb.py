@@ -156,11 +156,6 @@ async def _fetch_dense_duck(
         return await _run(sql_1024, q_1024, _ZERO_LITERAL)
     return await _run(sql_1024, query_vector, _ZERO_LITERAL)
 
-# Zero-vector guard (Wave 7): a zero embedding fails is_usable_vector, so
-# the dense arms exclude it like a NULL row (DuckDB array equality on the
-# FLOAT[k] column; array_cosine_distance scores a zero vector as a real 2.0).
-_ZERO_LITERAL = "[" + ",".join(["0"] * RESEARCH_EMBEDDING_DIMENSIONS) + "]"
-
 
 async def unit_arms_duck(
     conn: Any, query_vector: list[float] | None, q: Any, depth: int
