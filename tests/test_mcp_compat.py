@@ -25,6 +25,8 @@ async def test_tool_signatures_unchanged() -> None:
             "validate",
             "project_id",
             "wait",
+            # SYNC-05: scope=<slug> rides the project lens (caller args win).
+            "scope",
         },
         "ingest_text": {
             "text",
@@ -49,6 +51,8 @@ async def test_tool_signatures_unchanged() -> None:
             "validate",
             # Issue #716: wait=false starts a background run; run-status polls.
             "wait",
+            # SYNC-05: scope=<slug> forwards to every ingested file.
+            "scope",
         },
         # W1B honesty wave: list_documents delegates to QueryHandler, so it
         # takes the same pagination + tenant arguments as the HTTP/socket

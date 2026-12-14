@@ -91,6 +91,7 @@ class CommandHandler:
             tenant_id=str(cmd.tenant_id),
             source_type=cmd.source_type,
             validate=cmd.validate_mode,
+            scope=cmd.scope,
         )
         return self._attach_events(result, source=cmd.file_path, tenant_id=cmd.tenant_id)
 
@@ -108,12 +109,7 @@ class CommandHandler:
         return self._attach_events(result, source=cmd.source, tenant_id=cmd.tenant_id)
 
     async def handle_ingest_directory(self, cmd: IngestDirectoryCommand) -> dict[str, Any]:
-        """Ingest a directory through the ONE shared walk, then audit files.
-
-        The tool owns the walk, the ``WATCH_SUFFIXES`` filter, and the
-        aggregate envelope; this wrapper attaches the per-file audit
-        events exactly like :meth:`handle_ingest_file` does per call.
-        """
+        """Ingest a directory through the ONE shared walk, then attach audit events."""
         result = await ingest_directory_tool(
             cmd.directory_path,
             self._require_pool(),
@@ -121,6 +117,7 @@ class CommandHandler:
             tenant_id=str(cmd.tenant_id),
             recursive=cmd.recursive,
             validate=cmd.validate_mode,
+            scope=cmd.scope,
         )
         if result.get("status") != "success":
             return result

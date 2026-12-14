@@ -30,6 +30,7 @@ async def _ingest_file(params: dict[str, Any], tenant_id: str) -> dict[str, Any]
         content=params.get("content"),
         source_type=params.get("source_type"),
         validate_mode=opt_str(params.get("validate")),
+        scope=params.get("scope"),
     )
     return await get_command_handler().handle_ingest_file(cmd)
 

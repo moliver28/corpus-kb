@@ -51,7 +51,7 @@ _SPECS: dict[str, _Spec] = {
         "ingest_directory",
         pool_pos=1,
         positional=(_Opt("directory_path", "req"),),
-        opts=(*_INGEST_WALK_OPTS, _Opt("wait", "bool", True)),
+        opts=(*_INGEST_WALK_OPTS, _Opt("wait", "bool", True), _Opt("scope", "raw")),
     ),
     "ingest_url": _Spec(
         _INGEST,
@@ -220,7 +220,7 @@ _SPECS: dict[str, _Spec] = {
         "ask",
         pool_kw="pg_pool",
         positional=(_Opt("query", "sdef", ""),),
-        opts=(_Opt("k", "int"),),
+        opts=(_Opt("k", "int"), _Opt("scope", "raw")),
     ),
     "search_graph": _Spec(
         _GRAPH,
@@ -233,13 +233,13 @@ _SPECS: dict[str, _Spec] = {
         _SEARCH,
         "search_similar",
         positional=(_Opt("chunk_id", "req"),),
-        opts=(_Opt("k", "int", 10),),
+        opts=(_Opt("k", "int", 10), _Opt("scope", "raw")),
     ),
     "search_context": _Spec(
         _SEARCH,
         "search_context",
         positional=(_Opt("query", "sdef", ""),),
-        opts=(_Opt("k", "int", 5), _Opt("context_chunks", "int", 2)),
+        opts=(_Opt("k", "int", 5), _Opt("context_chunks", "int", 2), _Opt("scope", "raw")),
     ),
     "get_document_tags": _Spec(_TAG, "get_document_tags", positional=(_Opt("doc_id", "req"),)),
     "get_metadata": _Spec(_TAG, "get_metadata", opts=(_Opt("key", "str"), _Opt("doc_id", "raw"))),

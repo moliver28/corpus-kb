@@ -32,6 +32,7 @@ SEARCH_READ_OPERATIONS: tuple[Operation, ...] = (
         params=(
             ParamSpec("chunk_id", required=True),
             ParamSpec("k", default=10),
+            ParamSpec("scope"),
             _TENANT,
         ),
         # One declared key-set on every envelope: the abstain shape (status
@@ -54,6 +55,7 @@ SEARCH_READ_OPERATIONS: tuple[Operation, ...] = (
             ParamSpec("query", required=True),
             ParamSpec("k", default=5),
             ParamSpec("context_chunks", default=2),
+            ParamSpec("scope"),
             _TENANT,
         ),
         # W8-3: the degraded key family rides the envelope (never the rows);

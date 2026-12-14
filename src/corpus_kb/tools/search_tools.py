@@ -118,6 +118,7 @@ async def search_similar(
     config: dict[str, Any] | None = None,
     tenant_id: str = DEFAULT_TENANT_ID,
     k: int = 10,
+    scope: str | None = None,
 ) -> dict[str, Any]:
     """Find chunks similar to one stored chunk by vector distance.
 
@@ -138,16 +139,20 @@ async def search_similar(
     from corpus_kb.domain.models import SearchSimilarQuery
     from corpus_kb.handlers.query_handler import QueryHandler
     from corpus_kb.handlers.query_lexical_reads import seed_vector_usable
+    from corpus_kb.tools.scope_tools import resolve_scope_project_id
 
     cfg = load_config_or_pass(config)
     tenant = uuid_arg(tenant_id, "tenant_id")
     seed_id = uuid_arg(chunk_id, "chunk_id")
+    project_id = await resolve_scope_project_id(pg_pool, str(tenant), scope, register=False)
     if not await seed_vector_usable(pg_pool, tenant_id=str(tenant), chunk_id=str(seed_id)):
         return _abstain(SIMILAR_SEED_REASON, SIMILAR_SEED_REMEDY)
     similar_query = SearchSimilarQuery(
         tenant_id=tenant,
         chunk_id=seed_id,
         k=k,
+        scope=scope,
+        project_id=project_id,
     )
     handler = QueryHandler(pg_pool, config=cfg)
     results = await handler.handle_search_similar(similar_query)
@@ -161,6 +166,7 @@ async def search_context(
     tenant_id: str = DEFAULT_TENANT_ID,
     k: int = 5,
     context_chunks: int = 2,
+    scope: str | None = None,
 ) -> dict[str, Any]:
     """Search with the surrounding context chunks attached.
 
@@ -177,7 +183,9 @@ async def search_context(
     from corpus_kb.domain.models import SearchContextQuery
     from corpus_kb.handlers.query_handler import QueryHandler
     from corpus_kb.rag import create_embedder
+    from corpus_kb.tools.scope_tools import normalize_scope
 
+    normalize_scope(scope)
     cfg = load_config_or_pass(config)
     embedder = create_embedder(cfg, pg_pool)
     context_query = SearchContextQuery(
@@ -185,6 +193,7 @@ async def search_context(
         query=query,
         k=k,
         context_chunks=context_chunks,
+        scope=scope,
     )
     handler = QueryHandler(pg_pool, embedder, config=cfg)
     envelope = await handler.handle_search_context_with_meta(context_query)

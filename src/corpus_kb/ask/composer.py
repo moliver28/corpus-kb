@@ -148,6 +148,7 @@ async def compose_answer(
     tenant_id: UUID = DEFAULT_TENANT_UUID,
     k: int | None = None,
     max_sources: int | None = None,
+    scope: str | None = None,
 ) -> AnswerBundle:
     """Retrieve, generate with citations, filter sentences, verify claims.
 
@@ -164,7 +165,9 @@ async def compose_answer(
     """
     from corpus_kb.utils.tracing import ATTR_MODEL, SPAN_ASK_GENERATE, span
 
-    envelope, sources, degraded = await retrieve_evidence(question, handler, tenant_id, k)
+    envelope, sources, degraded = await retrieve_evidence(
+        question, handler, tenant_id, k, scope=scope
+    )
     if max_sources is not None and max_sources < len(sources):
         sources = sources[:max_sources]
     # Issue #136 receipt: the multi-query rewrites, when the flag ran.
