@@ -68,6 +68,7 @@ async def search_similar(request: Request) -> JSONResponse:
         body["chunk_id"],
         tenant_id=body.get("tenant_id", DEFAULT_TENANT_ID),
         k=opt_int(body.get("k"), 10, name="k"),
+        scope=body.get("scope"),
     )
     return JSONResponse(result)
 
@@ -120,6 +121,7 @@ async def search_context(request: Request) -> JSONResponse:
         query=body["query"],
         k=opt_int(body.get("k"), 5, name="k"),
         context_chunks=opt_int(body.get("context_chunks"), 2, name="context_chunks"),
+        scope=body.get("scope"),
     )
     handler = get_query_handler()
     envelope = await handler.handle_search_context_with_meta(query)

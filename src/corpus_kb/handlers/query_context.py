@@ -38,6 +38,7 @@ async def search_context(
             tenant_id=query.tenant_id,
             query=query.query,
             k=query.k,
+            scope=query.scope,
         )
     )
     if is_gateway(pool):
@@ -64,6 +65,7 @@ async def search_context_meta(
             tenant_id=query.tenant_id,
             query=query.query,
             k=query.k,
+            scope=query.scope,
         )
     )
     if is_gateway(pool):

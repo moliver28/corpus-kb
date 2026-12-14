@@ -80,14 +80,14 @@ def _emit(result: dict[str, object], json_output: bool) -> None:
         print(f"groundedness: {verify.get('groundedness')}")
 
 
-async def _ask_flow(question: str, k: int | None, json_output: bool) -> int:
+async def _ask_flow(question: str, k: int | None, scope: str | None, json_output: bool) -> int:
     from corpus_kb.errors import CorpusError
     from corpus_kb.tools.ask_tools import ask as ask_tool
 
     cfg = _load_config()
     pool = await _open_pool(cfg)
     try:
-        result = await ask_tool(question, config=cfg, k=k, pg_pool=pool)
+        result = await ask_tool(question, config=cfg, k=k, pg_pool=pool, scope=scope)
     except CorpusError as exc:
         print(f"ERROR: {exc}")
         return EXIT_FAILED
@@ -100,6 +100,9 @@ async def _ask_flow(question: str, k: int | None, json_output: bool) -> int:
 def ask(
     question: str = typer.Argument(..., help="The question to answer from the knowledge base"),
     k: int | None = typer.Option(None, "--k", min=1, help="How many evidence chunks to retrieve"),
+    scope: str | None = typer.Option(
+        None, "--scope", help="Project lens: a project slug, or all for the whole pool"
+    ),
     json_output: bool = typer.Option(False, "--json", help="Machine-readable JSON output"),
 ) -> int:
     """Answer a question with cited sentences from retrieved evidence.
@@ -107,4 +110,4 @@ def ask(
     Exit codes: 0 answered (an honest empty or degraded answer is still
     0; the note prints), 1 failed, 3 the database is unreachable.
     """
-    return _run_sync(lambda: _ask_flow(question, k, json_output))
+    return _run_sync(lambda: _ask_flow(question, k, scope, json_output))

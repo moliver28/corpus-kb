@@ -1,24 +1,12 @@
-"""The ``corpus-kb search`` front door (the core search op's CLI leg).
+"""The ``corpus-kb search`` front door (CLI legs for search, search-similar, search-context).
 
 Top-level commands registered on the main app (see ``register``):
+  * ``corpus-kb search QUERY`` — hybrid vector + full-text search via ``tools.search_tools:search``.
+  * ``corpus-kb search-similar CHUNK_ID`` — chunks nearest to one stored chunk (#182).
+  * ``corpus-kb search-context QUERY`` — context search with ``degraded_excluded`` (W8-3).
 
-  * ``corpus-kb search QUERY`` — hybrid vector + full-text search against
-    the CONFIGURED database (no server needed). The command calls the
-    SAME handler the MCP + HTTP + socket surfaces call
-    (``tools.search_tools:search``), so every surface returns the same
-    envelope: ``{"status", "result", "degraded_excluded"}`` (plus
-    ``remedy`` only in the ``degraded_empty`` case).
-  * ``corpus-kb search-similar CHUNK_ID`` — chunks nearest to one stored
-    chunk (issue #182 read pair).
-  * ``corpus-kb search-context QUERY`` — context search; the envelope
-    carries ``degraded_excluded`` like ``search`` does (W8-3, rows never do).
-
-HONEST EXIT CODES (stable for scripting, documented in the command's
-help): ``0`` the search answered — including ``degraded_empty``, whose
-printed remedy tells the user how to repair the degraded chunks — ``1``
-the search failed (error envelope or ``CorpusError``), ``3`` the
-database is unreachable (the shared ingest plumbing maps connection
-failures there). Every outcome is PRINTED or emitted as ``--json``.
+Honest exit codes: ``0`` answered (including ``degraded_empty``), ``1`` failed,
+``3`` database unreachable. Every outcome prints plain text or ``--json``.
 """
 
 from __future__ import annotations
@@ -31,6 +19,10 @@ import typer
 # cli_ingest imports corpus_kb.cli only lazily, so this import is acyclic.
 from corpus_kb.cli._plumbing import EXIT_CONFIG, EXIT_FAILED, EXIT_OK
 from corpus_kb.cli.cli_ingest import _load_config, _open_pool, _run_sync
+
+_SCOPE_OPT = typer.Option(
+    None, "--scope", help="Project lens: a project slug, or all for the whole pool"
+)
 
 _SNIPPET_LIMIT = 160
 _TRUNCATED = "..."
@@ -144,11 +136,7 @@ def search(
         "--source-type",
         help="Filter by document type (for example text or transcript)",
     ),
-    scope: str | None = typer.Option(
-        None,
-        "--scope",
-        help="Project lens: a project slug, or all for the whole pool",
-    ),
+    scope: str | None = _SCOPE_OPT,
     json_output: bool = typer.Option(False, "--json", help="Machine-readable JSON output"),
 ) -> int:
     """Search the knowledge base (hybrid vector + full-text).
@@ -160,14 +148,14 @@ def search(
     return _run_sync(lambda: _search_flow(query, k, source_type, scope, json_output))
 
 
-async def _search_similar_flow(chunk_id: str, k: int, json_output: bool) -> int:
+async def _search_similar_flow(chunk_id: str, k: int, scope: str | None, json_output: bool) -> int:
     from corpus_kb.errors import CorpusError
     from corpus_kb.tools.search_tools import search_similar as search_similar_tool
 
     cfg = _load_config()
     pool = await _open_pool(cfg)
     try:
-        result = await search_similar_tool(pool, chunk_id, config=cfg, k=k)
+        result = await search_similar_tool(pool, chunk_id, config=cfg, k=k, scope=scope)
     except CorpusError as exc:
         print(f"ERROR: {exc}")
         return EXIT_FAILED
@@ -177,14 +165,14 @@ async def _search_similar_flow(chunk_id: str, k: int, json_output: bool) -> int:
     return _exit_for(result)
 
 
-async def _search_context_flow(query: str, k: int, json_output: bool) -> int:
+async def _search_context_flow(query: str, k: int, scope: str | None, json_output: bool) -> int:
     from corpus_kb.errors import CorpusError
     from corpus_kb.tools.search_tools import search_context as search_context_tool
 
     cfg = _load_config()
     pool = await _open_pool(cfg)
     try:
-        result = await search_context_tool(pool, query, config=cfg, k=k)
+        result = await search_context_tool(pool, query, config=cfg, k=k, scope=scope)
     except CorpusError as exc:
         print(f"ERROR: {exc}")
         return EXIT_FAILED
@@ -197,6 +185,7 @@ async def _search_context_flow(query: str, k: int, json_output: bool) -> int:
 def search_similar(
     chunk_id: str = typer.Argument(..., help="The chunk UUID to search around"),
     k: int = typer.Option(10, "--k", min=1, help="How many neighbors to return (default: 10)"),
+    scope: str | None = _SCOPE_OPT,
     json_output: bool = typer.Option(False, "--json", help="Machine-readable JSON output"),
 ) -> int:
     """Find chunks similar to one stored chunk (vector distance).
@@ -206,12 +195,13 @@ def search_similar(
     available (a seed chunk with no usable vector) or the database is
     unreachable.
     """
-    return _run_sync(lambda: _search_similar_flow(chunk_id, k, json_output))
+    return _run_sync(lambda: _search_similar_flow(chunk_id, k, scope, json_output))
 
 
 def search_context(
     query: str = typer.Argument(..., help="What to look for in the knowledge base"),
     k: int = typer.Option(5, "--k", min=1, help="How many hits to return (default: 5)"),
+    scope: str | None = _SCOPE_OPT,
     json_output: bool = typer.Option(False, "--json", help="Machine-readable JSON output"),
 ) -> int:
     """Search with the surrounding context chunks attached.
@@ -220,7 +210,7 @@ def search_context(
     codes: 0 answered (an empty list is still 0), 1 failed, 3 the
     database is unreachable.
     """
-    return _run_sync(lambda: _search_context_flow(query, k, json_output))
+    return _run_sync(lambda: _search_context_flow(query, k, scope, json_output))
 
 
 def _emit_rows(result: dict[str, object], json_output: bool, label: str) -> None:

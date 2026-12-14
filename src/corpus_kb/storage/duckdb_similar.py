@@ -44,7 +44,8 @@ WITH candidate AS MATERIALIZED (
            {_DISTANCE} AS dist,
            {_ZERO_FLAG} AS zero_flag
     FROM chunks_vectors cv
-    WHERE cv.tenant_id = $1 AND cv.chunk_id != $2 {{degraded_pred}}
+    {{project_join}}
+    WHERE cv.tenant_id = $1 AND cv.chunk_id != $2 {{degraded_pred}}{{project_pred}}
     ORDER BY {_DISTANCE}
     LIMIT $4
 )
@@ -67,21 +68,32 @@ async def similar_rows(
     tenant_id: str,
     k: int,
     degraded_pred: str,
+    project_pred: str = "",
+    project_id: str | None = None,
 ) -> list[Any]:
     """Rows for the k nearest chunks to ``chunk_id``'s stored vector.
 
     ``reader`` is the gateway inside the caller's tenant transaction
-    scope. The seed varchar and the three scalar binds ride one statement;
+    scope. The seed varchar and the scalar binds ride one statement;
     the repeated ``$4`` LIMIT is one prepared parameter used twice.
     """
     seed = await reader.fetchval(_SEED_SQL, tenant_id, chunk_id)
     if seed is None:
         return []
+    project_join = (
+        "JOIN chunks c_scope ON c_scope.chunk_id = cv.chunk_id AND c_scope.tenant_id = cv.tenant_id"
+        if project_id
+        else ""
+    )
+    args: list[Any] = [tenant_id, chunk_id, vector_literal(list(seed)), k]
+    if project_id:
+        args.append(project_id)
     rows = await reader.fetch(
-        _SIMILAR_SQL.format(degraded_pred=degraded_pred),
-        tenant_id,
-        chunk_id,
-        vector_literal(list(seed)),
-        k,
+        _SIMILAR_SQL.format(
+            degraded_pred=degraded_pred,
+            project_join=project_join,
+            project_pred=project_pred if project_id else "",
+        ),
+        *args,
     )
     return list(rows)

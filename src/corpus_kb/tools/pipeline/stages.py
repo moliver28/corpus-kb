@@ -162,11 +162,12 @@ async def _run_document_stages(
 
     document_id, run_id = await ingest_sink.begin_run(doc.document, doc.file_hash)
     if project_id:
-        # The project link (migrations 016/036) for ALL pipeline paths:
-        # the ledger row and the document row both carry it. Both writes
-        # are best effort — the link can never fail an ingest.
+        # The project link (migrations 016/036/048) for ALL pipeline paths:
+        # ledger, document row, and origin membership claim. All best effort.
         await ingest_store.set_run_project(run_id, project_id)
         await ingest_store.set_document_project(document_id, project_id)
+        with contextlib.suppress(Exception):
+            await ingest_store.claim_document(document_id, project_id, project_id)
     try:
         errors: list[str] = []
         artifacts = await _produce_artifacts(

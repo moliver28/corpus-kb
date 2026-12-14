@@ -48,18 +48,23 @@ async def ask(request: Request) -> Response:
         return error_response("validation_error", "query is required")
     tenant_id = str(body.get("tenant_id", DEFAULT_TENANT_ID))
     k = opt_int(body.get("k"), None, name="k")
+    scope = body.get("scope")
     if bool(body.get("stream", False)):
         from corpus_kb.config import load_config
 
         llm_section = load_config().get("llm")
         model = str(llm_section.get("model", "")) if isinstance(llm_section, dict) else ""
-        events = ask_stream_tool(query, tenant_id=tenant_id, k=k, pg_pool=await research_pool())
+        events = ask_stream_tool(
+            query, tenant_id=tenant_id, k=k, pg_pool=await research_pool(), scope=scope
+        )
         return StreamingResponse(
             _sse_events(events, model),
             media_type=SSE_MEDIA_TYPE,
             headers={"Cache-Control": "no-cache"},
         )
-    result = await ask_tool(query, tenant_id=tenant_id, k=k, pg_pool=await research_pool())
+    result = await ask_tool(
+        query, tenant_id=tenant_id, k=k, pg_pool=await research_pool(), scope=scope
+    )
     return JSONResponse(result)
 
 
