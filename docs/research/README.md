@@ -101,6 +101,7 @@ undocumented.
 | Key | Default | Effect |
 |-----|---------|--------|
 | `research.embedder.dimensions` | `1024` | Promotion guard: research embedders must emit exactly 1024 dims; anything else halts promotion and abstains at run time. |
+| `research.coding.concurrency` | `1` | Worker count for one coding cell batch (`handlers/coding_ops.py`). 1 keeps the sequential dispatch; higher values bound the concurrent coder calls (SYNC-06). |
 | `research.ingest.watch_interval_s` | `10` | Poll interval (seconds) for `research ingest --watch` drop-directory tailing. |
 | `research.inductive.entropy_threshold` | `0.85` | Normalized soft-entropy gate above which a unit gets the LLM "existing code vs new code" meta-decision. |
 | `research.inductive.recluster_every_batches` | `8` | Full re-cluster cadence during incremental inductive growth (v5 §9.5: every 5-10 batches). |

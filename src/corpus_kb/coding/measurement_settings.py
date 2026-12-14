@@ -216,10 +216,4 @@ MEASUREMENT_CONFIG_DEFAULTS: dict[str, dict[str, object]] = {
     "judgment_distribution": {
         "use_mean": False,
     },
-    # SYNC-06 re-landed key (#748): worker count for one coding cell
-    # batch (handlers/coding_ops.py). 1 keeps the sequential dispatch;
-    # higher values bound the concurrent coder calls.
-    "coding": {
-        "concurrency": 1,
-    },
 }

@@ -21,6 +21,11 @@ from corpus_kb.coding.codebook_loader import (
     load_codebook,
 )
 from corpus_kb.coding.coder_dispatch import dispatch_chunk
+from corpus_kb.coding.coding_sweep_settings import (
+    # SYNC-06 #748 batch worker count; the typed reader lives in the
+    # sweep-settings module and re-exports here for the call site below.
+    coding_concurrency as coding_concurrency,
+)
 from corpus_kb.coding.confidence_routing import Bands
 from corpus_kb.coding.judgment_sampling import judgment_mean_enabled
 from corpus_kb.coding.keyword_governance_report import compute_keyword_governance
@@ -71,33 +76,6 @@ async def pool_summaries(
         "keyword_precision": scaffold["keyword_precision"],
         "scaffold": scaffold["scaffold"],
     }
-
-
-#: The dotted config path the batch worker count reads (SYNC-06 #748).
-_CODING_CONCURRENCY_KEY = "research.coding.concurrency"
-
-
-def coding_concurrency(config: dict[str, Any] | None = None) -> int:
-    """Worker count for one coding cell batch (``research.coding.concurrency``).
-
-    1 keeps the sequential dispatch; higher values bound the concurrent
-    coder calls. A non-int or a value under 1 raises ``ValueError``.
-    """
-    cfg = config
-    if cfg is None:
-        from corpus_kb.config import load_config
-
-        cfg = load_config()
-    research = cfg.get("research") if isinstance(cfg, dict) else None
-    coding = research.get("coding") if isinstance(research, dict) else None
-    value = coding.get("concurrency") if isinstance(coding, dict) else None
-    if value is None:
-        return 1
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise ValueError(f"{_CODING_CONCURRENCY_KEY} must be a positive int; got {value!r}")
-    if value < 1:
-        raise ValueError(f"{_CODING_CONCURRENCY_KEY} must be 1 or more; got {value}")
-    return value
 
 
 async def code_batch(

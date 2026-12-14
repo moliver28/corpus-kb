@@ -84,6 +84,19 @@ class PostgresSearchBackend:
         self._matryoshka_dim = self._retrieval_settings.matryoshka_dim
         self._candidate_multiplier = self._retrieval_settings.candidate_multiplier
 
+    async def _meta_arm_rows(
+        self,
+        conn: asyncpg.Connection,
+        query: SearchQuery,
+        semantic_query: str,
+    ) -> list[asyncpg.Record]:
+        """Cosine top-k over meta_embeddings (empty on any impairment).
+
+        The fetch body lives in ``query_vector_rows.meta_arm_rows``
+        (SYNC-06 size split); this method stays the class's arm seam.
+        """
+        return await meta_arm_rows(conn, query, semantic_query, self._config, self._embedder)
+
     async def search(self, request: SearchRequest) -> SearchOutcome:
         """Arms + degraded probe on ONE connection; fusion stays in the handler.
 
@@ -149,9 +162,7 @@ class PostgresSearchBackend:
         #    Savepoint-isolated like every arm — a missing meta_embeddings
         #    table (un-migrated DB) or a failed embed must never degrade
         #    the chunk-level search.
-        meta_results = await meta_arm_rows(
-            conn, query, semantic_query, self._config, self._embedder
-        )
+        meta_results = await self._meta_arm_rows(conn, query, semantic_query)
 
         return SearchOutcome(
             vector_rows=vector_results,

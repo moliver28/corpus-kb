@@ -140,8 +140,8 @@ _RAW: list[str] = [
     "research.inductive.recluster_every_batches research.inductive.tau_dup|honored|"
     "research/inductive_run.py||tau_dup|",
     "research.ingest.watch_interval_s|honored|cli/cli_ingest.py|||",
-    "research.coding.concurrency|honored|handlers/coding_ops.py|Coding cell batch worker "
-    "count (SYNC-06 #748)|research.coding.concurrency|",
+    "research.coding.concurrency|honored|coding/coding_sweep_settings.py|Coding cell batch "
+    "worker count (SYNC-06 #748)|research.coding.concurrency|",
     "research.judgment_distribution.use_mean|honored|coding/judgment_sampling.py|||",
     "research.release.default_profile|honored|research/release/profiles.py||default_profile|",
     "research.release.enforcement|honored|research/release/enforcement_settings.py|||",
