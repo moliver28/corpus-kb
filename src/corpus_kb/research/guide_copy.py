@@ -241,7 +241,7 @@ DEMO_OUTRO = (
 )
 DEMO_NO_EMBEDDINGS = (
     "Demo cannot run: the configured embedder would abstain (research needs "
-    "exactly 1024 dims), so no unit can be scored and no assignment would "
+    "at least 1024 dims), so no unit can be scored and no assignment would "
     "reach review. Fix: set embedding.provider to ollama with a >=1024-dim "
     "model (e.g. qwen3-embedding:8b-q8_0), then re-run the demo."
 )
@@ -508,7 +508,7 @@ CYCLE_INDUCTIVE_UNAVAILABLE = (
 )
 CYCLE_NO_EMBEDDINGS = (
     "Cycle cannot run: the configured embedder would abstain (research needs "
-    "exactly 1024 dims), so units cannot be scored and every stage would "
+    "at least 1024 dims), so units cannot be scored and every stage would "
     "degrade. Fix: set embedding.provider to ollama with a >=1024-dim model "
     "(e.g. qwen3-embedding:8b-q8_0), then re-run the cycle."
 )

@@ -134,7 +134,8 @@ _RAW: list[str] = [
     "research.consensus.min_run_fraction research.consensus.runs "
     "research.consensus.similarity_threshold|honored|research/cycle_consensus.py|||",
     "research.cycle.halt_on|honored|research/cycle_gates.py|Halt conditions||",
-    "research.embedder.dimensions|honored|_setup/doctor_research.py|||",
+    "research.embedder.dimensions|honored|projections/research/_embed.py|"
+    "Research vector width (2560 default, 1024 parallel)||",
     "research.inductive.centroid_drift_threshold research.inductive.entropy_threshold "
     "research.inductive.recluster_every_batches research.inductive.tau_dup|honored|"
     "research/inductive_run.py||tau_dup|",

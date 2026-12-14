@@ -20,7 +20,8 @@ from collections.abc import Mapping
 from typing import Any, cast
 from uuid import UUID, uuid5
 
-from corpus_kb.dimensions import RESEARCH_EMBEDDING_DIMENSIONS
+from corpus_kb.dimensions import EMBEDDING_DIMENSIONS, RESEARCH_EMBEDDING_DIMENSIONS
+from corpus_kb.projections.research._embed import _slice_normalize
 from corpus_kb.research.citations import _Child
 from corpus_kb.research.conn import SqlConn
 from corpus_kb.research.retrieval_filters import (
@@ -38,24 +39,18 @@ from corpus_kb.research.retrieval_settings import (
     should_use_exact_scan,
 )
 
-# The dense-arm halfvec cast, interpolated into the f-string arms below so
-# the index cast and the query probe share the research width constant.
 _HALFVEC = f"::halfvec({RESEARCH_EMBEDDING_DIMENSIONS})"
-
-# Zero-vector guard (Wave 7): a zero embedding fails is_usable_vector, so
-# the dense arm and the selectivity probe exclude it like a NULL row. The
-# l2-over-vector-cast literal is the migration-022 exact-zero test.
+_HALFVEC_2560 = f"::halfvec({EMBEDDING_DIMENSIONS})"
 _ZERO_LITERAL = "[" + ",".join(["0"] * RESEARCH_EMBEDDING_DIMENSIONS) + "]"
+_ZERO_LITERAL_2560 = "[" + ",".join(["0"] * EMBEDDING_DIMENSIONS) + "]"
 
-# U21: paired-count selectivity probe, same join shape + parameter
-# numbering as the dense arms ($1 tenant, $2 project, filters $3+).
-_COUNT_SQL = f"""
+_COUNT_SQL = """
 SELECT count(*)::float8 AS total,
-       count(*) FILTER (WHERE TRUE {{filters}})::float8 AS matched
-FROM {{table}}
-{{joins}}
-WHERE {{al}}.tenant_id = $1 AND d.project_id = $2 AND {{al}}.embedding IS NOT NULL
-  AND l2_distance({{al}}.embedding::vector, '{_ZERO_LITERAL}'::vector) > 0
+       count(*) FILTER (WHERE TRUE {filters})::float8 AS matched
+FROM {table}
+{joins}
+WHERE {al}.tenant_id = $1 AND d.project_id = $2 AND {emb_col} IS NOT NULL
+  AND l2_distance({emb_col}::vector, '{zero}'::vector) > 0
 """
 
 # Identity of a retrieval child: uuid5 over a fixed namespace, so chunk ids
@@ -67,6 +62,66 @@ def _child_uuid(key: str) -> str:
     return str(uuid5(_RRF_NAMESPACE, f"corpus-research:{key}"))
 
 
+async def _dense_pg_plane(
+    conn: SqlConn,
+    query_vector: list[float],
+    q: ResearchQuery,
+    depth: int,
+    grain: _Grain,
+    exact_threshold: float,
+    use_2560: bool,
+) -> list[dict[str, Any]]:
+    """Run one Postgres dense arm on either the 2560 or 1024 vector plane."""
+    dense_sql = _Sql(str(q.tenant_id), str(q.project_id))
+    filters = _row_filters(dense_sql, q, grain)
+    vec = dense_sql.p(str(query_vector))
+    limit = dense_sql.p(depth)
+    emb_col = grain.embedding_2560 if use_2560 else grain.embedding
+    emb_expr = emb_col if use_2560 else f"{emb_col}{_HALFVEC}"
+    vec_cast = _HALFVEC_2560 if use_2560 else _HALFVEC
+    zero_lit = _ZERO_LITERAL_2560 if use_2560 else _ZERO_LITERAL
+    selectivity = (
+        await estimate_selectivity(
+            cast(SelectivityReader, conn),
+            _COUNT_SQL.format(
+                al=grain.alias,
+                emb_col=emb_col,
+                zero=zero_lit,
+                filters=filters,
+                joins=grain.joins,
+                table=grain.table,
+            ),
+            list(dense_sql.values),
+        )
+        if filters
+        else None
+    )
+    exact = should_use_exact_scan(bool(filters), selectivity, exact_threshold)
+    inner = "" if exact else f"ORDER BY {emb_expr} <=> {vec}{vec_cast}\nLIMIT {limit}"
+    outer = f"LIMIT {limit}" if exact else ""
+    rows = await conn.fetch(
+        f"""
+        WITH candidate AS MATERIALIZED (
+            SELECT {grain.cols},
+                   1 - ({emb_expr} <=> {vec}{vec_cast}) AS score
+            FROM {grain.table}
+            {grain.joins}
+            WHERE {grain.alias}.tenant_id = $1 AND d.project_id = $2
+              AND {emb_col} IS NOT NULL
+              AND l2_distance({emb_col}::vector, '{zero_lit}'::vector) > 0{filters}
+            {inner}
+        )
+        SELECT {grain.outer_cols},
+               candidate.score + 0 AS score
+        FROM candidate
+        ORDER BY candidate.score + 0 DESC, candidate.{grain.row_id} ASC
+        {outer}
+        """,
+        *dense_sql.values,
+    )
+    return [_child_payload(r, grain) for r in rows]
+
+
 async def _child_arms(
     conn: SqlConn,
     query_vector: list[float] | None,
@@ -76,67 +131,25 @@ async def _child_arms(
     exact_threshold: float = DEFAULT_EXACT_FILTER_SELECTIVITY_THRESHOLD,
     duck: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Dense + FTS arms for one grain — the ONE unit/exchange builder.
-
-    Postgres path: the U21 selectivity probe runs once when filters exist;
-    below the threshold the exact scan drops the inner ordering, so the
-    candidate set is the complete filter match. Otherwise (U40) the ANN
-    scan stays inside the MATERIALIZED CTE and the exact ordering applies
-    outside (``score + 0`` defeats planner sort-elision). Every ordering
-    repeats fused score DESC, id ASC (zero-drift rule 9).
-    """
+    """Dense + FTS arms for one grain — the ONE unit/exchange builder."""
     if duck:
         from corpus_kb.research.retrieval_duckdb import exchange_arms_duck, unit_arms_duck
 
         duck_arms = unit_arms_duck if grain is _UNIT_GRAIN else exchange_arms_duck
         return await duck_arms(conn, query_vector, q, depth)
-    dense_sql = _Sql(str(q.tenant_id), str(q.project_id))
-    filters = _row_filters(dense_sql, q, grain)
     dense: list[dict[str, Any]] = []
     if query_vector is not None:
-        vec = dense_sql.p(str(query_vector))
-        limit = dense_sql.p(depth)
-        # U21: probe matched/total once; a selective filter can starve the
-        # ordered HNSW scan of candidates.
-        selectivity = (
-            await estimate_selectivity(
-                cast(SelectivityReader, conn),
-                _COUNT_SQL.format(
-                    al=grain.alias, filters=filters, joins=grain.joins, table=grain.table
-                ),
-                list(dense_sql.values),
+        if len(query_vector) == EMBEDDING_DIMENSIONS:
+            dense = await _dense_pg_plane(
+                conn, query_vector, q, depth, grain, exact_threshold, True
             )
-            if filters
-            else None
-        )
-        exact = should_use_exact_scan(bool(filters), selectivity, exact_threshold)
-        inner = (
-            ""
-            if exact
-            else f"ORDER BY {grain.embedding}{_HALFVEC} <=> {vec}{_HALFVEC}\nLIMIT {limit}"
-        )
-        outer = f"LIMIT {limit}" if exact else ""
-        rows = await conn.fetch(
-            f"""
-            WITH candidate AS MATERIALIZED (
-                SELECT {grain.cols},
-                       1 - ({grain.embedding}{_HALFVEC} <=> {vec}{_HALFVEC}) AS score
-                FROM {grain.table}
-                {grain.joins}
-                WHERE {grain.alias}.tenant_id = $1 AND d.project_id = $2
-                  AND {grain.embedding} IS NOT NULL
-                  AND l2_distance({grain.embedding}::vector, '{_ZERO_LITERAL}'::vector) > 0{filters}
-                {inner}
+            if not dense:
+                q_1024 = _slice_normalize(query_vector, RESEARCH_EMBEDDING_DIMENSIONS)
+                dense = await _dense_pg_plane(conn, q_1024, q, depth, grain, exact_threshold, False)
+        else:
+            dense = await _dense_pg_plane(
+                conn, query_vector, q, depth, grain, exact_threshold, False
             )
-            SELECT {grain.outer_cols},
-                   candidate.score + 0 AS score
-            FROM candidate
-            ORDER BY candidate.score + 0 DESC, candidate.{grain.row_id} ASC
-            {outer}
-            """,
-            *dense_sql.values,
-        )
-        dense = [_child_payload(r, grain) for r in rows]
 
     fts_sql = _Sql(str(q.tenant_id), str(q.project_id))
     fts_filters = _row_filters(fts_sql, q, grain)

@@ -13,7 +13,11 @@ import socket
 import pytest
 from research_db import TEST_TENANT
 
-from corpus_kb.projections.research._embed import RESEARCH_DIMENSIONS, ResearchEmbedder
+from corpus_kb.projections.research._embed import (
+    RESEARCH_DIMENSIONS,
+    RESEARCH_DIMENSIONS_2560,
+    ResearchEmbedder,
+)
 from corpus_kb.rag.embedder import OllamaEmbedder
 
 pytestmark = [pytest.mark.requires_postgres, pytest.mark.requires_ollama, pytest.mark.ollama]
@@ -50,7 +54,12 @@ async def test_qwen3_slice_is_exactly_1024_and_cached(research_pool):
             }
         }
     )
-    embedder = ResearchEmbedder(research_pool, raw, model_revision="qwen3-8b-mrl1024")
+    embedder = ResearchEmbedder(
+        research_pool,
+        raw,
+        model_revision="qwen3-8b-mrl1024",
+        target_dimensions=RESEARCH_DIMENSIONS,
+    )
     from uuid import UUID
 
     tenant = UUID(TEST_TENANT)
@@ -66,4 +75,44 @@ async def test_qwen3_slice_is_exactly_1024_and_cached(research_pool):
     again = await embedder.embed_cached(tenant, text)
     assert again is not None
     assert again == pytest.approx(vector, abs=1e-6), "cache must return the same vector"
+    assert calls["n"] == calls_after_first, "cache hit must make zero embedder calls"
+
+
+async def test_qwen3_default_emits_2560_and_cached(research_pool):
+    if not _ollama_up():
+        pytest.skip("Ollama not reachable")
+
+    calls = {"n": 0}
+
+    class Counting(OllamaEmbedder):
+        def embed_batch(self, texts):  # type: ignore[override]
+            calls["n"] += 1
+            return super().embed_batch(texts)
+
+    raw = Counting(
+        {
+            "embedding": {
+                "model": "qwen3-embedding:4b",
+                "base_url": OLLAMA_URL,
+                "dimensions": 2560,
+                "batch_size": 4,
+            }
+        }
+    )
+    embedder = ResearchEmbedder(research_pool, raw)
+    from uuid import UUID
+
+    tenant = UUID(TEST_TENANT)
+    text = "The onboarding guide saved our team two hours."
+
+    vector = await embedder.embed_cached(tenant, text)
+    assert vector is not None, "qwen3 4b 2560-dim must emit 2560 at shipped default"
+    assert len(vector) == RESEARCH_DIMENSIONS_2560
+    norm = sum(x * x for x in vector) ** 0.5
+    assert abs(norm - 1.0) < 0.02, "vector must be unit-normalized"
+
+    calls_after_first = calls["n"]
+    again = await embedder.embed_cached(tenant, text)
+    assert again is not None
+    assert again == pytest.approx(vector, abs=1e-2), "halfvec(2560) cache round-trip"
     assert calls["n"] == calls_after_first, "cache hit must make zero embedder calls"
