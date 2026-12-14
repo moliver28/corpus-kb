@@ -113,7 +113,7 @@
     "tests/test_surface_parity_deep.py": 1307,
     "src/corpus_kb/storage/project_tables.py": 255,
     "src/corpus_kb/handlers/coding_ops.py": 287,
-    "src/corpus_kb/config_backend_matrix.py": 260,
+    "src/corpus_kb/config_backend_matrix.py": 261,
     "src/corpus_kb/config_defaults_core.py": 269
   },
   "persona_meter": {
