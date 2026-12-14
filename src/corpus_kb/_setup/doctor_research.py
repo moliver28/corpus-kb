@@ -31,9 +31,14 @@ from corpus_kb._setup.doctor_checks import (
     STATUS_WARN,
     ResearchCheck,
 )
-from corpus_kb.dimensions import NOMIC_EMBEDDING_DIMENSIONS, RESEARCH_EMBEDDING_DIMENSIONS
+from corpus_kb.dimensions import (
+    EMBEDDING_DIMENSIONS,
+    NOMIC_EMBEDDING_DIMENSIONS,
+    RESEARCH_EMBEDDING_DIMENSIONS,
+)
 from corpus_kb.install_layout import extra_install_command
 from corpus_kb.projections.research._common import DEFAULT_TENANT, RESEARCH_PROJECTION_NAME
+from corpus_kb.research.promotion import ALLOWED_PROMOTABLE_DIMENSIONS
 from corpus_kb.research.search_settings import (
     MIN_ITERATIVE_SCAN_VERSION,
     parse_pgvector_version,
@@ -164,29 +169,26 @@ def extras_checks() -> list[ResearchCheck]:
 
 
 def embedder_check(config: dict[str, Any], pgml_installed: bool | None) -> ResearchCheck:
-    """research.embedder config sanity against the 1024-dim abstain contract.
-
-    The research boundary requires EXACTLY 1024 dims: pgml with the extension
-    absent, or an ollama model under 1024 dims, makes every research embedding
-    abstain (NULL vectors, lexical-only retrieval). That is graceful but a
-    deployment trap, so doctor warns with the config fix.
-    """
+    """Validate research.embedder config against the 2560/1024 contract."""
     research_cfg = config.get("research", {}) or {}
     embedder_cfg = research_cfg.get("embedder", {}) or {}
     emb_cfg = config.get("embedding", {}) or {}
     provider = str(emb_cfg.get("provider", ""))
     model = str(emb_cfg.get("model", ""))
     try:
-        dimensions = int(embedder_cfg.get("dimensions", RESEARCH_EMBEDDING_DIMENSIONS))
+        dimensions = int(embedder_cfg.get("dimensions", EMBEDDING_DIMENSIONS))
     except (TypeError, ValueError):
         dimensions = 0
-    if dimensions != RESEARCH_EMBEDDING_DIMENSIONS:
+    if dimensions not in ALLOWED_PROMOTABLE_DIMENSIONS:
+        allowed = " or ".join(str(d) for d in sorted(ALLOWED_PROMOTABLE_DIMENSIONS))
         return ResearchCheck(
             name="research.embedder config",
             status=STATUS_FAIL,
-            detail=f"research.embedder.dimensions={dimensions!r}. Promotable research "
-            f"embedders must emit exactly {RESEARCH_EMBEDDING_DIMENSIONS} dims",
-            fix=f"set research.embedder.dimensions: {RESEARCH_EMBEDDING_DIMENSIONS} in config.yaml",
+            detail=(
+                f"research.embedder.dimensions={dimensions!r}. "
+                f"Research embedders must emit {allowed} dims"
+            ),
+            fix=f"set research.embedder.dimensions: {EMBEDDING_DIMENSIONS} in config.yaml",
             doc=DOC_RESEARCH,
             embedding_dimensions=dimensions or None,
         )
@@ -219,9 +221,7 @@ def embedder_check(config: dict[str, Any], pgml_installed: bool | None) -> Resea
                 embedding_dimensions=emb_dims,
             )
         if emb_dims == 0:
-            # Unset dimensions: the model default may still be under the
-            # research width (nomic-embed-text is 768) and would abstain -
-            # say so instead of reporting OK for an unverifiable config.
+            # Unset dimensions may fall below the research width (nomic is 768).
             return ResearchCheck(
                 name="research.embedder config",
                 status=STATUS_WARN,

@@ -120,6 +120,7 @@ async def compose_answer_stream(
     tenant_id: UUID = DEFAULT_TENANT_UUID,
     k: int | None = None,
     max_sources: int | None = None,
+    scope: str | None = None,
 ) -> AsyncIterator[AskStreamEvent]:
     """Retrieve, stream cited deltas, then verify; end with the envelope.
 
@@ -134,7 +135,9 @@ async def compose_answer_stream(
     """
     from corpus_kb.utils.tracing import ATTR_MODEL, SPAN_ASK_GENERATE, span
 
-    envelope, sources, degraded = await retrieve_evidence(question, handler, tenant_id, k)
+    envelope, sources, degraded = await retrieve_evidence(
+        question, handler, tenant_id, k, scope=scope
+    )
     sources = capped_sources(sources, max_sources)
     # Issue #136 receipt: the multi-query rewrites, when the flag ran
     # (the streamed envelope carries the same receipt as the batch one).

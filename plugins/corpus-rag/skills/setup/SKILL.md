@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Guided setup for a research folder. Run when the user says yes to the setup offer, or asks to set a corpus project up in this folder. Runs preflight, a PII scan, a few questions, and a journaled apply that can be undone.
+description: Guided setup for a research folder. Run when the user says yes to the setup offer, or asks to set a corpus project up in this folder. Runs preflight, a few questions, and a journaled apply that can be undone.
 disable-model-invocation: true
 ---
 
@@ -15,18 +15,15 @@ of the files wait in the queue. Every step is journaled in
 
 1. Run `corpus-rag setup --questions`. Stop on exit 1: read the
    `failed` rows, print each `Fix:` line to the user, and stop.
-2. The payload lists `pii_hits`: files with email addresses or
-   person-like names (paths, kinds, and counts only — never quote the
-   text). List these file names for the user before asking anything.
-3. Ask the questions from `calls`, unchanged, in order, with the
+2. Ask the questions from `calls`, unchanged, in order, with the
    AskUserQuestion tool (one call per group of four).
-4. Save the answers keyed by question header. For a UX research study
+3. Save the answers keyed by question header. For a UX research study
    add `"uxr": true` so the allow rules include `uxr insights`.
-5. Run `corpus-rag setup --apply --answers '<json>'`.
-6. On failure: print the `failed_step`, tell the user they can re-run
+4. Run `corpus-rag setup --apply --answers '<json>'`.
+5. On failure: print the `failed_step`, tell the user they can re-run
    `setup --apply` to resume, or run `corpus-rag setup --off` to undo.
    Do not start over.
-7. On success: run each `Verify:` command in order and report the
+6. On success: run each `Verify:` command in order and report the
    results. The seed file is searchable; the rest of the files stay in
    the queue and drain on their own.
 

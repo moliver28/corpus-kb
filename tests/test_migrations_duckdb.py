@@ -147,11 +147,11 @@ def test_migrations_apply_twice_cleanly(tmp_path: Path) -> None:
     con = _connect_read_only(dsn)
     try:
         assert _applied_names(con) == {p.name for p in _DUCKDB_MIGRATIONS}
-        # 71 mirrored tables (incl. project_tables, the 045
+        # 72 mirrored tables (incl. project_tables, the 045
         # entity_id_aliases, the 046 embedding cache, the 048 store meta,
-        # the 049 master membership trio, and the 051 analysis_steps
-        # ledger) + schema_migrations.
-        assert len(_table_names(con)) == 72
+        # the 049 master membership trio, the 051 analysis_steps ledger,
+        # and the 055 document_content_sha side table) + schema_migrations.
+        assert len(_table_names(con)) == 73
     finally:
         con.close()
 

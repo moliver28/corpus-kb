@@ -202,17 +202,20 @@ async def test_aembed_batch_accepts_protocol_embedder():
     assert out == [[0.0] * 4, [0.0] * 4]
 
 
-# -- promotion guard (r5: non-1024 winner HALTS) ------------------------------
+# -- promotion guard (r5 + D5: 2560 or 1024 allowed; other widths HALT) -------
 
 
 def test_promotable_dimensions_constant():
-    assert PROMOTABLE_DIMENSIONS == 1024
+    assert PROMOTABLE_DIMENSIONS == 2560
 
 
-def test_assert_promotable_accepts_1024():
+def test_assert_promotable_accepts_2560_and_1024():
+    assert_promotable(2560)
     assert_promotable(1024)
 
 
-def test_assert_promotable_halts_on_non_1024():
+def test_assert_promotable_halts_on_unsupported_width():
     with pytest.raises(NonPromotableDimensionsError, match="halt"):
         assert_promotable(768)
+    with pytest.raises(NonPromotableDimensionsError, match="halt"):
+        assert_promotable(4096)

@@ -75,15 +75,29 @@ def test_embedder_check_warns_sub_1024_ollama() -> None:
     assert check.embedding_dimensions == 768
 
 
-def test_embedder_check_fails_non_1024_guard() -> None:
+def test_embedder_check_fails_unsupported_guard() -> None:
     config = {
         "embedding": {"provider": "ollama", "model": "m", "dimensions": 1024},
         "research": {"embedder": {"dimensions": 768}},
     }
     check = dr.embedder_check(config, pgml_installed=True)
     assert check.status == dr.STATUS_FAIL
-    assert "exactly 1024" in check.detail
+    assert "1024 or 2560" in check.detail
     assert check.embedding_dimensions == 768
+
+
+def test_embedder_check_ok_at_2560() -> None:
+    config = {
+        "embedding": {
+            "provider": "ollama",
+            "model": "qwen3-embedding:4b",
+            "dimensions": 2560,
+        },
+        "research": {"embedder": {"dimensions": 2560}},
+    }
+    check = dr.embedder_check(config, pgml_installed=False)
+    assert check.status == dr.STATUS_OK
+    assert check.embedding_dimensions == 2560
 
 
 def test_embedder_check_ok() -> None:

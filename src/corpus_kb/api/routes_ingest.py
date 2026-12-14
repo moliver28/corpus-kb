@@ -1,9 +1,6 @@
-"""Ingest route family (zero-drift split of api/http.py).
-POST /api/ingest/{file,text,directory,url}, /api/ingest/upload (multipart),
-GET /api/ingest/status, POST /api/ingest/reembed. Thin adapters: parse JSON,
-call the shared tool layer, return JSONResponse. Every route runs through
-``@route_errors`` (api._body) — ONE error path. Handler imports stay inside
-the route bodies so tests can monkeypatch the singletons.
+"""Ingest route family: POST /api/ingest/{file,text,directory,url,upload}, status, reembed.
+
+Thin adapters over the shared tools; every route runs through ``@route_errors``.
 """
 
 from __future__ import annotations
@@ -87,6 +84,7 @@ async def ingest_file(request: Request) -> JSONResponse:
         content=body.get("content"),
         source_type=body.get("source_type"),
         validate_mode=opt_str(body.get("validate")),
+        scope=body.get("scope"),
     )
     handler = get_command_handler()
     result = await handler.handle_ingest_file(cmd)
@@ -133,6 +131,7 @@ async def ingest_directory(request: Request) -> JSONResponse:
         directory_path=body["directory_path"],
         recursive=body.get("recursive", True),
         validate_mode=opt_str(body.get("validate")),
+        scope=body.get("scope"),
     )
     handler = get_command_handler()
     result = await handler.handle_ingest_directory(cmd)

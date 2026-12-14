@@ -130,7 +130,7 @@ async def ranked_children(
             if supports_iterative_scan(extversion):
                 await apply_hnsw_settings(cast("SqlExecutor", conn), settings)
         else:
-            await ensure_research_fts(conn)
+            await ensure_research_fts(conn, debounce_s=r_settings.fts_rebuild_debounce_s)
         dense_units, fts_units = await _unit_arms(
             conn, query_vector, q, depth, r_settings.exact_filter_selectivity_threshold, duck
         )

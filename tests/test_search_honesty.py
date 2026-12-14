@@ -925,6 +925,11 @@ def test_runtime_config_keys_declare_stage3_key() -> None:
         "retrieval.lexical_candidates": int,
         "retrieval.rrf_k": int,
         "retrieval.expand_to_parent": bool,
+        # SYNC-06 (#748): the re-landed retrieval-plane keys; the duckdb
+        # refusals live in backend_gates.py.
+        "retrieval.vector_index": bool,
+        "retrieval.qa_context_in_fts": bool,
+        "retrieval.fts_rebuild_debounce_s": float,
         "retrieval.hnsw.m": int,
         "retrieval.hnsw.ef_construction": int,
         "reranking.enabled": bool,
@@ -960,6 +965,13 @@ def test_runtime_config_keys_declare_stage3_key() -> None:
         "notebooks.directory": str,
         # UX Wave 2: the /v1 OpenAI-compatibility gate (api/routes_v1.py).
         "server.openai_compat": bool,
+        # SYNC-06 (#748): the transport default for a bare `corpus-kb start`.
+        "server.transport": str,
+        # SYNC-06 (#748): the schema-derived vector cast family declaration
+        # (backend_gates.py refuses any other value).
+        "storage.vector_type": str,
+        # SYNC-06 (#748): the coding sweep batch worker count.
+        "research.coding.concurrency": int,
         # Storage-portability program §3: the backend switch and the graph
         # traversal depth cap (enum/range rules live in _database_block_errors
         # and _max_hops_errors, outside the single-type map).

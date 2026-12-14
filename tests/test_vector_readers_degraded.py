@@ -193,7 +193,12 @@ async def test_pg_dense_arm_carries_the_zero_guard() -> None:
     assert "l2_distance" in conn.captured[0]
     assert "::vector) > 0" in conn.captured[0]
     count_sql = retrieval_arms._COUNT_SQL.format(
-        al="ru", filters="", joins="", table="research_units"
+        al="ru",
+        emb_col="ru.embedding",
+        zero=retrieval_arms._ZERO_LITERAL,
+        filters="",
+        joins="",
+        table="research_units",
     )
     assert "l2_distance(ru.embedding::vector" in count_sql
     assert "IS NOT NULL" in count_sql

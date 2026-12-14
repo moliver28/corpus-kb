@@ -5,7 +5,7 @@ from __future__ import annotations
 from corpus_kb.coding.cloud_client import CLOUD_CONFIG_DEFAULTS
 from corpus_kb.coding.model_tiers import MODEL_TIERS_DEFAULTS
 from corpus_kb.coding.translation_quality import QUALITY_CONFIG_DEFAULTS
-from corpus_kb.dimensions import RESEARCH_EMBEDDING_DIMENSIONS
+from corpus_kb.dimensions import EMBEDDING_DIMENSIONS
 
 # ui.spa.* defaults (the lifecycle SPA at /app; ui/spa.py is the mount).
 # poll_ms: interval between status polls on the Ingest and Scale pages.
@@ -51,12 +51,11 @@ _FEATURE_CONFIG: dict[str, object] = {
     # missing block here would silently drop research.* keys (todo-19 (c)).
     "research": {
         "embedder": {
-            # model_revision ("1024") and the G1-winning strategy
-            # (naive-prefix) are FIXED IN CODE, deliberately not knobs:
-            # embedding rows always record revision "1024" and the
-            # strategy is a committed experiment result. Only the
-            # promotion guard is configurable.
-            "dimensions": RESEARCH_EMBEDDING_DIMENSIONS,
+            # Parallel 2560-dim research plane (D5, SYNC-09); the 1024 plane
+            # stays readable. Accepted widths: 2560 (default) or 1024. The
+            # G1-winning strategy (naive-prefix) stays fixed in code; only
+            # the vector width / promotion guard is configurable.
+            "dimensions": EMBEDDING_DIMENSIONS,
         },
         "ingest": {
             "watch_interval_s": 10,
@@ -231,8 +230,8 @@ _FEATURE_CONFIG: dict[str, object] = {
     "master": {
         # Root folder whose <slug>/ subfolders name projects; "" is off.
         "workspace_root": "",
-        # Adopt every plugin-era per-study database on first start.
-        "adopt_on_start": True,
+        # Adoption runs on demand (decision D3, SYNC-07); start never adopts.
+        "adopt_on_start": False,
         # Named databases the adoption step leaves alone.
         "adopt_skip": [],
         # Folder mtime sampling cadence for the active-state rule (s).

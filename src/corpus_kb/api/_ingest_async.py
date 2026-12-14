@@ -51,6 +51,7 @@ async def async_ingest_file(
         source_type=body.get("source_type"),
         validate=opt_str(body.get("validate")),
         wait=False,
+        scope=body.get("scope"),
     )
 
 
@@ -68,6 +69,7 @@ async def async_ingest_directory(
         recursive=body.get("recursive", True) is not False,
         validate=opt_str(body.get("validate")),
         wait=False,
+        scope=body.get("scope"),
     )
 
 

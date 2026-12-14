@@ -287,7 +287,7 @@ def build_parser() -> argparse.ArgumentParser:
     setup.add_argument(
         "--questions",
         action="store_true",
-        help="Preflight, PII scan, question payload. Changes nothing.",
+        help="Preflight and question payload. Changes nothing.",
     )
     setup.add_argument(
         "--backend",

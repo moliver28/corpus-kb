@@ -134,6 +134,21 @@ class SelfQueryParser:
         return str(message.get("content", "{}"))
 
 
+def project_lens_exists_sql(param_index: int, doc_id_expr: str = "chunks.doc_id") -> str:
+    """Parameterized EXISTS subquery matching chunks claimed by one project.
+
+    Reuses the W5-5 ``project_claims`` membership lens. Tenant matching stays
+    inside the subquery on top of the gateway's outer tenant GUC.
+    ``doc_id_expr`` must be a static SQL column reference.
+    """
+    return (
+        f"EXISTS (SELECT 1 FROM documents lens_docs "
+        f"JOIN project_claims pc ON pc.doc_id = lens_docs.doc_id "
+        f"AND pc.tenant_id = lens_docs.tenant_id "
+        f"WHERE lens_docs.doc_id = {doc_id_expr} AND pc.project_id = ${param_index})"
+    )
+
+
 def build_filter_sql(predicates: list[Predicate], start_index: int) -> tuple[str, list[object]]:
     """Build a parameterized ' AND ...' fragment. Never interpolates raw values."""
     if not predicates:
@@ -159,15 +174,8 @@ def build_filter_sql(predicates: list[Predicate], start_index: int) -> tuple[str
             idx += 2
         elif pred.target == "project":
             # W5-5 project lens (pipeline-internal only; the parser never
-            # emits it — see SPECIAL_TARGETS/ALLOWED_COLUMNS). Tenant is
-            # matched INSIDE the subquery on top of the gateway's outer
-            # tenant GUC; correlated on the outer chunks.doc_id.
-            clauses.append(
-                f"EXISTS (SELECT 1 FROM documents lens_docs "
-                f"JOIN project_claims pc ON pc.doc_id = lens_docs.doc_id "
-                f"AND pc.tenant_id = lens_docs.tenant_id "
-                f"WHERE lens_docs.doc_id = chunks.doc_id AND pc.project_id = ${idx})"
-            )
+            # emits it — see SPECIAL_TARGETS/ALLOWED_COLUMNS).
+            clauses.append(project_lens_exists_sql(idx))
             params.append(pred.value)
             idx += 1
         elif pred.target in ALLOWED_COLUMNS and pred.op in cast(

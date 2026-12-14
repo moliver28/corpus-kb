@@ -67,20 +67,16 @@ async def ingest_file(
     validate: str | None = None,
     project_id: str | None = None,
     wait: bool = True,
+    scope: str | None = None,
 ) -> dict[str, object]:
-    """Ingest a single file (auto-detects type).
+    """Ingest one file (auto-detects type; partitions via the strategy).
 
-    ``source_type``, when given, explicitly pins the ingestion strategy
-    (e.g. "transcript"); the DOCUMENT source type is still auto-detected
-    from the file extension. ``validate`` is the optional validation gate
-    (off | advisory | enforce | calibrate); None falls back to the active
-    profile's ``validate`` value, then ``off``. ``wait=false`` answers the
-    accepted envelope (issue #716); the run-status op polls the final.
-
-    Do NOT read the bytes here: run_pipeline(is_file=True) partitions the
-    file via the ingestion strategy, so binary formats (PDF, DOCX, ...)
-    work instead of failing on a UTF-8 decode.
+    ``source_type`` pins the strategy; ``validate`` sets the gate mode;
+    ``wait=false`` returns the accepted envelope (issue #716); ``scope``
+    resolves a project slug unless caller ``project_id`` is already set.
     """
+    from corpus_kb.tools.scope_tools import resolve_ingest_project_id
+
     config = load_config_or_pass(config)
     path = Path(file_path)
     if not path.exists():
@@ -89,6 +85,9 @@ async def ingest_file(
         error = _validate_strategy_override(source_type)
         if error is not None:
             return {"status": "error", "message": error}
+    resolved_pid = await resolve_ingest_project_id(
+        pg_pool, tenant_id, project_id=project_id, scope=scope
+    )
     return await maybe_async_run(
         wait,
         lambda: run_pipeline(
@@ -101,7 +100,7 @@ async def ingest_file(
             is_file=True,
             strategy_name=source_type,
             validate_mode=validate,
-            project_id=project_id,
+            project_id=resolved_pid,
         ),
     )
 
@@ -115,28 +114,19 @@ async def ingest_directory(
     recursive: bool = True,
     validate: str | None = None,
     wait: bool = True,
+    scope: str | None = None,
 ) -> dict[str, object]:
     """Ingest the supported files in a directory. This is the ONE walk.
 
-    MCP and HTTP route through this function. The CLI front door applies
-    the same ``WATCH_SUFFIXES`` filter and calls :func:`ingest_file` per
-    file for its per-file output. A file is ingested only when its suffix
-    is in ``ingest_watch.WATCH_SUFFIXES`` — the one modality table.
-
-    Envelope (one meaning per key on every surface): ``status`` success
-    when the walk completed (``error`` = bad path or unknown strategy);
-    ``directory``; ``files_processed``; ``total_documents`` (files whose
-    own ingest returned success); ``total_entities`` (sum over successes);
-    ``results`` (per-file envelopes, in walk order); ``skipped`` (files
-    the walk saw but did not try, each with ``unsupported extension``).
-
-    ``source_type`` optionally pins the ingestion strategy for every file
-    (validated once up front against the registry). ``validate`` is the
-    optional validation gate passed to every per-file ingest (off |
-    advisory | enforce | calibrate); None falls back to the active profile's
-    ``validate`` value, then ``off``. ``wait=false`` runs the WHOLE walk as
-    one background run (issue #716); the run-status op polls the final.
+    MCP, HTTP, and socket route here; CLI applies ``WATCH_SUFFIXES`` and calls
+    :func:`ingest_file` per file. Envelope keys: ``status``, ``directory``,
+    ``files_processed``, ``total_documents``, ``total_entities``, ``results``,
+    and ``skipped``. ``wait=false`` runs the walk asynchronously (#716);
+    ``scope`` forwards a project slug to every ingested file.
     """
+    from corpus_kb.tools.scope_tools import normalize_scope
+
+    normalize_scope(scope)
     config = load_config_or_pass(config)
     directory = Path(directory_path)
     if not directory.is_dir():
@@ -158,7 +148,9 @@ async def ingest_directory(
         concurrency = file_ingest_concurrency(config, pg_pool)
         results = await gather_bounded(
             files,
-            lambda path: ingest_file(str(path), pg_pool, config, tenant_id, source_type, validate),
+            lambda path: ingest_file(
+                str(path), pg_pool, config, tenant_id, source_type, validate, scope=scope
+            ),
             concurrency,
         )
         total_documents = 0

@@ -55,6 +55,7 @@ async def retrieve_evidence(
     handler: SearchHandler,
     tenant_id: UUID,
     k: int | None,
+    scope: str | None = None,
 ) -> tuple[SearchEnvelope, list[dict[str, object]], dict[str, object]]:
     """One retrieval call inside its span: envelope, evidence blocks, record.
 
@@ -65,7 +66,7 @@ async def retrieve_evidence(
 
     with span(SPAN_ASK_RETRIEVE) as current:
         envelope = await handler.handle_search_with_meta(
-            SearchQuery(tenant_id=tenant_id, query=question, k=k)
+            SearchQuery(tenant_id=tenant_id, query=question, k=k, scope=scope)
         )
         current.set_attribute(ATTR_ROW_COUNT, len(envelope.results))
     sources = evidence_blocks(envelope.results)

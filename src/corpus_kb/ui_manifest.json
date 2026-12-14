@@ -748,6 +748,16 @@
     "required": []
   },
   {
+    "description": "Merge one source study's claims into a target project.",
+    "id": "project-merge",
+    "longRunning": false,
+    "method": "POST",
+    "optional": [],
+    "paramsKnown": false,
+    "path": "/api/project/merge",
+    "required": []
+  },
+  {
     "description": "Create the raw table for one project slug (idempotent).",
     "id": "project-provision",
     "longRunning": false,
