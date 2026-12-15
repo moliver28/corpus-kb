@@ -111,3 +111,16 @@ async def dispatch_notification(
         timestamp,
         last_sequence=notification.notification_id,
     )
+
+    # An event the projection declines (wrong type, empty payload, unknown
+    # aggregate) still advances the cursor: process_event records the
+    # checkpoint only on its own success path, so a declined event with the
+    # highest notification_id would be re-delivered by the strict
+    # greater-than read forever, pinning one core per projection.
+    await checkpoint.update_checkpoint(
+        projection_name,
+        tenant_id,
+        event_id,
+        timestamp,
+        notification.notification_id,
+    )
