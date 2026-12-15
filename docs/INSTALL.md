@@ -218,7 +218,7 @@ pip install .
 
 All remaining commands in this guide run from the repo root.
 
-This installs the plain package without dev tools. Contributors who want editable mode and pytest can install `[dev]`. `[postgres]` installs the Postgres stack for this engine: asyncpg, pgvector, psycopg, and the `eventsourcing[postgres]` event store. The DuckDB path does not need it.
+This installs the plain package without dev tools. Contributors who want editable mode and pytest can install `[dev]`. `[postgres]` installs the Postgres stack for this engine: asyncpg, pgvector, psycopg, and the `eventsourcing[postgres]` event store. The DuckDB path does not need it. `[parse]` installs the file partitioner (PDF, DOCX, PPTX, and plain text) for the default ingest path. The plugin route is `corpus-rag engine extra parse`.
 
 ```bash
 pip install -e ".[dev]"

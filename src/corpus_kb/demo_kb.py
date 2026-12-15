@@ -90,7 +90,12 @@ async def load_demo_kb(
     try:
         for path in files:
             name = path.name
-            result = await ingest_file(str(path), active_pool, cfg)
+            try:
+                result = await ingest_file(str(path), active_pool, cfg)
+            except Exception as exc:  # one bad file never kills the receipt
+                failures[name] = str(exc) or type(exc).__name__
+                logger.warning("Demo corpus file %s failed: %s", name, exc)
+                continue
             status = str(result.get("status", "error"))
             stored = status == "partial" and stored_chunk_count(result) > 0
             if status == "success" or stored:

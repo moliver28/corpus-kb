@@ -36,6 +36,7 @@ from corpus_kb.contracts.catalogue_calibrate import CALIBRATE_OPERATIONS
 from corpus_kb.contracts.catalogue_classification import CLASSIFICATION_OPERATIONS
 from corpus_kb.contracts.catalogue_coding import CODING_OPERATIONS
 from corpus_kb.contracts.catalogue_conflicts import CONFLICTS_OPERATIONS
+from corpus_kb.contracts.catalogue_dedup import DEDUP_OPERATIONS
 from corpus_kb.contracts.catalogue_demo import DEMO_OPERATIONS
 from corpus_kb.contracts.catalogue_documents import DOCUMENTS_OPERATIONS
 from corpus_kb.contracts.catalogue_events import EVENTS_OPERATIONS
@@ -70,6 +71,7 @@ from corpus_kb.contracts.model import (
 OPERATIONS: tuple[Operation, ...] = (
     *CORE_OPERATIONS,
     *DOCUMENTS_OPERATIONS,
+    *DEDUP_OPERATIONS,
     *RELEASE_OPERATIONS,
     *RESEARCH_OPERATIONS,
     *TOPICS_OPERATIONS,
@@ -94,6 +96,7 @@ OPERATIONS: tuple[Operation, ...] = (
 )
 
 __all__ = [
+    "DEDUP_OPERATIONS",
     "DEFAULT_TENANT_ID",
     "ERROR_MAP",
     "OPERATIONS",

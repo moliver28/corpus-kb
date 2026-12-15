@@ -90,6 +90,17 @@ def doctor_ollama_url(config: dict[str, Any]) -> str:
     return str(install.DEFAULT_OLLAMA_URL)
 
 
+def _raw_file_config(config_file: Any) -> dict[str, Any] | None:
+    """The RAW user file config, or None without a readable file."""
+    if config_file is not None and config_file.is_file():
+        import yaml
+
+        loaded = yaml.safe_load(config_file.read_text(encoding="utf-8"))
+        if isinstance(loaded, dict):
+            return loaded
+    return None
+
+
 async def doctor_cmd(config: dict[str, Any], json_output: bool = False) -> int:
     """Read-only diagnostic command.
 
@@ -121,17 +132,28 @@ async def doctor_cmd(config: dict[str, Any], json_output: bool = False) -> int:
     info["config_file"] = str(config_file) if config_file else "packaged default"
     info["overlay_paths"] = [str(overlay) for overlay in config_overlay_paths()]
 
-    # Offline config-truth checks (no Postgres needed).
-    from corpus_kb._setup.doctor_config_keys import config_key_check, postgres_extra_check
+    # Offline config-truth checks (no Postgres needed); the gate check
+    # names a config file the engine refuses (GAP-01 row 6).
+    from corpus_kb._setup.doctor_config_keys import (
+        config_gate_check,
+        config_key_check,
+        postgres_extra_check,
+    )
     from corpus_kb._setup.doctor_env import env_var_check
 
-    env_check = [env_var_check(), config_key_check(), postgres_extra_check(config)]
+    backend = resolved_backend(config)
+    file_config = _raw_file_config(config_file)
+    env_check = [
+        env_var_check(),
+        config_key_check(),
+        config_gate_check(config, file_config, backend),
+        postgres_extra_check(config),
+    ]
 
     # The runtime DSN (review F-1, then #701): the same resolution the
     # storage surfaces use, so a bare DuckDB file path probes instead
     # of failing.
     conn_str = doctor_conn_str(config)
-    backend = resolved_backend(config)
     info["backend"] = backend
     if backend == "duckdb":
         # The deployment does not run Postgres: report that honestly and

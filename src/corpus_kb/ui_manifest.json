@@ -446,6 +446,16 @@
     "required": []
   },
   {
+    "description": "Backfill missing content hashes and report duplicate groups.",
+    "id": "dedup-retro",
+    "longRunning": false,
+    "method": "POST",
+    "optional": [],
+    "paramsKnown": false,
+    "path": "/api/documents/dedup-retro",
+    "required": []
+  },
+  {
     "description": "Delete one document by ID; chunks and vectors cascade.",
     "id": "document-delete",
     "longRunning": false,
@@ -765,6 +775,26 @@
     "optional": [],
     "paramsKnown": false,
     "path": "/api/project/provision",
+    "required": []
+  },
+  {
+    "description": "List the documents one project references through its claims.",
+    "id": "project-reference",
+    "longRunning": false,
+    "method": "POST",
+    "optional": [],
+    "paramsKnown": false,
+    "path": "/api/project/reference",
+    "required": []
+  },
+  {
+    "description": "Get or set the tenant's active project binding.",
+    "id": "project-route",
+    "longRunning": false,
+    "method": "POST",
+    "optional": [],
+    "paramsKnown": false,
+    "path": "/api/project/route",
     "required": []
   },
   {

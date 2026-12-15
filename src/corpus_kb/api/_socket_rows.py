@@ -26,6 +26,7 @@ _CONF = "corpus_kb.tools.conflicts_tools"
 _QUEUE = "corpus_kb.tools.queue_tools"
 _PROJECT = "corpus_kb.tools.project_tools"
 _MERGE = "corpus_kb.tools.merge_tools"
+_ROUTE = "corpus_kb.tools.route_tools"
 _CLAIM_OPTS = (_Opt("doc_id", "str"), _Opt("slug", "sdef", ""))
 _MERGE_OPTS = (_Opt("source_slug", "sdef", ""), _Opt("target_slug", "sdef", ""))
 _BELIEFS = "corpus_kb.tools.beliefs_tools"
@@ -218,6 +219,13 @@ _SPECS: dict[str, _Spec] = {
     "project_claim": _Spec(_PROJECT, "project_claim", opts=_CLAIM_OPTS),
     "project_claim_list": _Spec(_PROJECT, "project_claim_list", opts=_CLAIM_OPTS),
     "project_merge": _Spec(_MERGE, "project_merge", opts=_MERGE_OPTS),
+    "project_route": _Spec(
+        _ROUTE,
+        "project_route",
+        opts=(_Opt("slug", "sdef", ""),),
+    ),
+    "project_reference": _Spec(_ROUTE, "project_reference", opts=(_Opt("slug", "sdef", ""),)),
+    "dedup_retro": _Spec(_ROUTE, "dedup_retro", opts=(_Opt("scope", "sdef", ""),)),
     "ask": _Spec(
         _ASK,
         "ask",

@@ -110,3 +110,38 @@ def test_file_warnings_returns_empty_for_a_non_mapping_yaml(tmp_path):
     doc = tmp_path / "overlay.yaml"
     doc.write_text("- just\n- a\n- list\n", encoding="utf-8")
     assert doctor_config_keys._file_warnings(doc, "test") == []
+
+
+def _gate_config(backend: str) -> dict:
+    config = get_default_config()
+    config["database"]["backend"] = backend
+    return config
+
+
+def test_gate_ok_on_defaults(monkeypatch):
+    file_config = get_default_config()
+    check = doctor_config_keys.config_gate_check(file_config, file_config, "duckdb")
+    assert check.status == "ok"
+
+
+def test_gate_fails_and_names_backend(tmp_path, monkeypatch):
+    file_config = get_default_config()
+    file_config["retrieval"]["vector_index"] = False
+    config = _gate_config("duckdb")
+    check = doctor_config_keys.config_gate_check(config, file_config, "duckdb")
+    assert check.status == "fail"
+    assert "retrieval.vector_index" in check.detail
+
+
+def test_gate_uses_explicit_backend_argument(tmp_path, monkeypatch):
+    file_config = get_default_config()
+    file_config["retrieval"]["vector_index"] = False
+    check = doctor_config_keys.config_gate_check(_gate_config("postgres"), file_config, "duckdb")
+    assert check.status == "fail"
+
+
+def test_gate_silent_when_postgres_backend(tmp_path, monkeypatch):
+    file_config = get_default_config()
+    file_config["retrieval"]["vector_index"] = False
+    check = doctor_config_keys.config_gate_check(_gate_config("postgres"), file_config, "postgres")
+    assert check.status == "ok"

@@ -988,6 +988,9 @@ def test_catalogue_matches_surface_register() -> None:
         "project_claim",
         "project_claim_list",  # W4: the claim rows byte-match their registry rows.
         "project_merge",  # SYNC-07: the merge row byte-matches its registry row.
+        "project_route",  # GAP-01 row 2: the route row byte-matches its registry row.
+        "project_reference",  # GAP-01 row 2: the reference row byte-matches.
+        "dedup_retro",  # GAP-01 row 1: the retro row byte-matches its registry row.
         # Issue #350: the coding + events rows byte-match their registry rows.
         "coding_embed_codebook",
         "coding_pool",

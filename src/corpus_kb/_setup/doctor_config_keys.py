@@ -18,7 +18,7 @@ from typing import Any
 
 import yaml
 
-from corpus_kb._setup.doctor_checks import STATUS_OK, STATUS_WARN, ResearchCheck
+from corpus_kb._setup.doctor_checks import STATUS_FAIL, STATUS_OK, STATUS_WARN, ResearchCheck
 from corpus_kb._setup.validate_configs_runtime import unknown_key_warnings
 from corpus_kb.config import config_file_path, config_overlay_paths
 
@@ -56,6 +56,40 @@ def config_key_check() -> ResearchCheck:
         status=STATUS_WARN,
         detail=f"{len(warnings)} key(s) set but not read: {preview}{more}",
         fix="Remove the key, or check the spelling in docs/ADMIN.md.",
+        doc=DOC_ADMIN,
+    )
+
+
+def config_gate_check(
+    config: dict[str, Any],
+    file_config: dict[str, Any] | None,
+    backend: str,
+) -> ResearchCheck:
+    """Name a config file whose values this backend refuses (GAP-01 row 6).
+
+    The runtime refuses backend-mismatched keys at startup with the
+    ``backend_gates`` refusals; the doctor runs the same refusal list (one
+    implementation, two surfaces — program rule 1) and names the file it
+    read, so a user sees the offending file without parsing YAML. The
+    check never flips the doctor exit code.
+    """
+    from corpus_kb.backend_gates import backend_key_errors
+
+    errors = backend_key_errors(config, file_config, backend)
+    if not errors:
+        return ResearchCheck(
+            name="Config gate",
+            status=STATUS_OK,
+            detail=f"no backend-refused config values (backend: {backend})",
+            doc=DOC_ADMIN,
+        )
+    preview = "; ".join(errors[:3])
+    more = f" (+{len(errors) - 3} more)" if len(errors) > 3 else ""
+    return ResearchCheck(
+        name="Config gate",
+        status=STATUS_FAIL,
+        detail=f"{backend} refuses {len(errors)} config value(s): {preview}{more}",
+        fix="Remove the key, or change the value, then run corpus-kb doctor again.",
         doc=DOC_ADMIN,
     )
 

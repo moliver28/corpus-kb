@@ -98,7 +98,7 @@ COPY --from=builder /wheels /wheels
 # The glob keeps the build working across version bumps (the wheel
 # filename embeds the version).
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install /wheels/corpus_kb-*.whl "corpus-kb[ml,topics,classify,otel,postgres]" \
+    pip install /wheels/corpus_kb-*.whl "corpus-kb[ml,parse,topics,classify,otel,postgres]" \
  && rm -rf /wheels
 
 # Extras self-check: every feature extra must import, or the build

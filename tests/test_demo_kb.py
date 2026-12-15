@@ -166,6 +166,30 @@ async def test_loader_flips_to_partial_with_failures_in_the_result(
     assert failures == {"glossary.md": "database unreachable"}
 
 
+async def test_loader_survives_a_raising_ingest_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A per-file exception lands in failures; the receipt still returns.
+
+    CI proof (PR #776): on a bare install the default strategy raises
+    ModuleNotFoundError for unstructured; the demo load must answer with
+    an honest partial receipt, never an HTTP 500.
+    """
+
+    async def raising_ingest(path: str, pool: object, config: object) -> dict[str, object]:
+        raise ModuleNotFoundError(
+            "unstructured is not installed. Install the parse extra: pip install corpus-kb[parse]."
+        )
+
+    monkeypatch.setattr(demo_kb, "ingest_file", raising_ingest)
+    envelope = await load_demo_kb({}, pool=object())
+    assert envelope["status"] == "partial"
+    result = cast(dict[str, object], envelope["result"])
+    failures = cast(dict[str, str], result["failures"])
+    assert len(failures) == 5
+    assert "Install the parse extra" in failures["welcome.md"]
+
+
 async def test_loader_uses_the_callers_pool_without_closing_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
