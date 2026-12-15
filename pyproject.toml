@@ -49,6 +49,11 @@ dependencies = [
     # TypeIs (gateway seam narrowing) is 3.13+ stdlib; the repo floor is 3.11.5.
     "typing-extensions>=4.10",
     "rich>=13.0",
+    # packaging: the license-lock generator imports it directly
+    # (scripts/generate_license_lock.py). It rode in transitively through
+    # unstructured until the [parse] extra move (GAP-01 row 5); a base
+    # listing keeps the default locked env self-sufficient.
+    "packaging>=24.0",
     # python-pptx: pure-Python MIT, first-class PPTX structure.
     "python-pptx>=1.0",
     # defusedxml: XXE/billion-laughs-safe parsing of untrusted XML
