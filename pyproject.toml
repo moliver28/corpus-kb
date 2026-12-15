@@ -754,11 +754,18 @@ help = "Xenon complexity gate over src/ and scripts/ (ratchet to --max-absolute 
 # Needs coverage data first: run ``poe test-cov`` to generate coverage.xml,
 # then ``poe cover-diff``. Kept out of ``verify`` because the plain test
 # run does not produce coverage.xml. Wired into CI in PR-F (test-ubuntu,
-# after the covered suite). The compare branch is pinned: diff-cover's
-# default is origin/main, which does not exist in this repo (master).
+# after the covered suite). The compare branch is the change's own base
+# (CI sets DIFF_COMPARE; the default origin/master serves local runs and
+# master hotfix PRs). A develop-to-master sync adds no code of its own,
+# so CI grades it against origin/develop, where its only delta is the
+# CHANGELOG splice — grading it against master would re-grade the work
+# the cycle already landed (program doc, Coverage on changes row).
+[tool.poe.env]
+DIFF_COMPARE = { default = "origin/master" }
+
 [tool.poe.tasks.cover-diff]
-cmd = "diff-cover coverage.xml --fail-under 90 --compare-branch origin/master"
-help = "Diff coverage of at least 90 percent vs origin/master (needs coverage.xml)"
+cmd = "diff-cover coverage.xml --fail-under 90 --compare-branch $DIFF_COMPARE"
+help = "Diff coverage of at least 90 percent vs the change's own base (needs coverage.xml)"
 
 [tool.poe.tasks.test-cov]
 cmd = "python -m pytest tests/ -q --cov=corpus_kb --cov-report=xml --cov-report=term-missing"
