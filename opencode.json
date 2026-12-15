@@ -62,6 +62,7 @@
         "outliers_rank",
         "project_claim_list",
         "project_list",
+        "project_reference",
         "projects_list",
         "prompt_render",
         "query",

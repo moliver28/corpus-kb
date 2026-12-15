@@ -625,6 +625,90 @@ async def _shared_project_merge(ctx: dict[str, Any]) -> dict[str, Any]:
     return await project_merge(pool, _MERGE_SOURCE_SLUG, _MERGE_TARGET_SLUG, tenant_id=TENANT)
 
 
+_ROUTE_PROJECT_ID = "44444444-4444-4444-4444-444444444447"
+_ROUTE_SLUG = "route-proj"
+_REF_PROJECT_ID = "44444444-4444-4444-4444-444444444448"
+_REF_SLUG = "ref-proj"
+
+
+async def _shared_project_route(ctx: dict[str, Any]) -> dict[str, Any]:
+    from corpus_kb.storage.gateway import as_gateway
+    from corpus_kb.tools.route_tools import project_route
+
+    pool = ctx["pool"]
+    gateway = as_gateway(pool)
+    async with gateway.transaction(TENANT) as tx:
+        await tx.execute(_MERGE_PROJECT_SQL, _ROUTE_PROJECT_ID, TENANT, _ROUTE_SLUG, _ROUTE_SLUG)
+    return await project_route(pool, slug=_ROUTE_SLUG, tenant_id=TENANT)
+
+
+async def _shared_project_reference(ctx: dict[str, Any]) -> dict[str, Any]:
+    from corpus_kb.storage.gateway import as_gateway
+    from corpus_kb.tools.route_tools import project_reference
+
+    pool = ctx["pool"]
+    gateway = as_gateway(pool)
+    async with gateway.transaction(TENANT) as tx:
+        await tx.execute(_MERGE_PROJECT_SQL, _REF_PROJECT_ID, TENANT, _REF_SLUG, _REF_SLUG)
+        await tx.execute(
+            "INSERT INTO documents (doc_id, tenant_id, source, source_type)"
+            " VALUES ($1::uuid, $2, $3, 'text')",
+            "00000000-0000-0000-0000-00000000d00e",
+            TENANT,
+            "parity-reference-seed",
+        )
+        await tx.execute(
+            "INSERT INTO project_claims (tenant_id, project_id, doc_id)"
+            " VALUES ($1::uuid, $2::uuid, $3::uuid)",
+            _REF_PROJECT_ID,
+            _REF_PROJECT_ID,
+            "00000000-0000-0000-0000-00000000d00e",
+        )
+    return await project_reference(pool, _REF_SLUG, tenant_id=TENANT)
+
+
+async def _shared_dedup_retro(ctx: dict[str, Any]) -> dict[str, Any]:
+    import hashlib
+
+    from corpus_kb.storage.gateway import as_gateway
+    from corpus_kb.tools.route_tools import dedup_retro
+
+    pool = ctx["pool"]
+    gateway = as_gateway(pool)
+    doc_a = "00000000-0000-0000-0000-00000000d00a"
+    doc_b = "00000000-0000-0000-0000-00000000d00b"
+    doc_c = "00000000-0000-0000-0000-00000000d00c"
+    sha_c = hashlib.sha256(b"preset").hexdigest()
+    async with gateway.transaction(TENANT) as tx:
+        for doc_id in (doc_a, doc_b, doc_c):
+            await tx.execute(
+                "INSERT INTO documents (doc_id, tenant_id, source, source_type)"
+                " VALUES ($1::uuid, $2, $3, 'text')",
+                doc_id,
+                TENANT,
+                f"parity-dedup-{doc_id[-4:]}",
+            )
+        for index, (doc_id, text) in enumerate(
+            ((doc_a, "identical"), (doc_b, "identical"), (doc_c, "preset"))
+        ):
+            await tx.execute(
+                "INSERT INTO chunks (chunk_id, tenant_id, doc_id, chunk_index, text, source_type)"
+                " VALUES ($1::uuid, $2, $3::uuid, 0, $4, 'text')",
+                f"00000000-0000-0000-0000-00000001d10{index}",
+                TENANT,
+                doc_id,
+                text,
+            )
+        await tx.execute(
+            "INSERT INTO document_content_sha (doc_id, tenant_id, content_sha)"
+            " VALUES ($1::uuid, $2, $3)",
+            doc_c,
+            TENANT,
+            sha_c,
+        )
+    return await dedup_retro(pool, scope=None, tenant_id=TENANT)
+
+
 _SEED_BELIEF = {"subject": "speaker:777", "relation": "preference", "object": "ice cream"}
 
 
@@ -1425,6 +1509,24 @@ LEGS: dict[str, _Leg] = {
             "project_merge", {"source_slug": _MERGE_SOURCE_SLUG, "target_slug": _MERGE_TARGET_SLUG}
         ),
         _mcp({"source_slug": _MERGE_SOURCE_SLUG, "target_slug": _MERGE_TARGET_SLUG}),
+    ),
+    "project_route": _Leg(
+        _shared_project_route,
+        _post("/api/project/route", {"slug": _ROUTE_SLUG}),
+        _sock("project_route", {"slug": _ROUTE_SLUG}),
+        _mcp({"slug": _ROUTE_SLUG}),
+    ),
+    "project_reference": _Leg(
+        _shared_project_reference,
+        _post("/api/project/reference", {"slug": _REF_SLUG}),
+        _sock("project_reference", {"slug": _REF_SLUG}),
+        _mcp({"slug": _REF_SLUG}),
+    ),
+    "dedup_retro": _Leg(
+        _shared_dedup_retro,
+        _post("/api/documents/dedup-retro", {}),
+        _sock("dedup_retro", {}),
+        _mcp({}),
     ),
     "analysis_embed_meta": _Leg(
         _shared_analysis_embed_meta,

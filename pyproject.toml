@@ -1,6 +1,6 @@
 [project]
 name = "corpus-kb"
-version = "0.12.9"
+version = "0.13.0"
 description = "Local end-to-end RAG system with MCP interface for agentic code editors"
 readme = "README.md"
 requires-python = ">=3.11.5"
@@ -49,10 +49,6 @@ dependencies = [
     # TypeIs (gateway seam narrowing) is 3.13+ stdlib; the repo floor is 3.11.5.
     "typing-extensions>=4.10",
     "rich>=13.0",
-    # unstructured[md]: the md extra ships the `markdown` package that
-    # partition_md() needs. Plain `unstructured` cannot ingest markdown —
-    # the most common RAG format — so the extra is REQUIRED, not optional.
-    "unstructured[md]>=0.13",
     # python-pptx: pure-Python MIT, first-class PPTX structure.
     "python-pptx>=1.0",
     # defusedxml: XXE/billion-laughs-safe parsing of untrusted XML
@@ -263,6 +259,13 @@ dedup = ["datasketch>=2.0,<3"]
 # extra; eval/stats.py falls back to the plain sign test and the report
 # names the method that ran (same lazy contract as semchunk/dedup).
 calibrate = ["ranx>=0.3,<0.4"]
+# File partitioning (GAP-01 row 5): unstructured (with its markdown
+# extra) leaves the base deps so a bare or plugin DuckDB venv drops the
+# numba/llvmlite chain (139 MB). The lazy partition import raises one
+# error that names both install routes. CI test legs and the docker
+# image install this extra; the plugin exposes it through
+# `corpus-rag engine extra parse`.
+parse = ["unstructured[md]>=0.13"]
 # Tree-sitter AST code chunking (unified-ingestion Wave 5): the [code]
 # extra restores grammar-aware chunking for source files
 # (ingestion/strategies/code.py). MIT. The import is lazy behind the

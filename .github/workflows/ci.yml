@@ -287,7 +287,7 @@ jobs:
         # sees an unresolvable import.
         run: |
           pip install pyright
-          pip install -e ".[dev,duckdb,postgres]"
+          pip install -e ".[dev,duckdb,parse,postgres]"
 
       - name: Pyright type check
         # pyrightconfig.json in the repo root downgrades pre-existing type
@@ -1086,7 +1086,7 @@ jobs:
         # The venv goes on GITHUB_PATH so later steps keep the plain
         # python/poe commands; both bin layouts are harmless to append.
         run: |
-          uv sync --locked --extra dev --extra duckdb --extra postgres
+          uv sync --locked --extra dev --extra duckdb --extra parse --extra postgres
           echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/.venv/Scripts" >> "$GITHUB_PATH"
 
@@ -1259,7 +1259,7 @@ jobs:
         # Without it, Python crashes with "Windows fatal exception:
         # access violation" in magic.compat.py.
         run: |
-          uv sync --locked --extra dev --extra duckdb --extra postgres
+          uv sync --locked --extra dev --extra duckdb --extra parse --extra postgres
           echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/.venv/Scripts" >> "$GITHUB_PATH"
           if [ "$RUNNER_OS" = "Windows" ]; then uv pip install --force-reinstall --no-deps python-magic-bin==0.4.14; fi
@@ -1529,7 +1529,7 @@ jobs:
         # measured environment is reproducible instead of floating.
         if: needs.changes.outputs.ollama_live == 'true'
         run: |
-          uv sync --locked --extra dev --extra duckdb --extra postgres --extra inductive
+          uv sync --locked --extra dev --extra duckdb --extra parse --extra postgres --extra inductive
           echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/.venv/Scripts" >> "$GITHUB_PATH"
 

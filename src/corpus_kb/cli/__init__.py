@@ -130,6 +130,11 @@ from corpus_kb.cli.cli_project import register as register_project_commands  # n
 
 register_project_commands(app)
 
+# GAP-01 rows 1-2 front doors: cli_route_tools mirrors cli_project.
+from corpus_kb.cli.cli_route_tools import register as register_route_tools_commands  # noqa: E402
+
+register_route_tools_commands(app)
+
 # Textbook-ingestion program (Wave 2C) scan front door: cli_textbook
 # imports corpus_kb.cli nowhere, so this import stays acyclic.
 from corpus_kb.cli.cli_textbook import register as register_textbook_commands  # noqa: E402

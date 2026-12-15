@@ -42,7 +42,7 @@ TAG_PREFIX = "corpus-rag-v"
 # The default install is small (DuckDB only). Heavy extras (late chunking,
 # topics: torch, about 0.5 GB) install on request: ``corpus-rag engine extra topics``.
 BASE_EXTRAS = ("duckdb",)
-OPTIONAL_EXTRAS = ("latechunk", "topics")
+OPTIONAL_EXTRAS = ("latechunk", "parse", "topics")
 EXTRAS_FILE = "engine-extras.json"
 MARKER_NAME = ".corpus-rag-engine.json"
 VERSIONS_DIRNAME = "engine-versions"

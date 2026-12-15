@@ -1086,7 +1086,7 @@ wheels = [
 
 [[package]]
 name = "corpus-kb"
-version = "0.12.9"
+version = "0.13.0"
 source = { editable = "." }
 dependencies = [
     { name = "cymem" },
@@ -1111,7 +1111,6 @@ dependencies = [
     { name = "starlette" },
     { name = "typer" },
     { name = "typing-extensions" },
-    { name = "unstructured", extra = ["md"] },
     { name = "uvicorn" },
 ]
 
@@ -1204,6 +1203,9 @@ otel = [
     { name = "openinference-semantic-conventions" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-sdk" },
+]
+parse = [
+    { name = "unstructured", extra = ["md"] },
 ]
 postgres = [
     { name = "asyncpg" },
@@ -1329,13 +1331,13 @@ requires-dist = [
     { name = "typer", specifier = ">=0.15" },
     { name = "typing-extensions", specifier = ">=4.10" },
     { name = "umap-learn", marker = "extra == 'inductive'", specifier = ">=0.5" },
-    { name = "unstructured", extras = ["md"], specifier = ">=0.13" },
+    { name = "unstructured", extras = ["md"], marker = "extra == 'parse'", specifier = ">=0.13" },
     { name = "uvicorn", specifier = ">=0.24" },
     { name = "uvicorn", extras = ["standard"], marker = "extra == 'ui'", specifier = ">=0.24" },
     { name = "vulture", marker = "extra == 'dev'", specifier = ">=2.10" },
     { name = "xenon", marker = "extra == 'dev'", specifier = ">=0.9" },
 ]
-provides-extras = ["graphqlite", "langextract", "pynvml", "duckdb", "postgres", "latechunk", "quality", "inductive", "ml", "tune", "topics", "ui", "otel", "eval", "semchunk", "dedup", "calibrate", "code", "docling", "scan", "ocr-vl", "notebook", "classify", "setfit", "llamaindex", "dev"]
+provides-extras = ["graphqlite", "langextract", "pynvml", "duckdb", "postgres", "latechunk", "quality", "inductive", "ml", "tune", "topics", "ui", "otel", "eval", "semchunk", "dedup", "calibrate", "parse", "code", "docling", "scan", "ocr-vl", "notebook", "classify", "setfit", "llamaindex", "dev"]
 
 [[package]]
 name = "coverage"

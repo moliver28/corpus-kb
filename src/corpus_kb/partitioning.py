@@ -84,7 +84,14 @@ def partition(path: Path | str, strategy: str = "auto") -> list[ElementProxy]:
     capability table, on a visible line with a digest check — never
     through unstructured's silent site-packages path.
     """
-    from unstructured.partition.auto import partition as _unstructured_partition
+    try:
+        from unstructured.partition.auto import partition as _unstructured_partition
+    except ModuleNotFoundError as exc:
+        raise ModuleNotFoundError(
+            "unstructured is not installed. Install the parse extra:"
+            " pip install corpus-kb[parse]. The plugin route is:"
+            " corpus-rag engine extra parse."
+        ) from exc
 
     _ensure_spacy_model_quietly()
 
