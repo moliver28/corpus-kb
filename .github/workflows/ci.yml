@@ -921,8 +921,10 @@ jobs:
 
       - name: Install project (server + e2e driver)
         # The e2e server serves against the Postgres service above: the
-        # [postgres] extra is part of this install.
-        run: pip install -e '.[postgres]'
+        # [postgres] extra is part of this install. The demo corpus load
+        # needs the [parse] extra: the sample markdown ingests on the
+        # default strategy (unstructured), which left base deps (row 5).
+        run: pip install -e '.[postgres,parse]'
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4

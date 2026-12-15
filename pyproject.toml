@@ -583,6 +583,10 @@ DEP002 = [
     "pytest",
     "pytest-asyncio",
     "pytest-cov",
+    # packaging (GAP-01 row 5): scripts/generate_license_lock.py imports it;
+    # deptry does not scan scripts/ (deptry src/), so the edge is invisible
+    # the same way sqlglot's is.
+    "packaging",
     "syrupy",
     "mapie",
     "poethepoet",
