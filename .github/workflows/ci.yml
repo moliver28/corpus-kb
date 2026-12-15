@@ -287,7 +287,7 @@ jobs:
         # sees an unresolvable import.
         run: |
           pip install pyright
-          pip install -e ".[dev,duckdb,postgres]"
+          pip install -e ".[dev,duckdb,parse,postgres]"
 
       - name: Pyright type check
         # pyrightconfig.json in the repo root downgrades pre-existing type
@@ -921,8 +921,10 @@ jobs:
 
       - name: Install project (server + e2e driver)
         # The e2e server serves against the Postgres service above: the
-        # [postgres] extra is part of this install.
-        run: pip install -e '.[postgres]'
+        # [postgres] extra is part of this install. The demo corpus load
+        # needs the [parse] extra: the sample markdown ingests on the
+        # default strategy (unstructured), which left base deps (row 5).
+        run: pip install -e '.[postgres,parse]'
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
@@ -1086,7 +1088,7 @@ jobs:
         # The venv goes on GITHUB_PATH so later steps keep the plain
         # python/poe commands; both bin layouts are harmless to append.
         run: |
-          uv sync --locked --extra dev --extra duckdb --extra postgres
+          uv sync --locked --extra dev --extra duckdb --extra parse --extra postgres
           echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/.venv/Scripts" >> "$GITHUB_PATH"
 
@@ -1198,7 +1200,18 @@ jobs:
       # 2026-11-22).
       - name: Diff coverage gate (changed lines >= 90 percent)
         if: needs.changes.outputs.ollama_live == 'true'
+        env:
+          # The gate grades the lines the change itself touches, so the
+          # compare anchor is the change's own base branch. Feature PRs
+          # grade against develop, hotfixes against master. A
+          # develop-to-master sync carries the cycle's code and adds
+          # none, so it grades against develop — there its only delta is
+          # the CHANGELOG splice; grading it against master would
+          # re-grade the carried cycle (program doc, Coverage on
+          # changes row).
+          DIFF_COMPARE: ${{ github.event.pull_request.base.ref == 'master' && startsWith(github.head_ref, 'chore/sync-') && 'origin/develop' || format('origin/{0}', github.event.pull_request.base.ref || github.ref_name) }}
         run: poe cover-diff
+
 
       - name: Coverage floor
         if: needs.changes.outputs.ollama_live == 'true'
@@ -1259,7 +1272,7 @@ jobs:
         # Without it, Python crashes with "Windows fatal exception:
         # access violation" in magic.compat.py.
         run: |
-          uv sync --locked --extra dev --extra duckdb --extra postgres
+          uv sync --locked --extra dev --extra duckdb --extra parse --extra postgres
           echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/.venv/Scripts" >> "$GITHUB_PATH"
           if [ "$RUNNER_OS" = "Windows" ]; then uv pip install --force-reinstall --no-deps python-magic-bin==0.4.14; fi
@@ -1529,7 +1542,7 @@ jobs:
         # measured environment is reproducible instead of floating.
         if: needs.changes.outputs.ollama_live == 'true'
         run: |
-          uv sync --locked --extra dev --extra duckdb --extra postgres --extra inductive
+          uv sync --locked --extra dev --extra duckdb --extra parse --extra postgres --extra inductive
           echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/.venv/Scripts" >> "$GITHUB_PATH"
 

@@ -30,7 +30,7 @@ def load() -> ModuleType:
 def load_bin() -> ModuleType:
     """Load the extensionless bin/corpus-rag wrapper as a module."""
     loader = importlib.machinery.SourceFileLoader(
-        "corpus_rag_bin", str(PLUGIN / "bin" / "corpus-rag")
+        "corpus_rag_bin", str(PLUGIN / "bin" / "corpus_rag.py")
     )
     spec = importlib.util.spec_from_loader("corpus_rag_bin", loader)
     assert spec is not None and spec.loader is not None
@@ -71,6 +71,11 @@ def allow_uv(monkeypatch: pytest.MonkeyPatch, mod: ModuleType) -> None:
 
 def deny_uv(monkeypatch: pytest.MonkeyPatch, mod: ModuleType) -> None:
     monkeypatch.setattr(mod.shutil, "which", lambda name: None)
+
+    def no_uv() -> str:
+        raise mod.bootstrap.BootstrapError("Could not install uv. See https://docs.astral.sh/uv/")
+
+    monkeypatch.setattr(mod.bootstrap, "ensure_uv", no_uv)
 
 
 class FakeRunner:
@@ -140,7 +145,7 @@ def test_install_success_clones_tag_and_syncs(
     ]
     sync = next(c for c in runner.calls if c[:1] == ["uv"])
     # The plugin is duckdb-only: the sync carries the duckdb extra.
-    assert sync == ["uv", "sync", "--frozen", "--no-dev", "--extra", "duckdb"]
+    assert sync == ["uv", "sync", "--frozen", "--no-dev", "--python", ">=3.12,<3.14", "--extra", "duckdb"]
     marker = json.loads((target / ".corpus-rag-engine.json").read_text(encoding="utf-8"))
     assert marker["version"] == "0.7.1"
     assert marker["tag"] == "corpus-rag-v0.7.1"

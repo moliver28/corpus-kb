@@ -32,6 +32,8 @@ LIST_ENVELOPE = ("status", "entries", "count")
 DROP_ENVELOPE = ("status", "table", "dropped_rows")
 CLAIM_ENVELOPE = ("status", "doc_id", "project_id", "source_project_id", "claimed")
 CLAIM_LIST_ENVELOPE = ("status", "entries", "count")
+ROUTE_ENVELOPE = ("status", "active_project_id", "active_project_slug", "changed")
+REFERENCE_ENVELOPE = ("status", "entries", "count")
 MERGE_ENVELOPE = (
     "status",
     "source_project_id",
@@ -169,6 +171,43 @@ PROJECT_OPERATIONS: tuple[Operation, ...] = (
             SurfaceSpec(CLI, "project-merge"),
             SurfaceSpec(HTTP, "/api/project/merge", "POST"),
             SurfaceSpec(SOCKET, "project_merge"),
+        ),
+        exit_codes=(0, 1, 2, 3),
+    ),
+    Operation(
+        name="project_route",
+        family="project",
+        description=(
+            "Get or set the tenant's active project. With a slug the op "
+            "binds it; without one the op reports the current binding; "
+            "an empty string unbinds."
+        ),
+        handler="corpus_kb.tools.route_tools:project_route",
+        params=(ParamSpec("slug"), _TENANT),
+        envelope_keys=ROUTE_ENVELOPE,
+        surfaces=(
+            SurfaceSpec(MCP, "project_route"),
+            SurfaceSpec(CLI, "project-route"),
+            SurfaceSpec(HTTP, "/api/project/route", "POST"),
+            SurfaceSpec(SOCKET, "project_route"),
+        ),
+        exit_codes=(0, 1, 2, 3),
+    ),
+    Operation(
+        name="project_reference",
+        family="project",
+        description=(
+            "List the documents one project references through its "
+            "claims, with each document's source metadata. Read-only."
+        ),
+        handler="corpus_kb.tools.route_tools:project_reference",
+        params=(ParamSpec("slug", required=True), _TENANT),
+        envelope_keys=REFERENCE_ENVELOPE,
+        surfaces=(
+            SurfaceSpec(MCP, "project_reference"),
+            SurfaceSpec(CLI, "project-reference"),
+            SurfaceSpec(HTTP, "/api/project/reference", "POST"),
+            SurfaceSpec(SOCKET, "project_reference"),
         ),
         exit_codes=(0, 1, 2, 3),
     ),

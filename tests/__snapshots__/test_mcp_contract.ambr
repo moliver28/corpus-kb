@@ -847,6 +847,23 @@
       'supported_suffixes': dict({
       }),
     }),
+    'corpus_kb.tools.route_tools': dict({
+      'dedup_retro': dict({
+        'pg_pool': 'POSITIONAL_OR_KEYWORD',
+        'scope': 'POSITIONAL_OR_KEYWORD',
+        'tenant_id': 'POSITIONAL_OR_KEYWORD',
+      }),
+      'project_reference': dict({
+        'pg_pool': 'POSITIONAL_OR_KEYWORD',
+        'slug': 'POSITIONAL_OR_KEYWORD',
+        'tenant_id': 'POSITIONAL_OR_KEYWORD',
+      }),
+      'project_route': dict({
+        'pg_pool': 'POSITIONAL_OR_KEYWORD',
+        'slug': 'POSITIONAL_OR_KEYWORD',
+        'tenant_id': 'POSITIONAL_OR_KEYWORD',
+      }),
+    }),
     'corpus_kb.tools.scope_tools': dict({
       'normalize_scope': dict({
         'scope': 'POSITIONAL_OR_KEYWORD',

@@ -51,7 +51,9 @@ APP_URL = "http://127.0.0.1:8010/app/"
 
 BUILD_TIMEOUT_S = 900.0
 UP_TIMEOUT_S = 480.0
-EXEC_TIMEOUT_S = 180.0
+# The first exec in a fresh container provisions the pinned spaCy model
+# (download + install). 180s cut that download off mid-flight.
+EXEC_TIMEOUT_S = 420.0
 HEALTH_TRIES = 45
 HEALTH_DELAY_S = 2.0
 

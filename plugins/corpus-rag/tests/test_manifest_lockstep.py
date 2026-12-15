@@ -54,6 +54,8 @@ def test_manifest_entry_matches_plugin_json() -> None:
 
 def test_manifest_gate_passes() -> None:
     gate = REPO / "scripts" / "plugin_manifest_gate.py"
+    if not gate.is_file():
+        pytest.skip("the gate script lives in the engine repository, not the marketplace")
     result = subprocess.run(
         [sys.executable, str(gate)],
         capture_output=True,

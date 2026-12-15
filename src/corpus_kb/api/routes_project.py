@@ -107,3 +107,45 @@ async def project_merge_route(request: Request) -> JSONResponse:
         target_slug=opt_str(body.get("target_slug")) or "",
     )
     return JSONResponse(result)
+
+
+@route_errors
+async def project_route_route(request: Request) -> JSONResponse:
+    """POST /api/project/route — get or set the active project binding."""
+    from corpus_kb.tools.route_tools import project_route
+
+    body = await parse_body(request)
+    result = await project_route(
+        await _pool(),
+        tenant_id=str(body.get("tenant_id", _TENANT_DEFAULT)),
+        slug=opt_str(body.get("slug")),
+    )
+    return JSONResponse(result)
+
+
+@route_errors
+async def project_reference_route(request: Request) -> JSONResponse:
+    """POST /api/project/reference — the documents a project references."""
+    from corpus_kb.tools.route_tools import project_reference
+
+    body = await parse_body(request)
+    result = await project_reference(
+        await _pool(),
+        tenant_id=str(body.get("tenant_id", _TENANT_DEFAULT)),
+        slug=opt_str(body.get("slug")) or "",
+    )
+    return JSONResponse(result)
+
+
+@route_errors
+async def dedup_retro_route(request: Request) -> JSONResponse:
+    """POST /api/documents/dedup-retro — backfill hashes, report duplicates."""
+    from corpus_kb.tools.route_tools import dedup_retro
+
+    body = await parse_body(request)
+    result = await dedup_retro(
+        await _pool(),
+        tenant_id=str(body.get("tenant_id", _TENANT_DEFAULT)),
+        scope=opt_str(body.get("scope")),
+    )
+    return JSONResponse(result)

@@ -117,15 +117,36 @@ class DocumentsProjection:
         """
         logger.info("DocumentsProjection started for tenant %s", tenant_id)
         wake = get_write_wake()
+        stall_passes = 0
+        last_cursor = -1
+
         while True:
             try:
                 cp = await self._checkpoint.get_checkpoint(PROJECTION_NAME, tenant_id)
                 last_sequence = int(cp["last_sequence"]) if cp and cp["last_sequence"] else 0
+                if last_sequence == last_cursor:
+                    stall_passes += 1
+                else:
+                    stall_passes = 0
+                    last_cursor = last_sequence
+
                 notifications = await reader.read_since(last_sequence, limit=200)
                 if not notifications:
                     if await wake.wait():
                         wake.consume()
                     continue
+                if stall_passes >= 5:
+                    # A never-advancing checkpoint spins this loop at 100% of
+                    # a core (the DocumentsProjection equivalent of the embed
+                    # stall guard). Back off hard and surface it.
+                    logger.warning(
+                        "Projection %s stalled at cursor %s over %d busy passes; backing off",
+                        PROJECTION_NAME,
+                        last_sequence,
+                        stall_passes,
+                    )
+                    await asyncio.sleep(ERROR_BACKOFF_SECONDS)
+
                 for notification in notifications:
                     await dispatch_notification(
                         notification,

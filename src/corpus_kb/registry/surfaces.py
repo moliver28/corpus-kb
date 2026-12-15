@@ -580,6 +580,27 @@ SURFACES: tuple[Surface, ...] = (
         description="Merge one source study's claims into a target project.",
         http_route="/api/project/merge",
     ),
+    Surface(
+        name="project-route",
+        cli_path="project-route",
+        mcp_tool="project_route",
+        description="Get or set the tenant's active project binding.",
+        http_route="/api/project/route",
+    ),
+    Surface(
+        name="project-reference",
+        cli_path="project-reference",
+        mcp_tool="project_reference",
+        description="List the documents one project references through its claims.",
+        http_route="/api/project/reference",
+    ),
+    Surface(
+        name="dedup-retro",
+        cli_path="dedup-retro",
+        mcp_tool="dedup_retro",
+        description="Backfill missing content hashes and report duplicate groups.",
+        http_route="/api/documents/dedup-retro",
+    ),
     # -- UI manifest self-upgrade reads (issue #182, getOp ids) ------------
     Surface(
         name="documents-list",
@@ -810,6 +831,7 @@ AUTO_APPROVE_WRITE_TOOLS: frozenset[str] = frozenset(
         "project_drop",
         "project_claim",
         "project_merge",
+        "project_route",
         "queue_enqueue",
         "queue_cancel",
         "codebook_promote",
@@ -823,6 +845,8 @@ AUTO_APPROVE_WRITE_TOOLS: frozenset[str] = frozenset(
         "release_request",
         "release_review",
         "release_execute",
+        # dedup-retro backfill writes document_content_sha rows
+        "dedup_retro",
         # models family (perf program W1-d): a pull downloads and a
         # use flips the config — side effects, never auto-approved.
         "models_pull",
@@ -882,6 +906,7 @@ SERVER_AUTO_APPROVE: tuple[str, ...] = (
     "outliers_rank",
     "project_claim_list",
     "project_list",
+    "project_reference",
     "projects_list",
     "prompt_render",
     "query",

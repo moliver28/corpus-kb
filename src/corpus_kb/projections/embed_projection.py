@@ -195,16 +195,37 @@ class EmbedChunksProjection:
         logger.info("EmbedChunksProjection started for tenant %s", tenant_id)
         wake = get_write_wake()
 
+        stall_passes = 0
+        last_cursor = -1
+
         while self._running:
             try:
                 cp = await self._checkpoint.get_checkpoint(PROJECTION_NAME, tenant_id)
                 last_sequence = int(cp["last_sequence"]) if cp and cp["last_sequence"] else 0
+                if last_sequence == last_cursor:
+                    stall_passes += 1
+                else:
+                    stall_passes = 0
+                    last_cursor = last_sequence
 
                 notifications = await reader.read_since(last_sequence, limit=100)
                 if not notifications:
                     if await wake.wait():
                         wake.consume()
                     continue
+
+                if stall_passes >= 5:
+                    # A never-advancing checkpoint spins this loop at 100% of
+                    # a core (observed in the field: the embed cursor write
+                    # never landed and the same events were re-dispatched at
+                    # full speed). Back off hard and surface it.
+                    logger.warning(
+                        "Projection %s stalled at cursor %s over %d busy passes; backing off",
+                        PROJECTION_NAME,
+                        last_sequence,
+                        stall_passes,
+                    )
+                    await asyncio.sleep(5.0)
 
                 for notification in notifications:
                     await dispatch_notification(

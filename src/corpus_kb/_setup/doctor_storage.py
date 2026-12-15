@@ -158,7 +158,7 @@ async def storage_checks(
         count = await pg_chunk_count(conn_str) if postgres_ok and conn_str else None
         checks = [engine_fit_check("postgres", count)]
         if postgres_ok and conn_str:
-            checks.append(await project_tables_check(config, conn_str))
+            checks.append(await project_tables_check(config, conn_str, backend="postgres"))
         return checks
 
     if not conn_str.startswith("duckdb:"):
@@ -206,7 +206,7 @@ async def storage_checks(
         checks.append(graph_traversal_check(scratch, requested))
     checks.append(events_sidecar_check(conn_str))
     checks.append(engine_fit_check("duckdb", count))
-    checks.append(await project_tables_check(config, conn_str))
+    checks.append(await project_tables_check(config, conn_str, backend="duckdb"))
     return checks
 
 

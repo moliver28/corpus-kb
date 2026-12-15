@@ -44,7 +44,7 @@ def test_migrate_alias_prints_pointer_and_imports(tmp_path: Path, monkeypatch) -
 
 
 def test_migrate_help_names_import() -> None:
-    cli = Path(PLUGIN) / "bin" / "corpus-rag"
+    cli = Path(PLUGIN) / "bin" / "corpus_rag.py"
     result = subprocess.run(
         [sys.executable, str(cli), "uxr", "migrate", "--help"],
         capture_output=True,

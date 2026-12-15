@@ -50,6 +50,10 @@ claude plugin install corpus-rag@corpus-kb
 
 Then restart your agent. Full steps: [docs/PLUGIN.md](../../docs/PLUGIN.md).
 
+## First run on a bare machine
+
+The plugin assumes nothing is installed. `corpus-rag setup` and `corpus-rag bootstrap` install `uv` (which fetches Python 3.12), Ollama, and the `qwen3-embedding:4b` model when they are missing. The engine ships inside this plugin folder. The default storage is DuckDB.
+
 ## Engine connection
 
 The plugin drives the `corpus-kb` CLI and MCP server. No engine yet? Install

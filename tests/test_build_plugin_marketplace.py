@@ -1,8 +1,8 @@
-"""The plugin-only build (PORT-04): plugin in, engine out.
+"""The marketplace build: plugin AND engine in one package, no tests.
 
-Builds the plugin-only marketplace tree with
+Builds the bundled marketplace tree with
 ``scripts/build_plugin_marketplace.py`` into a temp folder and pins
-its contract: no engine files inside, the tests carry over, the
+its contract: the engine files are inside, the tests stay out, carry over, the
 marketplace entry matches the manifest, and ``apply_to_marketplace``
 touches only the corpus-rag plugin in a checkout.
 """
@@ -23,17 +23,44 @@ for entry in (str(SCRIPTS),):
 import build_plugin_marketplace as bpm  # noqa: E402
 
 
-def test_build_copies_plugin_without_engine_files(tmp_path: Path) -> None:
+def test_build_bundles_the_engine(tmp_path: Path) -> None:
     built = bpm.build(tmp_path / "dist")
     plugin = built / "plugins" / "corpus-rag"
     assert plugin.is_dir()
     for name in ("src", "pyproject.toml", "uv.lock"):
+        assert (plugin / name).exists(), name
+    assert (plugin / "src" / "corpus_kb" / "__init__.py").is_file()
+    assert not list(plugin.rglob("__pycache__"))
+
+
+def test_plugin_only_build_has_no_engine(tmp_path: Path) -> None:
+    built = bpm.build(tmp_path / "dist", bundle_engine=False)
+    plugin = built / "plugins" / "corpus-rag"
+    for name in ("src", "pyproject.toml", "uv.lock"):
         assert not (plugin / name).exists(), name
+
+
+def test_lean_build_cannot_replace_a_bundled_install(tmp_path: Path) -> None:
+    checkout = tmp_path / "checkout"
+    (checkout / ".claude-plugin").mkdir(parents=True)
+    (checkout / ".claude-plugin" / "marketplace.json").write_text(
+        '{"plugins": []}', encoding="utf-8"
+    )
+    (checkout / "plugins" / "corpus-rag" / "src").mkdir(parents=True)
+    lean = bpm.build(tmp_path / "lean", bundle_engine=False)
+    with pytest.raises(ValueError, match="bundled"):
+        bpm.apply_to_marketplace(lean, checkout)
+    assert (checkout / "plugins" / "corpus-rag" / "src").is_dir()
+
+
+def test_build_ships_no_tests(tmp_path: Path) -> None:
+    built = bpm.build(tmp_path / "dist")
+    plugin = built / "plugins" / "corpus-rag"
     assert (plugin / "cli_spec.py").is_file()
-    # The tests carry over one file for one file.
-    src_tests = sorted(p.name for p in (Path(bpm.PLUGIN_SRC) / "tests").iterdir() if p.is_file())
-    built_tests = sorted(p.name for p in (plugin / "tests").iterdir() if p.is_file())
-    assert built_tests == src_tests
+    assert not (plugin / "tests").exists()
+    assert not (plugin / "pytest.ini").exists()
+    stray = [p for p in plugin.rglob("*") if p.name.startswith("test_") or p.name == "conftest.py"]
+    assert stray == []
 
 
 def test_build_marketplace_entry_matches_manifest(tmp_path: Path) -> None:

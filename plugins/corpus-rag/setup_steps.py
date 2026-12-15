@@ -31,7 +31,7 @@ import ingest_queue
 import registry_io
 import transcripts
 
-PLUGIN_BIN = Path(__file__).resolve().parent / "bin" / "corpus-rag"
+PLUGIN_BIN = Path(__file__).resolve().parent / "bin" / "corpus_rag.py"
 ALLOW_RULES = (
     "Bash(corpus-rag search:*)",
     "Bash(corpus-rag ask:*)",
@@ -63,12 +63,20 @@ def run_cli(args: list[str], timeout: int = 3600) -> subprocess.CompletedProcess
 
 def step_engine(folder: Path, plan: dict) -> dict | None:
     """Install the engine when none is present. Undo: never (the engine stays)."""
+    import bootstrap
     import engine_install
 
+    notes: list[str] = []
     try:
+        notes.append(bootstrap.ensure_uv())
         message = engine_install.run_ensure()
-    except engine_install.EngineInstallError as exc:
+    except (bootstrap.BootstrapError, engine_install.EngineInstallError) as exc:
         raise StepError(str(exc)) from exc
+    try:
+        notes.append(f"Ollama: {bootstrap.ensure_ollama()}")
+    except bootstrap.BootstrapError as exc:
+        # Soft: search works on text only until Ollama and the model are present.
+        message += f" Warning: {exc} Run `corpus-rag bootstrap` to retry."
     return {"message": message}
 
 

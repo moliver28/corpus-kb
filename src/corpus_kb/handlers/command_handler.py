@@ -105,6 +105,7 @@ class CommandHandler:
             tenant_id=str(cmd.tenant_id),
             source=cmd.source,
             validate=cmd.validate_mode,
+            scope=cmd.scope,
         )
         return self._attach_events(result, source=cmd.source, tenant_id=cmd.tenant_id)
 

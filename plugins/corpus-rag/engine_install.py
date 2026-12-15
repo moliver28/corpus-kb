@@ -33,9 +33,17 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import bootstrap
+import engine_paths
+from bootstrap import PYTHON_VERSION
 from engine_paths import PLUGIN_ROOT, state_dir
 
 TAG_PREFIX = "corpus-rag-v"
+# The default install is small (DuckDB only). Heavy extras (late chunking,
+# topics: torch, about 0.5 GB) install on request: ``corpus-rag engine extra topics``.
+BASE_EXTRAS = ("duckdb",)
+OPTIONAL_EXTRAS = ("latechunk", "parse", "topics")
+EXTRAS_FILE = "engine-extras.json"
 MARKER_NAME = ".corpus-rag-engine.json"
 VERSIONS_DIRNAME = "engine-versions"
 NEAREST_TAG_COUNT = 5
@@ -70,7 +78,8 @@ def plugin_version() -> str:
 def plugin_repo_url() -> str:
     """The engine repository to clone. The ``engine_repo`` userConfig wins.
 
-    A private build sets ``engine_repo`` to its own host. Empty means the manifest ``repository``.
+    A private build (for example the Optro marketplace) sets ``engine_repo``
+    to its own host. Empty means the manifest ``repository``.
     """
     override = os.environ.get("CLAUDE_PLUGIN_OPTION_ENGINE_REPO", "").strip()
     if override:
@@ -96,9 +105,79 @@ def run_ensure() -> str:
     from engine_paths import engine_root
 
     root = engine_root()
+    if root is not None and root == PLUGIN_ROOT:
+        return ensure_bundled(root)
     if root is not None and root != install_target():
         return f"ok: using the engine at {root}."
     return run_install()
+
+
+def uv_bin() -> str:
+    """The ``uv`` path. Installs uv in the user's folder when it is missing."""
+    if shutil.which("uv"):
+        return "uv"
+    try:
+        return bootstrap.ensure_uv()
+    except bootstrap.BootstrapError as exc:
+        raise EngineInstallError(str(exc)) from exc
+
+
+def _sync_command() -> list[str]:
+    """``uv sync`` with the bundled extras. The lockfile is never rewritten."""
+    cmd = [uv_bin(), "sync", "--frozen", "--no-dev", "--python", PYTHON_VERSION]
+    for extra in (*BASE_EXTRAS, *requested_extras()):
+        cmd += ["--extra", extra]
+    return cmd
+
+
+def requested_extras() -> list[str]:
+    """The optional extras the user asked for. Empty on a default install."""
+    try:
+        data = json.loads((state_dir() / EXTRAS_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [name for name in OPTIONAL_EXTRAS if name in data] if isinstance(data, list) else []
+
+
+def ensure_extra(name: str) -> str:
+    """Install one optional extra into the bundled engine venv. Idempotent."""
+    if name not in OPTIONAL_EXTRAS:
+        raise EngineInstallError(f"Unknown extra {name}. Choose from: {', '.join(OPTIONAL_EXTRAS)}.")
+    wanted = requested_extras()
+    root = engine_paths.engine_root()
+    if root is None or root != PLUGIN_ROOT:
+        raise EngineInstallError("Extras install only into the engine bundled with the plugin.")
+    if name in wanted:
+        return f"ok: extra {name} is already installed."
+    path = state_dir() / EXTRAS_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps([*wanted, name]), encoding="utf-8")
+    sync = _run(_sync_command(), cwd=root, timeout=SYNC_TIMEOUT)
+    if sync.returncode != 0:
+        path.write_text(json.dumps(wanted), encoding="utf-8")
+        tail = ((sync.stderr or sync.stdout or "").strip())[-400:]
+        raise EngineInstallError(f"uv sync failed for extra {name}: {tail}")
+    return f"ok: extra {name} installed."
+
+
+def ensure_bundled(root: Path) -> str:
+    """Sync the venv of an engine bundled in the plugin folder. No clone.
+
+    The plugin folder carries the engine source, so only the dependency
+    sync remains. ``uv sync --frozen`` never rewrites the lockfile.
+    """
+    # Windows venvs put the CLI in Scripts, not bin.
+    ready = any(
+        (root / ".venv" / folder / name).is_file()
+        for folder, name in (("bin", "corpus-kb"), ("Scripts", "corpus-kb.exe"))
+    )
+    if ready:
+        return f"ok: engine bundled at {root} is ready."
+    sync = _run(_sync_command(), cwd=root, timeout=SYNC_TIMEOUT)
+    if sync.returncode != 0:
+        tail = ((sync.stderr or sync.stdout or "").strip())[-400:]
+        raise EngineInstallError(f"uv sync failed in {root}: {tail}")
+    return f"ok: engine bundled at {root} synced."
 
 
 def install_target() -> Path:
@@ -183,7 +262,7 @@ def available_tags(repo_url: str) -> list[str]:
 
 def _backup_existing(target: Path, old_version: str | None) -> Path:
     """Move the current install into the rollback folder. Nothing is deleted."""
-    now = datetime.datetime.now(datetime.UTC)
+    now = datetime.datetime.now(datetime.timezone.utc)
     base = f"{old_version or 'unknown'}-{now:%Y%m%dT%H%M%S%f}"
     backup = versions_dir() / base
     counter = 0
@@ -202,7 +281,7 @@ def _backup_existing(target: Path, old_version: str | None) -> Path:
 
 
 def _write_marker(target: Path, version: str, tag: str) -> None:
-    now = datetime.datetime.now(datetime.UTC)
+    now = datetime.datetime.now(datetime.timezone.utc)
     payload = {"version": version, "tag": tag, "installed_at": now.isoformat(timespec="seconds")}
     try:
         (target / MARKER_NAME).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
@@ -251,11 +330,7 @@ def run_install(force: bool = False, version: str | None = None) -> str:
     url = plugin_repo_url()
     target = install_target()
 
-    if shutil.which("uv") is None:
-        raise EngineInstallError(
-            "uv is not on PATH. Install uv (https://docs.astral.sh/uv/), "
-            "then run this command again."
-        )
+    uv_bin()
 
     old: str | None = None
     if target.exists():
@@ -292,7 +367,7 @@ def run_install(force: bool = False, version: str | None = None) -> str:
         )
         if clone.returncode != 0:
             _fail_after_clone(f"Could not clone tag {tag}.", clone, target)
-        sync = _run(["uv", "sync", "--frozen", "--no-dev", "--extra", "duckdb"], cwd=target, timeout=SYNC_TIMEOUT)
+        sync = _run([uv_bin(), "sync", "--frozen", "--no-dev", "--python", PYTHON_VERSION, "--extra", "duckdb"], cwd=target, timeout=SYNC_TIMEOUT)
         if sync.returncode != 0:
             _fail_after_clone("uv sync failed.", sync, target)
         _write_marker(target, resolved, tag)

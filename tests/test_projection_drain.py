@@ -6,7 +6,8 @@ Unit pins for ``projections/_drain.dispatch_notification``:
   aggregate's creation event and skips like any foreign event;
 * an unresolvable owner counts as the declared default tenant, so a
   foreign drain never replays it;
-* the default-tenant drain keeps the old behavior: the event replays.
+* the default-tenant drain keeps the old behavior: the event projects,
+  and the cursor advances after dispatch (the decline-cursor rule).
 
 Pure stubs: no DuckDB, no Postgres, no event store.
 """
@@ -107,7 +108,7 @@ async def test_unresolvable_legacy_event_counts_as_the_default_tenant() -> None:
     assert projected == []
 
 
-async def test_default_tenant_drain_replays_an_unresolvable_event() -> None:
+async def test_default_tenant_drain_projects_an_unresolvable_event() -> None:
     checkpoint, projected = await _run(DEFAULT_TENANT_ID, None)
-    assert checkpoint.advanced == [], "nothing advanced: the event projected"
+    assert checkpoint.advanced == [9], "the cursor advances after dispatch"
     assert projected == [str(DEFAULT_TENANT_ID)], "the old single-tenant behavior is kept"

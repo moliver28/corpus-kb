@@ -9,6 +9,9 @@ every role stays 'unknown' until review (QA scenario: unknown speaker labels
 
 from __future__ import annotations
 
+import csv
+from pathlib import Path
+
 from corpus_kb.domain.transcript import TurnSpec
 
 GROUP_SIZE_FLOOR = 4
@@ -32,6 +35,31 @@ def map_roles(turns: list[TurnSpec]) -> str:
         turn.role = "moderator" if turn.speaker == moderator else "participant"
         turn.is_codable = turn.speaker != moderator
     return "auto"
+
+
+def apply_roles_sidecar(turns: list[TurnSpec], source: str | Path) -> bool:
+    """Apply ``<stem>.roles.csv`` (``speaker,role``) next to the source file.
+
+    The one place both ingest paths read it (the ``research ingest-transcript``
+    op and the generic transcript strategy). Runs after ``map_roles`` and wins
+    over it. A moderator turn is not codable. Returns True when a turn changed.
+    """
+    path = Path(source)
+    sidecar = path.with_name(f"{path.stem}.roles.csv")
+    if not sidecar.is_file():
+        return False
+    roles: dict[str, str] = {}
+    with sidecar.open(encoding="utf-8", errors="replace") as handle:
+        for row in csv.reader(handle):
+            if len(row) >= 2 and row[0].strip() and row[1].strip().lower() != "role":
+                roles[row[0].strip()] = row[1].strip()
+    changed = False
+    for turn in turns:
+        if turn.speaker in roles:
+            turn.role = roles[turn.speaker]
+            turn.is_codable = turn.role != "moderator"
+            changed = True
+    return changed
 
 
 def speaker_role_basis(turns: list[TurnSpec]) -> str:

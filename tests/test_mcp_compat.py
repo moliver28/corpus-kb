@@ -37,6 +37,9 @@ async def test_tool_signatures_unchanged() -> None:
             "source",
             "validate",
             "wait",
+            # SYNC-05: scope=<slug> resolves to the document's project
+            # (registers when new) — text ingest joins the project lens.
+            "scope",
         },
         # W3A unification: recursive joined the signature (default True) so
         # the HTTP recursive flag rides the ONE shared directory walk.

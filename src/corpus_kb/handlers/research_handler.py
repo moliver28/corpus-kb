@@ -53,7 +53,7 @@ from corpus_kb.research.dynamic_ingest import (
     scan_path,
 )
 from corpus_kb.research.linking import link_exchanges
-from corpus_kb.research.roles import map_roles
+from corpus_kb.research.roles import apply_roles_sidecar, map_roles
 from corpus_kb.research.transcript_parser import parse_transcript
 from corpus_kb.storage.gateway import SqlGateway
 from corpus_kb.tools.ingest_common import file_ingest_concurrency
@@ -218,6 +218,8 @@ class ResearchHandler:
         if mode != "off":
             validation_report = validate_document(canonical, mode)
         role_mapping = map_roles(parsed.turns)
+        if apply_roles_sidecar(parsed.turns, file_path):
+            role_mapping = "sidecar"
         embed_fn, usage_tally, degraded_calls = self._link_embed_tallied()
         exchanges = link_exchanges(parsed.turns, embed=embed_fn)
 
