@@ -389,6 +389,7 @@ async def ingest_text(
     tenant_id: str = DEFAULT_TENANT_ID,
     source: str = "raw_text",
     validate: str | None = None,
+    scope: str | None = None,
     wait: bool = True,
 ) -> dict[str, Any]:
     """Ingest raw text with optional type hint and source identifier.
@@ -401,6 +402,11 @@ async def ingest_text(
     if not is_accepted_ingest_text_type(source_type):
         raise SourceTypeUnknownError(f"Unknown source type {source_type!r}.")
     config = load_config_or_pass(config)
+    # Scope resolution mirrors ingest_tools.ingest_file: the wire ``scope``
+    # resolves (and registers, when new) to the linked research project.
+    from corpus_kb.tools.scope_tools import resolve_ingest_project_id
+
+    resolved_pid = await resolve_ingest_project_id(pg_pool, str(tenant_id), scope=scope)
     return await maybe_async_run(
         wait,
         lambda: run_pipeline(
@@ -412,5 +418,6 @@ async def ingest_text(
             tenant_id,
             is_file=False,
             validate_mode=validate,
+            project_id=resolved_pid,
         ),
     )
