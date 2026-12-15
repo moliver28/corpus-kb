@@ -1200,7 +1200,18 @@ jobs:
       # 2026-11-22).
       - name: Diff coverage gate (changed lines >= 90 percent)
         if: needs.changes.outputs.ollama_live == 'true'
+        env:
+          # The gate grades the lines the change itself touches, so the
+          # compare anchor is the change's own base branch. Feature PRs
+          # grade against develop, hotfixes against master. A
+          # develop-to-master sync carries the cycle's code and adds
+          # none, so it grades against develop — there its only delta is
+          # the CHANGELOG splice; grading it against master would
+          # re-grade the carried cycle (program doc, Coverage on
+          # changes row).
+          DIFF_COMPARE: ${{ github.event.pull_request.base.ref == 'master' && startsWith(github.head_ref, 'chore/sync-') && 'origin/develop' || format('origin/{0}', github.event.pull_request.base.ref || github.ref_name) }}
         run: poe cover-diff
+
 
       - name: Coverage floor
         if: needs.changes.outputs.ollama_live == 'true'
