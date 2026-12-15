@@ -109,6 +109,7 @@ async def ingest_text(request: Request) -> JSONResponse:
         source=body.get("source", "raw_text"),
         source_type=body.get("source_type", "text"),
         validate_mode=opt_str(body.get("validate")),
+        scope=body.get("scope"),
     )
     handler = get_command_handler()
     result = await handler.handle_ingest_text(cmd)

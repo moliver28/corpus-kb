@@ -93,15 +93,17 @@ class JSONRPCServer:
         self._running = True
 
         if sys.platform == "win32":
-            # Windows uses a TCP socket on localhost (named pipes in
-            # asyncio need platform-specific code). The resolved target
-            # is that TCP port (int); a bare str is the legacy default
-            # construction and keeps port 8011.
+            # Windows listens on a TCP localhost port; the resolved target is
+            # that port (int), derived as --port + 1000 unless the caller set
+            # server.socket_port explicitly. A bare str keeps port 8011.
             port = self._socket_path if isinstance(self._socket_path, int) else 8011
             if await _probe_live(port):
                 raise ConflictError(
-                    f"Another Corpus-KB server is already listening on TCP port {port}. "
-                    "Stop it, or run this server on a different --port."
+                    f"Something is already listening on TCP port {port} — it may not be "
+                    "a Corpus-KB server (this JSON-RPC port derives from --port + 1000 "
+                    "unless server.socket_port is set; unrelated programs commonly hold "
+                    "the derived port). Stop that program, set server.socket_port, or "
+                    "run this server on a different --port."
                 )
             logger.info("Socket server starting on TCP port: %d", port)
             try:

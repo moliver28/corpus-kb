@@ -34,6 +34,7 @@ async def async_ingest_text(
         tenant_id=tenant_id or body.get("tenant_id", DEFAULT_TENANT_ID),
         source=str(body.get("source", "raw_text")),
         validate=opt_str(body.get("validate")),
+        scope=body.get("scope"),
         wait=False,
     )
 

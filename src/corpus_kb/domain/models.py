@@ -51,6 +51,9 @@ class IngestTextCommand(DomainCommand):
     source: str
     source_type: str = "text"
     validate_mode: str | None = None
+    # Wire name is ``scope`` (the surface param); resolves to the linked
+    # research project the same way IngestFileCommand.scope does.
+    scope: str | None = None
 
 
 class IngestDirectoryCommand(DomainCommand):
