@@ -1,0 +1,153 @@
+{
+  "blas": {
+    "accelerate": {
+      "reason": "Accelerate availability is a macOS row.",
+      "status": "skipped"
+    },
+    "provider": {
+      "numpy_version": "2.5.5",
+      "provider": "scipy-openblas",
+      "source": "numpy-config",
+      "version": "0.3.34.237.2"
+    }
+  },
+  "degraded": {
+    "embed_refusal": {
+      "ipv4_band": "b1200_2400",
+      "ipv6_band": "b1200_2400",
+      "note": "A dead daemon on localhost pays the slow loopback wall.",
+      "source": "dead-port-connect"
+    },
+    "ingest_write_only": {
+      "chunks_per_doc": 8,
+      "fixture": "documents+chunks+chunks_vectors, zero vectors",
+      "per_doc_ms_band": "b0_75",
+      "per_statement_ms_band": "b0_20",
+      "source": "gateway-write-statements",
+      "statements_per_doc": 10
+    },
+    "search_lexical_rrf": {
+      "fixture": "duckdb-scratch-5-chunks",
+      "results": 3,
+      "source": "queryhandler-lexical-only",
+      "top_k": 10,
+      "warm_ms_band": "b0_75"
+    }
+  },
+  "fingerprint": {
+    "id": "sha256:95a664dd3138861d"
+  },
+  "hardware": {
+    "cache": {
+      "l1_bytes": 884736,
+      "l2_bytes": 9961472,
+      "l3_bytes": 41943040,
+      "source": "firmware-cim"
+    },
+    "cores": {
+      "cpu_name": "12th Gen Intel(R) Core(TM) i5-12600K",
+      "logical": 16,
+      "physical": 10,
+      "source": "firmware-cim"
+    },
+    "gpu": {
+      "memory_model": "discrete",
+      "models": [
+        "NVIDIA GeForce RTX 3080"
+      ],
+      "source": "nvidia-smi",
+      "vram_bytes": 12884901888
+    },
+    "isa": {
+      "arch": "x86_64",
+      "avx2": true,
+      "avx512_f": false,
+      "avx512_vnni": false,
+      "bmi2": true,
+      "f16c": true,
+      "fma3": true,
+      "neon": false,
+      "os_feature_api": {
+        "avx": true,
+        "avx2": false,
+        "avx512_f": true,
+        "source": "IsProcessorFeaturePresent"
+      },
+      "source": "numpy-cpuid",
+      "sse4_2": true
+    },
+    "memory_model": "discrete",
+    "memory_topology": {
+      "modules": [
+        {
+          "bytes": 17179869184,
+          "locator": "Controller0-DIMM1",
+          "speed_mts": 4800
+        },
+        {
+          "bytes": 17179869184,
+          "locator": "Controller1-DIMM1",
+          "speed_mts": 4800
+        }
+      ],
+      "populated": 2,
+      "source": "firmware-cim"
+    },
+    "ram_bytes": {
+      "bytes": 34087940096,
+      "source": "firmware-cim"
+    }
+  },
+  "loopback": {
+    "first_family": "AF_INET6",
+    "refusal_ipv4_ms_band": "b1200_2400",
+    "refusal_ipv6_ms_band": "b1200_2400",
+    "source": "dead-port-connect"
+  },
+  "os": {
+    "page_size_bytes": 4096,
+    "page_source": "mmap.PAGESIZE",
+    "release": "11",
+    "system": "Windows",
+    "version": "10.0.26300"
+  },
+  "pages": {
+    "huge_pages": {
+      "reason": "Huge pages are a Linux row (macOS closes the lane).",
+      "status": "skipped"
+    },
+    "large_pages": {
+      "source": "whoami-priv",
+      "state": "absent"
+    }
+  },
+  "schema_version": 1,
+  "trials": {
+    "blas_thread_sweep": {
+      "matrix": "512x512 float32 sgemm",
+      "source": "subprocess-sweep",
+      "threads": [
+        1,
+        2,
+        4,
+        6,
+        8,
+        12,
+        16
+      ]
+    },
+    "dram_bandwidth": {
+      "buffer_bytes": 268435456,
+      "gbps_band": "b24_70",
+      "passes": 5,
+      "source": "numpy-copy-pass"
+    },
+    "query_bind": {
+      "duckdb_sql": "SELECT with 0, 1 and 16 bound values; one 2560-float list; one text literal",
+      "list_2560_ms_band": "b500_900",
+      "per_value_ms_band": "b0_20",
+      "source": "duckdb-in-memory",
+      "text_vector_2560_ms_band": "b0_20"
+    }
+  }
+}
