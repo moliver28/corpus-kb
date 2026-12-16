@@ -48,7 +48,7 @@ from tests.mock_pg import transaction_cm
 def _reset_rerank_gate() -> None:
     """The gate is process-lifetime; reset it so one not-found test does
     not silently short-circuit every later reranker test."""
-    rerank_gate._reset()
+    rerank_gate._MISSING.clear()
 
 
 pytestmark = [pytest.mark.ollama]

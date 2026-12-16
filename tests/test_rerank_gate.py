@@ -16,7 +16,7 @@ from corpus_kb.rag.reranker import OllamaReranker
 
 @pytest.fixture(autouse=True)
 def _gate_reset() -> None:
-    rerank_gate._reset()
+    rerank_gate._MISSING.clear()
 
 
 def test_gate_marks_and_skips() -> None:

@@ -38,8 +38,3 @@ def mark_missing(base_url: str, model: str) -> None:
             base_url,
         )
     _MISSING.add((base_url, model))
-
-
-def _reset() -> None:
-    """Test hook: clear the memo table."""
-    _MISSING.clear()
