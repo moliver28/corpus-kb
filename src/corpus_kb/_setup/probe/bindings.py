@@ -1,0 +1,134 @@
+"""The kernel-bindings resolver and its evidence payload (design D2/D5).
+
+Split out of ``writers.py`` (latency pass Wave 0c): the writers module
+sat at the 250-line ceiling and the degraded boot rows needed its edge
+ladders. Nothing here writes files; the canonical payload assembly and
+the pure resolver live together so the resolver stays one seam.
+
+``kernel_bindings.json`` is corpus_kb-internal evidence (D5): per family
+it records the candidates, their banded medians, the margin rule and the
+deciding rule. Nothing in the shipped runtime reads it yet (Wave 0
+writers only); ``kernel_registry`` in Wave 5 will.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from corpus_kb._setup.probe.writers import (
+    FINE_MS_EDGES,
+    MS_BAND_EDGES,
+    PROBE_SCHEMA_VERSION,
+    is_skip,
+)
+
+#: Kernel families with no trial candidates yet (Waves 1/1c/3/4/5 land
+#: them); the bound ones: vector_write_route, blas_threads, storage_engine.
+DEFAULT_FAMILIES: tuple[str, ...] = (
+    "vector_scan",
+    "arena_derivation",
+    "solve",
+    "approximate_index",
+    "model_runtime",
+)
+
+
+def resolve_bindings(measured: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """D2 pure resolver: bindings as a function of the measured table.
+
+    Deterministic rules (D3/D4): a candidate replaces the default only
+    past the documented margin; ties fall back to the smaller value.
+    The trial rows enter as bands, so noise cannot flip a decision
+    unless the physics move across a band edge.
+    """
+    bindings: dict[str, dict[str, Any]] = {}
+
+    # vector_write_route: bound-list vs text-literal cost (§12.3). The
+    # engine default is the text literal; a list bind replaces it only
+    # when two bands faster (about 3x or better).
+    bind_row = measured["trials"]["query_bind"]
+    default_route = "text_literal"
+    if is_skip(bind_row):
+        bindings["vector_write_route"] = {
+            "chosen": default_route,
+            "decided_by": "default",
+            "reason": "The bind trial did not run; the engine default stands.",
+        }
+    else:
+        list_band = bind_row["list_2560_ms_band"]
+        text_band = bind_row["text_vector_2560_ms_band"]
+        # Positive when the text literal is the slower route.
+        margin = _band_margin(text_band, list_band, FINE_MS_EDGES)
+        chosen = "bound_list" if margin >= 2 else default_route
+        bindings["vector_write_route"] = {
+            "chosen": chosen,
+            "decided_by": "measured",
+            "margin_bands": margin,
+            "rule": "The route wins only two bands faster than the default text literal.",
+        }
+
+    # blas_threads: deferred. The Wave 0 sweep measures the plateau, but
+    # plateau thread counts sit inside the 2x margin of each other
+    # (D3), and a winner flipped between runs on the dev box (D4) — so
+    # the binding waits for the Wave 5 golden-tensor trial.
+    bindings["blas_threads"] = {
+        "chosen": "default",
+        "decided_by": "deferred",
+        "reason": (
+            "The sweep rates sit inside the decision margin between"
+            " plateau counts; the Wave 5 trial decides the binding."
+        ),
+    }
+
+    # storage_engine: written from the measured cores and RAM (§4.2), so
+    # the values do not drift with library defaults.
+    cores_row = measured["hardware"]["cores"]
+    ram_row = measured["hardware"]["ram_bytes"]
+    physical = 0
+    if isinstance(cores_row, dict) and cores_row.get("status") != "skipped":
+        physical = int(cores_row.get("physical") or 0)
+    ram_bytes = 0
+    if isinstance(ram_row, dict) and ram_row.get("status") != "skipped":
+        ram_bytes = int(ram_row.get("bytes") or 0)
+    threads = max(1, physical or 1)
+    limit_gb = int(ram_bytes * 6 // 10_000_000_000)  # 0.6 of RAM, floored GB
+    bindings["storage_engine"] = {
+        "chosen": {"threads": threads, "memory_limit_gb": limit_gb},
+        "decided_by": "derived",
+        "rule": "Threads from measured physical cores; memory limit from 0.6 of RAM.",
+    }
+
+    for family in DEFAULT_FAMILIES:
+        bindings[family] = {
+            "chosen": "default",
+            "decided_by": "default",
+            "reason": "No candidates in this schema version; later waves land them.",
+        }
+    return bindings
+
+
+def band_index(band: str, edges: tuple[float, ...]) -> int:
+    """Position of a band name in its ladder; -1 when unknown."""
+    low = 0.0
+    for index, edge in enumerate(edges):
+        if band == f"b{low:g}_{edge:g}":
+            return index
+        low = edge
+    return len(edges) if band == f"b{edges[-1]:g}_inf" else -1
+
+
+def _band_margin(a: str, b: str, edges: tuple[float, ...] = MS_BAND_EDGES) -> int:
+    """How many bands ``a`` sits above ``b`` (negative when below)."""
+    ia, ib = band_index(a, edges), band_index(b, edges)
+    if ia < 0 or ib < 0:
+        return 0
+    return ia - ib
+
+
+def bindings_payload(fingerprint: str, bindings: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Assemble the kernel_bindings.json payload (D5/D8)."""
+    return {
+        "schema_version": PROBE_SCHEMA_VERSION,
+        "fingerprint_id": fingerprint,
+        "bindings": bindings,
+    }

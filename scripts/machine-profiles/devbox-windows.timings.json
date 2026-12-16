@@ -1,18 +1,42 @@
 {
   "degraded": {
+    "boot_to_first_use": {
+      "degraded_boot_to_first_use_ms_band": "b1600_2600",
+      "embedder_host": "dead-loopback-port",
+      "poll": "GET /api/ingest/status",
+      "runs": 3,
+      "source": "subprocess-degraded-boot"
+    },
     "embed_refusal": {
       "ipv4_band": "b1200_2400",
       "ipv6_band": "b1200_2400",
       "note": "A dead daemon on localhost pays the slow loopback wall.",
       "source": "dead-port-connect"
     },
+    "idle_engine": {
+      "idle_cpu_pct_band": {
+        "reason": "The machine timing is too noisy for a stable band.",
+        "status": "skipped"
+      },
+      "idle_rss_mb_band": "b128_256",
+      "samples": 6,
+      "source": "psutil-idle-window",
+      "window_s": 60.0
+    },
     "ingest_write_only": {
-      "reason": "duckdb is not installed; the degraded rows need it.",
-      "status": "skipped"
+      "chunks_per_doc": 8,
+      "fixture": "documents+chunks+chunks_vectors, zero vectors",
+      "per_doc_ms_band": "b75_150",
+      "per_statement_ms_band": "b0_20",
+      "source": "gateway-write-statements",
+      "statements_per_doc": 10
     },
     "search_lexical_rrf": {
-      "reason": "duckdb is not installed; the degraded rows need it.",
-      "status": "skipped"
+      "fixture": "duckdb-scratch-5-chunks",
+      "results": 3,
+      "source": "queryhandler-lexical-only",
+      "top_k": 10,
+      "warm_ms_band": "b0_75"
     }
   },
   "loopback_refusals": {
@@ -24,13 +48,13 @@
   "trials": {
     "blas_thread_sweep": {
       "gflops": [
-        113.7,
-        202.6,
-        357.1,
-        387.5,
-        243.9,
-        262.4,
-        236.4
+        119.2,
+        193.2,
+        320.1,
+        230.7,
+        326.8,
+        268.2,
+        257.5
       ],
       "matrix": "512x512 float32 sgemm",
       "source": "subprocess-sweep",
@@ -51,8 +75,11 @@
       "source": "numpy-copy-pass"
     },
     "query_bind": {
-      "reason": "duckdb is not installed; the bind trial needs it.",
-      "status": "skipped"
+      "duckdb_sql": "SELECT with 0, 1 and 16 bound values; one 2560-float list; one text literal",
+      "list_2560_ms_band": "b1350_2000",
+      "per_value_ms_band": "b0_20",
+      "source": "duckdb-in-memory",
+      "text_vector_2560_ms_band": "b0_20"
     }
   }
 }
