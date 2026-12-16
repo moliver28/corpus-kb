@@ -1,7 +1,8 @@
 """The install probe: assemble every row, write the two output files.
 
-``run_probe`` collects the layered rows of design §4 plus the §14
-additions and the degraded rows of the latency plan, then writes
+``run_probe`` collects the plan's Wave 0 row set: the design §4 layered
+rows and the §14 additions, minus the deferred Model-runtime and Disk
+rows, plus the degraded rows of the latency plan. It then writes
 ``machine.json`` and ``kernel_bindings.json`` canonically. Every row
 degrades to an honest skip record when its source is absent; the probe
 never fails because a machine lacks a sensor.

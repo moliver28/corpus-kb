@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from corpus_kb._setup.probe.writers import MS_BAND_EDGES, quantize_band, skip
+from corpus_kb._setup.probe.writers import MS_BAND_EDGES, skip, stable_band
 
 #: How long a refusal probe may wait before the port is judged filtered.
 _REFUSAL_TIMEOUT_S = 5.0
@@ -127,23 +127,27 @@ def loopback_row() -> dict[str, Any]:
                 break
     except socket.gaierror:
         family = None
-    ipv4_ms = _refusal_ms("127.0.0.1", socket.AF_INET)
-    ipv6_ms = _refusal_ms("::1", socket.AF_INET6)
+    ipv4_ms = _refusal_samples_ms("127.0.0.1", socket.AF_INET)
+    ipv6_ms = _refusal_samples_ms("::1", socket.AF_INET6)
     row: dict[str, Any] = {
         "first_family": family,
         "source": "dead-port-connect",
     }
     row["refusal_ipv4_ms_band"] = (
-        quantize_band(ipv4_ms) if ipv4_ms is not None else skip("The IPv4 refusal timed out.")
+        stable_band(ipv4_ms, MS_BAND_EDGES)
+        if ipv4_ms is not None
+        else skip("The IPv4 refusal timed out.")
     )
     row["refusal_ipv6_ms_band"] = (
-        quantize_band(ipv6_ms) if ipv6_ms is not None else skip("The IPv6 refusal timed out.")
+        stable_band(ipv6_ms, MS_BAND_EDGES)
+        if ipv6_ms is not None
+        else skip("The IPv6 refusal timed out.")
     )
     return row
 
 
-def _refusal_ms(host: str, family: int) -> float | None:
-    """Median connect-refusal time over three attempts on a dead port.
+def _refusal_samples_ms(host: str, family: int) -> list[float] | None:
+    """Sorted connect-refusal times over three attempts on a dead port.
 
     The port is a constant, never a just-closed listener: a freshly
     closed port sometimes answers an instant RST on Windows, which
@@ -156,7 +160,7 @@ def _refusal_ms(host: str, family: int) -> float | None:
             return None  # A live listener answered; the wall is not there.
         times.append(one)
     times.sort()
-    return times[1]
+    return times
 
 
 def _one_refusal_ms(host: str, family: int) -> float | None:

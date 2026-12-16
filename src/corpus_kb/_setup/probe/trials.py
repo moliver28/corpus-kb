@@ -18,8 +18,8 @@ from uuid import UUID
 from corpus_kb._setup.probe.writers import (
     DEGRADED_MS_EDGES,
     FINE_MS_EDGES,
-    quantize_band,
     skip,
+    stable_band,
 )
 
 #: Fixed fixture identity (D1): deterministic ids, no randomness.
@@ -59,31 +59,31 @@ def bind_trial() -> dict[str, Any]:
     vector = [float(i % 7) / 7.0 for i in range(2560)]
     text = "[" + ", ".join(f"{v:.6f}" for v in vector) + "]"
 
-    no_param = _median_ms(lambda: con.execute("SELECT 1"))
+    no_param = _timed_ms(lambda: con.execute("SELECT 1"))
     sql16 = "SELECT " + ", ".join(["?"] * 16)
-    sixteen = _median_ms(lambda: con.execute(sql16, [1] * 16))
-    per_value = (sixteen - no_param) / 16.0
-    list_ms = _median_ms(lambda: con.execute("SELECT ?", [vector]), repeats=5)
-    text_ms = _median_ms(lambda: con.execute("SELECT ?", [text]), repeats=5)
+    sixteen = _timed_ms(lambda: con.execute(sql16, [1] * 16))
+    per_value = [(s - n) / 16.0 for s, n in zip(sixteen, no_param, strict=True)]
+    list_ms = _timed_ms(lambda: con.execute("SELECT ?", [vector]), repeats=5)
+    text_ms = _timed_ms(lambda: con.execute("SELECT ?", [text]), repeats=5)
     con.close()
     return {
-        "per_value_ms_band": quantize_band(per_value, FINE_MS_EDGES),
-        "list_2560_ms_band": quantize_band(list_ms, FINE_MS_EDGES),
-        "text_vector_2560_ms_band": quantize_band(text_ms, FINE_MS_EDGES),
+        "per_value_ms_band": stable_band(per_value, FINE_MS_EDGES),
+        "list_2560_ms_band": stable_band(list_ms, FINE_MS_EDGES),
+        "text_vector_2560_ms_band": stable_band(text_ms, FINE_MS_EDGES),
         "duckdb_sql": "SELECT with 0, 1 and 16 bound values; one 2560-float list; one text literal",
         "source": "duckdb-in-memory",
     }
 
 
-def _median_ms(call: Any, repeats: int = 15) -> float:
-    """Median wall time of ``repeats`` calls, in milliseconds."""
+def _timed_ms(call: Any, repeats: int = 15) -> list[float]:
+    """Sorted wall times of ``repeats`` calls, in milliseconds."""
     times = []
     for _ in range(repeats):
         started = time.perf_counter()
         call()
         times.append((time.perf_counter() - started) * 1000.0)
     times.sort()
-    return times[len(times) // 2]
+    return times
 
 
 def degraded_rows(out_dir: Path) -> dict[str, Any]:
@@ -177,9 +177,8 @@ async def _timed_search_row(gateway: Any) -> dict[str, Any]:
         envelope = await handler.handle_search_with_meta(query)
         times.append((time.perf_counter() - started) * 1000.0)
     times.sort()
-    median = times[len(times) // 2]
     return {
-        "warm_ms_band": quantize_band(median, DEGRADED_MS_EDGES),
+        "warm_ms_band": stable_band(times, DEGRADED_MS_EDGES),
         "top_k": 10,
         "results": len(envelope.results),
         "fixture": "duckdb-scratch-5-chunks",
@@ -203,11 +202,10 @@ async def _timed_ingest_row(gateway: Any) -> dict[str, Any]:
         statements = await _ingest_pass(gateway, pass_index, texts, zero)
         times.append((time.perf_counter() - started) * 1000.0)
     times.sort()
-    per_doc = times[len(times) // 2]
-    per_statement_ms = per_doc / statements
+    per_statement = [t / statements for t in times]
     return {
-        "per_doc_ms_band": quantize_band(per_doc, DEGRADED_MS_EDGES),
-        "per_statement_ms_band": quantize_band(per_statement_ms, FINE_MS_EDGES),
+        "per_doc_ms_band": stable_band(times, DEGRADED_MS_EDGES),
+        "per_statement_ms_band": stable_band(per_statement, FINE_MS_EDGES),
         "statements_per_doc": statements,
         "chunks_per_doc": INGEST_CHUNKS,
         "fixture": "documents+chunks+chunks_vectors, zero vectors",

@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from corpus_kb._setup.probe.writers import BW_LADDER, quantize_band, skip
+from corpus_kb._setup.probe.writers import BW_LADDER, skip, stable_band
 
 #: Trial shape (D1 fixed inputs): one seeded matrix pair, three passes.
 _SWEEP_SCRIPT = """
@@ -97,9 +97,9 @@ def dram_bandwidth_trial() -> dict[str, Any]:
         b[:] = a
         times.append(time.perf_counter() - t0)
     times.sort()
-    gbps = (2 * a.nbytes / times[len(times) // 2]) / 1e9
+    gbps_samples = sorted((2 * a.nbytes / t) / 1e9 for t in times)
     return {
-        "gbps_band": quantize_band(gbps, BW_LADDER),
+        "gbps_band": stable_band(gbps_samples, BW_LADDER),
         "buffer_bytes": int(a.nbytes),
         "passes": 5,
         "source": "numpy-copy-pass",

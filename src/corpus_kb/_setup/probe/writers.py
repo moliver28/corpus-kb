@@ -4,11 +4,10 @@ Two files, one per design §4: ``machine.json`` (what the probe measured)
 and ``kernel_bindings.json`` (what won). Both are written canonically:
 sorted keys, fixed indent, ``schema_version`` first-class.
 
-Byte-identity is by design, not post-hoc: raw wall-clock timings never
-enter either file. Timings enter as coarse bands (``quantize_band``),
-whose edges sit orders of magnitude above run-to-run jitter, so two runs
-on the same machine produce identical bytes. ``machine.json`` carries no
-raw timing at all — only bands and discrete machine facts.
+Byte-identity is by design: raw wall-clock timings never enter either
+file. Timings enter as noise-gated coarse bands (``quantize_band``,
+``stable_band``). A noisy machine skips the band, so two runs agree byte
+for byte. ``machine.json`` holds no raw timing — bands and facts only.
 
 ``kernel_bindings.json`` is corpus_kb-internal evidence (D5): per family
 it records the candidates, their banded medians, the margin rule and the
@@ -25,9 +24,8 @@ from typing import Any
 
 PROBE_SCHEMA_VERSION = 1
 
-#: Millisecond bands for OS-wall timings (refusal walls, list binds).
-#: Edges are 2-3x apart; the measured walls sit orders of magnitude from
-#: the edges, so run-to-run jitter never crosses one.
+#: Millisecond bands for OS-wall timings (refusal walls, list binds);
+#: wide edges hold most walls; ``stable_band`` noise-gates the rest.
 MS_BAND_EDGES: tuple[float, ...] = (50.0, 150.0, 300.0, 600.0, 1200.0, 2400.0, 4800.0, 9600.0)
 
 #: Fine millisecond bands for SQL-physics timings (bind costs). Edges
@@ -64,8 +62,7 @@ MACHINE_FILE = "machine.json"
 BINDINGS_FILE = "kernel_bindings.json"
 
 #: Kernel families with no trial candidates yet (Waves 1/1c/3/4/5 land
-#: them); the bound families this version ships are vector_write_route,
-#: blas_threads (deferred) and storage_engine.
+#: them); the bound ones: vector_write_route, blas_threads, storage_engine.
 DEFAULT_FAMILIES: tuple[str, ...] = (
     "vector_scan",
     "arena_derivation",
@@ -93,6 +90,15 @@ def quantize_band(value_ms: float, edges: tuple[float, ...] = MS_BAND_EDGES) -> 
             return f"b{low:g}_{edge:g}"
         low = edge
     return f"b{low:g}_inf"
+
+
+def stable_band(samples_ms: list[float], edges: tuple[float, ...]) -> str | dict[str, str]:
+    """Band the median only when the samples are tight (p75/p25 at most 1.5)."""
+    s = sorted(samples_ms)
+    low, high = s[int(len(s) * 0.25)], s[min(len(s) - 1, int(len(s) * 0.75))]
+    if low <= 0.0 < high or (low > 0.0 and high / low > 1.5):
+        return skip("The machine timing is too noisy for a stable band.")
+    return quantize_band(s[len(s) // 2], edges)
 
 
 def canonical_bytes(payload: dict[str, Any]) -> bytes:

@@ -20,8 +20,10 @@ from corpus_kb._setup.probe.collect import ProbeResult, run_probe
 from corpus_kb._setup.probe.writers import (
     BINDINGS_FILE,
     MACHINE_FILE,
+    MS_BAND_EDGES,
     resolve_bindings,
     skip,
+    stable_band,
 )
 
 #: Full key paths the schema test requires. Skip records count as
@@ -215,3 +217,28 @@ def test_skip_helper_shape() -> None:
         )["vector_write_route"]["decided_by"]
         == "default"
     )
+
+
+def test_stable_band_tight_samples_record_band() -> None:
+    """Tight samples band their median; the p75/p25 spread stays under 1.5."""
+    tight = [10.0, 10.4, 10.1, 10.3, 10.2]
+    assert stable_band(tight, MS_BAND_EDGES) == "b0_50"
+
+
+def test_stable_band_noisy_samples_record_skip() -> None:
+    """Noisy samples (p75/p25 about 2x) record a skip, never a band."""
+    noisy = [41.0, 88.0, 42.0, 95.0, 40.0]
+    row = stable_band(noisy, MS_BAND_EDGES)
+    assert isinstance(row, dict)
+    assert row["status"] == "skipped"
+    assert "too noisy" in row["reason"]
+
+
+def test_stable_band_boundary_ratio_records_band() -> None:
+    """A p75/p25 ratio of exactly 1.5 records the band, not a skip.
+
+    The gate compares with "more than", so the boundary side is chosen
+    toward recording: p25 = 40.0 and p75 = 60.0 give 60/40 = 1.5.
+    """
+    edge = [40.0, 40.0, 52.0, 60.0, 60.0]
+    assert stable_band(edge, MS_BAND_EDGES) == "b50_150"
