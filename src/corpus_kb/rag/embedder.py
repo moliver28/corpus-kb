@@ -5,7 +5,7 @@ PgmlEmbedder: PostgresML embeddings (re-exported from ``embedder_pgml.py``).
 FakeEmbedder: deterministic embedder for CI / degraded mode.
 
 On connection failure all embedders log a warning and return zero-vectors
-so callers can continue operating in degraded mode.
+so callers continue operating in degraded mode.
 """
 
 from __future__ import annotations
@@ -14,11 +14,7 @@ import hashlib
 import logging
 import time
 from collections import OrderedDict
-from typing import Any, Protocol, cast, runtime_checkable
-
-import httpx
-from ollama import Client, ResponseError
-from ollama._types import EmbedResponse
+from typing import TYPE_CHECKING, Any, Protocol, cast, runtime_checkable
 
 from corpus_kb.dimensions import EMBEDDING_DIMENSIONS
 
@@ -36,6 +32,9 @@ from .embedder_pgml import _int_or_default
 from .embedder_pgml import _str_or_default as _str_or_default
 from .embedder_usage import EmbedUsage, summarize_usage
 from .model_profiles import native_dimensions
+
+if TYPE_CHECKING:
+    from ollama._types import EmbedResponse
 
 logger = logging.getLogger(__name__)
 
@@ -129,15 +128,15 @@ class OllamaEmbedder:
         )
         self.dimensions = _int_or_default(embedding, "dimensions", DEFAULT_EMBEDDING_DIMENSIONS)
         # Config-v2 gates: ``query_instruction`` toggles the query-side
-        # prefix at instruct(); ``mrl_trained`` (with a configured width
-        # BELOW the model's native width) arms the Ollama dimensions
-        # passthrough.
+        # prefix; ``mrl_trained`` (width BELOW native) arms the passthrough.
         self.query_instruction = bool(embedding.get("query_instruction", True))
         self.mrl_trained = bool(embedding.get("mrl_trained", False))
 
-        # Issue #468: explicit all-four httpx timeout. The read bound is a
-        # per-chunk inactivity cap, not a total request cap, so the wall-
-        # clock deadline in embed_batch bounds the whole call too.
+        # Issue #468: explicit all-four httpx timeout. Loaded on first use
+        # (Wave 0c): only a real embedder build pays the import cost.
+        import httpx
+        from ollama import Client
+
         self._client = Client(
             host=self.base_url,
             timeout=httpx.Timeout(
@@ -148,10 +147,8 @@ class OllamaEmbedder:
             ),
         )
         self._cache: OrderedDict[str, list[float]] = OrderedDict()
-        # Per-call usage accounting (issue #198): ``last_usage`` is the
-        # snapshot of the most recent embed_batch call; ``_api_prompt_tokens``
-        # carries the response's prompt token count of the last API call
-        # (None when the API was not called or reported nothing).
+        # Per-call usage accounting (issue #198): the snapshot of the most
+        # recent embed_batch call; the API token count (None = no API call).
         self.last_usage: EmbedUsage | None = None
         self._api_prompt_tokens: int | None = None
         # Issue #468 honesty note: set on degrade; None after a clean call.
@@ -302,9 +299,12 @@ class OllamaEmbedder:
                 )
 
     def _embed_batch(self, texts: list[str], previous_note: str | None) -> list[list[float]]:
-        # The snapshot reader reads this after the call; reset first so a
-        # failed call can never leak the previous batch's count.
+        # Reset first: a failed call must never leak the previous batch's count.
         self._api_prompt_tokens = None
+        # Loaded on first use (Wave 0c); the typed failures below need both.
+        import httpx
+        from ollama import ResponseError
+
         try:
             request_dimensions = self._request_dimensions()
             if request_dimensions is not None:

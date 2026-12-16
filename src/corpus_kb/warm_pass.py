@@ -53,6 +53,11 @@ WARM_DEGRADED_INTERVAL_SECONDS = 300.0
 # Monotonic timestamp of the last degraded-serve fire; None never fired.
 _last_degraded_fire: float | None = None
 
+# Monotonic timestamp of the proved model lane; None means the server
+# still serves degraded (Wave 0c readiness flip). One warm mechanism
+# writes it: the recovery cycle, after tier 2 pings the model.
+_model_lane_ready_since: float | None = None
+
 
 @dataclass
 class WarmPassReport:
@@ -163,6 +168,31 @@ def start_warm_pass(cfg: dict[str, Any]) -> asyncio.Task[WarmPassReport] | None:
     except RuntimeError:
         return None
     return loop.create_task(run_warm_pass(cfg), name=TASK_NAME)
+
+
+def mark_model_lane_ready() -> float | None:
+    """Record the readiness flip: the warm pass proved the model answers.
+
+    The recovery cycle calls this after tier 2 ping-embeds the configured
+    model. Idempotent: the first proof wins, so the recorded flip time
+    never moves backwards. Returns the recorded timestamp.
+    """
+    global _model_lane_ready_since
+    if _model_lane_ready_since is None:
+        _model_lane_ready_since = time.monotonic()
+        logger.info("The model lane is warm; the server serves full mode.")
+    return _model_lane_ready_since
+
+
+def model_lane_ready_since() -> float | None:
+    """The monotonic time the model lane proved ready; None = degraded."""
+    return _model_lane_ready_since
+
+
+def reset_model_lane_ready() -> None:
+    """Clear the readiness record (the tests' seam; never called at boot)."""
+    global _model_lane_ready_since
+    _model_lane_ready_since = None
 
 
 def warm_on_degraded() -> bool:

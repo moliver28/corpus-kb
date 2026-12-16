@@ -25,6 +25,8 @@ from corpus_kb.warm_pass import WarmPassReport
 
 async def test_cycle_drains_once_when_ready() -> None:
     """A ready warm pass fires exactly one drain with the bound store."""
+    from corpus_kb.warm_pass import model_lane_ready_since, reset_model_lane_ready
+
     drains: list[tuple[Any, Any]] = []
 
     async def _warm(cfg: dict[str, Any]) -> WarmPassReport:
@@ -38,13 +40,41 @@ async def test_cycle_drains_once_when_ready() -> None:
     monkeypatch.setattr(recovery, "run_warm_pass", _warm)
     monkeypatch.setattr("corpus_kb.tools.ingest_reembed.reembed_degraded", _drain)
     try:
+        reset_model_lane_ready()
         store = object()
         report = await run_recovery_cycle({"embedding": {"model": "m"}}, store)
         assert report.tier2_ran is True
         assert len(drains) == 1, "the backlog drains once per cycle"
         assert drains[0][0] is store, "the drain gets the bound store"
+        # The Wave 0c readiness flip: a proved model flips the server to
+        # full mode, and the recorded time never moves backwards.
+        first = model_lane_ready_since()
+        assert first is not None
+        await run_recovery_cycle({"embedding": {"model": "m"}}, store)
+        assert model_lane_ready_since() == first, "the flip time is idempotent"
     finally:
         monkeypatch.undo()
+        reset_model_lane_ready()
+
+
+async def test_cycle_degraded_pass_never_flips_readiness() -> None:
+    """A pass that cannot prove the model leaves readiness at degraded."""
+    from corpus_kb.warm_pass import model_lane_ready_since, reset_model_lane_ready
+
+    async def _warm(cfg: dict[str, Any]) -> WarmPassReport:
+        return WarmPassReport(tier2_ran=False)
+
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setattr(recovery, "run_warm_pass", _warm)
+    monkeypatch.setattr(recovery, "arm_probe", lambda: True)
+    try:
+        reset_model_lane_ready()
+        report = await run_recovery_cycle({"embedding": {"model": "m"}}, None)
+        assert report.tier2_ran is False
+        assert model_lane_ready_since() is None, "degraded stays degraded"
+    finally:
+        monkeypatch.undo()
+        reset_model_lane_ready()
 
 
 async def test_cycle_arms_probe_when_not_ready() -> None:

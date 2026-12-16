@@ -41,7 +41,6 @@ from corpus_kb.ask.extractive import (
 )
 from corpus_kb.ask.steps import SearchHandler, abstain, retrieve_evidence, verify_with_span
 from corpus_kb.ask.stream_pieces import capped_sources, extractive_final, llm_stream_piece
-from corpus_kb.research.notebook import _SENTENCE_SPLIT_RE, cite_sentences
 
 
 @dataclass(frozen=True)
@@ -90,6 +89,10 @@ class GroundedEmitter:
         return " ".join(str(sentence["text"]) for sentence in self.sentences)
 
     def _drain(self, flush: bool) -> str:
+        # Loaded on first use: the notebook chain costs about 300 ms of
+        # import time and only a real stream needs it (Wave 0c boot path).
+        from corpus_kb.research.notebook import _SENTENCE_SPLIT_RE, cite_sentences
+
         parts = _SENTENCE_SPLIT_RE.split(self._buffer)
         if len(parts) > 1:
             complete, self._buffer = parts[:-1], parts[-1]

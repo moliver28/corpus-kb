@@ -4,21 +4,19 @@ IdentityReranker (legacy ``search.reranker: none`` selector): pass-through —
 results are already fused by the in-process RRF port (``handlers/query_fusion.rrf_fuse``).
 PgmlReranker (legacy ``search.reranker: pgml`` selector): cross-encoder
 reranking via ``pgml.rank()`` inside PostgreSQL.
-OllamaReranker (``reranking.enabled: true``, the canonical gate; the
-``search.reranker`` selector stays accepted as a legacy alias): scores
+OllamaReranker (``reranking.enabled: true``, the canonical gate): scores
 (query, chunk) pairs with the qwen3 judgment contract — that model family
 has NO rerank endpoint and NO float score output; it answers a yes/no
 relevance judgment.
 
 W3 live verification against Ollama 0.31.1 (2026-10-15, qwen3:4b): the
-token-logprob transport works (``logprobs`` bool and ``top_logprobs`` int
-go as top-level fields; a numeric ``logprobs`` 400s), but grading is
-unusable — qwen3 4B reasons before any verdict, so the judgment position
-carries no yes/no mass, and echoed instruction words poison a max-mass
-scan. The live mode is ``generative-binary``: one bounded generate per
-pair with ``think`` disabled, the verdict parsed from the response text,
-{yes: 1.0, no: 0.0}, neutral 0.5 when no unambiguous verdict appears.
-True grading returns when Ollama ships a rerank endpoint or stable logprobs.
+token-logprob transport works, but grading is unusable — qwen3 4B reasons
+before any verdict, so the judgment position carries no yes/no mass, and
+echoed instruction words poison a max-mass scan. The live mode is
+``generative-binary``: one bounded generate per pair with ``think``
+disabled, the verdict parsed from the response text, {yes: 1.0, no: 0.0},
+neutral 0.5 when no unambiguous verdict appears. True grading returns
+when Ollama ships a rerank endpoint or stable logprobs.
 FakeReranker: deterministic reranker for CI / degraded mode, mirroring
 FakeEmbedder in corpus_kb/rag/embedder.py.
 LlamaCppReranker (``reranking.backend: llamacpp``): true cross-encoder
@@ -29,11 +27,11 @@ Ollama 0.31.1 cannot serve reranker GGUFs in any mode.
 On any pgml failure PgmlReranker logs a warning and returns the input
 unchanged so callers can continue operating in degraded mode — reranking
 must never break search. On any failure (connection, timeout, model not
-pulled) OllamaReranker returns None (``not_evaluable``, not raised, not
-zeros) so callers fall open to the pre-rerank RRF order — reranking is a
-strict quality add-on, never a hard dependency of search. A pair whose
-response text yields no unambiguous yes/no verdict scores a neutral 0.5
-and is counted in ``last_not_evaluable`` for honesty reporting.
+pulled) OllamaReranker returns None so callers fall open to the
+pre-rerank RRF order — reranking is a strict quality add-on, never a
+hard dependency of search. A pair whose response text yields no
+unambiguous yes/no verdict scores a neutral 0.5 and is counted in
+``last_not_evaluable`` for honesty reporting.
 """
 
 from __future__ import annotations
@@ -43,9 +41,6 @@ import logging
 import re
 from collections import OrderedDict
 from typing import TYPE_CHECKING, Protocol, cast, runtime_checkable
-
-import httpx
-from ollama import Client, ResponseError
 
 if TYPE_CHECKING:
     import asyncpg
@@ -152,9 +147,8 @@ class PgmlReranker:
             logger.warning("pgml.rank() failed: %s; returning unreranked results.", exc)
             return results
 
-        # pgml.rank emits one row per document in RANK order (best first),
-        # keyed by corpus_id = the document's index in the input array.
-        # Map scores back by corpus_id — never by row position.
+        # pgml.rank emits one row per document in RANK order, keyed by
+        # corpus_id = the document's input index; map back by corpus_id.
         scores: list[float | None] = [None] * len(results)
         for row in rows:
             idx = int(row["corpus_id"])
@@ -180,19 +174,19 @@ class OllamaReranker:
     answers a yes/no relevance judgment. Each pair costs one short
     generate call with ``think`` disabled and a bounded ``num_predict``;
     the verdict is parsed from the response text and scored binary
-    (yes = 1.0, no = 0.0). A response with no unambiguous verdict (both
-    words present — e.g. the echoed instruction "yes or no" — or neither)
-    is ``not_evaluable`` and scores a neutral 0.5.
+    (yes = 1.0, no = 0.0). No unambiguous verdict is ``not_evaluable``
+    and scores a neutral 0.5.
 
     ``score`` returns None (``not_evaluable``) when the backend is
-    unavailable — connection refused, timed out, or the model is not
-    pulled. The shipped tag is NOT on the Ollama registry (no official
-    tag exists), so the not-found warning names the fix: a pulled chat
-    model for judging, or ``reranking.backend: llamacpp`` for true
-    scores. ``rerank_mode`` reports ``generative-binary``.
+    unavailable. The shipped tag is NOT on the Ollama registry, so the
+    not-found warning names the fix: a pulled chat model for judging,
+    or ``reranking.backend: llamacpp`` for true scores.
     """
 
     def __init__(self, config: dict[str, object] | None = None) -> None:
+        # Loaded on first use (Wave 0c): only a real reranker build pays it.
+        from ollama import Client
+
         self._settings = load_rerank_settings(config or {})
         self.model = self._settings.model
         self.base_url = self._settings.base_url
@@ -203,6 +197,10 @@ class OllamaReranker:
 
     def score(self, query: str, texts: list[str]) -> list[float] | None:
         """Return a relevance score per text, or None if the backend is unavailable."""
+        # Loaded on first use (Wave 0c): see the constructor note.
+        import httpx
+        from ollama import ResponseError
+
         self.last_not_evaluable = 0
         if not texts:
             return []
@@ -254,9 +252,9 @@ class OllamaReranker:
 
     def _score_pair(self, query: str, text: str) -> float | None:
         """One bounded generate; binary verdict parse, None when ambiguous."""
-        # ~4 chars per token keeps the document side of the pair inside
-        # max_pair_tokens without a tokenizer dependency (documented
-        # approximation; truncation is a recall knob, not a correctness one).
+        # ~4 chars per token keeps the pair inside max_pair_tokens
+        # without a tokenizer dependency (documented approximation;
+        # truncation is a recall knob, not a correctness one).
         max_chars = self._settings.max_pair_tokens * 4
         prompt = RERANK_PROMPT_TEMPLATE.format(query=query, document=text[:max_chars])
         response = self._generate(prompt)
@@ -273,6 +271,8 @@ class OllamaReranker:
         qwen3 otherwise spends the whole budget in the thinking channel. A
         server that rejects ``think`` gets ONE retry without it.
         """
+        from ollama import ResponseError
+
         options: dict[str, object] = {
             "temperature": 0,
             "num_predict": GENERATIVE_JUDGMENT_TOKENS,

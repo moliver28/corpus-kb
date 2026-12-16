@@ -749,3 +749,13 @@ trigger
 # scan covers src/ plus this whitelist only, so the test-only use sits
 # outside its reach — same class as the last_note entry above.
 HANDOFF_KEYS
+
+# Latency pass Wave 0c (warm_pass.py): the model-lane readiness seam.
+# mark_model_lane_ready is called by the recovery cycle (a src caller);
+# model_lane_ready_since and reset_model_lane_ready are the read and
+# reset halves of the seam, pinned by tests/test_recovery.py (the flip
+# lands once, never moves backwards; a degraded pass never flips). The
+# vulture scan covers src/ plus this whitelist only, so the test-only
+# use sits outside its reach - same class as the HANDOFF_KEYS entry.
+model_lane_ready_since
+reset_model_lane_ready

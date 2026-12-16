@@ -1,28 +1,26 @@
-"""DuckDB server startup — the full handler stack on the gateway (issue #330).
+"""DuckDB server startup — degraded-first bind, background model lane (issue #330).
 
-The Postgres ``startup`` in ``server_wiring.py`` is byte-identical in
-shape; this module carries the ``database.backend: duckdb`` branch it
-dispatches to. EVERY surface the Postgres path wires is wired here: the
-eventsourcing app (SQLite sidecar), the command/query/graph/tag/
-versioning/router/coding handler singletons, the projections, the
-DuckDB RAG mirror, and the HTTP app + socket server. Every SQL-speaking
-component takes the one ``SqlGateway`` (the handlers dispatch the engine
-at runtime with ``is_gateway``); the event store is the eventsourcing
-SQLite recorder file beside the analytics database.
+The Postgres ``startup`` in ``server_wiring.py`` keeps its single-phase
+shape; this module carries the ``database.backend: duckdb`` branch,
+reordered for Wave 0c: the fast lane binds and serves first, and
+``server_wiring_lane`` wires the embedder-backed stack behind the live
+server. Every SQL-speaking component takes the one ``SqlGateway``; the
+event store is the eventsourcing SQLite recorder file beside it.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
-from corpus_kb.dimensions import NOMIC_EMBEDDING_DIMENSIONS
 from corpus_kb.projections.checkpoint import CheckpointManager
 from corpus_kb.projections.dlq import DLQHandler
 from corpus_kb.projections.documents_projection import DocumentsProjection
 from corpus_kb.projections.embed_projection import EmbedChunksProjection
 from corpus_kb.projections.event_reader import EventReader
+from corpus_kb.server_wiring_lane import start_model_lane
 
 if TYPE_CHECKING:
     from corpus_kb.rag.embedder import OllamaEmbedder, PgmlEmbedder
@@ -32,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class _Handlers:
-    """The handler objects the DuckDB startup publishes."""
+    """The handler objects the background lane publishes."""
 
     embedder: OllamaEmbedder | PgmlEmbedder
     command_handler: object
@@ -41,8 +39,16 @@ class _Handlers:
 
 
 @dataclass(frozen=True)
+class _FastLane:
+    """The boot-path stack: what serves degraded before the lane wires."""
+
+    command_handler: object
+    query_handler: object
+
+
+@dataclass(frozen=True)
 class _Projections:
-    """The projection objects the DuckDB startup publishes."""
+    """The projection objects the background lane publishes."""
 
     embed_projection: EmbedChunksProjection
     docs_projection: DocumentsProjection
@@ -50,63 +56,79 @@ class _Projections:
 
 
 async def startup_duckdb(cfg: dict[str, Any], conn_str: str) -> dict[str, Any]:
-    """Start the full server stack on one DuckDB file behind the gateway."""
+    """Serve lexical-only degraded first; the model lane wires in the background.
+
+    Wave 0c boot order: bind + serve the fast lane before anything
+    model-shaped loads; the full stack swaps in behind the server
+    through ``server_wiring_lane``. Readiness flips to full mode when
+    the warm pass proves the model. Envelope honesty keys never change.
+    """
     from corpus_kb._setup.version_guard import assert_store_supported
-    from corpus_kb.domain.application import get_app
-    from corpus_kb.storage.duckdb_rag import DuckDbRagBackend
     from corpus_kb.storage.gateway import DuckDbGateway
 
-    # Boot guard (W5-a): a store NEWER than this code refuses, typed,
-    # before the gateway opens; a fresh or older file proceeds unchanged.
+    # Boot guard (W5-a): a NEWER store refuses, typed, before the gateway opens.
     await assert_store_supported(conn_str, "duckdb")
 
     gateway = await DuckDbGateway.connect(conn_str)
-    # The event store is the SQLite recorder file BESIDE the .duckdb file —
-    # never the analytics file itself (SQLite cannot open it). The shared
-    # sidecar helper owns the name: get_app derives it through the same
-    # path the migrate-data legs write to, so a verified migrate plus a
-    # backend flip reopens the SAME store.
-    app = get_app(conn_str, backend="duckdb")
 
-    handlers = await _wire_handlers(cfg, gateway)
-    projections = await _wire_projections(gateway, app, handlers.embedder)
+    fast = await _wire_fast_lane(cfg, gateway)
     http = _wire_http(cfg)
-
-    # RAG mirror (issue #330): the DuckDB arm of the RagBackend seam,
-    # initialized the way LlamaIndexPostgresBackend is on Postgres.
-    embedding = cast(dict[str, Any], cfg.get("embedding", {}) or {})
-    dimensions = int(embedding.get("dimensions") or NOMIC_EMBEDDING_DIMENSIONS)
-    rag_backend = DuckDbRagBackend(gateway, handlers.embedder, dimensions=dimensions)
-    await rag_backend.initialize()
-
-    logger.info("All components initialized")
-
-    return {
+    wired = asyncio.Event()
+    services: dict[str, Any] = {
         "pool": None,
         "gateway": gateway,
-        "app": app,
-        "command_handler": handlers.command_handler,
-        "query_handler": handlers.query_handler,
-        "embed_projection": projections.embed_projection,
-        "docs_projection": projections.docs_projection,
-        "event_reader": projections.event_reader,
+        # The eventsourcing app is the lane's first wiring step: the
+        # command handler resolves it lazily on DuckDB, so no boot-path
+        # code needs it before the lane fills this key.
+        "app": None,
+        "command_handler": fast.command_handler,
+        "query_handler": fast.query_handler,
+        "embed_projection": None,
+        "docs_projection": None,
+        "event_reader": None,
         "http_app": http.http_app,
         "socket_server": http.socket_server,
         "config": cfg,
-        "rag_backend": rag_backend,
-        "router_handler": handlers.router_handler,
+        "rag_backend": None,
+        "router_handler": None,
         "ui_mounted": http.ui_mounted,
         "notebooks_mounted": http.notebooks_mounted,
+        "lane_task": None,
+        "lane_wired": wired,
     }
+    services["lane_task"] = start_model_lane(cfg, gateway, conn_str, services, wired)
+    logger.info("Degraded-first boot: the lexical lane serves; the model lane wires later.")
+    return services
 
 
-async def _wire_handlers(cfg: dict[str, Any], gateway: Any) -> _Handlers:
-    """The shared handler singletons, wired once for both engines.
+async def _wire_fast_lane(cfg: dict[str, Any], gateway: Any) -> _FastLane:
+    """The boot-path stack: lexical query, command handler, idempotency.
+
+    No model lane here: the query handler runs with ``embedder`` None
+    (the vector arm abstains, the probe fixture shape). The command
+    handler prewarm keeps ingest honest from the first request.
+    """
+    from corpus_kb.handlers.command_handler import get_command_handler
+    from corpus_kb.handlers.idempotency import IdempotencyChecker, set_idempotency_checker
+    from corpus_kb.handlers.query_handler import QueryHandler, set_query_handler
+    from corpus_kb.rag.reranker import IdentityReranker
+
+    command_handler = get_command_handler(cfg, gateway=gateway)
+    # The explicit identity reranker keeps the model lane off the boot
+    # path: a None reranker would resolve the configured scorer here.
+    query_handler = QueryHandler(gateway, None, reranker=IdentityReranker(), config=cfg)
+    set_query_handler(query_handler)
+    set_idempotency_checker(IdempotencyChecker(gateway))
+    return _FastLane(command_handler=command_handler, query_handler=query_handler)
+
+
+async def wire_handlers_full(cfg: dict[str, Any], gateway: Any) -> _Handlers:
+    """The full handler stack (the background lane's wiring step).
 
     Mirrors ``server_wiring._wire_handlers``: the shared embedder (the
-    gateway builds no pool-backed one — ``pg_pool_of`` answers None, so
-    the Ollama embedder serves), the command/query stack, then the graph,
-    tag, versioning, router, and coding handlers.
+    gateway builds no pool-backed one, so the Ollama embedder serves),
+    the command/query stack, then the graph, tag, versioning, router,
+    and coding handlers.
     """
     from corpus_kb.handlers.command_handler import get_command_handler
     from corpus_kb.handlers.idempotency import IdempotencyChecker, set_idempotency_checker
@@ -175,7 +197,7 @@ async def _wire_aux_handlers(cfg: dict[str, Any], gateway: Any, embedder: Any, q
     return router_handler
 
 
-async def _wire_projections(gateway: Any, app: Any, embedder: Any) -> _Projections:
+async def wire_projections_full(gateway: Any, app: Any, embedder: Any) -> _Projections:
     """The projections, their reader, and the checkpoint/DLQ singletons."""
     from corpus_kb.domain.application import events_table_name
     from corpus_kb.projections.checkpoint import set_checkpoint_manager
@@ -188,8 +210,8 @@ async def _wire_projections(gateway: Any, app: Any, embedder: Any) -> _Projectio
     set_checkpoint_manager(checkpoint_mgr)
     set_dlq_handler(dlq_handler)
 
-    # Shared read path over the eventsourcing lib's events table (SQLite
-    # recorder file on this backend — never a DuckDB table).
+    # Shared read path over the eventsourcing lib's events table (the
+    # SQLite recorder file on this backend, never a DuckDB table).
     event_reader = EventReader(None, app.mapper, events_table_name(app), recorder=app.recorder)
 
     embed_projection = EmbedChunksProjection(

@@ -217,9 +217,15 @@ async def parity_store(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
 
     cfg = cast("dict[str, Any]", yaml.safe_load(cfg_path.read_text(encoding="utf-8")))
     services = await startup_duckdb(cfg, dsn)
+    # The Wave 0c boot wires the model lane in the background; the legs
+    # run against the fully wired singletons, so wait for the swap.
+    await services["lane_wired"].wait()
     gateway = services["gateway"]
     assert isinstance(gateway, DuckDbGateway)
     yield gateway
+    from corpus_kb.server_wiring_lane import stop_lane_wiring
+
+    await stop_lane_wiring(services["lane_task"])
     await gateway.close()
     # The release/cycle legs write the sqlite event-store sidecar through
     # the cached app; close it so no handle outlives the tmp directory.

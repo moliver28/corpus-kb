@@ -837,6 +837,18 @@ help = "ASD-STE100 plain-language gate: docs grade + session-chat strings"
 cmd = "python scripts/bench_latency.py --check"
 help = "Latency ceilings P1-P4 (bench_latency.py). Reference runner only: Ollama down. A local machine with Ollama up runs red by design; an offline machine skips the P1 cold-start path with a typed SKIP line."
 
+# Degraded boot gate (latency pass Wave 0c, zero-drift rule 10: poe
+# target + the ci.yml boot-latency job + the enforcement-map row). Two
+# checks in one target: the lazy-import structure rule (stdlib AST; no
+# module-level unstructured/spacy anywhere in src/corpus_kb) and the
+# degraded boot p50 vs the bench_degraded_boot_p50_ms ceiling pinned
+# from the Wave 0c probe row. The CI job runs the same script with
+# --timing-advisory (runner hardware is not the recorded reference
+# machine); the structure rule enforces everywhere.
+[tool.poe.tasks.boot-latency]
+cmd = "python scripts/boot_latency_gate.py"
+help = "Degraded boot gate (boot_latency_gate.py): lazy-import structure rule + boot p50 vs the pinned probe-row ceiling. Honest skips print a SKIP line; an offline machine skips the timing half only."
+
 # Per-op probe harness (perf-program W0, zero-drift rule 10: poe target +
 # the weekly-reports.yml bench-ops weekly report-only job + the
 # enforcement-map row). ENFORCING since W0-b: the

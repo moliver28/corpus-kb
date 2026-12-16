@@ -10,8 +10,6 @@ rule 9). Pure composition only: no retrieval, no LLM call.
 
 from __future__ import annotations
 
-from corpus_kb.research.notebook import _SENTENCE_SPLIT_RE
-
 # The answer_mode vocabulary (design §W3): emitted under ``result`` only
 # on the degraded path, so success/empty payloads stay byte-identical.
 ANSWER_MODE_EXTRACTIVE = "extractive"
@@ -58,6 +56,10 @@ def _rank_key(source: dict[str, object]) -> tuple[float, str]:
 
 def _lead_sentences(text: str) -> list[str]:
     """The first non-empty sentences of one block (the pinned count)."""
+    # Loaded on first use: the notebook chain costs about 300 ms of
+    # import time and only a real answer needs it (Wave 0c boot path).
+    from corpus_kb.research.notebook import _SENTENCE_SPLIT_RE
+
     parts = _SENTENCE_SPLIT_RE.split(text.strip())
     lead: list[str] = []
     for part in parts:
