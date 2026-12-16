@@ -39,10 +39,15 @@ from bootstrap import PYTHON_VERSION
 from engine_paths import PLUGIN_ROOT, state_dir
 
 TAG_PREFIX = "corpus-rag-v"
-# The default install is small (DuckDB only). Heavy extras (late chunking,
-# topics: torch, about 0.5 GB) install on request: ``corpus-rag engine extra topics``.
+# The default install is small (DuckDB only). Any other engine extra goes in
+# on request: ``corpus-rag engine extra <name>``.
 BASE_EXTRAS = ("duckdb",)
-OPTIONAL_EXTRAS = ("latechunk", "parse", "topics")
+# Every engine extra except ``dev`` (contributor tools) and ``duckdb`` (the default).
+OPTIONAL_EXTRAS = tuple(
+    "calibrate classify code dedup docling eval graphqlite inductive langextract "
+    "latechunk llamaindex ml notebook ocr-vl otel parse postgres pynvml quality "
+    "scan semchunk setfit topics tune ui".split()
+)
 EXTRAS_FILE = "engine-extras.json"
 MARKER_NAME = ".corpus-rag-engine.json"
 VERSIONS_DIRNAME = "engine-versions"

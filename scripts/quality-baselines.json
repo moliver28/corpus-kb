@@ -14,7 +14,7 @@
   "max_file_lines": {
     "plugins/corpus-rag/cli_spec.py": 366,
     "plugins/corpus-rag/codify_commands.py": 319,
-    "plugins/corpus-rag/engine_install.py": 384,
+    "plugins/corpus-rag/engine_install.py": 389,
     "plugins/corpus-rag/hook_state.py": 256,
     "plugins/corpus-rag/setup_steps.py": 274,
     "plugins/corpus-rag/study_registry.py": 375,
