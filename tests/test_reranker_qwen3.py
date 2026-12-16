@@ -18,6 +18,7 @@ degrades to un-reranked RRF order; the scoring path is pinned here.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from types import SimpleNamespace
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock
@@ -45,9 +46,11 @@ from tests.mock_pg import transaction_cm
 
 
 @pytest.fixture(autouse=True)
-def _reset_rerank_gate() -> None:
-    """The gate is process-lifetime; reset it so one not-found test does
-    not silently short-circuit every later reranker test."""
+def _reset_rerank_gate() -> Iterator[None]:
+    """Clear the gate before and after each test: the last not-found test
+    in this module must not leak the mark into a later module."""
+    rerank_gate._MISSING.clear()
+    yield
     rerank_gate._MISSING.clear()
 
 

@@ -771,7 +771,7 @@ class TestRuntimeRerankerBackendKeys:
         for name in ("config.yaml", "src/corpus_kb/config.yaml"):
             cfg = validate_configs.load_yaml(ROOT / name)
             assert validate_runtime_config(cfg) == [], name
-            assert cfg["reranking"]["llamacpp_url"] == "http://localhost:8080", name
+            assert cfg["reranking"]["llamacpp_url"] == "http://127.0.0.1:8080", name
 
     def test_backend_enum_accepts_shipped_and_llamacpp_values(self):
         config = validate_configs.load_yaml(ROOT / "src/corpus_kb/config.yaml")

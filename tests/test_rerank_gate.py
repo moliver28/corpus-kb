@@ -7,6 +7,8 @@ with a missing model costs one failure, not one per search.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 from ollama import ResponseError
 
@@ -15,7 +17,9 @@ from corpus_kb.rag.reranker import OllamaReranker
 
 
 @pytest.fixture(autouse=True)
-def _gate_reset() -> None:
+def _gate_reset() -> Iterator[None]:
+    rerank_gate._MISSING.clear()
+    yield
     rerank_gate._MISSING.clear()
 
 
