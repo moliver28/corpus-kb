@@ -63,11 +63,9 @@ MACHINE_FILE = "machine.json"
 #: Name of the kernel bindings file.
 BINDINGS_FILE = "kernel_bindings.json"
 
-#: The kernel families the probe binds at this schema version. Families
-#: outside this set get an explicit default row (D5 recorded reason).
-BOUND_FAMILIES: tuple[str, ...] = ("vector_write_route", "blas_threads", "storage_engine")
-
-#: Kernel families with no trial candidates yet (Waves 1/1c/3/4/5 land them).
+#: Kernel families with no trial candidates yet (Waves 1/1c/3/4/5 land
+#: them); the bound families this version ships are vector_write_route,
+#: blas_threads (deferred) and storage_engine.
 DEFAULT_FAMILIES: tuple[str, ...] = (
     "vector_scan",
     "arena_derivation",
