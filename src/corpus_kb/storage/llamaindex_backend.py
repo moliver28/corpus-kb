@@ -111,7 +111,7 @@ class LlamaIndexPostgresBackend:
         )
         self._embed_model = str(emb_cfg.get("model", "qwen3-embedding:4b"))
         self._embed_dimensions = int(emb_cfg.get("dimensions", NOMIC_EMBEDDING_DIMENSIONS))
-        self._embed_base_url = str(emb_cfg.get("base_url", "http://localhost:11434"))
+        self._embed_base_url = str(emb_cfg.get("base_url", "http://127.0.0.1:11434"))
 
         ollama_embeddings = _load("llama_index.embeddings.ollama")
         self._vector_store: _VectorStoreClient | None = None

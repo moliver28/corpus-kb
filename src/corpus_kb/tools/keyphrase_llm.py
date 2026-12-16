@@ -28,7 +28,7 @@ MAX_TOTAL_CHARS = 6000
 LLM_MODEL = "qwen3"
 LLM_TEMPERATURE = 0
 LLM_TIMEOUT_SECONDS = 120.0
-LLM_BASE_URL = "http://localhost:11434"
+LLM_BASE_URL = "http://127.0.0.1:11434"
 
 KEYPHRASE_PROMPT = (
     "You are a keyphrase extractor.\n"

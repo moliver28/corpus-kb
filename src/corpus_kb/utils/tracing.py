@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 OTEL_EXTRA_REMEDIATION = "pip install 'corpus-kb[otel]'"
 
 TRACER_NAME = "corpus_kb"
-DEFAULT_OTLP_ENDPOINT = "http://localhost:4318"
+DEFAULT_OTLP_ENDPOINT = "http://127.0.0.1:4318"
 DEFAULT_SERVICE_NAME = "corpus-kb"
 _OTLP_TRACES_PATH = "/v1/traces"
 

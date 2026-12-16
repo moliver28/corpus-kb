@@ -70,7 +70,7 @@ class PromptTestHandler:
         self,
         pool: CodingStore,
         model: str = "qwen3:8b",
-        base_url: str = "http://localhost:11434",
+        base_url: str = "http://127.0.0.1:11434",
     ) -> None:
         """Take one store: an asyncpg pool or a SqlGateway (the coding seam)."""
         self._pool = pool

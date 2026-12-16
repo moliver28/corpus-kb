@@ -77,7 +77,7 @@ def test_settings_default_off_with_sibling_defaults() -> None:
     assert settings.enabled is False
     assert settings.variants == 3
     assert settings.model == "qwen3:4b"
-    assert settings.base_url == "http://localhost:11434"
+    assert settings.base_url == "http://127.0.0.1:11434"
     assert settings.timeout_seconds == 8.0
 
 

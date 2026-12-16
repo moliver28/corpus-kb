@@ -26,7 +26,7 @@ CODER_GENERATE_TIMEOUT_SECONDS = 120.0
 
 # The shipped Ollama URL. Callers pass the configured ``llm.base_url``
 # (W9b-3); this constant stays the last-resort function default.
-DEFAULT_OLLAMA_URL = "http://localhost:11434"
+DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
 
 
 def _generate(

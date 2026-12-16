@@ -77,7 +77,7 @@ DEFAULT_SELF_QUERY: dict[str, Any] = {
     # parser construction, so off keeps search single-pass.
     "enabled": False,
     "model": "qwen3:4b",
-    "base_url": "http://localhost:11434",
+    "base_url": "http://127.0.0.1:11434",
     "timeout_seconds": 8,
 }
 

@@ -56,6 +56,7 @@ from ..config import load_config
 from ..domain.models import SearchResult
 from ..utils.deterministic import HashRandom
 from .embedder import _str_or_default
+from .rerank_gate import is_known_missing, mark_missing
 from .rerank_settings import load_rerank_settings
 
 logger = logging.getLogger(__name__)
@@ -205,6 +206,8 @@ class OllamaReranker:
         self.last_not_evaluable = 0
         if not texts:
             return []
+        if is_known_missing(self.base_url, self.model):
+            return None
         try:
             scores: list[float] = []
             for text in texts:
@@ -246,14 +249,7 @@ class OllamaReranker:
                 exc,
             )
             if "not found" in str(exc).lower():
-                logger.warning(
-                    "Model %s is not pulled. Run `ollama pull %s` when the "
-                    "registry lists it; the shipped default tag does not. "
-                    "Fix: set reranking.model to a pulled chat model, or use "
-                    'reranking.backend "llamacpp" for true rerank scores.',
-                    self.model,
-                    self.model,
-                )
+                mark_missing(self.base_url, self.model)
             return None
 
     def _score_pair(self, query: str, text: str) -> float | None:

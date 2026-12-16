@@ -107,7 +107,7 @@ async def _run_tiers(cfg: dict[str, Any], report: WarmPassReport) -> bool:
         report.errors.append(f"capability probes: {type(exc).__name__}: {exc}")
 
     embedding = cfg.get("embedding", {}) or {}
-    base_url = str(embedding.get("base_url", "http://localhost:11434"))
+    base_url = str(embedding.get("base_url", "http://127.0.0.1:11434"))
     model = str(embedding.get("model", ""))
     try:
         client = _new_client(base_url)

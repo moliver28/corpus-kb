@@ -72,7 +72,7 @@
     "src/corpus_kb/projections/embed_projection.py": 276,
     "src/corpus_kb/queue/worker.py": 273,
     "src/corpus_kb/rag/embedder.py": 415,
-    "src/corpus_kb/rag/reranker.py": 386,
+    "src/corpus_kb/rag/reranker.py": 382,
     "src/corpus_kb/registry/surfaces.py": 941,
     "src/corpus_kb/research/calibration.py": 351,
     "src/corpus_kb/research/cycle.py": 594,

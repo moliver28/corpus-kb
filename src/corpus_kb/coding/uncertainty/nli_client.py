@@ -96,7 +96,7 @@ def _generate(prompt: str, model: str, base_url: str) -> str:
 
 
 async def nli_mutual_entailment(
-    a: str, b: str, model: str = NLI_MODEL, base_url: str = "http://localhost:11434"
+    a: str, b: str, model: str = NLI_MODEL, base_url: str = "http://127.0.0.1:11434"
 ) -> bool | None:
     """Bidirectional-entailment judgment for one pair; None on any failure.
 

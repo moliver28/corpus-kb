@@ -96,7 +96,7 @@ from corpus_kb._setup.setup_steps import (
     write_config,
 )
 
-DEFAULT_OLLAMA_URL = "http://localhost:11434"
+DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
 
 
 def detect_profile() -> dict[str, Any]:

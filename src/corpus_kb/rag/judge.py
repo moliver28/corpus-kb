@@ -52,7 +52,7 @@ class OllamaJudge:
     def __init__(self, config: dict[str, Any] | None = None) -> None:
         cfg = cast(dict[str, Any], (config or {}).get("judge", {}) or {})
         self.model = str(cfg.get("model", "qwen3:4b"))
-        self.base_url = str(cfg.get("base_url", "http://localhost:11434"))
+        self.base_url = str(cfg.get("base_url", "http://127.0.0.1:11434"))
         self.max_claims = int(cfg.get("max_claims", 20))
         self._client = Client(host=self.base_url, timeout=JUDGE_TIMEOUT_SECONDS)
         self.seam_error: str | None = None  # W10: last failure; cleared per call; verify reads it

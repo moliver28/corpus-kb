@@ -31,9 +31,9 @@ from corpus_kb.rag.rerank_rules import return_top_k_error, service_url_error
 DEFAULT_RERANK_ENABLED = True
 DEFAULT_RERANK_BACKEND: str | None = None
 DEFAULT_RERANK_MODEL = "qwen3-reranker:4b"
-DEFAULT_RERANK_BASE_URL = "http://localhost:11434"
+DEFAULT_RERANK_BASE_URL = "http://127.0.0.1:11434"
 # llama-server's default port (reranking.backend: llamacpp reads this URL).
-DEFAULT_RERANK_LLAMACPP_URL = "http://localhost:8080"
+DEFAULT_RERANK_LLAMACPP_URL = "http://127.0.0.1:8080"
 # The rerank endpoints are operator-configured local inference servers.
 # Remote hosts are opt-in so a tampered config cannot pivot the server
 # at arbitrary internal HTTP services (SSRF hardening, issue #210).

@@ -28,6 +28,7 @@ import pytest
 from corpus_kb.errors import ValidationError
 from corpus_kb.handlers.query_handler import QueryHandler
 from corpus_kb.handlers.query_integrity import DegradedExcluded, SearchEnvelope
+from corpus_kb.rag import rerank_gate
 from corpus_kb.rag.rerank_settings import (
     RERANK_CONFIG_DEFAULTS,
     RerankSettings,
@@ -41,6 +42,14 @@ from corpus_kb.rag.reranker import (
     build_reranker,
 )
 from tests.mock_pg import transaction_cm
+
+
+@pytest.fixture(autouse=True)
+def _reset_rerank_gate() -> None:
+    """The gate is process-lifetime; reset it so one not-found test does
+    not silently short-circuit every later reranker test."""
+    rerank_gate._reset()
+
 
 pytestmark = [pytest.mark.ollama]
 
@@ -200,7 +209,7 @@ def test_rerank_settings_defaults_and_reads() -> None:
     assert RerankSettings() == RerankSettings(
         enabled=True,
         model="qwen3-reranker:4b",
-        base_url="http://localhost:11434",
+        base_url="http://127.0.0.1:11434",
         candidates=100,
         max_pair_tokens=768,
         score_floor=0.15,
@@ -379,10 +388,13 @@ def test_score_model_not_found_logs_the_fix(monkeypatch, caplog) -> None:
     reranker = _reranker_with_client(monkeypatch, _MissingModelClient())
     with caplog.at_level("WARNING"):
         scores = reranker.score("q", ["doc"])
+        scores = reranker.score("q", ["doc"])
     assert scores is None  # pass-through un-reranked, never raised
     assert "Model qwen3-reranker:4b is not pulled" in caplog.text
-    assert "ollama pull qwen3-reranker:4b" in caplog.text
+    assert "pull the model and restart" in caplog.text
     assert "llamacpp" in caplog.text
+    # The remedy warns once; the second call skips in silence (fail-fast).
+    assert caplog.text.count("is not pulled") == 1
 
 
 def test_score_transport_failure_skips_the_pull_fix(monkeypatch, caplog) -> None:
