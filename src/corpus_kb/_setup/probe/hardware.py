@@ -122,10 +122,17 @@ def cache_row(cim: dict[str, Any] | None) -> dict[str, Any]:
         for index in ("index0", "index1", "index2", "index3"):
             level_text = _read_text(f"{base}/{index}/level")
             size_text = _read_text(f"{base}/{index}/size")
-            if level_text and size_text:
-                key = f"l{int(level_text)}_bytes"
-                value = int(size_text.strip()) * 1024
-                sizes[key] = sizes.get(key, 0) + value
+            if not level_text or not size_text:
+                continue
+            try:
+                level = int(level_text)
+            except ValueError:
+                continue
+            size = _size_to_bytes(size_text)
+            if size is None:
+                continue
+            key = f"l{level}_bytes"
+            sizes[key] = sizes.get(key, 0) + size
         if sizes:
             return {**sizes, "source": "sysfs-cache"}
     return skip("No firmware cache source on this OS.")
@@ -202,6 +209,18 @@ def _read_text(path: str) -> str | None:
         return Path(path).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
+
+
+def _size_to_bytes(text: str) -> int | None:
+    """Parse a sysfs size like '32K' into bytes. None when there is no number."""
+    raw = text.strip().upper()
+    multiplier = 1
+    if raw.endswith(("K", "M", "G")):
+        multiplier = {"K": 1024, "M": 1024**2, "G": 1024**3}[raw[-1]]
+        raw = raw[:-1].strip()
+    if not raw.isdigit():
+        return None
+    return int(raw) * multiplier
 
 
 def memory_model_row(gpu: dict[str, Any]) -> str | None:

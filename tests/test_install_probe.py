@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from corpus_kb._setup.probe import hardware
 from corpus_kb._setup.probe.collect import ProbeResult, run_probe
 from corpus_kb._setup.probe.writers import (
     BINDINGS_FILE,
@@ -73,9 +74,11 @@ REQUIRED_KEYS: tuple[str, ...] = (
 
 
 def _resolve(dotted: str, payload: dict[str, Any]) -> Any:
-    """Walk a dotted path; raise KeyError when a key is missing."""
+    """Walk a dotted path; a skip record stands in for its whole subtree."""
     node: Any = payload
     for part in dotted.split("."):
+        if isinstance(node, dict) and node.get("status") == "skipped":
+            return node
         node = node[part]
     return node
 
@@ -111,7 +114,10 @@ def test_schema_rows_present(probe_runs: dict[str, ProbeResult]) -> None:
     """Every §4 + §14 + degraded row key exists in the payload."""
     payload = probe_runs["a"].machine
     for dotted in REQUIRED_KEYS:
-        assert _resolve(dotted, payload) is not None, f"missing key: {dotted}"
+        try:
+            _resolve(dotted, payload)
+        except KeyError:
+            pytest.fail(f"missing key: {dotted}")
 
 
 def test_honest_skip_when_sensors_absent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -131,6 +137,38 @@ def test_honest_skip_when_sensors_absent(tmp_path: Path, monkeypatch: pytest.Mon
     assert machine["hardware"]["gpu"]["status"] == "skipped"
     assert machine["trials"]["query_bind"]["status"] == "skipped"
     assert machine["degraded"]["search_lexical_rrf"]["status"] == "skipped"
+
+
+def test_linux_cache_sizes_parse_unit_suffixes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """sysfs cache sizes like '32K' parse into bytes, not crashes."""
+    sysfs = {
+        "/sys/devices/system/cpu/cpu0/cache/index0/level": "1\n",
+        "/sys/devices/system/cpu/cpu0/cache/index0/size": "32K\n",
+        "/sys/devices/system/cpu/cpu0/cache/index1/level": "1\n",
+        "/sys/devices/system/cpu/cpu0/cache/index1/size": "32k\n",
+        "/sys/devices/system/cpu/cpu0/cache/index2/level": "2\n",
+        "/sys/devices/system/cpu/cpu0/cache/index2/size": "1024K\n",
+        "/sys/devices/system/cpu/cpu0/cache/index3/level": "3\n",
+        "/sys/devices/system/cpu/cpu0/cache/index3/size": "16384K\n",
+    }
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(hardware, "_read_text", lambda path: sysfs.get(path))
+    row = hardware.cache_row(cim=None)
+    assert row["l1_bytes"] == 64 * 1024
+    assert row["l2_bytes"] == 1024 * 1024
+    assert row["l3_bytes"] == 16384 * 1024
+    assert row["source"] == "sysfs-cache"
+
+
+def test_linux_cache_sizes_skip_when_unparseable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Unparseable sysfs cache sizes give an honest skip, never a crash."""
+    sysfs = {
+        "/sys/devices/system/cpu/cpu0/cache/index0/level": "1\n",
+        "/sys/devices/system/cpu/cpu0/cache/index0/size": "not-a-size\n",
+    }
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(hardware, "_read_text", lambda path: sysfs.get(path))
+    assert hardware.cache_row(cim=None)["status"] == "skipped"
 
 
 def test_replay_resolver_is_pure_and_deterministic() -> None:
