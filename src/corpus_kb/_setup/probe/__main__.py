@@ -1,8 +1,9 @@
 """Run the install probe from the command line: ``python -m`` entry.
 
 This is a setup-time tool, not a user-facing CLI command: it writes
-``machine.json`` and ``kernel_bindings.json`` and prints where they
-went. A missing sensor is never an error; the exit code is 0.
+``machine.json``, ``machine_timings.json`` and ``kernel_bindings.json``
+and prints where they went. A missing sensor is never an error; the
+exit code is 0.
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ def main(argv: list[str] | None = None) -> int:
         "--out-dir",
         type=Path,
         default=None,
-        help="Folder for machine.json and kernel_bindings.json.",
+        help="Folder for the probe artifact files.",
     )
     parser.add_argument(
         "--skip-trials",
@@ -43,6 +44,7 @@ def main(argv: list[str] | None = None) -> int:
         with_fixture_rows=not args.skip_degraded,
     )
     print(f"machine.json written to {result.machine_path}")
+    print(f"machine_timings.json written to {result.timings_path}")
     print(f"kernel_bindings.json written to {result.bindings_path}")
     if result.console_note:
         print(result.console_note)

@@ -1,14 +1,15 @@
 """Install probe: determinism, schema, idempotent re-run, honest skips.
 
-The full-probe tests run the probe twice; two runs agree byte for byte
-because raw timings never enter the canonical files (bands only, ladders
-whose edges sit far from the measured physics). A CI red on byte
-equality means a band straddled an edge on that machine — diagnosable
-from the diff of the two payloads.
+The full-probe tests run the probe twice. ``machine.json`` holds machine
+facts only, so two runs agree byte for byte. ``machine_timings.json``
+holds the timing trials; it is schema-checked, never byte-compared. A
+CI red on byte equality now means the machine facts moved — a real
+fault, not a timing flake.
 """
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -21,13 +22,14 @@ from corpus_kb._setup.probe.writers import (
     BINDINGS_FILE,
     MACHINE_FILE,
     MS_BAND_EDGES,
+    TIMINGS_FILE,
     resolve_bindings,
     skip,
     stable_band,
 )
 
-#: Full key paths the schema test requires. Skip records count as
-#: present — the schema must hold even when a sensor is absent.
+#: Full key paths the machine.json (facts) schema test requires. Skip
+#: records count as present — the schema must hold when a sensor is absent.
 REQUIRED_KEYS: tuple[str, ...] = (
     "hardware.isa.arch",
     "hardware.isa.avx2",
@@ -48,31 +50,43 @@ REQUIRED_KEYS: tuple[str, ...] = (
     "pages.large_pages",
     "pages.huge_pages",
     "loopback.first_family",
-    "loopback.refusal_ipv4_ms_band",
     "schema_version",
     "fingerprint.id",
     "blas.provider",
     "blas.accelerate",
-    "trials.dram_bandwidth",
-    "trials.blas_thread_sweep",
-    "trials.query_bind",
-    "degraded.embed_refusal",
-    "degraded.search_lexical_rrf",
-    "degraded.search_lexical_rrf.results",
-    "degraded.search_lexical_rrf.top_k",
-    "degraded.ingest_write_only",
-    "degraded.ingest_write_only.chunks_per_doc",
-    "degraded.ingest_write_only.per_doc_ms_band",
-    "degraded.ingest_write_only.statements_per_doc",
-    "trials.dram_bandwidth.gbps_band",
-    "trials.blas_thread_sweep.threads",
-    "trials.query_bind.per_value_ms_band",
-    "trials.query_bind.list_2560_ms_band",
-    "trials.query_bind.text_vector_2560_ms_band",
-    "loopback.refusal_ipv6_ms_band",
     "hardware.gpu.vram_bytes",
     "pages.large_pages.state",
 )
+
+#: Full key paths the machine_timings.json schema test requires. The
+#: same skip-stands-in rule applies.
+TIMING_KEYS: tuple[str, ...] = (
+    "trials.dram_bandwidth",
+    "trials.dram_bandwidth.gbps_band",
+    "trials.blas_thread_sweep",
+    "trials.blas_thread_sweep.threads",
+    "trials.query_bind",
+    "trials.query_bind.per_value_ms_band",
+    "trials.query_bind.list_2560_ms_band",
+    "trials.query_bind.text_vector_2560_ms_band",
+    "loopback_refusals.refusal_ipv4_ms_band",
+    "loopback_refusals.refusal_ipv6_ms_band",
+    "degraded.embed_refusal",
+    "degraded.embed_refusal.ipv4_band",
+    "degraded.embed_refusal.ipv6_band",
+    "degraded.search_lexical_rrf",
+    "degraded.search_lexical_rrf.results",
+    "degraded.search_lexical_rrf.top_k",
+    "degraded.search_lexical_rrf.warm_ms_band",
+    "degraded.ingest_write_only",
+    "degraded.ingest_write_only.chunks_per_doc",
+    "degraded.ingest_write_only.statements_per_doc",
+    "degraded.ingest_write_only.per_doc_ms_band",
+    "degraded.ingest_write_only.per_statement_ms_band",
+)
+
+#: A band value is a band name like ``b0_50`` or ``b8500_inf``.
+BAND_NAME = re.compile(r"^b[\d.]+_[\d.]+(_inf)?$")
 
 
 def _resolve(dotted: str, payload: dict[str, Any]) -> Any:
@@ -93,6 +107,7 @@ def probe_runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, ProbeResul
     run_a = run_probe(dir_a, with_trials=True, with_fixture_rows=True)
     machine_a = (dir_a / MACHINE_FILE).read_bytes()
     (dir_b / MACHINE_FILE).write_bytes(machine_a)
+    (dir_b / TIMINGS_FILE).write_bytes(b"{}\n")
     (dir_b / BINDINGS_FILE).write_bytes((dir_a / BINDINGS_FILE).read_bytes())
     run_b = run_probe(dir_b, with_trials=True, with_fixture_rows=True)
     return {"a": run_a, "b": run_b, "dir_a": dir_a, "dir_b": dir_b}
@@ -113,13 +128,58 @@ def test_idempotent_rerun_overwrites_identically(probe_runs: dict[str, Any]) -> 
 
 
 def test_schema_rows_present(probe_runs: dict[str, ProbeResult]) -> None:
-    """Every §4 + §14 + degraded row key exists in the payload."""
+    """Every machine-facts row key exists in machine.json."""
     payload = probe_runs["a"].machine
     for dotted in REQUIRED_KEYS:
         try:
             _resolve(dotted, payload)
         except KeyError:
             pytest.fail(f"missing key: {dotted}")
+
+
+def test_timings_schema_rows_present(probe_runs: dict[str, ProbeResult]) -> None:
+    """Every timing row key exists; each band value is a band or a skip."""
+    timings = probe_runs["a"].timings
+    for dotted in TIMING_KEYS:
+        try:
+            _resolve(dotted, timings)
+        except KeyError:
+            pytest.fail(f"missing key: {dotted}")
+    for path, value in _band_leaves(timings):
+        assert _is_band_or_skip(value), f"illegal band value at: {path}"
+
+
+def test_idempotent_rerun_overwrites_timings(probe_runs: dict[str, Any]) -> None:
+    """A re-run over a stale timings file rewrites the full payload."""
+    import json
+
+    raw = (probe_runs["dir_b"] / TIMINGS_FILE).read_bytes()
+    payload = json.loads(raw.decode("utf-8"))
+    assert payload["schema_version"] == 1
+    assert "loopback_refusals" in payload
+    assert "trials" in payload
+    assert "degraded" in payload
+
+
+def _band_leaves(node: Any, prefix: str = "") -> list[tuple[str, Any]]:
+    """Leaf values under keys that name a band, with their dotted paths."""
+    found: list[tuple[str, Any]] = []
+    if not isinstance(node, dict):
+        return found
+    for key, value in node.items():
+        path = f"{prefix}.{key}" if prefix else key
+        if key.endswith("_band"):
+            found.append((path, value))
+        else:
+            found.extend(_band_leaves(value, path))
+    return found
+
+
+def _is_band_or_skip(value: Any) -> bool:
+    """A band key holds a band name or an honest skip record."""
+    if isinstance(value, dict):
+        return value.get("status") == "skipped" and isinstance(value.get("reason"), str)
+    return isinstance(value, str) and BAND_NAME.match(value) is not None
 
 
 def test_honest_skip_when_sensors_absent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -137,8 +197,10 @@ def test_honest_skip_when_sensors_absent(tmp_path: Path, monkeypatch: pytest.Mon
     assert "degraded.ingest_write_only" in skip_names
     machine = json.loads((tmp_path / MACHINE_FILE).read_text(encoding="utf-8"))
     assert machine["hardware"]["gpu"]["status"] == "skipped"
-    assert machine["trials"]["query_bind"]["status"] == "skipped"
-    assert machine["degraded"]["search_lexical_rrf"]["status"] == "skipped"
+    timings = json.loads((tmp_path / TIMINGS_FILE).read_text(encoding="utf-8"))
+    assert timings["trials"]["query_bind"]["status"] == "skipped"
+    assert timings["degraded"]["search_lexical_rrf"]["status"] == "skipped"
+    assert timings["degraded"]["ingest_write_only"]["status"] == "skipped"
 
 
 def test_linux_cache_sizes_parse_unit_suffixes(monkeypatch: pytest.MonkeyPatch) -> None:

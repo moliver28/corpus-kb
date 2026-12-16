@@ -5,37 +5,14 @@
       "status": "skipped"
     },
     "provider": {
-      "numpy_version": "2.5.5",
+      "numpy_version": "2.4.6",
       "provider": "scipy-openblas",
       "source": "numpy-config",
-      "version": "0.3.34.237.2"
-    }
-  },
-  "degraded": {
-    "embed_refusal": {
-      "ipv4_band": "b1200_2400",
-      "ipv6_band": "b1200_2400",
-      "note": "A dead daemon on localhost pays the slow loopback wall.",
-      "source": "dead-port-connect"
-    },
-    "ingest_write_only": {
-      "chunks_per_doc": 8,
-      "fixture": "documents+chunks+chunks_vectors, zero vectors",
-      "per_doc_ms_band": "b0_75",
-      "per_statement_ms_band": "b0_20",
-      "source": "gateway-write-statements",
-      "statements_per_doc": 10
-    },
-    "search_lexical_rrf": {
-      "fixture": "duckdb-scratch-5-chunks",
-      "results": 3,
-      "source": "queryhandler-lexical-only",
-      "top_k": 10,
-      "warm_ms_band": "b0_75"
+      "version": "0.3.31.188.0"
     }
   },
   "fingerprint": {
-    "id": "sha256:95a664dd3138861d"
+    "id": "sha256:e1bcceb037a95b39"
   },
   "hardware": {
     "cache": {
@@ -100,14 +77,12 @@
   },
   "loopback": {
     "first_family": "AF_INET6",
-    "refusal_ipv4_ms_band": "b1200_2400",
-    "refusal_ipv6_ms_band": "b1200_2400",
     "source": "dead-port-connect"
   },
   "os": {
     "page_size_bytes": 4096,
     "page_source": "mmap.PAGESIZE",
-    "release": "11",
+    "release": "10",
     "system": "Windows",
     "version": "10.0.26300"
   },
@@ -121,33 +96,5 @@
       "state": "absent"
     }
   },
-  "schema_version": 1,
-  "trials": {
-    "blas_thread_sweep": {
-      "matrix": "512x512 float32 sgemm",
-      "source": "subprocess-sweep",
-      "threads": [
-        1,
-        2,
-        4,
-        6,
-        8,
-        12,
-        16
-      ]
-    },
-    "dram_bandwidth": {
-      "buffer_bytes": 268435456,
-      "gbps_band": "b24_70",
-      "passes": 5,
-      "source": "numpy-copy-pass"
-    },
-    "query_bind": {
-      "duckdb_sql": "SELECT with 0, 1 and 16 bound values; one 2560-float list; one text literal",
-      "list_2560_ms_band": "b500_900",
-      "per_value_ms_band": "b0_20",
-      "source": "duckdb-in-memory",
-      "text_vector_2560_ms_band": "b0_20"
-    }
-  }
+  "schema_version": 1
 }

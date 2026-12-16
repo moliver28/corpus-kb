@@ -1,0 +1,58 @@
+{
+  "degraded": {
+    "embed_refusal": {
+      "ipv4_band": "b1200_2400",
+      "ipv6_band": "b1200_2400",
+      "note": "A dead daemon on localhost pays the slow loopback wall.",
+      "source": "dead-port-connect"
+    },
+    "ingest_write_only": {
+      "reason": "duckdb is not installed; the degraded rows need it.",
+      "status": "skipped"
+    },
+    "search_lexical_rrf": {
+      "reason": "duckdb is not installed; the degraded rows need it.",
+      "status": "skipped"
+    }
+  },
+  "loopback_refusals": {
+    "refusal_ipv4_ms_band": "b1200_2400",
+    "refusal_ipv6_ms_band": "b1200_2400",
+    "source": "dead-port-connect"
+  },
+  "schema_version": 1,
+  "trials": {
+    "blas_thread_sweep": {
+      "gflops": [
+        113.7,
+        202.6,
+        357.1,
+        387.5,
+        243.9,
+        262.4,
+        236.4
+      ],
+      "matrix": "512x512 float32 sgemm",
+      "source": "subprocess-sweep",
+      "threads": [
+        1,
+        2,
+        4,
+        6,
+        8,
+        12,
+        16
+      ]
+    },
+    "dram_bandwidth": {
+      "buffer_bytes": 268435456,
+      "gbps_band": "b24_70",
+      "passes": 5,
+      "source": "numpy-copy-pass"
+    },
+    "query_bind": {
+      "reason": "duckdb is not installed; the bind trial needs it.",
+      "status": "skipped"
+    }
+  }
+}

@@ -1,11 +1,12 @@
-"""The install probe: assemble every row, write the two output files.
+"""The install probe: assemble the Wave 0 rows, write the artifacts.
 
 ``run_probe`` collects the plan's Wave 0 row set: the design §4 layered
 rows and the §14 additions, minus the deferred Model-runtime and Disk
-rows, plus the degraded rows of the latency plan. It then writes
-``machine.json`` and ``kernel_bindings.json`` canonically. Every row
-degrades to an honest skip record when its source is absent; the probe
-never fails because a machine lacks a sensor.
+rows, plus the degraded rows of the latency plan. Machine facts go to
+``machine.json``; timing rows go to ``machine_timings.json`` (never
+byte-compared); the bindings evidence goes to ``kernel_bindings.json``.
+Every row degrades to an honest skip record when its source is absent;
+the probe never fails because a machine lacks a sensor.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from corpus_kb._setup.probe import blas, hardware, isa, osrows, trials
 from corpus_kb._setup.probe.writers import (
     BINDINGS_FILE,
     MACHINE_FILE,
+    TIMINGS_FILE,
     bindings_payload,
     fingerprint_id,
     resolve_bindings,
@@ -30,11 +32,13 @@ DEFAULT_OUT_DIR = Path.home() / ".corpus-kb" / "probe"
 
 @dataclass
 class ProbeResult:
-    """Outcome of one probe run: the two payloads and where they went."""
+    """Outcome of one probe run: the payloads and where they went."""
 
     machine: dict[str, Any]
+    timings: dict[str, Any]
     bindings: dict[str, Any]
     machine_path: Path
+    timings_path: Path
     bindings_path: Path
     skips: list[str] = field(default_factory=list)
     console_note: str | None = None
@@ -51,7 +55,7 @@ def run_probe(
     with_trials: bool = True,
     with_fixture_rows: bool = True,
 ) -> ProbeResult:
-    """Run every probe row and write the two canonical output files."""
+    """Run every probe row and write the three canonical artifacts."""
     target = Path(out_dir) if out_dir is not None else DEFAULT_OUT_DIR
     machine: dict[str, Any] = {"schema_version": 1}
 
@@ -77,12 +81,22 @@ def run_probe(
         "large_pages": osrows.large_pages_row(),
         "huge_pages": osrows.huge_pages_row(),
     }
-    machine["loopback"] = osrows.loopback_row()
+    loopback = osrows.loopback_row()
+    machine["loopback"] = {
+        "first_family": loopback["first_family"],
+        "source": loopback["source"],
+    }
     machine["blas"] = {
         "provider": blas.blas_row(),
         "accelerate": blas.accelerate_row(),
     }
-    machine["trials"] = {
+    timings: dict[str, Any] = {"schema_version": 1}
+    timings["loopback_refusals"] = {
+        "refusal_ipv4_ms_band": loopback["refusal_ipv4_ms_band"],
+        "refusal_ipv6_ms_band": loopback["refusal_ipv6_ms_band"],
+        "source": loopback["source"],
+    }
+    timings["trials"] = {
         "dram_bandwidth": blas.dram_bandwidth_trial(),
         "blas_thread_sweep": _not_run(),
         "query_bind": trials.bind_trial() if with_trials else _not_run(),
@@ -90,27 +104,32 @@ def run_probe(
     sweep_evidence: dict[str, Any] = _not_run()
     if with_trials:
         sweep_evidence = blas.blas_thread_sweep()
-        machine["trials"]["blas_thread_sweep"] = _sweep_profile_row(sweep_evidence)
-    machine["degraded"] = {
-        "embed_refusal": _embed_refusal_row(machine["loopback"]),
+        timings["trials"]["blas_thread_sweep"] = sweep_evidence
+    timings["degraded"] = {
+        "embed_refusal": _embed_refusal_row(loopback),
         "search_lexical_rrf": trials.skip("Not run."),
         "ingest_write_only": trials.skip("Not run."),
     }
     if with_fixture_rows:
-        machine["degraded"].update(trials.degraded_rows(target))
+        timings["degraded"].update(trials.degraded_rows(target))
 
     machine["fingerprint"] = _fingerprint_payload(machine)
-    bindings = bindings_payload(machine["fingerprint"]["id"], resolve_bindings(machine))
+    measured = {**machine, "trials": timings["trials"]}
+    bindings = bindings_payload(machine["fingerprint"]["id"], resolve_bindings(measured))
     machine_path = target / MACHINE_FILE
+    timings_path = target / TIMINGS_FILE
     bindings_path = target / BINDINGS_FILE
     write_canonical(machine_path, machine)
+    write_canonical(timings_path, timings)
     write_canonical(bindings_path, bindings)
     return ProbeResult(
         machine=machine,
+        timings=timings,
         bindings=bindings,
         machine_path=machine_path,
+        timings_path=timings_path,
         bindings_path=bindings_path,
-        skips=_collect_skips(machine),
+        skips=_collect_skips(machine, timings),
         console_note=_print_rates(sweep_evidence),
     )
 
@@ -164,18 +183,6 @@ def _not_run() -> dict[str, str]:
     return {"status": "skipped", "reason": "Trials were not requested for this run."}
 
 
-def _sweep_profile_row(evidence: dict[str, Any]) -> dict[str, Any]:
-    """Keep only the deterministic sweep keys for machine.json.
-
-    The measured rates go to the run console (the caller prints them);
-    they sit inside the 2x decision margin between plateau thread
-    counts, so a winner would not be stable between runs (D3/D4).
-    """
-    if evidence.get("status") == "skipped" or "gflops" not in evidence:
-        return evidence
-    return {key: evidence[key] for key in ("threads", "matrix", "source")}
-
-
 def _print_rates(evidence: dict[str, Any]) -> str | None:
     """The sweep rates as one plain-English console line, or None."""
     rates = evidence.get("gflops")
@@ -185,17 +192,18 @@ def _print_rates(evidence: dict[str, Any]) -> str | None:
     return "BLAS sweep, GFLOP/s: " + " ".join(pairs)
 
 
-def _collect_skips(machine: dict[str, Any]) -> list[str]:
-    """Dotted paths of every skip record in the payload (depth 2+)."""
+def _collect_skips(machine: dict[str, Any], timings: dict[str, Any]) -> list[str]:
+    """Dotted paths of every skip record in either payload (depth 2+)."""
     found: list[str] = []
-    for top_name, section in machine.items():
-        if not isinstance(section, dict):
-            continue
-        for name, row in section.items():
-            if isinstance(row, dict) and row.get("status") == "skipped":
-                found.append(f"{top_name}.{name}")
-            elif isinstance(row, dict):
-                for inner, row2 in row.items():
-                    if isinstance(row2, dict) and row2.get("status") == "skipped":
-                        found.append(f"{top_name}.{name}.{inner}")
+    for payload in (machine, timings):
+        for top_name, section in payload.items():
+            if not isinstance(section, dict):
+                continue
+            for name, row in section.items():
+                if isinstance(row, dict) and row.get("status") == "skipped":
+                    found.append(f"{top_name}.{name}")
+                elif isinstance(row, dict):
+                    for inner, row2 in row.items():
+                        if isinstance(row2, dict) and row2.get("status") == "skipped":
+                            found.append(f"{top_name}.{name}.{inner}")
     return sorted(found)

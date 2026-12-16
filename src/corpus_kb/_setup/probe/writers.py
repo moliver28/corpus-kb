@@ -1,13 +1,14 @@
 """Canonical writers for the install probe outputs (design D1-D10).
 
-Two files, one per design §4: ``machine.json`` (what the probe measured)
-and ``kernel_bindings.json`` (what won). Both are written canonically:
-sorted keys, fixed indent, ``schema_version`` first-class.
+Three artifacts per design §4.1: ``machine.json`` (machine facts only,
+byte-identical), ``kernel_bindings.json`` (what won), and
+``machine_timings.json`` (timing trials, never byte-compared). All are
+written canonically: sorted keys, fixed indent, ``schema_version`` first-class.
 
-Byte-identity is by design: raw wall-clock timings never enter either
-file. Timings enter as noise-gated coarse bands (``quantize_band``,
-``stable_band``). A noisy machine skips the band, so two runs agree byte
-for byte. ``machine.json`` holds no raw timing — bands and facts only.
+Byte-identity is by design: ``machine.json`` holds machine facts and no
+raw wall-clock timings. Timings live in ``machine_timings.json`` as
+noise-gated bands (``quantize_band``, ``stable_band``); a noisy machine
+records the honest skip instead of a junk band.
 
 ``kernel_bindings.json`` is corpus_kb-internal evidence (D5): per family
 it records the candidates, their banded medians, the margin rule and the
@@ -55,11 +56,10 @@ DEGRADED_MS_EDGES: tuple[float, ...] = (75.0, 150.0, 320.0, 650.0, 1300.0, 2600.
 #: from the dev box physics (31 GB/s dram, 115-433 GFLOP/s sweep).
 BW_LADDER: tuple[float, ...] = (3.0, 8.0, 24.0, 70.0, 240.0, 850.0)
 
-#: Name of the machine.json file.
+#: Canonical artifact file names (machine facts, timing trials, bindings).
 MACHINE_FILE = "machine.json"
-
-#: Name of the kernel bindings file.
 BINDINGS_FILE = "kernel_bindings.json"
+TIMINGS_FILE = "machine_timings.json"
 
 #: Kernel families with no trial candidates yet (Waves 1/1c/3/4/5 land
 #: them); the bound ones: vector_write_route, blas_threads, storage_engine.
