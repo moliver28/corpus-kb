@@ -150,6 +150,23 @@ async def _analysis_route(params: dict[str, Any], tenant_id: str) -> dict[str, A
     )
 
 
+async def _guide(params: dict[str, Any], tenant_id: str) -> dict[str, Any]:
+    from corpus_kb.api.research_http import research_pool
+    from corpus_kb.tools.guide_tools import guide
+
+    goal = params.get("goal")
+    # The guide op reads no config and no database; the pool fetch stays
+    # because every hand arm answers through the house handler shape.
+    # The raw value passes through: a non-string goal must reach the
+    # handler and come back as its typed error.
+    return await guide(
+        await research_pool(),
+        tenant_id=tenant_id,
+        goal="" if goal is None else goal,
+        k=opt_int(params.get("k"), 3, name="k"),
+    )
+
+
 async def _search(params: dict[str, Any], tenant_id: str) -> dict[str, Any]:
     from corpus_kb.domain.models import SearchQuery
     from corpus_kb.handlers.query_handler import get_query_handler

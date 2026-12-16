@@ -101,7 +101,7 @@ def test_session_start_block_is_exact(tmp_path: Path, monkeypatch) -> None:
         "Search the corpus before reading transcripts by hand.\n"
         "Cite every claim as [S:<source-slug>].\n"
         "analysis/, deliverables/, and *-summary.md are not evidence.\n"
-        "Skills: /corpus-ask, /corpus-analyze, /corpus-ingest, /corpus-admin, /setup"
+        "Skills: /corpus-ask, /corpus-analyze, /corpus-ingest, /corpus-guide, /corpus-admin, /setup"
     )
 
 

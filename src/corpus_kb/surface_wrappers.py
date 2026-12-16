@@ -432,6 +432,30 @@ Route one plain-language question to the right analysis method.
 - All flags: `corpus-kb analysis-route --help`
 - Method rows: docs/ANALYSIS-METHODS.md (the register is the source).
 """
+_GUIDE_BODY = """# corpus-guide — operation front door
+
+Find the operation that fits a goal written in plain words.
+
+- State the goal; read the ranked operations, the one-line why, and the score:
+
+  ```
+  corpus-kb guide "<goal>"
+  ```
+
+- List more candidates:
+
+  ```
+  corpus-kb guide "<goal>" --k 5
+  ```
+
+- The status says resolved, ambiguous, or insufficient. Ambiguous means
+  several operations fit; ask which one the user means. Insufficient
+  means no operation matched; ask for other words, or run
+  `corpus-kb operations` to list every operation.
+- The same goal always ranks the same way; the output is stable.
+- Exit codes: 0 answered, 1 failed, 3 unavailable.
+- All flags: `corpus-kb guide --help`
+"""
 _KEYPHRASES_BODY = _amr_body(
     "keyphrases-extract",
     family="themes (methods 05, 06, 07)",
@@ -804,6 +828,14 @@ WRAPPERS: tuple[Wrapper, ...] = (
         argument_hint="<question> [--method-id <id>]",
         body=_ROUTE_BODY,
         covers=("analysis-route",),
+    ),
+    Wrapper(
+        name="corpus-guide",
+        title="corpus-guide",
+        description="Find the operation that fits a goal in plain words (the front door)",
+        argument_hint="<goal> [--k N]",
+        body=_GUIDE_BODY,
+        covers=("guide",),
     ),
     Wrapper(
         name="corpus-keyphrases-extract",

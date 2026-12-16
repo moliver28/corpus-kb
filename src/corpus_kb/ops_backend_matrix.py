@@ -83,7 +83,14 @@ OPS_DELTA_ROWS: tuple[OpsBackendRow, ...] = tuple(
             BOTH,
             "honored-both-http-only",
             "HTTP-only by catalogue ruling; proved live by the PR-8 upload leg.",
-        )
+        ),
+        OpsBackendRow(
+            "guide",
+            BOTH,
+            "honored-both",
+            "Novice op-discovery front door: the finder is pure, so no store "
+            "read exists on either backend; the DuckDB parity leg proves the arm.",
+        ),
     ]
 )
 

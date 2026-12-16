@@ -402,6 +402,14 @@ SURFACES: tuple[Surface, ...] = (
         description="Route a plain-language question to the right analysis method.",
         http_route="/api/analysis/route",
     ),
+    # -- novice op-discovery program: the catalogue front door ---------------
+    Surface(
+        name="guide",
+        cli_path="guide",
+        mcp_tool="guide",
+        description="Find the operation that fits a goal in plain words.",
+        http_route="/api/guide",
+    ),
     Surface(
         name="keyphrases-extract",
         cli_path="keyphrases-extract",
@@ -885,6 +893,7 @@ SERVER_AUTO_APPROVE: tuple[str, ...] = (
     "get_metadata",
     "graph_neighbors",
     "graph_traverse",
+    "guide",
     "ingest_run_status",
     "ingest_status",
     "keyphrases_extract",

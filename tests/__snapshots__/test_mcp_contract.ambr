@@ -318,6 +318,15 @@
         'weight': 'POSITIONAL_OR_KEYWORD',
       }),
     }),
+    'corpus_kb.tools.guide_tools': dict({
+      'guide': dict({
+        'config': 'POSITIONAL_OR_KEYWORD',
+        'goal': 'KEYWORD_ONLY',
+        'k': 'KEYWORD_ONLY',
+        'pg_pool': 'POSITIONAL_OR_KEYWORD',
+        'tenant_id': 'POSITIONAL_OR_KEYWORD',
+      }),
+    }),
     'corpus_kb.tools.ingest_surface_tools': dict({
       'ingest_reembed': dict({
         'config': 'POSITIONAL_OR_KEYWORD',

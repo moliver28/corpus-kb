@@ -1,0 +1,120 @@
+{"kind": "novice", "question": "where did we talk about pricing?", "expect": ["search"]}
+{"kind": "novice", "question": "what did participants say about onboarding?", "expect": ["search"]}
+{"kind": "novice", "question": "find the exact spot where someone mentions churn", "expect": ["search"]}
+{"kind": "novice", "question": "answer this with citations: why do users leave?", "expect": ["ask"]}
+{"kind": "novice", "question": "ask my corpus how the onboarding flow works", "expect": ["ask"]}
+{"kind": "novice", "question": "is this answer really backed by my sources?", "expect": ["verify_answer"]}
+{"kind": "novice", "question": "find passages like this one", "expect": ["search_similar"]}
+{"kind": "novice", "question": "show the text around each search hit", "expect": ["search_context"]}
+{"kind": "novice", "question": "load a whole folder of files", "expect": ["ingest_directory"]}
+{"kind": "novice", "question": "load my interview transcripts", "expect": ["research_ingest_transcript"]}
+{"kind": "novice", "question": "add this pdf to my corpus", "expect": ["ingest_file"]}
+{"kind": "novice", "question": "index a website", "expect": ["ingest_url"]}
+{"kind": "novice", "question": "paste some text and add it", "expect": ["ingest_text"]}
+{"kind": "novice", "question": "some chunks have no vectors", "expect": ["ingest_reembed"]}
+{"kind": "novice", "question": "switch to a new embedding model and redo the vectors", "expect": ["ingest_reingest"]}
+{"kind": "novice", "question": "what has been loaded so far?", "expect": ["ingest_status"]}
+{"kind": "novice", "question": "list my documents", "expect": ["list_documents"]}
+{"kind": "novice", "question": "remove a document", "expect": ["delete_document"]}
+{"kind": "novice", "question": "what tags does this document have?", "expect": ["get_document_tags"]}
+{"kind": "novice", "question": "who is mentioned in my notes and how are they connected?", "expect": ["graph_neighbors"]}
+{"kind": "novice", "question": "what themes come up in my data?", "expect": ["topics_build"]}
+{"kind": "novice", "question": "show me the topic list", "expect": ["topics_list"]}
+{"kind": "novice", "question": "how have topics changed over time?", "expect": ["topics_trends"]}
+{"kind": "novice", "question": "find duplicate transcripts", "expect": ["duplicates_screen"]}
+{"kind": "novice", "question": "find the odd or unusual responses", "expect": ["outliers_rank"]}
+{"kind": "novice", "question": "were people positive or negative about the new design?", "expect": ["sentiment_screen"]}
+{"kind": "novice", "question": "what emotions come through in the interviews?", "expect": ["emotion_tag"]}
+{"kind": "novice", "question": "group the open-ended survey answers", "expect": ["survey_openend_codes"]}
+{"kind": "novice", "question": "where do the interviews contradict each other?", "expect": ["contradictions_screen"]}
+{"kind": "novice", "question": "rate these usability findings by severity", "expect": ["usability_severity"]}
+{"kind": "novice", "question": "what are the key phrases in the corpus?", "expect": ["keyphrases_extract"]}
+{"kind": "novice", "question": "is satisfaction different between the two plans?", "expect": ["analysis_route"]}
+{"kind": "novice", "question": "how did our stance on remote work change over time?", "expect": ["beliefs_timeline"]}
+{"kind": "novice", "question": "which chunks should I label next?", "expect": ["active_learn_next"]}
+{"kind": "novice", "question": "scan for statements that conflict with each other", "expect": ["conflicts_scan"]}
+{"kind": "novice", "question": "what does the system believe right now about refunds?", "expect": ["beliefs_current"]}
+{"kind": "novice", "question": "code my interviews against a codebook", "expect": ["coding_run"]}
+{"kind": "novice", "question": "check inter-rater reliability", "expect": ["coding_reliability"]}
+{"kind": "novice", "question": "are we saturated? can I stop coding?", "expect": ["coding_saturation"]}
+{"kind": "novice", "question": "export the coded data", "expect": ["coding_export"]}
+{"kind": "novice", "question": "turn a proposed code into a real code", "expect": ["codebook_promote"]}
+{"kind": "novice", "question": "which units are still uncoded?", "expect": ["notebook_uncoded"]}
+{"kind": "novice", "question": "show the evidence for one code", "expect": ["notebook_evidence"]}
+{"kind": "novice", "question": "which codes overlap?", "expect": ["notebook_overlap"]}
+{"kind": "novice", "question": "write the research report", "expect": ["research_report"]}
+{"kind": "novice", "question": "run the whole research pipeline", "expect": ["research_cycle"]}
+{"kind": "novice", "question": "queue this file for ingest later", "expect": ["queue_enqueue"]}
+{"kind": "novice", "question": "what is waiting in the queue?", "expect": ["queue_status"]}
+{"kind": "novice", "question": "stop a queued ingest", "expect": ["queue_cancel"]}
+{"kind": "novice", "question": "is the event log healthy?", "expect": ["events_summary"]}
+{"kind": "novice", "question": "load the sample corpus", "expect": ["demo_load"]}
+{"kind": "novice", "question": "what projects do I have?", "expect": ["project_list"]}
+{"kind": "novice", "question": "put this document in a project", "expect": ["project_claim"]}
+{"kind": "novice", "question": "list every statement", "expect": ["statements_list"]}
+{"kind": "novice", "question": "when did we first say this?", "expect": ["statements_timeline"]}
+{"kind": "novice", "question": "run the full analysis over the corpus", "expect": ["analyze_run"]}
+{"kind": "novice", "question": "see clusters of similar chunks", "expect": ["clusters_inspect"]}
+{"kind": "novice", "question": "fit a few-shot classifier on my seed labels", "expect": ["classification_build"]}
+{"kind": "novice", "question": "train a keyword classifier on my weak labels", "expect": ["lexical_classify"]}
+{"kind": "novice", "question": "label chunks by their nearest neighbors", "expect": ["neighbors_classify"]}
+{"kind": "novice", "question": "fill in missing document dates", "expect": ["analysis_backfill_dates"]}
+{"kind": "novice", "question": "what changed between two codebook releases?", "expect": ["release_compare"]}
+{"kind": "novice", "question": "apply the tuned settings from the calibration lock", "expect": ["calibrate_apply"]}
+{"kind": "cover", "question": "add a person to the knowledge graph", "expect": ["add_entity"]}
+{"kind": "cover", "question": "link two entities in the graph", "expect": ["add_relation"]}
+{"kind": "cover", "question": "what relations does this entity have?", "expect": ["get_entity_relations"]}
+{"kind": "cover", "question": "walk the graph from one entity out to three hops", "expect": ["graph_traverse"]}
+{"kind": "cover", "question": "read the metadata for a document", "expect": ["get_metadata"]}
+{"kind": "cover", "question": "run the labeling functions over the corpus", "expect": ["labeling_build"]}
+{"kind": "cover", "question": "list the chunk labels with probabilities", "expect": ["labeling_list"]}
+{"kind": "cover", "question": "which labeling functions are registered?", "expect": ["labeling_lfs"]}
+{"kind": "cover", "question": "rank weak labels for human review", "expect": ["labeling_triage"]}
+{"kind": "cover", "question": "score the labels against a gold set", "expect": ["labeling_gold_check"]}
+{"kind": "cover", "question": "list the classifier predictions", "expect": ["classification_list"]}
+{"kind": "cover", "question": "assign labels by nearest centroid", "expect": ["centroids_classify"]}
+{"kind": "cover", "question": "zero-shot labels from entailment", "expect": ["nli_classify"]}
+{"kind": "cover", "question": "rank the methods for a task and complexity cap", "expect": ["analysis_select_method"]}
+{"kind": "cover", "question": "embed document and topic summaries for retrieval", "expect": ["analysis_embed_meta"]}
+{"kind": "cover", "question": "will the next statement about refunds be positive?", "expect": ["beliefs_predict"]}
+{"kind": "cover", "question": "compare beliefs about pricing across regions", "expect": ["beliefs_compare"]}
+{"kind": "cover", "question": "list the recorded conflict flags", "expect": ["conflicts_list"]}
+{"kind": "cover", "question": "finalize one conflict flag", "expect": ["conflicts_resolve"]}
+{"kind": "cover", "question": "mine confirmed decisions into tuning artifacts", "expect": ["extraction_tune"]}
+{"kind": "cover", "question": "create a new project table", "expect": ["project_provision"]}
+{"kind": "cover", "question": "drop a project table", "expect": ["project_drop"]}
+{"kind": "cover", "question": "list the claims of each project", "expect": ["project_claim_list"]}
+{"kind": "cover", "question": "are we ready to release the codebook?", "expect": ["release_assess"]}
+{"kind": "cover", "question": "open a draft release", "expect": ["release_request"]}
+{"kind": "cover", "question": "show the release review packet", "expect": ["release_review"]}
+{"kind": "cover", "question": "execute the release with a named approver", "expect": ["release_execute"]}
+{"kind": "cover", "question": "what stage is the release at?", "expect": ["release_status"]}
+{"kind": "cover", "question": "run the narrated demo pipeline", "expect": ["research_demo"]}
+{"kind": "cover", "question": "record an accept decision for one assignment", "expect": ["review_execute"]}
+{"kind": "cover", "question": "load and embed my codebook", "expect": ["coding_embed_codebook"]}
+{"kind": "cover", "question": "calibrate the pool and residual floors for one code", "expect": ["coding_calibrate_floors"]}
+{"kind": "cover", "question": "coding status: counts, coverage, and saturation ratio", "expect": ["coding_status"]}
+{"kind": "cover", "question": "code this batch of cells", "expect": ["coding_code_batch"]}
+{"kind": "cover", "question": "propose themes and codes from the data", "expect": ["inductive_run"]}
+{"kind": "cover", "question": "run pooling and reconcile code coverage", "expect": ["coding_pool"]}
+{"kind": "cover", "question": "ask only the coded chunks about trust", "expect": ["notebook_ask"]}
+{"kind": "cover", "question": "route my question to vector, sql, or graph", "expect": ["query"]}
+{"kind": "cover", "question": "ingest a glob of files and drop duplicates", "expect": ["research_ingest"]}
+{"kind": "cover", "question": "upload a file through a form", "expect": ["ingest_upload"]}
+{"kind": "cover", "question": "is the async ingest run finished yet?", "expect": ["ingest_run_status"]}
+{"kind": "cover", "question": "backfill the missing content hashes and report duplicate groups", "expect": ["dedup_retro"]}
+{"kind": "cover", "question": "claim saturation: chao2 richness and incidence coverage", "expect": ["statements_saturation"]}
+{"kind": "cover", "question": "merge the statements into a minimal claim set", "expect": ["statements_merge"]}
+{"kind": "cover", "question": "conjunction and negation of claims", "expect": ["statements_logic"]}
+{"kind": "cover", "question": "merge one study into another project", "expect": ["project_merge"]}
+{"kind": "cover", "question": "which project is active right now?", "expect": ["project_route"]}
+{"kind": "cover", "question": "which documents does this project reference?", "expect": ["project_reference"]}
+{"kind": "cover", "question": "find chunks with similar words", "expect": ["lexical_similar"]}
+{"kind": "cover", "question": "rank chunks with near-duplicate word overlap", "expect": ["lexical_duplicates"]}
+{"kind": "cover", "question": "download the embedding model", "expect": ["models_pull"]}
+{"kind": "cover", "question": "which models are installed and how much ram do they need?", "expect": ["models_list"]}
+{"kind": "cover", "question": "use a different model for answers", "expect": ["models_use"]}
+{"kind": "cover", "question": "run a prompt template over sample units", "expect": ["coding_prompt_test"]}
+{"kind": "cover", "question": "render the prompt and show its digest", "expect": ["prompt_render"]}
+{"kind": "novice", "question": "what are the main themes in my interviews?", "expect": ["topics_build"]}
+{"kind": "novice", "question": "summarize my interviews", "status": "ambiguous", "expect": ["inductive_run", "research_report"]}

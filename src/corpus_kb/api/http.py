@@ -94,6 +94,7 @@ from corpus_kb.api.routes_graph import (
     graph_traverse,
     search_graph,
 )
+from corpus_kb.api.routes_guide import guide_route
 from corpus_kb.api.routes_ingest import (
     ingest_directory,
     ingest_file,
@@ -219,6 +220,10 @@ def create_http_app() -> FastAPI:
         Route("/api/analysis/select-method", analysis_select_method_route, methods=["POST"]),
         # Analysis question-routing program (wave 3): the question front door.
         Route("/api/analysis/route", analysis_route_route, methods=["POST"]),
+        # Novice op-discovery program: the catalogue front door. POST on a
+        # distinct path, so the /api/documents/{doc_id} wildcard cannot
+        # shadow it.
+        Route("/api/guide", guide_route, methods=["POST"]),
         Route("/api/analysis/keyphrases-extract", keyphrases_extract_route, methods=["POST"]),
         Route("/api/analysis/lexical-classify", lexical_classify_route, methods=["POST"]),
         Route("/api/analysis/neighbors-classify", neighbors_classify_route, methods=["POST"]),

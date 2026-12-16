@@ -12,7 +12,7 @@ from __future__ import annotations
 def test_surface_register_reexports_wrappers() -> None:
     from corpus_kb.registry.surfaces import ACTIVE_WRAPPERS, WRAPPERS
 
-    assert len(WRAPPERS) == 31  # the tests/test_harness_pack.py pin
+    assert len(WRAPPERS) == 32  # the tests/test_harness_pack.py pin
     assert 0 < len(ACTIVE_WRAPPERS) <= len(WRAPPERS)
 
 

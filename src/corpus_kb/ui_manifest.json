@@ -486,6 +486,16 @@
     "required": []
   },
   {
+    "description": "Find the operation that fits a goal in plain words.",
+    "id": "guide",
+    "longRunning": false,
+    "method": "POST",
+    "optional": [],
+    "paramsKnown": false,
+    "path": "/api/guide",
+    "required": []
+  },
+  {
     "description": "Ingest the supported files under one directory in one walk.",
     "id": "ingest-directory",
     "longRunning": true,
