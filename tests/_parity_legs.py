@@ -28,6 +28,7 @@ import corpus_kb.tools.coding_tools as coding_tools_module
 import corpus_kb.tools.conflicts_tools as conflicts_tools_module
 import corpus_kb.tools.events_tools as events_tools_module
 import corpus_kb.tools.extraction_tune_tools as extraction_tune_tools_module
+import corpus_kb.tools.guide_tools as guide_tools_module
 import corpus_kb.tools.ingest_common as ingest_common_module
 import corpus_kb.tools.ingest_reingest as ingest_reingest_module
 import corpus_kb.tools.ingest_surface_tools as ingest_surface_tools_module
@@ -421,6 +422,16 @@ async def _shared_analysis_route(ctx: dict[str, Any]) -> dict[str, Any]:
         config=ctx["config"],
         question=_ROUTE_QUESTION,
     )
+
+
+# Guide leg goal: the golden bench pins it to duplicates_screen, so the
+# leg's match rows and status are stable.
+_GUIDE_GOAL = "find duplicate transcripts"
+
+
+async def _shared_guide(ctx: dict[str, Any]) -> dict[str, Any]:
+    # The guide op reads no store; the house signature stays (pool + config).
+    return await guide_tools_module.guide(ctx["pool"], config=ctx["config"], goal=_GUIDE_GOAL)
 
 
 async def _shared_keyphrases_extract(ctx: dict[str, Any]) -> dict[str, Any]:
@@ -1359,6 +1370,13 @@ LEGS: dict[str, _Leg] = {
         _post("/api/analysis/route", {"question": _ROUTE_QUESTION}),
         _sock("analysis_route", {"question": _ROUTE_QUESTION}),
         _mcp({"question": _ROUTE_QUESTION}),
+    ),
+    # Novice op-discovery: the catalogue front door (DB-free leg).
+    "guide": _Leg(
+        _shared_guide,
+        _post("/api/guide", {"goal": _GUIDE_GOAL}),
+        _sock("guide", {"goal": _GUIDE_GOAL}),
+        _mcp({"goal": _GUIDE_GOAL}),
     ),
     "keyphrases_extract": _Leg(
         _shared_keyphrases_extract,

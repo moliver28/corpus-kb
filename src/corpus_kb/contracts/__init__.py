@@ -20,7 +20,9 @@ prompt-test op),
 ``contracts.catalogue_events`` (the issue #350 event-store health op),
 and ``contracts.catalogue_upload`` (the multipart upload op, HTTP-only
 by declared surface set — owner ruling 4a),
-``contracts.catalogue_demo`` (the demo-load op, momus F8 close-out).
+``contracts.catalogue_demo`` (the demo-load op, momus F8 close-out),
+and ``contracts.catalogue_guide`` (the guide op, the catalogue front
+door over the op finder).
 This package assembles the FINAL catalogue: ``OPERATIONS`` is
 the tuple every consumer (the parity gate, ``corpus-kb operations``)
 iterates, so the test and the inventory can never diverge.
@@ -40,6 +42,7 @@ from corpus_kb.contracts.catalogue_dedup import DEDUP_OPERATIONS
 from corpus_kb.contracts.catalogue_demo import DEMO_OPERATIONS
 from corpus_kb.contracts.catalogue_documents import DOCUMENTS_OPERATIONS
 from corpus_kb.contracts.catalogue_events import EVENTS_OPERATIONS
+from corpus_kb.contracts.catalogue_guide import GUIDE_OPERATIONS
 from corpus_kb.contracts.catalogue_labeling import LABELING_OPERATIONS
 from corpus_kb.contracts.catalogue_models import MODELS_OPERATIONS
 from corpus_kb.contracts.catalogue_project import PROJECT_OPERATIONS
@@ -93,6 +96,7 @@ OPERATIONS: tuple[Operation, ...] = (
     *EVENTS_OPERATIONS,
     *DEMO_OPERATIONS,
     *UPLOAD_OPERATIONS,
+    *GUIDE_OPERATIONS,
 )
 
 __all__ = [

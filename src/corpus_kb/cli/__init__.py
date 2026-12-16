@@ -91,6 +91,14 @@ from corpus_kb.cli.cli_analysis_route import (  # noqa: E402
 
 register_analysis_route_commands(app)
 
+# Novice op-discovery front door: cli_guide mirrors cli_analysis_route
+# (same plumbing, no corpus_kb.cli import).
+from corpus_kb.cli.cli_guide import (  # noqa: E402
+    register as register_guide_commands,
+)
+
+register_guide_commands(app)
+
 # Living Corpus W2 statement-atom front doors (same cli_ingest plumbing).
 from corpus_kb.cli.cli_statements import (  # noqa: E402
     register as register_statement_commands,

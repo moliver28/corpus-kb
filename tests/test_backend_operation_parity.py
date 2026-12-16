@@ -145,6 +145,10 @@ PARITY_OPS: ParityLegs = (
     "release_compare",
     "ingest_reingest",
     "ingest_directory",
+    # Novice op-discovery: the guide front door. The finder is pure, so
+    # the leg reads no store; the DuckDB leg proves the arm answers the
+    # same envelope with the same key set on this backend.
+    "guide",
 )
 
 

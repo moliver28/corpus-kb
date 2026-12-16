@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 
 import codify_commands
+import guide_command
 import setup_commands
 import setup_controls
 import study_admin
@@ -131,6 +132,14 @@ def build_parser() -> argparse.ArgumentParser:
     ask = subs.add_parser("ask", help="A cited answer from the study.")
     ask.add_argument("question", help="The question text")
     ask.add_argument("-p", "--study-slug", default=None, help="The study slug")
+
+    guide = subs.add_parser(
+        "guide", help="Find the right corpus command for a goal in plain words."
+    )
+    guide.add_argument(
+        "goal", help='The goal in plain words, like "find duplicate transcripts"'
+    )
+    guide.add_argument("-k", type=int, default=5, help="How many matches (default 5)")
 
     sql = subs.add_parser("sql", help="Read-only SQL against the study database.")
     sql.add_argument("query", help="A SELECT statement")
@@ -345,6 +354,7 @@ HANDLERS = {
     "search": study_query.cmd_search,
     "similar": study_query.cmd_similar,
     "ask": study_query.cmd_ask,
+    "guide": guide_command.cmd_guide,
     "sql": study_query.cmd_sql,
     "events": study_query.cmd_events,
     "doctor": study_admin.cmd_doctor,

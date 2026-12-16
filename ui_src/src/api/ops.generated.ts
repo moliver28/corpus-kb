@@ -54,6 +54,7 @@ export const OPS: Readonly<Record<string, OpDescriptor>> = {
   "document-delete": { path: "/api/documents/{doc_id}", method: "DELETE", longRunning: false },
   "document-tags": { path: "/api/documents/{doc_id}/tags", method: "GET", longRunning: false },
   "events-summary": { path: "/api/events/summary", method: "GET", longRunning: false },
+  "guide": { path: "/api/guide", method: "POST", longRunning: false },
   "ingest-directory": { path: "/api/ingest/directory", method: "POST", longRunning: true },
   "ingest-reembed": { path: "/api/ingest/reembed", method: "POST", longRunning: false },
   "ingest-reingest": { path: "/api/ingest/reingest", method: "POST", longRunning: false },

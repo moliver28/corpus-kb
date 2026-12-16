@@ -955,6 +955,8 @@ def test_catalogue_matches_surface_register() -> None:
         "analysis_select_method",
         # Analysis question-routing program (wave 3 question front door).
         "analysis_route",
+        # Novice op-discovery: the guide front door row byte-matches.
+        "guide",
         "keyphrases_extract",
         "lexical_classify",
         "neighbors_classify",

@@ -42,7 +42,7 @@ EVIDENCE_RULES = (
     "analysis/, deliverables/, and *-summary.md are not evidence.",
 )
 SKILL_LIST = (
-    "Skills: /corpus-ask, /corpus-analyze, /corpus-ingest, /corpus-admin, /setup"
+    "Skills: /corpus-ask, /corpus-analyze, /corpus-ingest, /corpus-guide, /corpus-admin, /setup"
 )
 
 
