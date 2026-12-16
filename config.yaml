@@ -26,7 +26,7 @@ embedding:
   provider: ollama
   fallback_provider: ollama
   model: qwen3-embedding:4b
-  base_url: http://localhost:11434
+  base_url: http://127.0.0.1:11434
   batch_size: 32
   # Hard cap on the input array per /api/embed call (issue #468); a giant
   # batch can hold a worker far past any read timeout.
@@ -192,7 +192,7 @@ retrieval:
   self_query:
     enabled: false
     model: qwen3:4b
-    base_url: http://localhost:11434
+    base_url: http://127.0.0.1:11434
     timeout_seconds: 8
   # Issue #136 multi-query rewriting, OFF by default: query expansion has
   # limited benefit for precise numerical queries, so the corpus owner
@@ -205,7 +205,7 @@ retrieval:
     enabled: false
     variants: 3
     model: qwen3:4b
-    base_url: http://localhost:11434
+    base_url: http://127.0.0.1:11434
     timeout_seconds: 8
   matryoshka_enabled: false
   matryoshka_dim: 1024
@@ -233,9 +233,9 @@ reranking:
   # from the Ollama registry — until it exists locally the stage degrades
   # to the un-reranked RRF order with a logged warning.
   model: qwen3-reranker:4b
-  base_url: http://localhost:11434
+  base_url: http://127.0.0.1:11434
   # /v1/rerank endpoint for backend: llamacpp (llama-server's default port).
-  llamacpp_url: http://localhost:8080
+  llamacpp_url: http://127.0.0.1:8080
   # Remote rerank endpoints are opt-in: localhost and private hosts are
   # always allowed (SSRF hardening).
   allow_remote_urls: false
@@ -254,7 +254,7 @@ reranking:
 judge:
   enabled: true
   model: qwen3:4b
-  base_url: http://localhost:11434
+  base_url: http://127.0.0.1:11434
   max_claims: 20
 
 # Grounded ask (src/corpus_kb/ask/, ask_settings.py is the typed reader).
@@ -280,7 +280,7 @@ topics:
   min_topic_size: auto
   # LLM for the reduction step (fixture-first; live_fallback gates calls).
   llm: qwen3:4b
-  llm_base_url: http://localhost:11434
+  llm_base_url: http://127.0.0.1:11434
   fixture_dir: tests/fixtures/topics_recorded
   live_fallback: false
   # Zero-shot match floor (documents below it fall back to clustering).
@@ -374,7 +374,7 @@ notebooks:
 # otlp_endpoint is the OTLP/HTTP base URL; /v1/traces is appended.
 observability:
   enabled: false
-  otlp_endpoint: "http://localhost:4318"
+  otlp_endpoint: "http://127.0.0.1:4318"
   service_name: "corpus-kb"
 
 # U42 provenance-keyed exact result cache (research/exact_cache.py).
@@ -637,7 +637,7 @@ database:
 # (replaces archived pgai; no cloud APIs — nothing leaves the machine).
 llm:
   model: qwen3:4b
-  base_url: http://localhost:11434
+  base_url: http://127.0.0.1:11434
 
 models:
   tiers:
@@ -718,7 +718,7 @@ ingest:
     # "lexical" writes the chunks.context_blurb column the FTS expression
     # reads. Default keeps both (pre-W3 behavior).
     apply_to: ["embedding", "lexical"]
-    base_url: http://localhost:11434
+    base_url: http://127.0.0.1:11434
     temperature: 0.0
     fixture_dir: tests/fixtures/contextual_recorded
     live_fallback: false

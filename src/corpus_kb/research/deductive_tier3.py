@@ -49,7 +49,7 @@ def _uncertainty_settings(cfg: dict[str, Any] | None) -> dict[str, Any]:
     return {
         "tier3_enabled": bool(section.get("tier3_enabled", False)),
         "model": str(section.get("model") or "qwen3:4b"),
-        "base_url": str(llm.get("base_url") or "http://localhost:11434"),
+        "base_url": str(llm.get("base_url") or "http://127.0.0.1:11434"),
     }
 
 

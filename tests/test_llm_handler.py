@@ -47,13 +47,13 @@ class TestLlmHandlerConfig:
         handler = LlmHandler({})
 
         assert handler.model == "qwen3:4b"
-        assert handler.base_url == "http://localhost:11434"
+        assert handler.base_url == "http://127.0.0.1:11434"
 
     def test_default_config_contains_llm_section(self) -> None:
         llm = cast(dict[str, object], get_default_config()["llm"])
 
         assert llm["model"] == "qwen3:4b"
-        assert llm["base_url"] == "http://localhost:11434"
+        assert llm["base_url"] == "http://127.0.0.1:11434"
 
     def test_custom_config_is_respected(self) -> None:
         handler = LlmHandler({"llm": {"model": "qwen3:0.6b", "base_url": "http://host:1234"}})

@@ -18,7 +18,7 @@ SPA_MAX_UPLOAD_MB_DEFAULT = 50
 _FEATURE_CONFIG: dict[str, object] = {
     "llm": {
         "model": "qwen3:4b",
-        "base_url": "http://localhost:11434",
+        "base_url": "http://127.0.0.1:11434",
     },
     # TAO T1 (TD-04): bands coding.tier resolves through (reader coding/model_tiers.py).
     "models": {
@@ -170,7 +170,7 @@ _FEATURE_CONFIG: dict[str, object] = {
     # the typed reader (its DEFAULT_* constants must stay in lockstep).
     "observability": {
         "enabled": False,
-        "otlp_endpoint": "http://localhost:4318",
+        "otlp_endpoint": "http://127.0.0.1:4318",
         "service_name": "corpus-kb",
     },
     "installer": {

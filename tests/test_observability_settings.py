@@ -22,7 +22,7 @@ REPO = Path(__file__).resolve().parent.parent
 
 OBSERVABILITY_DEFAULTS: dict[str, object] = {
     "enabled": False,
-    "otlp_endpoint": "http://localhost:4318",
+    "otlp_endpoint": "http://127.0.0.1:4318",
     "service_name": "corpus-kb",
 }
 
@@ -57,7 +57,7 @@ def test_load_config_carries_the_block() -> None:
     cfg = load_config()
     block = cast("dict[str, object]", cfg["observability"])
     assert block["enabled"] is False
-    assert block["otlp_endpoint"] == "http://localhost:4318"
+    assert block["otlp_endpoint"] == "http://127.0.0.1:4318"
     assert block["service_name"] == "corpus-kb"
 
 

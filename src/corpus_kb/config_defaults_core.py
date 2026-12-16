@@ -55,7 +55,7 @@ _CORE_CONFIG: dict[str, object] = {
         "provider": "ollama",
         "fallback_provider": "ollama",
         "model": "qwen3-embedding:4b",
-        "base_url": "http://localhost:11434",
+        "base_url": "http://127.0.0.1:11434",
         "batch_size": 32,
         # Issue #468: hard cap on the per-call ``input`` array.
         "max_batch_texts": 32,
@@ -173,7 +173,7 @@ _CORE_CONFIG: dict[str, object] = {
             # search before fusion.
             "enabled": False,
             "model": "qwen3:4b",
-            "base_url": "http://localhost:11434",
+            "base_url": "http://127.0.0.1:11434",
             "timeout_seconds": 8,
         },
         # Issue #136 multi-query rewriting (opt-in; full contract in
@@ -182,7 +182,7 @@ _CORE_CONFIG: dict[str, object] = {
             "enabled": False,
             "variants": 3,
             "model": "qwen3:4b",
-            "base_url": "http://localhost:11434",
+            "base_url": "http://127.0.0.1:11434",
             "timeout_seconds": 8,
         },
         "matryoshka_enabled": False,
@@ -205,10 +205,10 @@ _CORE_CONFIG: dict[str, object] = {
         # pulled chat model for judging, or backend llamacpp for true scores
         # (rag/rerank_settings.py contract).
         "model": "qwen3-reranker:4b",
-        "base_url": "http://localhost:11434",
+        "base_url": "http://127.0.0.1:11434",
         # llama.cpp /v1/rerank server for backend: "llamacpp"
         # (llama-server listens on 8080 by default).
-        "llamacpp_url": "http://localhost:8080",
+        "llamacpp_url": "http://127.0.0.1:8080",
         # Remote rerank endpoints are opt-in (SSRF hardening):
         # localhost and private hosts are always allowed.
         "allow_remote_urls": False,
@@ -236,7 +236,7 @@ _CORE_CONFIG: dict[str, object] = {
     "judge": {
         "enabled": True,
         "model": "qwen3:4b",
-        "base_url": "http://localhost:11434",
+        "base_url": "http://127.0.0.1:11434",
         "max_claims": 20,
     },
     "routing": {

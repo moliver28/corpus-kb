@@ -41,7 +41,7 @@ from corpus_kb.errors import ValidationError
 DEFAULT_CONTEXTUAL_ENABLED = False
 DEFAULT_ENABLED_SOURCE_TYPES: list[str] = ["interview", "research"]
 DEFAULT_CONTEXTUAL_MODEL = "qwen3:8b"
-DEFAULT_CONTEXTUAL_BASE_URL = "http://localhost:11434"
+DEFAULT_CONTEXTUAL_BASE_URL = "http://127.0.0.1:11434"
 DEFAULT_CONTEXTUAL_TEMPERATURE = 0.0
 DEFAULT_CONTEXTUAL_FIXTURE_DIR = "tests/fixtures/contextual_recorded"
 DEFAULT_LIVE_FALLBACK = False

@@ -56,7 +56,7 @@ async def test_nli_client_default_url_is_the_last_resort(
     monkeypatch.setattr("corpus_kb.ollama_pool.client_for", fake_client)
     verdict = await nli_mutual_entailment("a", "b")
     assert verdict is None
-    assert seen["url"] == "http://localhost:11434"
+    assert seen["url"] == "http://127.0.0.1:11434"
 
 
 async def test_tier3_wiring_reads_the_configured_url(
@@ -72,7 +72,7 @@ async def test_tier3_wiring_reads_the_configured_url(
     assert settings["base_url"] == "http://10.3.3.3:11434"
 
     default_settings = tier3_module._uncertainty_settings({})
-    assert default_settings["base_url"] == "http://localhost:11434"
+    assert default_settings["base_url"] == "http://127.0.0.1:11434"
 
 
 async def test_judgment_sampling_reads_the_configured_url(
@@ -126,7 +126,7 @@ async def test_keyphrase_llm_default_and_override(
 
     result = await keyphrase_llm.llm_variant(["one text"], 5, 3)
     assert result["status"] == "unavailable"
-    assert seen["base_url"] == "http://localhost:11434"
+    assert seen["base_url"] == "http://127.0.0.1:11434"
 
     result = await keyphrase_llm.llm_variant(["one text"], 5, 3, base_url="http://10.2.2.2:11434")
     assert result["status"] == "unavailable"

@@ -44,7 +44,7 @@ class LlmHandler:
         llm = cast(dict[str, object], self._config.get("llm", {}))
 
         self.model = _str_or_default(llm, "model", "qwen3:4b")
-        self.base_url = _str_or_default(llm, "base_url", "http://localhost:11434")
+        self.base_url = _str_or_default(llm, "base_url", "http://127.0.0.1:11434")
         self._timeout = timeout if timeout is not None else _timeout_or_default(llm)
 
     async def chat(

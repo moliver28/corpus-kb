@@ -47,7 +47,7 @@ async def _ollama_up(cfg: dict[str, Any]) -> bool:
     and the model answers. Never raises.
     """
     embedding = cfg.get("embedding", {}) or {}
-    base_url = str(embedding.get("base_url", "http://localhost:11434"))
+    base_url = str(embedding.get("base_url", "http://127.0.0.1:11434"))
     model = str(embedding.get("model", ""))
     try:
         client = _new_client(base_url)

@@ -121,7 +121,7 @@ class OllamaEmbedder:
         embedding = cast(dict[str, Any], self._config.get("embedding", {}))
 
         self.model = _str_or_default(embedding, "model", DEFAULT_EMBEDDING_MODEL)
-        self.base_url = _str_or_default(embedding, "base_url", "http://localhost:11434")
+        self.base_url = _str_or_default(embedding, "base_url", "http://127.0.0.1:11434")
         self.batch_size = _int_or_default(embedding, "batch_size", 32)
         # Issue #468: hard cap on the texts sent as one ``input`` array.
         self.max_batch_texts = max(

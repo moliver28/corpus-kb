@@ -308,9 +308,9 @@ def test_build_reranker_generative_values_keep_ollama_path() -> None:
 
 
 def test_llamacpp_url_settings_defaults_and_overrides() -> None:
-    assert DEFAULT_RERANK_LLAMACPP_URL == "http://localhost:8080"
-    assert RERANK_CONFIG_DEFAULTS["llamacpp_url"] == "http://localhost:8080"
-    assert load_rerank_settings({}).llamacpp_url == "http://localhost:8080"
+    assert DEFAULT_RERANK_LLAMACPP_URL == "http://127.0.0.1:8080"
+    assert RERANK_CONFIG_DEFAULTS["llamacpp_url"] == "http://127.0.0.1:8080"
+    assert load_rerank_settings({}).llamacpp_url == "http://127.0.0.1:8080"
     loaded = load_rerank_settings(
         {"reranking": {"llamacpp_url": "http://gpu-box:8081", "allow_remote_urls": True}}
     )
@@ -344,11 +344,11 @@ def test_llamacpp_url_lockstep_across_the_three_config_locations() -> None:
 
     from corpus_kb.config import get_default_config
 
-    assert get_default_config()["reranking"]["llamacpp_url"] == "http://localhost:8080"
+    assert get_default_config()["reranking"]["llamacpp_url"] == "http://127.0.0.1:8080"
     repo = Path(__file__).resolve().parent.parent
     for rel in ("config.yaml", Path("src") / "corpus_kb" / "config.yaml"):
         data = yaml.safe_load((repo / rel).read_text(encoding="utf-8"))
-        assert data["reranking"]["llamacpp_url"] == "http://localhost:8080", rel
+        assert data["reranking"]["llamacpp_url"] == "http://127.0.0.1:8080", rel
 
 
 # ---------------------------------------------------------------------------

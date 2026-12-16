@@ -179,7 +179,7 @@ def _build_judge_llm(cfg: dict[str, object]) -> object:
     models_module = cast(_ModelsModule, _require_deepeval("deepeval.models"))
     llm = cast(dict[str, object], cfg.get("llm", {}) or {})
     model_name = str(llm.get("model", "qwen3:4b"))
-    base_url = str(llm.get("base_url", "http://localhost:11434"))
+    base_url = str(llm.get("base_url", "http://127.0.0.1:11434"))
     base_cls = cast("type", models_module.DeepEvalBaseLLM)
 
     class OllamaJudgeLLM(base_cls):

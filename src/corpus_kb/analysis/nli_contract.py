@@ -38,7 +38,7 @@ __all__ = [
     "parse_verdict",
 ]
 
-NLI_BASE_URL = "http://localhost:11434"
+NLI_BASE_URL = "http://127.0.0.1:11434"
 
 # The locked zero-shot hypothesis (wording changes swing verdicts).
 NLI_HYPOTHESIS_TEMPLATE = "This text is about {label}."

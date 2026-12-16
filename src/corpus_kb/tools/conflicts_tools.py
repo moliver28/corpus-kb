@@ -48,7 +48,7 @@ async def conflicts_scan(
     raw = await store.fetch_scan_rows()
     uncertainty = mapping_section(mapping_section(config, "coding"), "uncertainty")
     model = str(uncertainty.get("model") or "qwen3:4b")
-    base_url = str(uncertainty.get("base_url") or "http://localhost:11434")
+    base_url = str(uncertainty.get("base_url") or "http://127.0.0.1:11434")
 
     async def nli(a_text: str, b_text: str) -> str | None:
         return await nli_judge(a_text, b_text, model, base_url)

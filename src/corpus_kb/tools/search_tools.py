@@ -15,10 +15,13 @@ it sees, and these tools are handed a pool explicitly).
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     import asyncpg
+
+    from corpus_kb.rag.embedder import OllamaEmbedder, PgmlEmbedder
 
 from corpus_kb.handlers.query_integrity import SearchEnvelope, envelope_to_payload
 from corpus_kb.tools._uuid_input import uuid_arg
@@ -42,6 +45,33 @@ __all__ = [
 def _success(result: list[dict[str, object]]) -> dict[str, object]:
     """The success envelope: reason and remedy stay declared but null."""
     return {"status": "success", "result": result, "reason": None, "remedy": None}
+
+
+# Process-lifetime embedder reuse for the tool/MCP/CLI path (the server
+# wiring singleton does not reach here). A fresh embedder per search call
+# built a fresh HTTP client per search; the key is the embedding config
+# block plus the pool identity, so a changed config builds a fresh
+# embedder. Bounded at 8 entries.
+_EMBEDDER_CACHE: dict[tuple[int, str], OllamaEmbedder | PgmlEmbedder] = {}
+_EMBEDDER_CACHE_MAX = 8
+
+
+def _shared_embedder(
+    cfg: dict[str, Any], pg_pool: asyncpg.Pool | None
+) -> OllamaEmbedder | PgmlEmbedder:
+    """Return the process-lifetime embedder for one (config, pool) pair."""
+    from corpus_kb.rag import create_embedder
+
+    embedding = cfg.get("embedding", {})
+    key = (id(pg_pool), json.dumps(embedding, sort_keys=True, default=str))
+    cached = _EMBEDDER_CACHE.get(key)
+    if cached is not None:
+        return cached
+    embedder = create_embedder(cfg, pg_pool)
+    if len(_EMBEDDER_CACHE) >= _EMBEDDER_CACHE_MAX:
+        _EMBEDDER_CACHE.pop(next(iter(_EMBEDDER_CACHE)))
+    _EMBEDDER_CACHE[key] = embedder
+    return embedder
 
 
 def _abstain(reason: str, remedy: str) -> dict[str, object]:
@@ -88,16 +118,15 @@ async def search(
 
     The handler does NOT build an embedder itself (the server wiring owns
     that job and its comment warns what happens without one): a caller that
-    skips it silently loses the vector arm. This entry builds the
-    config-driven embedder per call so CLI and MCP callers get full hybrid
-    search, not FTS-only results. Construction is cheap (no I/O).
+    skips it silently loses the vector arm. This entry reuses a
+    process-lifetime embedder (see ``_shared_embedder``) so CLI and MCP
+    callers get full hybrid search, not FTS-only results.
     """
     from corpus_kb.domain.models import SearchQuery
     from corpus_kb.handlers.query_handler import QueryHandler
-    from corpus_kb.rag import create_embedder
 
     cfg = load_config_or_pass(config)
-    embedder = create_embedder(cfg, pg_pool)
+    embedder = _shared_embedder(cfg, pg_pool)
 
     search_query = SearchQuery(
         tenant_id=uuid_arg(tenant_id, "tenant_id"),

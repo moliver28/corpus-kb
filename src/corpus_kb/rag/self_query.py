@@ -76,7 +76,7 @@ class SelfQueryParser:
             ((config or {}).get("retrieval", {}) or {}).get("self_query", {}) or {},
         )
         self.model = str(cfg.get("model", "qwen3:4b"))
-        self.base_url = str(cfg.get("base_url", "http://localhost:11434"))
+        self.base_url = str(cfg.get("base_url", "http://127.0.0.1:11434"))
         self.timeout_seconds = float(cfg.get("timeout_seconds", 8))
         self._client = Client(host=self.base_url, timeout=self.timeout_seconds)
 
