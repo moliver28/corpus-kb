@@ -201,7 +201,8 @@ class TestOversizedBatchSplits:
         cap = embedder_module.EMBED_MAX_BATCH_TEXTS
 
         seen_default: list[int] = []
-        monkeypatch.setattr(embedder_module, "Client", _mock_client(seen_default, _DIMENSIONS))
+        # The lazy client import (Wave 0c) reads the source module at call time.
+        monkeypatch.setattr("ollama.Client", _mock_client(seen_default, _DIMENSIONS))
         embedder = OllamaEmbedder(_config("http://localhost:11434", batch_size=64))
         vectors = embedder.embed_batch([f"text-{i}" for i in range(70)])
 
@@ -211,7 +212,7 @@ class TestOversizedBatchSplits:
         assert all(len(vector) == _DIMENSIONS for vector in vectors)
 
         seen_override: list[int] = []
-        monkeypatch.setattr(embedder_module, "Client", _mock_client(seen_override, _DIMENSIONS))
+        monkeypatch.setattr("ollama.Client", _mock_client(seen_override, _DIMENSIONS))
         overridden = OllamaEmbedder(
             _config("http://localhost:11434", batch_size=64, max_batch_texts=8)
         )

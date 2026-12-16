@@ -18,7 +18,6 @@ import httpx
 import pytest
 from ollama import Client as RealOllamaClient
 
-from corpus_kb.rag import embedder as embedder_module
 from corpus_kb.rag.embedder import OllamaEmbedder
 
 _DIMENSIONS = 8
@@ -55,7 +54,8 @@ def test_missing_model_degrades_with_remedy_note(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A 404 model-not-found degrades: zero vectors and the remedy note."""
-    monkeypatch.setattr(embedder_module, "Client", _missing_model_client())
+    # The lazy client import (Wave 0c) reads the source module at call time.
+    monkeypatch.setattr("ollama.Client", _missing_model_client())
     embedder = OllamaEmbedder(_config())
     vectors = embedder.embed_batch(["a", "b"])
 

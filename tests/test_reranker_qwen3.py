@@ -198,7 +198,8 @@ class _FakeOllamaClient:
 
 
 def _reranker_with_client(monkeypatch, client: object) -> OllamaReranker:
-    monkeypatch.setattr("corpus_kb.rag.reranker.Client", lambda **kw: client)
+    # The lazy client import (Wave 0c) reads the source module at call time.
+    monkeypatch.setattr("ollama.Client", lambda **kw: client)
     return OllamaReranker({"reranking": {"enabled": True, "model": "qwen3-reranker:4b"}})
 
 

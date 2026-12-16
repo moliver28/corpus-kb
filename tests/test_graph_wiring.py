@@ -466,6 +466,9 @@ class TestCreateGraphStoreDuckDb:
             }
         }
         services = await startup(config=cfg)
+        # The Wave 0c lane wires the model-side surfaces in the background;
+        # the asserts below read the wired singletons, so wait for the swap.
+        await services["lane_wired"].wait()
         try:
             assert isinstance(services["gateway"], DuckDbGateway)
             assert services["pool"] is None
@@ -478,9 +481,17 @@ class TestCreateGraphStoreDuckDb:
             assert isinstance(services["router_handler"], RouterHandler)
             assert isinstance(services["rag_backend"], DuckDbRagBackend)
         finally:
+            from corpus_kb.server_wiring_lane import stop_lane_wiring
+
+            await stop_lane_wiring(services["lane_task"])
             gateway = services["gateway"]
             if isinstance(gateway, DuckDbGateway):
                 await gateway.close()
+            # The lane built the eventsourcing app on this tmp store; drop
+            # the cached app so no handle outlives the directory.
+            from corpus_kb.domain.application import reset_app
+
+            reset_app()
 
 
 # ============================================================================

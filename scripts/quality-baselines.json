@@ -91,7 +91,7 @@
     "src/corpus_kb/research/promote_code.py": 371,
     "src/corpus_kb/research/release/service.py": 285,
     "src/corpus_kb/research/report_governance.py": 271,
-    "src/corpus_kb/server_wiring.py": 576,
+    "src/corpus_kb/server_wiring.py": 570,
     "src/corpus_kb/storage/age_graph_store.py": 626,
     "src/corpus_kb/storage/duckdb_search.py": 308,
     "src/corpus_kb/storage/duckdb_store.py": 541,
