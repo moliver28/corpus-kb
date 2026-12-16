@@ -19,7 +19,8 @@ One tag, `corpus-rag-v<version>`, marks the engine commit for each release.
 - [Step 3: Connect the engine](#step-3-connect-the-engine)
   - [Install the engine from a release tag](#install-the-engine-from-a-release-tag)
   - [Roll back to an older engine](#roll-back-to-an-older-engine)
-- [Three flows](#three-flows)
+- [Core flows](#core-flows)
+  - [Find the right command](#find-the-right-command)
   - [Ask with citations](#ask-with-citations)
   - [Pick an analysis](#pick-an-analysis)
   - [Ingest documents](#ingest-documents)
@@ -42,8 +43,15 @@ One tag, `corpus-rag-v<version>`, marks the engine commit for each release.
 ## Requirements
 
 - Claude Code or ZCode.
-- A Corpus-KB engine install. See [INSTALL.md](INSTALL.md). You need Python
-  3.11 or newer, and Ollama with the `qwen3-embedding:4b` model.
+- Nothing else. The engine ships inside the plugin folder. `corpus-rag
+  setup` and `corpus-rag bootstrap` install what is missing when it is
+  missing: `uv` (which fetches Python 3.12), Ollama, and the
+  `qwen3-embedding:4b` model.
+
+Two manual paths stay open. To install the engine from a release tag,
+see [Install the engine from a release
+tag](#install-the-engine-from-a-release-tag). For a standalone engine
+install next to your own Python, see [INSTALL.md](INSTALL.md).
 
 ## Step 1: Add the marketplace
 
@@ -117,7 +125,19 @@ mv engine-versions/0.7.0-20261106T101530123456 engine
 Then run `corpus-rag status` to check it. Delete `engine-current` when the
 older version works for you.
 
-## Three flows
+## Core flows
+
+### Find the right command
+
+You know the goal but not which command runs it. Use `/corpus-guide`,
+or run:
+
+```bash
+corpus-rag guide "<your goal in plain words>"
+```
+
+It names the top command, says why it fits, and prints the next step.
+Start here when you are new to the plugin.
 
 ### Ask with citations
 
@@ -186,11 +206,12 @@ and releases. The `/corpus-research` skill maps each stage to its op.
 
 ## Skills
 
-The plugin ships ten skills. Each one walks an agent through one job
+The plugin ships eleven skills. Each one walks an agent through one job
 with the plain-English rules that job needs.
 
 | Skill | Use it for |
 |---|---|
+| `corpus-guide` | Not sure which command fits your goal. Names the command and the next step. |
 | `corpus-ask` | Cited answers, scoped to one project when you pass `-p`. |
 | `corpus-ingest` | Loading files, folders, and web pages into the master database. |
 | `corpus-admin` | Provision, migrate, re-embed, back up, events, doctor. |
@@ -247,6 +268,7 @@ corpus-rag use interview-study
 | `search <query> [-p] [-k 5] [--mode hybrid\|context] [--context-chunks 2]` | Search; prints score, source, snippet, `chunk_id`. |
 | `similar <chunk_id> [-p] [-k 5]` | Chunks nearest one stored chunk. |
 | `ask "<question>" [-p]` | Cited answer from the study. |
+| `guide "<goal>" [-k 5]` | Match a plain-word goal to one command. Prints why lines and the next step. |
 | `sql "<SELECT>" [-p]` | Read-only SQL; the engine refuses writes. |
 | `status [-p]` | Doctor verdict, counts, queue, Ollama line, hook errors, and what changed since the last status. |
 | `events [-p]` | Event-store health. |

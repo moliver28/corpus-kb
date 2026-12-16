@@ -16,6 +16,7 @@ Find the right skill or command for your task.
 
 | You want to | Use |
 |---|---|
+| Not sure which command fits your goal | `corpus-rag guide "<your goal in plain words>"` (corpus-guide skill) |
 | List the studies and their date ranges | `corpus-rag sql "SELECT slug, description, doc_count, chunk_count, date_min, date_max FROM master_project_index ORDER BY slug"` (corpus-project skill) |
 | Search one study | `corpus-kb search "<question>" --scope <slug>` |
 | Search every study | `corpus-kb search "<question>" --scope all` |
@@ -31,14 +32,14 @@ Notes:
 
 ## What it adds
 
-- Skills: `corpus-ask`, `corpus-admin`, `corpus-analyze`, `corpus-ingest`,
-  `corpus-research`, `corpus-codify-study`, `corpus-codify-code`,
-  `corpus-codify-export`.
-- Commands: `/corpus-ask`, `/corpus-analyze`, `/corpus-ingest`.
-- CLI: `corpus-rag` with `provision`, `list`, `use`, `serve`, `stop`, `ingest`,
-  `search`, `similar`, `ask`, `sql`, `status`, `events`, `doctor`, `migrate`,
-  `reembed`, `backup`, `ops`, `op`, `connect`, `raw-provision`, `codify`,
-  `engine install`.
+- Skills: `corpus-guide`, `corpus-ask`, `corpus-admin`, `corpus-analyze`,
+  `corpus-ingest`, `corpus-research`, `corpus-codify-study`,
+  `corpus-codify-code`, `corpus-codify-export`.
+- Commands: `/corpus-guide`, `/corpus-ask`, `/corpus-analyze`, `/corpus-ingest`.
+- CLI: `corpus-rag` with `guide`, `provision`, `list`, `use`, `serve`, `stop`,
+  `ingest`, `search`, `similar`, `ask`, `sql`, `status`, `events`, `doctor`,
+  `migrate`, `reembed`, `backup`, `ops`, `op`, `connect`, `raw-provision`,
+  `codify`, `engine install`.
 - Hooks: small nudges that point at the right command at the right moment.
 
 ## Install

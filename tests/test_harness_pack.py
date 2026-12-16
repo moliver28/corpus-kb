@@ -70,6 +70,8 @@ def test_active_wrappers_after_p7() -> None:
         "corpus-analysis-select-method",
         # Analysis question-routing program (wave 3 question front door).
         "corpus-analysis-route",
+        # Novice op-discovery program (the catalogue front door).
+        "corpus-guide",
         "corpus-keyphrases-extract",
         "corpus-lexical-classify",
         "corpus-neighbors-classify",
@@ -90,7 +92,7 @@ def test_active_wrappers_after_p7() -> None:
         "corpus-events",
     ]
     assert [w.name for w in reg.WRAPPERS if w.planned] == []
-    assert len(reg.WRAPPERS) == 31
+    assert len(reg.WRAPPERS) == 32
 
 
 def test_wrapper_bodies_are_invocation_guidance_only() -> None:
