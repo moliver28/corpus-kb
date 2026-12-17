@@ -39,11 +39,10 @@ from corpus_kb.projections._drain import (
 from corpus_kb.projections._gateway import resolve_gateway
 from corpus_kb.projections.checkpoint import CheckpointManager
 from corpus_kb.projections.dlq import DLQHandler
-from corpus_kb.projections.ids import deterministic_chunk_id
+from corpus_kb.projections.embed_rows import insert_chunk_vectors
 from corpus_kb.projections.wake import get_write_wake
 from corpus_kb.rag.embedder import OllamaEmbedder, PgmlEmbedder
 from corpus_kb.rag.embedder_factory import aembed_batch
-from corpus_kb.rag.vector_check import is_usable_vector
 from corpus_kb.storage.duckdb_gateway import DuckDbGateway
 from corpus_kb.storage.duckdb_support import vector_literal
 from corpus_kb.storage.gateway import SqlGateway
@@ -131,25 +130,16 @@ class EmbedChunksProjection:
                 vectors = await aembed_batch(self._embedder, batch_texts)
 
                 async with self._gateway.transaction(str(tenant_id)) as tx:
-                    for j, vector in enumerate(vectors):
-                        chunk_id = deterministic_chunk_id(doc_uuid, batch_start + j)
-                        await tx.execute(
-                            f"""
-                            INSERT INTO chunks_vectors
-                            (chunk_id, tenant_id, embedding, embedding_model, degraded)
-                            VALUES ($1, $2, {self._vector_cast}, $4, $5)
-                            ON CONFLICT (chunk_id) DO UPDATE SET
-                                embedding = {self._vector_cast},
-                                embedding_model = $4,
-                                degraded = $5,
-                                embedded_at = NOW()
-                            """,
-                            str(chunk_id),
-                            str(tenant_id),
-                            self._vector_arg(vector),
-                            self._embedder.model,
-                            not is_usable_vector(vector, EMBEDDING_DIMENSIONS),
-                        )
+                    await insert_chunk_vectors(
+                        tx,
+                        tenant_id,
+                        doc_uuid,
+                        batch_start,
+                        vectors,
+                        self._embedder.model,
+                        self._vector_cast,
+                        self._vector_arg,
+                    )
 
             # Update checkpoint after success
             await self._checkpoint.update_checkpoint(

@@ -14,6 +14,7 @@ from typing import Any
 from corpus_kb.dimensions import EMBEDDING_DIMENSIONS, RESEARCH_EMBEDDING_DIMENSIONS
 from corpus_kb.projections.research._common import opt_str
 from corpus_kb.projections.research._embed import ResearchEmbedder, _slice_normalize
+from corpus_kb.projections.research._exchanges_batch import apply_vector_updates_duck
 from corpus_kb.research.chunking import build_context_prefix, speaker_label
 from corpus_kb.research.conn import dialect_of, tenant_scope
 
@@ -92,23 +93,43 @@ async def apply_unit_embeddings(
     texts_by_sha: dict[str, str],
     prefixes_by_sha: dict[str, str] | None = None,
 ) -> None:
-    """Embed unit texts through the cache and maintain 2560/1024/256 columns."""
+    """Embed unit texts through the cache and maintain 2560/1024/256 columns.
+
+    Wave 2b (DuckDB): the embedded rows land as ONE Arrow-table UPDATE
+    (the per-row loop paid the ~0.8 ms-a-value bind law per vector).
+    """
     duck = dialect_of(store).is_duckdb
     prefixes = prefixes_by_sha or {}
+    keyed = []
     for text_sha, text in texts_by_sha.items():
         embed_text = f"{prefixes[text_sha]}\n{text}" if prefixes.get(text_sha) else text
         vector = await embedder.embed_cached(tenant_id, embed_text)
         if vector is None:
             continue
-        sql, lit_1024, dims, extra = _build_update("research_units", "text_sha256", vector, duck)
+        dims = (
+            EMBEDDING_DIMENSIONS
+            if len(vector) == EMBEDDING_DIMENSIONS
+            else RESEARCH_EMBEDDING_DIMENSIONS
+        )
+        keyed.append((text_sha, vector, embedder.model, embedder.model_revision, dims))
+    if not keyed:
+        return
+    if duck:
+        async with tenant_scope(store, tenant_id) as conn:
+            await apply_vector_updates_duck(
+                conn, tenant_id, doc_id, "research_units", "text_sha256", keyed
+            )
+        return
+    for text_sha, vector, model, model_revision, dims in keyed:
+        sql, lit_1024, dims, extra = _build_update("research_units", "text_sha256", vector, False)
         async with tenant_scope(store, tenant_id) as conn:
             await conn.execute(
                 sql,
                 str(tenant_id),
                 str(doc_id),
                 lit_1024,
-                embedder.model,
-                embedder.model_revision,
+                model,
+                model_revision,
                 dims,
                 text_sha,
                 *extra,
@@ -122,15 +143,33 @@ async def embed_exchange_texts(
     doc_id: Any,
     texts_by_exchange_id: dict[int, str],
 ) -> int:
-    """Embed exchange qa texts (prefix + qa_text) into research_exchanges."""
+    """Embed exchange qa texts (prefix + qa_text) into research_exchanges.
+
+    Wave 2b (DuckDB): one Arrow-table UPDATE carries the whole batch.
+    """
     duck = dialect_of(store).is_duckdb
-    written = 0
+    keyed = []
     for exchange_id, embed_text in texts_by_exchange_id.items():
         vector = await embedder.embed_cached(tenant_id, embed_text)
         if vector is None:
             continue
+        dims = (
+            EMBEDDING_DIMENSIONS
+            if len(vector) == EMBEDDING_DIMENSIONS
+            else RESEARCH_EMBEDDING_DIMENSIONS
+        )
+        keyed.append((exchange_id, vector, embedder.model, embedder.model_revision, dims))
+    if not keyed:
+        return 0
+    if duck:
+        async with tenant_scope(store, tenant_id) as conn:
+            return await apply_vector_updates_duck(
+                conn, tenant_id, doc_id, "research_exchanges", "exchange_id", keyed
+            )
+    written = 0
+    for exchange_id, vector, model, model_revision, dims in keyed:
         sql, lit_1024, dims, extra = _build_update(
-            "research_exchanges", "exchange_id", vector, duck
+            "research_exchanges", "exchange_id", vector, False
         )
         async with tenant_scope(store, tenant_id) as conn:
             result = await conn.execute(
@@ -138,8 +177,8 @@ async def embed_exchange_texts(
                 str(tenant_id),
                 str(doc_id),
                 lit_1024,
-                embedder.model,
-                embedder.model_revision,
+                model,
+                model_revision,
                 dims,
                 int(exchange_id),
                 *extra,

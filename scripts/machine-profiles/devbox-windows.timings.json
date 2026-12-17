@@ -26,10 +26,10 @@
     "ingest_write_only": {
       "chunks_per_doc": 8,
       "fixture": "documents+chunks+chunks_vectors, zero vectors",
-      "per_doc_ms_band": "b75_150",
+      "per_doc_ms_band": "b0_75",
       "per_statement_ms_band": "b0_20",
       "source": "gateway-write-statements",
-      "statements_per_doc": 10
+      "statements_per_doc": 3
     },
     "search_lexical_rrf": {
       "fixture": "duckdb-scratch-5-chunks",

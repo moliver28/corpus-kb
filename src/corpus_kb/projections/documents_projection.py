@@ -1,11 +1,11 @@
-"""DocumentsProjection — projects events into documents, chunks, entities, relations tables.
+"""DocumentsProjection — projects events into documents, chunks, entities, relations.
 
 Document.Ingested → upsert into documents; Document.ChunksAdded → insert
 into chunks (text only); Entity.Created → entities; Relation.Created →
 relations. One transaction per event with the tenant context set (the
-``SqlGateway`` scope: tenant GUC on Postgres, BEGIN..COMMIT on DuckDB).
-Chunk rows get deterministic ids (uuid5 of document id + position), so
-replays are idempotent.
+``SqlGateway`` scope). Chunk ids are deterministic (uuid5 of document id
++ position), so replays are idempotent. The chunk-family write bodies
+live in ``documents_rows``.
 """
 
 from __future__ import annotations
@@ -29,7 +29,6 @@ from corpus_kb.projections._drain import (
 from corpus_kb.projections._gateway import resolve_gateway
 from corpus_kb.projections.checkpoint import CheckpointManager
 from corpus_kb.projections.dlq import DLQHandler
-from corpus_kb.projections.ids import deterministic_chunk_id
 from corpus_kb.projections.wake import get_write_wake
 from corpus_kb.storage.dialect import DUCKDB, POSTGRES, Dialect
 from corpus_kb.storage.document_content_sha import upsert_projected_content_sha
@@ -214,21 +213,7 @@ class DocumentsProjection:
             logger.error("ChunksAdded for non-UUID aggregate_id %r; skipping", doc_id)
             return
 
-        async with self._gateway.transaction(str(tenant_id)) as tx:
-            for i, text in enumerate(chunk_texts):
-                await tx.execute(
-                    """
-                    INSERT INTO chunks
-                    (chunk_id, tenant_id, doc_id, chunk_index, text)
-                    VALUES ($1, $2, $3, $4, $5)
-                    ON CONFLICT (tenant_id, doc_id, chunk_index) DO NOTHING
-                    """,
-                    str(deterministic_chunk_id(doc_uuid, i)),
-                    str(tenant_id),
-                    doc_id,
-                    i,
-                    text,
-                )
+        await documents_rows.project_chunks(self._gateway, tenant_id, doc_uuid, chunk_texts)
 
     async def _project_entity(self, tenant_id: UUID, payload: dict[str, Any]) -> None:
         """Insert into the entities table (body in documents_rows)."""
@@ -244,9 +229,7 @@ class DocumentsProjection:
 _docs_projection: DocumentsProjection | None = None
 
 
-def get_documents_projection(
-    pool: asyncpg.Pool | None = None,
-) -> DocumentsProjection:
+def get_documents_projection(pool: asyncpg.Pool | None = None) -> DocumentsProjection:
     global _docs_projection
     if _docs_projection is None:
         if pool is None:

@@ -11,9 +11,11 @@ two-scope FK dance here and rides the batch statements in
 from __future__ import annotations
 
 import json
-from typing import Any, NamedTuple
+from typing import Any
 
+from corpus_kb.dimensions import RESEARCH_EMBEDDING_DIMENSIONS
 from corpus_kb.errors import ConfigError
+from corpus_kb.storage.duckdb_gateway import DuckDbGateway
 from corpus_kb.storage.gateway import SqlGateway, gateway_backend
 from corpus_kb.utils.models import Chunk
 
@@ -24,22 +26,28 @@ from .ingest_sql import (
     ingest_sql_for,
     pg_vector_type_mod_probe,
     vector_width_config_error,
-    vector_write_params,
 )
 from .ingest_store_chunks_batch import (
-    INSERT_MANY_SQL,
+    CHUNK_INSERT_CASTS,
+    CHUNK_INSERT_COLUMNS,
+    CHUNK_INSERT_CONFLICT_SQL,
     chunk_insert_rows,
     effective_chunk_indexes,
     probe_chunk_state,
     rewrite_chunk_row,
     update_chunks_values,
 )
+from .ingest_store_vectors_arrow import (
+    CHUNK_DEGRADED_ARROW_SQL,
+    VECTOR_ARROW_CONFLICT_SQL,
+    VectorRow,
+    arrow_vector_rows,
+)
 
 _CHUNK_TOMBSTONE_SQL = (
     "UPDATE chunks SET tombstoned_at = NOW() WHERE tenant_id = $1 AND doc_id = $2 "
     "AND chunk_index >= $3 AND tombstoned_at IS NULL"
 )
-_CHUNK_DEGRADED_SQL = "UPDATE chunks SET degraded = $3 WHERE chunk_id = $1 AND tenant_id = $2"
 
 # DuckDB: a chunks row referenced by ANY child row (vectors, relations,
 # topics, labels, predictions) cannot be rewritten (an UPDATE rewrites the
@@ -52,40 +60,6 @@ _DUCKDB_DEPENDENT_TABLES = (
     "chunk_labels",
     "chunk_predictions",
 )
-
-
-class VectorRow(NamedTuple):
-    """One chunk's vector bind row plus the inputs the write path needs."""
-
-    params: tuple[object, ...]
-    degraded: bool
-    chunk_id: str
-    embedding_model: str
-    dimensions: int
-
-
-def vector_row(
-    tenant_id: str,
-    chunk: Chunk,
-    embedding_model: str,
-    dimensions: int,
-    vectors_1024: dict[str, list[float]],
-) -> VectorRow:
-    """One chunk's vector bind row: (params, degraded flag)."""
-    v1024 = vectors_1024.get(str(chunk.chunk_id))
-    degraded = all(v == 0.0 for v in chunk.embedding) if chunk.embedding else True
-    assert chunk.embedding is not None
-    embedding_param, v1024_param = vector_write_params(chunk.embedding, v1024)
-    params = (
-        chunk.chunk_id,
-        tenant_id,
-        embedding_param,
-        v1024_param,
-        embedding_model,
-        dimensions,
-        degraded,
-    )
-    return VectorRow(params, degraded, chunk.chunk_id, embedding_model, dimensions)
 
 
 async def _probe_vector_width(
@@ -110,6 +84,10 @@ async def store_vectors(gateway: SqlGateway, tenant_id: str, rows: list[VectorRo
     catalog typmod, DuckDB ``PRAGMA table_info``) and any width error
     inside the loop is re-raised as the same typed ConfigError — a
     model/dimension mismatch is a config problem, not a write failure.
+
+    Wave 2b (DuckDB): the rows land as ONE Arrow-table INSERT, the
+    degraded mirror as one Arrow-table UPDATE — the ``executemany`` forms
+    paid the ~0.8 ms-a-value bind law per row.
     """
     sql = ingest_sql_for(gateway_backend(gateway))
     params = [row.params for row in rows]
@@ -118,25 +96,42 @@ async def store_vectors(gateway: SqlGateway, tenant_id: str, rows: list[VectorRo
         if rows:
             await _probe_vector_width(sql, tx, rows[0].dimensions, rows[0].embedding_model)
         try:
-            if params:
+            if params and sql.is_duckdb:
+                duck_tx = _as_duck_tx(tx)
+                await duck_tx.arrow_insert(
+                    "chunks_vectors",
+                    arrow_vector_rows(tenant_id, rows),
+                    vector_columns={
+                        "embedding": rows[0].dimensions,
+                        "vector_1024": RESEARCH_EMBEDDING_DIMENSIONS,
+                    },
+                    conflict_sql=VECTOR_ARROW_CONFLICT_SQL,
+                )
+                await duck_tx.arrow_update(
+                    CHUNK_DEGRADED_ARROW_SQL,
+                    "chunks",
+                    [
+                        {"chunk_id": row.chunk_id, "tenant_id": tenant_id, "degraded": degraded}
+                        for row, degraded in zip(rows, degraded_flags, strict=False)
+                    ],
+                )
+            elif params:
                 await tx.executemany(sql.vector_insert_sql, params)
-                if sql.is_duckdb:
-                    await tx.executemany(
-                        _CHUNK_DEGRADED_SQL,
-                        [
-                            (row.chunk_id, tenant_id, degraded)
-                            for row, degraded in zip(rows, degraded_flags, strict=False)
-                        ],
-                    )
-                else:
-                    await ingest_batch.mirror_degraded(
-                        tx, [row.chunk_id for row in rows], degraded_flags
-                    )
+                await ingest_batch.mirror_degraded(
+                    tx, [row.chunk_id for row in rows], degraded_flags
+                )
         except ConfigError:
             raise
         except Exception as exc:
             raise vector_width_config_error(exc, rows[0].embedding_model) from exc
     return len(rows)
+
+
+def _as_duck_tx(tx: SqlGateway) -> DuckDbGateway:
+    """Narrow a tx-scope gateway to the DuckDB driver (arrow methods)."""
+    if not isinstance(tx, DuckDbGateway):
+        raise TypeError("The DuckDB vector lane needs the DuckDB gateway")
+    return tx
 
 
 async def _delete_chunk_dependents(tx: SqlGateway, where: str, *args: Any) -> None:
@@ -152,8 +147,8 @@ async def store_chunks_duckdb(gateway: SqlGateway, tenant_id: str, chunks: list[
     loses its derived child rows first, and the whole scope commits
     before anything rewrites the chunks rows — DuckDB cannot UPDATE a row
     a child row still references. Scope 2 probes the committed state once
-    per document, inserts new chunks in one ``executemany``, rewrites
-    changed chunks in one set-based ``UPDATE ... FROM (VALUES ...)``, and
+    per document, inserts new chunks in one Arrow-table statement (Wave
+    2b), rewrites changed chunks in one set-based Arrow UPDATE, and
     tombstones the shrunken tail.
     """
     needs_embedding: set[str] = set()
@@ -214,10 +209,19 @@ async def store_chunks_duckdb(gateway: SqlGateway, tenant_id: str, chunks: list[
                 # relations on chunk.chunk_id).
                 chunk.chunk_id = existing[0]
         if new_chunks:
-            await tx.executemany(
-                INSERT_MANY_SQL, chunk_insert_rows(tenant_id, new_chunks, new_indexes)
+            # Wave 2b: one Arrow-table INSERT for the new chunk rows (the
+            # executemany form paid the ~0.8 ms-a-value bind law per row).
+            duck_tx = _as_duck_tx(tx)
+            await duck_tx.arrow_insert(
+                "chunks",
+                [
+                    dict(zip(CHUNK_INSERT_COLUMNS, row, strict=True))
+                    for row in chunk_insert_rows(tenant_id, new_chunks, new_indexes)
+                ],
+                casts=CHUNK_INSERT_CASTS,
+                conflict_sql=CHUNK_INSERT_CONFLICT_SQL,
             )
-        await update_chunks_values(tx, update_rows)
+        await update_chunks_values(_as_duck_tx(tx), update_rows)
         for chunk, chunk_index in repeats:
             await rewrite_chunk_row(tx, tenant_id, chunk, chunk_index, needs_embedding)
         await tx.execute(

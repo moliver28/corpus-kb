@@ -27,8 +27,8 @@ from). Every statement rides the caller's open transaction scope.
 from __future__ import annotations
 
 import json
-from itertools import chain
 
+from corpus_kb.storage.duckdb_gateway import DuckDbGateway
 from corpus_kb.storage.duckdb_support import _MAX_PLACEHOLDERS
 from corpus_kb.storage.gateway import SqlGateway
 from corpus_kb.utils.models import Chunk
@@ -38,15 +38,6 @@ _PROBE_SQL_HEAD = (
     "WHERE tenant_id = $1 AND doc_id = $2 AND chunk_index IN "
 )
 _PROBE_FIXED_PARAMS = 2
-
-INSERT_MANY_SQL = """
-    INSERT INTO chunks (chunk_id, tenant_id, doc_id, chunk_index,
-        text, source_type, entity_name, heading_path, file_path,
-        start_line, end_line, metadata, chunk_hash, source_timestamp,
-        context_blurb)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
-    ON CONFLICT (tenant_id, doc_id, chunk_index) DO NOTHING
-"""
 
 INSERT_RETURNING_SQL = """
     INSERT INTO chunks (chunk_id, tenant_id, doc_id, chunk_index,
@@ -70,19 +61,48 @@ _PROBE_ROW_SQL = (
     "WHERE tenant_id = $1 AND doc_id = $2 AND chunk_index = $3"
 )
 
-_UPDATE_VALUES_HEAD = (
+# Wave 2b: the Arrow write lane for the batch statements. The same
+# column set rides one registered Arrow table per statement, so the
+# placeholder budget (_MAX_PLACEHOLDERS slicing) disappears.
+CHUNK_INSERT_COLUMNS = (
+    "chunk_id",
+    "tenant_id",
+    "doc_id",
+    "chunk_index",
+    "text",
+    "source_type",
+    "entity_name",
+    "heading_path",
+    "file_path",
+    "start_line",
+    "end_line",
+    "metadata",
+    "chunk_hash",
+    "source_timestamp",
+    "context_blurb",
+)
+CHUNK_INSERT_CONFLICT_SQL = "ON CONFLICT (tenant_id, doc_id, chunk_index) DO NOTHING"
+CHUNK_INSERT_CASTS = {
+    "heading_path": "JSON",
+    "metadata": "JSON",
+    "source_timestamp": "TIMESTAMPTZ",
+}
+
+UPDATE_COLUMNS = (
+    "text",
+    "chunk_hash",
+    "source_timestamp",
+    "context_blurb",
+    "metadata",
+    "chunk_id",
+)
+UPDATE_VALUES_ARROW_SQL = (
     "UPDATE chunks SET text = v.text, chunk_hash = v.chunk_hash, "
-    "source_timestamp = v.source_timestamp, context_blurb = v.context_blurb, "
-    "metadata = v.metadata, superseded_at = NULL, tombstoned_at = NULL "
-    "FROM (VALUES "
+    "source_timestamp = CAST(v.source_timestamp AS TIMESTAMPTZ), "
+    "context_blurb = v.context_blurb, metadata = CAST(v.metadata AS JSON), "
+    "superseded_at = NULL, tombstoned_at = NULL "
+    "FROM {view} v WHERE chunks.chunk_id = v.chunk_id"
 )
-_UPDATE_VALUES_TAIL = (
-    ") AS v(text, chunk_hash, source_timestamp, context_blurb, metadata, chunk_id) "
-    "WHERE chunks.chunk_id = v.chunk_id"
-)
-# One update row: text, chunk_hash, source_timestamp, context_blurb,
-# metadata JSON, chunk_id — six bound values.
-_UPDATE_ROW_PARAMS = 6
 
 # Probe slice: two fixed params plus the chunk_index list.
 _PROBE_SLICE = _MAX_PLACEHOLDERS - _PROBE_FIXED_PARAMS
@@ -154,29 +174,19 @@ def chunk_insert_rows(
     return rows
 
 
-async def update_chunks_values(tx: SqlGateway, rows: list[tuple[object, ...]]) -> None:
-    """Rewrite changed chunks in one statement per slice.
+async def update_chunks_values(tx: DuckDbGateway, rows: list[tuple[object, ...]]) -> None:
+    """Rewrite changed chunks in one Arrow-table UPDATE statement.
 
-    Each row binds (text, chunk_hash, source_timestamp, context_blurb,
+    Each row carries (text, chunk_hash, source_timestamp, context_blurb,
     metadata JSON, chunk_id); the statement matches on ``chunk_id`` —
     the stored id the probe returned, so the rewrite lands on the exact
-    row the per-row UPDATE used to pick.
+    row the per-row UPDATE used to pick. (Wave 2b: the (VALUES ...)-bind
+    form paid the ~0.8 ms-a-value bind law; the Arrow table does not.)
     """
     if not rows:
         return
-    per_statement = max(1, _MAX_PLACEHOLDERS // _UPDATE_ROW_PARAMS)
-    for start in range(0, len(rows), per_statement):
-        batch = rows[start : start + per_statement]
-        row_sql = []
-        for offset in range(len(batch)):
-            base = 1 + offset * _UPDATE_ROW_PARAMS
-            row_sql.append(
-                f"(CAST(${base} AS VARCHAR), CAST(${base + 1} AS VARCHAR), "
-                f"CAST(${base + 2} AS TIMESTAMPTZ), CAST(${base + 3} AS VARCHAR), "
-                f"CAST(${base + 4} AS JSON), CAST(${base + 5} AS VARCHAR))"
-            )
-        params = list(chain.from_iterable(batch))
-        await tx.execute(_UPDATE_VALUES_HEAD + ", ".join(row_sql) + _UPDATE_VALUES_TAIL, *params)
+    dicts = [dict(zip(UPDATE_COLUMNS, row, strict=True)) for row in rows]
+    await tx.arrow_update(UPDATE_VALUES_ARROW_SQL, "chunks", dicts)
 
 
 async def rewrite_chunk_row(

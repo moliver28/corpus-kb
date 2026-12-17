@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Any
 
+from corpus_kb.storage.duckdb_gateway import DuckDbGateway
 from corpus_kb.storage.gateway import Row, SqlGateway, is_gateway
 from corpus_kb.storage.tenant_conn import tenant_connection
 
@@ -36,6 +37,28 @@ INSERT INTO statements (
 ON CONFLICT (tenant_id, statement_hash, chunk_id) DO NOTHING
 RETURNING statement_id
 """
+
+#: Column order of the :func:`atomize.statement_row` tuple (the DuckDB
+#: Arrow write uses it to name the batch columns; Wave 2b).
+ROW_COLUMNS = (
+    "tenant_id",
+    "chunk_id",
+    "document_id",
+    "statement_hash",
+    "text",
+    "template_id",
+    "template_version",
+    "start_char",
+    "end_char",
+    "entities",
+    "exchange_id",
+    "valid_at",
+    "observed_at",
+    "confidence",
+    "metadata",
+)
+
+_ARROW_CONFLICT_SQL = "ON CONFLICT (tenant_id, statement_hash, chunk_id) DO NOTHING"
 
 LIST_SQL = """
 -- Live-set policy (#635): SHOW-WITH-STATE — superseded rows stay in the
@@ -97,6 +120,32 @@ class StatementStore:
             )
         written = 0
         async with gateway.transaction(self._tenant_id) as tx:
+            if isinstance(tx, DuckDbGateway):
+                # Wave 2b: one Arrow-table INSERT for the whole atom batch
+                # (the per-row loop paid the ~0.8 ms-a-value bind law).
+                # The tag reports the rows the engine actually stored.
+                rows = [
+                    dict(
+                        zip(
+                            ROW_COLUMNS,
+                            statement_row(
+                                atom,
+                                self._tenant_id,
+                                model_version=model_version,
+                                prompt_version=prompt_version,
+                            ),
+                            strict=True,
+                        )
+                    )
+                    for atom in atoms
+                ]
+                tag = await tx.arrow_insert(
+                    "statements",
+                    rows,
+                    casts={"entities": "JSON", "metadata": "JSON"},
+                    conflict_sql=_ARROW_CONFLICT_SQL,
+                )
+                return int(tag.rsplit(" ", 1)[-1])
             for atom in atoms:
                 row = statement_row(
                     atom,

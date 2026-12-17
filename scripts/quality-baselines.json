@@ -69,7 +69,7 @@
     "src/corpus_kb/ingestion/strategies/_pptx_parts.py": 319,
     "src/corpus_kb/ingestion/strategies/textbook_paddle.py": 257,
     "src/corpus_kb/mcp_tools.py": 287,
-    "src/corpus_kb/projections/embed_projection.py": 276,
+    "src/corpus_kb/projections/embed_projection.py": 266,
     "src/corpus_kb/queue/worker.py": 273,
     "src/corpus_kb/rag/embedder.py": 415,
     "src/corpus_kb/rag/reranker.py": 382,
@@ -117,8 +117,7 @@
     "src/corpus_kb/config_defaults_core.py": 269,
     "tests/test_surface_parity_deep.py": 1313,
     "src/corpus_kb/api/socket.py": 251,
-    "src/corpus_kb/domain/models.py": 252,
-    "src/corpus_kb/projections/documents_projection.py": 267
+    "src/corpus_kb/domain/models.py": 252
   },
   "persona_meter": {
     "report_path": "tests/fixtures/persona_meter/report.v1.json",
@@ -174,5 +173,6 @@
     "call_sites_max": 18
   },
   "bench_degraded_boot_p50_ms": 2071,
-  "bench_manifest_surface_import_p50_ms": 100
+  "bench_manifest_surface_import_p50_ms": 100,
+  "bench_ingest_writes_p50_ms": 300
 }

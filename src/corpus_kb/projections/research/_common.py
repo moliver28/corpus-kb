@@ -15,7 +15,9 @@ from uuid import UUID
 
 from corpus_kb.contracts.model import DEFAULT_TENANT_ID
 from corpus_kb.projections.event_reader import DomainNotification
+from corpus_kb.projections.research._common_batch import store_turn_texts_duck
 from corpus_kb.research.conn import Store, dialect_of, tenant_scope
+from corpus_kb.storage.duckdb_gateway import DuckDbGateway
 
 logger = logging.getLogger(__name__)
 
@@ -54,11 +56,14 @@ async def store_turn_texts(
 
     Ingest-owned (NOT a read model): excluded from the rebuild drop-set.
     Idempotent by PK; existing entries are never rewritten (immutability).
+    Wave 2b (DuckDB): the whole map lands as ONE Arrow-table INSERT.
     """
     if not texts_by_sha:
         return 0
     written = 0
     async with tenant_scope(store, tenant_id) as conn:
+        if isinstance(conn, DuckDbGateway):
+            return await store_turn_texts_duck(conn, tenant_id, texts_by_sha, media_type)
         for text_sha, text in texts_by_sha.items():
             result = await conn.execute(
                 """

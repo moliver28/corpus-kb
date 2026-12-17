@@ -23,6 +23,7 @@ from typing import Any
 
 from corpus_kb.config import load_config
 from corpus_kb.dimensions import EMBEDDING_DIMENSIONS, RESEARCH_EMBEDDING_DIMENSIONS
+from corpus_kb.projections.research._common_batch import cache_put_duck
 from corpus_kb.rag.embedder import OllamaEmbedder, PgmlEmbedder, assert_unit_or_zero
 from corpus_kb.rag.embedder_factory import aembed_batch
 from corpus_kb.research.conn import Store, dialect_of, resolve_store, tenant_scope
@@ -121,13 +122,24 @@ class ResearchEmbedder:
         return _parse_pg_vector(row["embedding"])
 
     async def _cache_put(self, tenant_id: Any, content_sha: str, vector: list[float]) -> None:
-        cast_1024 = f"$6::FLOAT[{RESEARCH_DIMENSIONS}]" if self._duck else "$6::vector"
-        if len(vector) == RESEARCH_DIMENSIONS_2560:
-            cast_2560 = (
-                f"$7::FLOAT[{RESEARCH_DIMENSIONS_2560}]"
-                if self._duck
-                else f"$7::halfvec({RESEARCH_DIMENSIONS_2560})"
-            )
+        is_2560 = len(vector) == RESEARCH_DIMENSIONS_2560
+        if self._duck:
+            # Wave 2b: the row rides the Arrow lane (one-row fixed-size
+            # float32 table instead of bound text literals).
+            async with tenant_scope(self._store, tenant_id) as conn:
+                await cache_put_duck(
+                    conn,
+                    tenant_id,
+                    content_sha,
+                    self.model,
+                    self.model_revision,
+                    _slice_normalize(vector, RESEARCH_DIMENSIONS) if is_2560 else vector,
+                    vector if is_2560 else None,
+                )
+            return
+        cast_1024 = "$6::vector"
+        if is_2560:
+            cast_2560 = f"$7::halfvec({RESEARCH_DIMENSIONS_2560})"
             vec_1024 = _slice_normalize(vector, RESEARCH_DIMENSIONS)
             async with tenant_scope(self._store, tenant_id) as conn:
                 await conn.execute(
