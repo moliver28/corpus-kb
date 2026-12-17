@@ -21,12 +21,61 @@ from typing import Any
 from uuid import UUID
 
 from corpus_kb.projections._locks import tenant_write_lock
+from corpus_kb.projections.ids import deterministic_chunk_id
 from corpus_kb.storage.dialect import Dialect
+from corpus_kb.storage.duckdb_gateway import DuckDbGateway
 from corpus_kb.storage.entity_aliases import RESOLVE_ALIAS_SQL
 from corpus_kb.storage.gateway import SqlGateway
 
 # Serializes the chunkless-relations delete+insert across writers.
 _RELATIONS_LOCK_KEY = "documents-projection:relations"
+
+_CHUNKS_CONFLICT_SQL = "ON CONFLICT (tenant_id, doc_id, chunk_index) DO NOTHING"
+
+
+async def project_chunks(
+    gateway: SqlGateway, tenant_id: UUID, doc_uuid: UUID, chunk_texts: list[str]
+) -> None:
+    """Insert chunk rows with deterministic ids (fixes UUID(int=0) defect).
+
+    Wave 2b (DuckDB): the whole event's chunks land as ONE Arrow-table
+    INSERT; Postgres keeps the byte-identical per-row loop.
+    """
+    if not chunk_texts:
+        return
+
+    async with gateway.transaction(str(tenant_id)) as tx:
+        if isinstance(tx, DuckDbGateway):
+            rows = [
+                {
+                    "chunk_id": str(deterministic_chunk_id(doc_uuid, i)),
+                    "tenant_id": str(tenant_id),
+                    "doc_id": str(doc_uuid),
+                    "chunk_index": i,
+                    "text": text,
+                }
+                for i, text in enumerate(chunk_texts)
+            ]
+            await tx.arrow_insert(
+                "chunks",
+                rows,
+                conflict_sql=_CHUNKS_CONFLICT_SQL,
+            )
+            return
+        for i, text in enumerate(chunk_texts):
+            await tx.execute(
+                """
+                INSERT INTO chunks
+                (chunk_id, tenant_id, doc_id, chunk_index, text)
+                VALUES ($1, $2, $3, $4, $5)
+                ON CONFLICT (tenant_id, doc_id, chunk_index) DO NOTHING
+                """,
+                str(deterministic_chunk_id(doc_uuid, i)),
+                str(tenant_id),
+                str(doc_uuid),
+                i,
+                text,
+            )
 
 
 async def project_entity(gateway: SqlGateway, tenant_id: UUID, payload: dict[str, Any]) -> None:

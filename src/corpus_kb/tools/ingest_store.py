@@ -41,12 +41,12 @@ from .ingest_sql import ingest_sql_for, pg_vector_type_mod_probe
 from .ingest_store_chunks import (
     _CHUNK_TOMBSTONE_SQL,
     store_chunks_duckdb,
-    vector_row,
 )
 from .ingest_store_chunks import (
     store_vectors as _store_vector_rows,
 )
 from .ingest_store_entrel import store_entities_duckdb, store_relations_duckdb
+from .ingest_store_vectors_arrow import vector_row
 
 logger = logging.getLogger(__name__)
 

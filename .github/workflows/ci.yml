@@ -571,6 +571,49 @@ jobs:
         run: poe manifest-import --timing-advisory
 
   # ─────────────────────────────────────────────────────────────────────
+  # Ingest statement-time gate (engine latency Wave 2b, zero-drift rule
+  # 10): one timed write unit (8 chunks, 96 statement rows, 58
+  # shadow_chunks, 56 shadow_vectors) through the real engine seams; the
+  # statement-time p50 holds the bench_ingest_writes_p50_ms ceiling.
+  # Advisory here: the CI runner is not the recorded reference machine.
+  ingest-writes:
+    name: "ingest-writes (statement-time gate)"
+    runs-on: ubuntu-latest
+    needs: [changes]
+
+    steps:
+      - name: Path gate notice
+        env:
+          INGEST_ARMED: ${{ needs.changes.outputs.ingest_writes_code }}
+        run: |
+          if [ "$INGEST_ARMED" = "true" ]; then
+            echo "Ingest-writes path gate OPEN: the statement-time gate proceeds."
+          else
+            echo "Ingest-writes path gate CLOSED: this job short-circuits green; no gate ran."
+          fi
+
+      - uses: actions/checkout@v4
+        if: needs.changes.outputs.ingest_writes_code == 'true'
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        if: needs.changes.outputs.ingest_writes_code == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install poethepoet and project deps
+        if: needs.changes.outputs.ingest_writes_code == 'true'
+        run: |
+          pip install poethepoet
+          pip install -e ".[duckdb]"
+
+      - name: Ingest statement-time gate (timing advisory)
+        if: needs.changes.outputs.ingest_writes_code == 'true'
+        run: poe ingest-writes --timing-advisory
+
+  # ─────────────────────────────────────────────────────────────────────
   # Toolname lockstep (issue #416, zero-drift rule 10): VALID_TOOL_NAMES
   # derives from the parity catalogue plus registry surfaces, and the
   # lockstep test pins exact set equality in both directions. A new MCP

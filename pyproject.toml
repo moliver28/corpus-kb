@@ -67,6 +67,13 @@ dependencies = [
     # sidecar (domain/application.py) needs the library.
     "eventsourcing>=9.0",
     "numpy>=1.26",
+    # pyarrow: the DuckDB lane's Arrow batch writes (engine latency Wave
+    # 2b) — one Arrow-table INSERT replaces the per-row INSERT loops (the
+    # engine's bind law costs ~0.8 ms a value; the Arrow insert of the
+    # same rows is about 330x faster, design spike). Apache-2.0; BSD for
+    # the bundled thirds. Already in the lock graph via the [eval]
+    # datasets chain, so the resolution adds no new package.
+    "pyarrow>=26.0",
     # The spaCy C-stack caps below pin the trio to the last CI-proven
     # versions (2026-10-24 morning run): three same-day patch releases
     # (cymem 2.0.16, murmurhash 1.0.16, preshed 3.0.14) broke spaCy's
@@ -833,6 +840,18 @@ help = "ASD-STE100 plain-language gate: docs grade + session-chat strings"
 # Latency ceiling gate (master-db W2, spec section 9, zero-drift rule 10).
 # The script measures the P1-P4 p50s on scratch DuckDB stores and compares
 # them with the bench_* ceilings in scripts/quality-baselines.json.
+# Ingest statement-time gate (engine latency Wave 2b, zero-drift rule 10:
+# poe target + the ci.yml ingest-writes job + the enforcement-map row).
+# One timed pass writes one synthetic document on the measured trace shape
+# (8 chunks, 96 statement rows, 58 shadow_chunks, 56 shadow_vectors) through
+# the real engine seams; the statement-time p50 over five passes holds the
+# bench_ingest_writes_p50_ms ceiling (300 ms; the pre-Arrow measurement was
+# 2.98 s). Reference runner only: --timing-advisory on CI (runner hardware
+# is not the recorded reference machine; boot-latency honesty pattern).
+[tool.poe.tasks.ingest-writes]
+cmd = "python scripts/bench_ingest_writes.py"
+help = "Ingest statement-time ceiling per 8-chunk write unit (bench_ingest_writes.py). Reference runner only: duckdb is required, other machines report advisory numbers and may run red."
+
 [tool.poe.tasks.bench-latency]
 cmd = "python scripts/bench_latency.py --check"
 help = "Latency ceilings P1-P4 (bench_latency.py). Reference runner only: Ollama down. A local machine with Ollama up runs red by design; an offline machine skips the P1 cold-start path with a typed SKIP line."

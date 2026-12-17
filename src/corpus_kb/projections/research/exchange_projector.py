@@ -27,6 +27,10 @@ from corpus_kb.projections.research._embed_writes import (
     embed_exchange_texts,
     turn_prefixes,
 )
+from corpus_kb.projections.research._exchanges_batch import (
+    insert_exchange_pg,
+    link_exchanges_duck,
+)
 from corpus_kb.projections.research._rekey import DOCUMENTS_INGEST_SQL, rekey_ingested_document
 from corpus_kb.research.chunking import build_context_prefix
 from corpus_kb.research.conn import Store, dialect_of, json_cast, resolve_store
@@ -139,18 +143,11 @@ class ExchangeProjector:
         exchanges = payload.get("exchanges", [])
 
         embed_texts: dict[int, str] = {}
+        resolved: list[tuple[Any, ...]] = []
+        # PG-lane unit link (the DuckDB lane batches it in _exchanges_batch).
         unit_update_sql = (
-            """
-                        UPDATE research_units SET exchange_id = $4
-                        WHERE tenant_id = $1 AND doc_id = $2
-                          AND list_contains($3::BIGINT[], unit_id)
-                        """
-            if self._duck
-            else """
-                        UPDATE research_units SET exchange_id = $4
-                        WHERE tenant_id = $1 AND doc_id = $2
-                          AND unit_id = ANY($3::bigint[])
-                        """
+            "UPDATE research_units SET exchange_id = $4 "
+            "WHERE tenant_id = $1 AND doc_id = $2 AND unit_id = ANY($3::bigint[])"
         )
         async with self._store.transaction(str(tenant_id)) as conn:
             doc = await conn.fetchrow(
@@ -178,26 +175,25 @@ class ExchangeProjector:
                 question_text, qa_text = await self._cached_texts(
                     conn, tenant_id, doc_id, q_ids, a_ids
                 )
-                row = await conn.fetchrow(
-                    """
-                    INSERT INTO research_exchanges
-                    (tenant_id, doc_id, seq, q_unit_ids, a_unit_ids, topic_id,
-                     link_method, link_confidence, link_score, question_text, qa_text,
-                     stance, term_origin)
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-                    ON CONFLICT (tenant_id, doc_id, seq) DO UPDATE SET
-                        q_unit_ids = EXCLUDED.q_unit_ids,
-                        a_unit_ids = EXCLUDED.a_unit_ids,
-                        topic_id = EXCLUDED.topic_id,
-                        link_method = EXCLUDED.link_method,
-                        link_confidence = EXCLUDED.link_confidence,
-                        link_score = EXCLUDED.link_score,
-                        question_text = EXCLUDED.question_text,
-                        qa_text = EXCLUDED.qa_text,
-                        stance = EXCLUDED.stance,
-                        term_origin = EXCLUDED.term_origin
-                    RETURNING exchange_id
-                    """,
+                if self._duck:
+                    resolved.append(
+                        (
+                            seq,
+                            q_ids,
+                            a_ids,
+                            exchange.get("topic_id"),
+                            str(exchange.get("link_method", "adjacency")),
+                            opt_str(exchange.get("link_confidence")),
+                            exchange.get("link_score"),
+                            question_text,
+                            qa_text,
+                            opt_str(exchange.get("stance")),
+                            opt_str(exchange.get("term_origin")),
+                        )
+                    )
+                    continue
+                exchange_id = await insert_exchange_pg(
+                    conn,
                     str(tenant_id),
                     str(doc_id),
                     seq,
@@ -212,9 +208,7 @@ class ExchangeProjector:
                     opt_str(exchange.get("stance")),
                     opt_str(exchange.get("term_origin")),
                 )
-                exchange_id: int | None = None
-                if row is not None:
-                    exchange_id = int(row["exchange_id"])
+                if exchange_id is not None:
                     # Small-to-big parent link: children resolve to this
                     # exchange directly at query time.
                     await conn.execute(
@@ -226,6 +220,12 @@ class ExchangeProjector:
                     )
                 if qa_text and exchange_id is not None:
                     embed_texts[exchange_id] = prefix + "\n" + qa_text
+            if resolved:
+                # Wave 2b (DuckDB): one Arrow INSERT for all exchanges, one
+                # id resolution, one Arrow UPDATE for the unit links.
+                embed_texts = await link_exchanges_duck(
+                    conn, tenant_id, doc_id, resolved, prefix, embed_texts
+                )
         if embed_texts:
             await embed_exchange_texts(self._store, self._embedder, tenant_id, doc_id, embed_texts)
 

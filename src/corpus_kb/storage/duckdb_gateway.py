@@ -32,6 +32,7 @@ import threading
 from collections.abc import Callable, Coroutine, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
+from corpus_kb.storage.duckdb_arrow import DuckDbArrowMixin
 from corpus_kb.storage.duckdb_params import bind_params, map_pg_casts
 from corpus_kb.storage.duckdb_read_pool import (
     DEFAULT_READ_POOL_SIZE,
@@ -57,7 +58,7 @@ if TYPE_CHECKING:  # function-local at runtime (program rule 9: deptry-visible)
 T = TypeVar("T")
 
 
-class DuckDbGateway(DuckDbTxMixin):
+class DuckDbGateway(DuckDbTxMixin, DuckDbArrowMixin):
     """SqlGateway driver over one DuckDB file (or ``:memory:``)."""
 
     def __init__(

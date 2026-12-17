@@ -27,17 +27,17 @@ from typing import TYPE_CHECKING, Any, cast
 if TYPE_CHECKING:
     import asyncpg
 
-from corpus_kb.dimensions import RESEARCH_EMBEDDING_DIMENSIONS
-
 from ..chunking.hierarchy_tree import (
     LEVEL_CHILD,
     LEVEL_CHUNK,
     LEVEL_PARENT,
     HierarchyTree,
 )
+from ..storage.duckdb_gateway import DuckDbGateway
 from ..storage.gateway import SqlGateway
 from ..storage.tenant_conn import tenant_connection
 from .ingest_store import as_gateway, gateway_backend
+from .shadow_writer_duckdb import store_tree_duckdb
 
 logger = logging.getLogger(__name__)
 
@@ -70,12 +70,6 @@ _CHUNK_INSERT_PG = """
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb)
     RETURNING shadow_chunk_id::text
 """
-_CHUNK_INSERT_DUCKDB = """
-    INSERT INTO shadow_chunks (tenant_id, doc_id, level, seq, parent_id,
-        text, token_count, start_char, end_char, boundary, path, metadata)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::JSON)
-    RETURNING shadow_chunk_id::text
-"""
 
 _VECTOR_UPSERT_PG = """
     INSERT INTO shadow_vectors (shadow_chunk_id, tenant_id, embedding,
@@ -83,15 +77,6 @@ _VECTOR_UPSERT_PG = """
     VALUES ($1, $2, $3::vector, $4, $5)
     ON CONFLICT (shadow_chunk_id) DO UPDATE
     SET embedding = $3::vector, embedding_model = $4,
-        dimensions = $5, embedded_at = NOW()
-"""
-_W_V1024 = str(RESEARCH_EMBEDDING_DIMENSIONS)
-_VECTOR_UPSERT_DUCKDB = f"""
-    INSERT INTO shadow_vectors (shadow_chunk_id, tenant_id, embedding,
-        embedding_model, dimensions)
-    VALUES ($1, $2, $3::FLOAT[{_W_V1024}], $4, $5)
-    ON CONFLICT (shadow_chunk_id) DO UPDATE
-    SET embedding = $3::FLOAT[{_W_V1024}], embedding_model = $4,
         dimensions = $5, embedded_at = NOW()
 """
 
@@ -120,11 +105,7 @@ class ShadowIngestWriter:
         always resolves. Returns (chunk_count, vector_count).
         """
         parents_first = [node for level in _WRITE_LEVELS for node in tree.by_level(level)]
-        key_to_id: dict[str, str] = {}
-        chunk_count = 0
-        vector_count = 0
         doc_id = tree.doc_id
-        chunk_sql = _CHUNK_INSERT_DUCKDB if self._duckdb else _CHUNK_INSERT_PG
         # shadow_chunks/shadow_vectors are RLS FORCED (migration 021), so the
         # tenant context lives inside the SAME scope as the writes.
         if self._duckdb:
@@ -143,12 +124,41 @@ class ShadowIngestWriter:
             # ON DELETE CASCADE takes shadow_vectors with it.
             async with self._scope() as conn:
                 await conn.execute(_DELETE_CHUNKS_SQL, self._tenant_id, doc_id)
+        if self._duckdb:
+            # Wave 2b: one Arrow INSERT per level (shadow_writer_duckdb).
+            gateway = self._gateway
+            assert isinstance(gateway, DuckDbGateway)  # this lane is duck-only
+            return await store_tree_duckdb(
+                gateway,
+                self._tenant_id,
+                tree,
+                parents_first,
+                vectors_1024,
+                embedding_model,
+                metadata_by_key,
+            )
+        return await self._store_tree_pg(
+            tree, parents_first, vectors_1024, embedding_model, metadata_by_key
+        )
+
+    async def _store_tree_pg(
+        self,
+        tree: HierarchyTree,
+        parents_first: list[Any],
+        vectors_1024: dict[str, list[float]] | None,
+        embedding_model: str,
+        metadata_by_key: dict[str, dict[str, object]] | None,
+    ) -> tuple[int, int]:
+        """Postgres lane, byte-identical to the pre-Wave-2b loop."""
+        key_to_id: dict[str, str] = {}
+        chunk_count = 0
+        vector_count = 0
         async with self._scope() as conn:
             for node in parents_first:
                 shadow_id = await conn.fetchval(
-                    chunk_sql,
+                    _CHUNK_INSERT_PG,
                     self._tenant_id,
-                    doc_id,
+                    tree.doc_id,
                     node.level,
                     node.seq,
                     key_to_id[node.parent_key] if node.parent_key else None,
@@ -173,7 +183,7 @@ class ShadowIngestWriter:
                     continue
                 embedding: Any = _vector_literal(vector)
                 await conn.execute(
-                    _VECTOR_UPSERT_DUCKDB if self._duckdb else _VECTOR_UPSERT_PG,
+                    _VECTOR_UPSERT_PG,
                     key_to_id[key],
                     self._tenant_id,
                     embedding,

@@ -73,23 +73,41 @@ class UnitSink:
     ) -> int:
         """Emit units through the projector's upserts, in seq order.
 
-        Same two writes per turn as the projector always made (speaker,
-        then unit), on the CALLER's transaction connection. The seq sort is
-        the determinism tiebreaker; payloads already arrive ordered.
+        Same speaker+unit writes as the projector always made, on the
+        CALLER's transaction connection. The seq sort is the determinism
+        tiebreaker; payloads already arrive ordered. Wave 2b (DuckDB):
+        the speakers and the units each land as ONE Arrow-table
+        statement; Postgres keeps the per-turn loop.
         """
         from ...projections.research import _common
+        from ...projections.research._common_batch import (
+            upsert_speakers_duck,
+            upsert_units_duck,
+        )
+        from ...storage.duckdb_gateway import DuckDbGateway
 
+        ordered = sorted(turns, key=lambda payload: int(payload["seq"]))
+        unknown = [turn for turn in ordered if str(turn["text_sha256"]) not in texts]
+        for turn in unknown:
+            logger.warning(
+                "TurnsParsed references unknown text_sha256 %s (doc %s seq %s); "
+                "skipping unit — the content-addressed store is ingest-owned",
+                turn["text_sha256"],
+                doc_id,
+                turn.get("seq"),
+            )
+        known = [turn for turn in ordered if str(turn["text_sha256"]) in texts]
+        if isinstance(conn, DuckDbGateway):
+            # Speakers upsert from ALL turns (the per-turn path upserted
+            # the speaker before the unknown-sha skip); units from known.
+            if not known:
+                return 0
+            await upsert_speakers_duck(conn, self._tenant_id, doc_id, ordered)
+            return await upsert_units_duck(conn, self._tenant_id, doc_id, project_id, known, texts)
         written = 0
-        for turn in sorted(turns, key=lambda payload: int(payload["seq"])):
+        for turn in ordered:
             await _common.upsert_speaker(conn, self._tenant_id, doc_id, turn)
             if str(turn["text_sha256"]) not in texts:
-                logger.warning(
-                    "TurnsParsed references unknown text_sha256 %s (doc %s seq %s); "
-                    "skipping unit — the content-addressed store is ingest-owned",
-                    turn["text_sha256"],
-                    doc_id,
-                    turn.get("seq"),
-                )
                 continue
             await _common.upsert_unit(conn, self._tenant_id, doc_id, project_id, turn, texts)
             written += 1
