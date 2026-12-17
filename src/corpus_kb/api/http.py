@@ -143,17 +143,7 @@ from corpus_kb.api.routes_queue import (
     queue_status_route,
 )
 from corpus_kb.api.routes_reingest import ingest_reingest_route
-from corpus_kb.api.routes_search import (
-    embed_text,
-    lexical_duplicates,
-    lexical_similar,
-    query_sql,
-    route_query,
-    search,
-    search_context,
-    search_similar,
-    verify,
-)
+from corpus_kb.api.routes_search import embed_text, query_sql
 from corpus_kb.api.routes_statements import (
     statements_list_route,
     statements_logic_route,
@@ -175,6 +165,7 @@ from corpus_kb.api.routes_topics import (
 )
 from corpus_kb.api.routes_tune import extraction_tune_route
 from corpus_kb.api.routes_v1 import v1_routes
+from corpus_kb.manifest import search_http_routes
 
 
 def create_http_app() -> FastAPI:
@@ -266,13 +257,9 @@ def create_http_app() -> FastAPI:
         Route("/api/project/reference", project_reference_route, methods=["POST"]),
         Route("/api/documents/dedup-retro", dedup_retro_route, methods=["POST"]),
         Route("/api/beliefs/compare", beliefs_compare_route, methods=["POST"]),
-        Route("/api/search", search, methods=["POST"]),
-        Route("/api/search/similar", search_similar, methods=["POST"]),
-        Route("/api/search/lexical-similar", lexical_similar, methods=["POST"]),
-        Route("/api/search/lexical-duplicates", lexical_duplicates, methods=["POST"]),
-        Route("/api/search/context", search_context, methods=["POST"]),
-        Route("/api/verify", verify, methods=["POST"]),
-        Route("/api/query", route_query, methods=["POST"]),
+        # The search family's routes derive from the manifest rows
+        # (latency pass Wave 3); entries carry the catalogue paths.
+        *(Route(path, handler, methods=methods) for path, handler, methods in search_http_routes()),
         Route("/api/query/sql", query_sql, methods=["POST"]),
         Route("/api/embed", embed_text, methods=["POST"]),
         # UX Wave 1 ask operation: the grounded answer front door.

@@ -167,43 +167,6 @@ async def _guide(params: dict[str, Any], tenant_id: str) -> dict[str, Any]:
     )
 
 
-async def _search(params: dict[str, Any], tenant_id: str) -> dict[str, Any]:
-    from corpus_kb.domain.models import SearchQuery
-    from corpus_kb.handlers.query_handler import get_query_handler
-    from corpus_kb.handlers.query_integrity import envelope_to_payload
-
-    query = SearchQuery(
-        tenant_id=UUID(tenant_id),
-        query=params["query"],
-        # k=None keeps the handler contract: reranking.return_top_k decides.
-        k=opt_int(params.get("k"), None, name="k"),
-        source_type=params.get("source_type"),
-        self_query=params.get("self_query"),
-        scope=params.get("scope"),
-    )
-    envelope = await get_query_handler().handle_search_with_meta(query)
-    # Same additive envelope as POST /api/search (parity contract).
-    return envelope_to_payload(envelope)
-
-
-async def _query(params: dict[str, Any], tenant_id: str) -> dict[str, Any]:
-    from corpus_kb.domain.models import RoutedQuery
-    from corpus_kb.handlers.query_integrity import attach_trace_id
-    from corpus_kb.handlers.router_handler import get_router_handler
-    from corpus_kb.utils.tracing import SPAN_ROUTE, span
-
-    routed_query = RoutedQuery(
-        tenant_id=UUID(tenant_id),
-        query=params["query"],
-        k=opt_int(params.get("k"), None, name="k"),
-    )
-    # The span + shared trace attach (issue #296): the recorded envelope
-    # matches the MCP leg's key-set exactly.
-    with span(SPAN_ROUTE):
-        result = await get_router_handler().handle_routed_query(routed_query)
-        return attach_trace_id({"status": "success", "result": result.model_dump(mode="json")})
-
-
 async def _list_documents(params: dict[str, Any], tenant_id: str) -> dict[str, Any]:
     from corpus_kb.domain.models import ListDocumentsQuery
     from corpus_kb.handlers.query_handler import get_query_handler
@@ -228,26 +191,6 @@ async def _add_entity(params: dict[str, Any], tenant_id: str) -> dict[str, Any]:
         entity_type=params.get("entity_type", "concept"),
         metadata=params.get("metadata", {}),
     )
-
-
-async def _verify_answer(params: dict[str, Any], tenant_id: str) -> dict[str, Any]:
-    from corpus_kb.domain.models import VerifyAnswerQuery
-    from corpus_kb.handlers.query_handler import get_query_handler
-    from corpus_kb.handlers.query_integrity import attach_trace_id
-    from corpus_kb.utils.tracing import SPAN_VERIFY_ANSWER, span
-
-    query = VerifyAnswerQuery(
-        answer=params.get("answer", ""), chunk_ids=params.get("chunk_ids", [])
-    )
-    # The span + shared trace attach (issue #296): the recorded envelope
-    # matches the MCP leg's key-set exactly.
-    with span(SPAN_VERIFY_ANSWER):
-        result = await get_query_handler().handle_verify_answer(query)
-        # exclude_none: the W10 handoff rides the dead-judge path only,
-        # so the success and honest-abstain shapes stay byte-identical.
-        return attach_trace_id(
-            {"status": "success", "result": result.model_dump(mode="json", exclude_none=True)}
-        )
 
 
 async def _add_relation(params: dict[str, Any], tenant_id: str) -> dict[str, Any]:

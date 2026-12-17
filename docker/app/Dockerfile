@@ -97,8 +97,11 @@ COPY --from=builder /wheels /wheels
 # corpus-kb from PyPI. Only the extras' dependencies resolve from PyPI.
 # The glob keeps the build working across version bumps (the wheel
 # filename embeds the version).
+# torch<2.10 caps the floating resolution: the pre-2.10 line removed
+# torch.jit.script (pytorch/pytorch#167910) and gliner imports
+# @torch.jit.script at module import, which failed the self-check below.
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install /wheels/corpus_kb-*.whl "corpus-kb[ml,parse,topics,classify,otel,postgres]" \
+    pip install /wheels/corpus_kb-*.whl "corpus-kb[ml,parse,topics,classify,otel,postgres]" "torch<2.10" \
  && rm -rf /wheels
 
 # Extras self-check: every feature extra must import, or the build

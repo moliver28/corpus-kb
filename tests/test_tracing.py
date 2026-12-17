@@ -494,11 +494,18 @@ async def test_tracing_on_query_and_verify_envelopes_match_across_surfaces(
     from starlette.routing import Route
     from starlette.testclient import TestClient
 
-    from corpus_kb.api._socket_arms import _query as socket_query
-    from corpus_kb.api._socket_arms import _verify_answer as socket_verify
-    from corpus_kb.api.routes_search import route_query as http_route
-    from corpus_kb.api.routes_search import verify as http_verify
     from corpus_kb.contracts.model import DEFAULT_TENANT_ID
+
+    # Wave 3: the socket arms and HTTP routes derive from the manifest
+    # rows; the arms import through the manifest table, the routes come
+    # from the derived entry builder keyed by catalogue path.
+    from corpus_kb.manifest import SEARCH_SOCKET_ARMS, search_http_routes
+
+    socket_query = SEARCH_SOCKET_ARMS["query"]
+    socket_verify = SEARCH_SOCKET_ARMS["verify_answer"]
+    derived_routes = {path: fn for path, fn, _methods in search_http_routes()}
+    http_route = derived_routes["/api/query"]
+    http_verify = derived_routes["/api/verify"]
     from corpus_kb.handlers import query_handler as query_handler_module
     from corpus_kb.handlers import router_handler as router_handler_module
     from corpus_kb.tools import query_tools

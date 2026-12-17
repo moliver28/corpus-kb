@@ -849,6 +849,18 @@ help = "Latency ceilings P1-P4 (bench_latency.py). Reference runner only: Ollama
 cmd = "python scripts/boot_latency_gate.py"
 help = "Degraded boot gate (boot_latency_gate.py): lazy-import structure rule + boot p50 vs the pinned probe-row ceiling. Honest skips print a SKIP line; an offline machine skips the timing half only."
 
+# Generated-surface import gate (latency pass Wave 3, rule 10: poe target
+# + ci.yml manifest-import job + enforcement-map row). Two checks: the
+# lean-plane structure rule (manifest/ imports data only at module level)
+# and the manifest cold-import p50 vs bench_manifest_surface_import_p50_ms
+# (seat 100 ms, quiet-band slowest sample x 1.19; program gate 300 ms; moves down only). The CI job runs
+# --timing-advisory (runner hardware is not the recorded reference
+# machine, the boot-latency honesty pattern); the structure rule enforces
+# everywhere and this target is the local enforcing run.
+[tool.poe.tasks.manifest-import]
+cmd = "python scripts/manifest_import_gate.py"
+help = "Generated-surface import gate (manifest_import_gate.py): lean-plane structure rule + manifest cold-import p50 vs the pinned seat (program ceiling 300 ms)."
+
 # Per-op probe harness (perf-program W0, zero-drift rule 10: poe target +
 # the weekly-reports.yml bench-ops weekly report-only job + the
 # enforcement-map row). ENFORCING since W0-b: the
