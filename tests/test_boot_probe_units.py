@@ -24,10 +24,16 @@ from corpus_kb._setup.probe import bootprocess, bootrows
 
 
 def test_console_script_prefers_the_interpreter_side(tmp_path, monkeypatch) -> None:
-    """The launcher beside this interpreter wins over PATH."""
-    local = tmp_path / "corpus-kb.exe"
+    """The launcher beside this interpreter wins over PATH.
+
+    The production layout mirrors the interpreter's directory, so the
+    test derives the launcher name from os.name exactly as the code
+    does (corpus-kb.exe on Windows, corpus-kb on POSIX).
+    """
+    launcher = "corpus-kb.exe" if bootprocess.os.name == "nt" else "corpus-kb"
+    local = tmp_path / launcher
     local.write_bytes(b"")
-    monkeypatch.setattr(bootprocess.sys, "executable", str(tmp_path / "python.exe"))
+    monkeypatch.setattr(bootprocess.sys, "executable", str(tmp_path / launcher))
     monkeypatch.setattr(
         type(bootprocess.Path(sys.executable)), "is_file", lambda self: str(self) == str(local)
     )
@@ -92,13 +98,21 @@ def test_terminate_tree_waits_a_real_process() -> None:
 
 
 def test_terminate_tree_survives_a_stuck_wait(monkeypatch) -> None:
-    """A child that ignores the first wait gets killed, then waits again."""
+    """A child that ignores the first wait gets killed, then waits again.
+
+    The stub models both OS paths: the POSIX production path calls
+    terminate() first, the Windows path runs taskkill through
+    subprocess.run and then kill().
+    """
     import types
 
-    waits = {"n": 0}
+    waits = {"n": 0, "killed": False, "terminated": False}
 
     class _StuckChild:
         pid = 999999
+
+        def terminate(self) -> None:
+            waits["terminated"] = True
 
         def wait(self, timeout=None):
             waits["n"] += 1
@@ -113,9 +127,11 @@ def test_terminate_tree_survives_a_stuck_wait(monkeypatch) -> None:
     monkeypatch.setattr(
         bootprocess.subprocess, "run", lambda *a, **k: types.SimpleNamespace(returncode=0)
     )
-    bootprocess.terminate_tree(child)  # type: ignore[arg-type]
-    assert waits["killed"] is True
+    bootprocess.terminate_tree(child)
     assert waits["n"] == 2
+    assert waits["killed"] is True, "the TimeoutExpired fallback kills and waits again"
+    if bootprocess.os.name != "nt":
+        assert waits["terminated"] is True, "the POSIX path terminates before waiting"
 
 
 def test_one_boot_reports_none_when_the_boot_times_out(tmp_path, monkeypatch) -> None:
