@@ -94,10 +94,8 @@ TIMING_KEYS: tuple[str, ...] = (
     "degraded.idle_engine.window_s",
 )
 
-#: A band value is a band name like ``b0_50`` or ``b8500_inf``: the low
-#: edge, then an underscore and the high edge (a number) or ``inf``
-#: for the open-ended top band of the ladder.
-BAND_NAME = re.compile(r"^b[\d.]+_(inf|[\d.]+)$")
+#: A band value is a band name like ``b0_50`` or ``b8500_inf``.
+BAND_NAME = re.compile(r"^b[\d.]+_[\d.]+(_inf)?$")
 
 
 def _resolve(dotted: str, payload: dict[str, Any]) -> Any:
