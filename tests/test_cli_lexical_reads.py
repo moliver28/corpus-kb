@@ -57,8 +57,8 @@ def _patch(monkeypatch: pytest.MonkeyPatch, fake: _RecordingTool) -> FakePool:
     def _cfg() -> dict[str, object]:
         return dict(_CFG)
 
-    monkeypatch.setattr("corpus_kb.cli.cli_lexical_reads._load_config", _cfg)
-    monkeypatch.setattr("corpus_kb.cli.cli_lexical_reads._open_pool", _open)
+    monkeypatch.setattr("corpus_kb.cli.cli_ingest._load_config", _cfg)
+    monkeypatch.setattr("corpus_kb.cli.cli_ingest._open_pool", _open)
     monkeypatch.setattr("corpus_kb.tools.lexical_similar_tools.lexical_similar", fake)
     return pool
 
@@ -120,8 +120,8 @@ def test_lexical_duplicates_still_exits_zero_on_an_empty_corpus(
     def _cfg() -> dict[str, object]:
         return dict(_CFG)
 
-    monkeypatch.setattr("corpus_kb.cli.cli_lexical_reads._load_config", _cfg)
-    monkeypatch.setattr("corpus_kb.cli.cli_lexical_reads._open_pool", _open)
+    monkeypatch.setattr("corpus_kb.cli.cli_ingest._load_config", _cfg)
+    monkeypatch.setattr("corpus_kb.cli.cli_ingest._open_pool", _open)
     monkeypatch.setattr("corpus_kb.tools.lexical_similar_tools.lexical_duplicates", _dup)
 
     result = runner.invoke(app, ["lexical-duplicates", "--json"])

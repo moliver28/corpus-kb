@@ -149,8 +149,12 @@ from corpus_kb.cli.cli_textbook import register as register_textbook_commands  #
 
 register_textbook_commands(app)
 
-# The core search op's CLI leg (reuses the cli_ingest plumbing; acyclic).
-from corpus_kb.cli.cli_search import register as register_search_commands  # noqa: E402
+# The search family's CLI legs (latency pass Wave 3): the seven commands
+# (search, search-similar, search-context, query, verify-answer, the
+# lexical pair) derive from the manifest rows (corpus_kb.manifest). The
+# manifest imports the cli_ingest plumbing only in the call path, so this
+# import stays acyclic and lean.
+from corpus_kb.manifest import register_search_commands  # noqa: E402
 
 register_search_commands(app)
 
@@ -159,10 +163,8 @@ from corpus_kb.cli.cli_ask import register as register_ask_command  # noqa: E402
 
 register_ask_command(app)
 
-# Degraded-mode wave 3: the vector-free lexical read pair (same shape).
-from corpus_kb.cli.cli_lexical_reads import register as register_lexical_reads  # noqa: E402
-
-register_lexical_reads(app)
+# Degraded-mode wave 3 lexical pair + query/verify: both families now
+# ride the manifest register above (Wave 3 consolidated the legs).
 
 # Full-surface parity front doors: the graph/documents commands, the
 # query/verify commands, the tags/metadata read commands, and the
@@ -172,7 +174,6 @@ from corpus_kb.cli.cli_events import register as register_events_command  # noqa
 from corpus_kb.cli.cli_graph import register as register_graph_commands  # noqa: E402
 from corpus_kb.cli.cli_graph_hops import register as register_graph_hops_commands  # noqa: E402
 from corpus_kb.cli.cli_ingest_text import register as register_ingest_text_command  # noqa: E402
-from corpus_kb.cli.cli_query import register as register_query_commands  # noqa: E402
 from corpus_kb.cli.cli_quickstart import register as register_quickstart  # noqa: E402
 from corpus_kb.cli.cli_tags import register as register_tag_commands  # noqa: E402
 
@@ -180,7 +181,6 @@ register_events_command(app)
 register_graph_commands(app)
 register_graph_hops_commands(app)
 register_ingest_text_command(app)
-register_query_commands(app)
 register_tag_commands(app)
 
 # Novice first-run lifecycle command (setup/doctor family): cli_quickstart
