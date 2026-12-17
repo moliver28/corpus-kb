@@ -36,8 +36,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 #: load sites live in the partition path and the lane wiring instead.
 BANNED_MODULE_ROOTS: tuple[str, ...] = ("unstructured", "spacy")
 
-#: The boot runs behind the boot row (three boots, p50 against the pin).
-BOOT_RUNS = 3
+#: The boot runs behind the boot row (five boots, p50 against the pin;
+#: raised from three in Wave 3 — the 3-boot p50 swung +-2% across
+#: sessions on the dev box, and the extra two samples tighten it).
+BOOT_RUNS = 5
 
 
 def structure_violations(src_root: Path) -> list[str]:

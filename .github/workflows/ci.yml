@@ -539,6 +539,38 @@ jobs:
         run: poe boot-latency --timing-advisory
 
   # ─────────────────────────────────────────────────────────────────────
+  # Generated-surface import gate (latency pass Wave 3, rule 10): the
+  # manifest plane (the search family's derived surface adapters) must
+  # stay a lean, data-only import surface, and its cold import must hold
+  # the pinned seat under the 300 ms program ceiling. The structure rule
+  # enforces here; the timing half runs ADVISORY because runner hardware
+  # is not the recorded reference machine (the boot-latency honesty
+  # pattern, declared in the enforcement map). `poe manifest-import` is
+  # the local enforcing target on the machine whose seat is pinned.
+  # ─────────────────────────────────────────────────────────────────────
+  manifest-import:
+    name: "manifest-import (generated-surface import gate)"
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install poethepoet and project deps
+        run: |
+          pip install poethepoet
+          pip install -e ".[duckdb]"
+
+      - name: Generated-surface import gate (structure enforced; timing advisory)
+        run: poe manifest-import --timing-advisory
+
+  # ─────────────────────────────────────────────────────────────────────
   # Toolname lockstep (issue #416, zero-drift rule 10): VALID_TOOL_NAMES
   # derives from the parity catalogue plus registry surfaces, and the
   # lockstep test pins exact set equality in both directions. A new MCP
