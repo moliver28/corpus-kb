@@ -28,7 +28,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from corpus_kb.degraded_probe import arm_probe, stop_probe
-from corpus_kb.warm_pass import WarmPassReport, run_warm_pass, stop_warm_pass
+from corpus_kb.warm_pass import WarmPassReport, mark_model_lane_ready, run_warm_pass, stop_warm_pass
 
 if TYPE_CHECKING:
     import asyncpg
@@ -59,6 +59,9 @@ async def run_recovery_cycle(
         store = _registered_store
     report = await run_warm_pass(cfg)
     if report.tier2_ran:
+        # The readiness flip (Wave 0c): the model proved itself, so the
+        # server upgrades from lexical-only degraded to full mode.
+        mark_model_lane_ready()
         await _drain_backlog(store, cfg)
     else:
         arm_probe()

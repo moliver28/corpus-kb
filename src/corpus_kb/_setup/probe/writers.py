@@ -10,10 +10,9 @@ raw wall-clock timings. Timings live in ``machine_timings.json`` as
 noise-gated bands (``quantize_band``, ``stable_band``); a noisy machine
 records the honest skip instead of a junk band.
 
-``kernel_bindings.json`` is corpus_kb-internal evidence (D5): per family
-it records the candidates, their banded medians, the margin rule and the
-deciding rule. Nothing in the shipped runtime reads it yet (Wave 0
-writers only); ``kernel_registry`` in Wave 5 will.
+The bindings resolver and its evidence payload live in
+``bindings.py`` (latency pass Wave 0c split: this module sat at the
+250-line ceiling when the degraded boot rows needed edge ladders).
 """
 
 from __future__ import annotations
@@ -52,6 +51,23 @@ FINE_MS_EDGES: tuple[float, ...] = (
 #: Millisecond bands for the degraded rows (search, ingest statements).
 DEGRADED_MS_EDGES: tuple[float, ...] = (75.0, 150.0, 320.0, 650.0, 1300.0, 2600.0)
 
+#: Millisecond bands for the degraded boot-to-first-use row (Wave 0c).
+#: Edges sit 1.55-1.6x apart; the 1000 edge IS the Wave 0c gate
+#: (degraded boot-to-first-usable under 1 s), so a band at or under
+#: ``b650_1000`` proves the gate on this machine and the top edges hold
+#: cold boots on slow disks.
+BOOT_MS_EDGES: tuple[float, ...] = (250.0, 400.0, 650.0, 1000.0, 1600.0, 2600.0, 4200.0)
+
+#: Percent bands for the idle-CPU row (Wave 0c). An idle engine holds a
+#: fraction of one core; the doublings absorb scheduler jitter and the
+#: 50 edge keeps a legitimate multi-core idle spin off ``b50_inf``.
+IDLE_CPU_PCT_EDGES: tuple[float, ...] = (0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 50.0)
+
+#: Resident-memory bands for the idle-RSS row (Wave 0c), in MB. The
+#: idle server tree (without the parse extras) sits at 128-256 MB on
+#: the reference machines; the doublings hold allocation jitter.
+IDLE_RSS_MB_EDGES: tuple[float, ...] = (64.0, 128.0, 256.0, 512.0, 1024.0)
+
 #: Sparse ladder for bandwidth and flop rates. Edges sit mid-gap away
 #: from the dev box physics (31 GB/s dram, 115-433 GFLOP/s sweep).
 BW_LADDER: tuple[float, ...] = (3.0, 8.0, 24.0, 70.0, 240.0, 850.0)
@@ -60,16 +76,6 @@ BW_LADDER: tuple[float, ...] = (3.0, 8.0, 24.0, 70.0, 240.0, 850.0)
 MACHINE_FILE = "machine.json"
 BINDINGS_FILE = "kernel_bindings.json"
 TIMINGS_FILE = "machine_timings.json"
-
-#: Kernel families with no trial candidates yet (Waves 1/1c/3/4/5 land
-#: them); the bound ones: vector_write_route, blas_threads, storage_engine.
-DEFAULT_FAMILIES: tuple[str, ...] = (
-    "vector_scan",
-    "arena_derivation",
-    "solve",
-    "approximate_index",
-    "model_runtime",
-)
 
 
 def skip(reason: str) -> dict[str, str]:
@@ -147,104 +153,3 @@ def fingerprint_id(
     ]
     digest = hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()
     return f"sha256:{digest[:16]}"
-
-
-def resolve_bindings(measured: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """D2 pure resolver: bindings as a function of the measured table.
-
-    Deterministic rules (D3/D4): a candidate replaces the default only
-    past the documented margin; ties fall back to the smaller value.
-    The trial rows enter as bands, so noise cannot flip a decision
-    unless the physics move across a band edge.
-    """
-    bindings: dict[str, dict[str, Any]] = {}
-
-    # vector_write_route: bound-list vs text-literal cost (§12.3). The
-    # engine default is the text literal; a list bind replaces it only
-    # when two bands faster (about 3x or better).
-    bind_row = measured["trials"]["query_bind"]
-    default_route = "text_literal"
-    if is_skip(bind_row):
-        bindings["vector_write_route"] = {
-            "chosen": default_route,
-            "decided_by": "default",
-            "reason": "The bind trial did not run; the engine default stands.",
-        }
-    else:
-        list_band = bind_row["list_2560_ms_band"]
-        text_band = bind_row["text_vector_2560_ms_band"]
-        # Positive when the text literal is the slower route.
-        margin = _band_margin(text_band, list_band, FINE_MS_EDGES)
-        chosen = "bound_list" if margin >= 2 else default_route
-        bindings["vector_write_route"] = {
-            "chosen": chosen,
-            "decided_by": "measured",
-            "margin_bands": margin,
-            "rule": "The route wins only two bands faster than the default text literal.",
-        }
-
-    # blas_threads: deferred. The Wave 0 sweep measures the plateau, but
-    # plateau thread counts sit inside the 2x margin of each other
-    # (D3), and a winner flipped between runs on the dev box (D4) — so
-    # the binding waits for the Wave 5 golden-tensor trial.
-    bindings["blas_threads"] = {
-        "chosen": "default",
-        "decided_by": "deferred",
-        "reason": (
-            "The sweep rates sit inside the decision margin between"
-            " plateau counts; the Wave 5 trial decides the binding."
-        ),
-    }
-
-    # storage_engine: written from the measured cores and RAM (§4.2), so
-    # the values do not drift with library defaults.
-    cores_row = measured["hardware"]["cores"]
-    ram_row = measured["hardware"]["ram_bytes"]
-    physical = 0
-    if isinstance(cores_row, dict) and cores_row.get("status") != "skipped":
-        physical = int(cores_row.get("physical") or 0)
-    ram_bytes = 0
-    if isinstance(ram_row, dict) and ram_row.get("status") != "skipped":
-        ram_bytes = int(ram_row.get("bytes") or 0)
-    threads = max(1, physical or 1)
-    limit_gb = int(ram_bytes * 6 // 10_000_000_000)  # 0.6 of RAM, floored GB
-    bindings["storage_engine"] = {
-        "chosen": {"threads": threads, "memory_limit_gb": limit_gb},
-        "decided_by": "derived",
-        "rule": "Threads from measured physical cores; memory limit from 0.6 of RAM.",
-    }
-
-    for family in DEFAULT_FAMILIES:
-        bindings[family] = {
-            "chosen": "default",
-            "decided_by": "default",
-            "reason": "No candidates in this schema version; later waves land them.",
-        }
-    return bindings
-
-
-def band_index(band: str, edges: tuple[float, ...]) -> int:
-    """Position of a band name in its ladder; -1 when unknown."""
-    low = 0.0
-    for index, edge in enumerate(edges):
-        if band == f"b{low:g}_{edge:g}":
-            return index
-        low = edge
-    return len(edges) if band == f"b{edges[-1]:g}_inf" else -1
-
-
-def _band_margin(a: str, b: str, edges: tuple[float, ...] = MS_BAND_EDGES) -> int:
-    """How many bands ``a`` sits above ``b`` (negative when below)."""
-    ia, ib = band_index(a, edges), band_index(b, edges)
-    if ia < 0 or ib < 0:
-        return 0
-    return ia - ib
-
-
-def bindings_payload(fingerprint: str, bindings: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    """Assemble the kernel_bindings.json payload (D5/D8)."""
-    return {
-        "schema_version": PROBE_SCHEMA_VERSION,
-        "fingerprint_id": fingerprint,
-        "bindings": bindings,
-    }

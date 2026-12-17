@@ -16,14 +16,17 @@ from typing import Any
 
 import pytest
 
-from corpus_kb._setup.probe import hardware
+from corpus_kb._setup.probe import bindings, bootrows, hardware
 from corpus_kb._setup.probe.collect import ProbeResult, run_probe
 from corpus_kb._setup.probe.writers import (
     BINDINGS_FILE,
+    BOOT_MS_EDGES,
+    IDLE_CPU_PCT_EDGES,
+    IDLE_RSS_MB_EDGES,
     MACHINE_FILE,
     MS_BAND_EDGES,
     TIMINGS_FILE,
-    resolve_bindings,
+    quantize_band,
     skip,
     stable_band,
 )
@@ -83,10 +86,18 @@ TIMING_KEYS: tuple[str, ...] = (
     "degraded.ingest_write_only.statements_per_doc",
     "degraded.ingest_write_only.per_doc_ms_band",
     "degraded.ingest_write_only.per_statement_ms_band",
+    "degraded.boot_to_first_use.degraded_boot_to_first_use_ms_band",
+    "degraded.boot_to_first_use.runs",
+    "degraded.boot_to_first_use.poll",
+    "degraded.idle_engine.idle_cpu_pct_band",
+    "degraded.idle_engine.idle_rss_mb_band",
+    "degraded.idle_engine.window_s",
 )
 
-#: A band value is a band name like ``b0_50`` or ``b8500_inf``.
-BAND_NAME = re.compile(r"^b[\d.]+_[\d.]+(_inf)?$")
+#: A band value is a band name like ``b0_50`` or ``b8500_inf``: the low
+#: edge, then an underscore and the high edge (a number) or ``inf``
+#: for the open-ended top band of the ladder.
+BAND_NAME = re.compile(r"^b[\d.]+_(inf|[\d.]+)$")
 
 
 def _resolve(dotted: str, payload: dict[str, Any]) -> Any:
@@ -159,6 +170,10 @@ def test_idempotent_rerun_overwrites_timings(probe_runs: dict[str, Any]) -> None
     assert "loopback_refusals" in payload
     assert "trials" in payload
     assert "degraded" in payload
+    # The Wave 0c boot sections rewrite too: the stale junk in the file
+    # is gone and the not-run skip records stand.
+    assert payload["degraded"]["boot_to_first_use"]["status"] == "skipped"
+    assert payload["degraded"]["idle_engine"]["status"] == "skipped"
 
 
 def _band_leaves(node: Any, prefix: str = "") -> list[tuple[str, Any]]:
@@ -195,12 +210,17 @@ def test_honest_skip_when_sensors_absent(tmp_path: Path, monkeypatch: pytest.Mon
     assert "trials.query_bind" in skip_names
     assert "degraded.search_lexical_rrf" in skip_names
     assert "degraded.ingest_write_only" in skip_names
+    # The boot rows default to not-run; the schema still holds.
+    assert "degraded.boot_to_first_use" in skip_names
+    assert "degraded.idle_engine" in skip_names
     machine = json.loads((tmp_path / MACHINE_FILE).read_text(encoding="utf-8"))
     assert machine["hardware"]["gpu"]["status"] == "skipped"
     timings = json.loads((tmp_path / TIMINGS_FILE).read_text(encoding="utf-8"))
     assert timings["trials"]["query_bind"]["status"] == "skipped"
     assert timings["degraded"]["search_lexical_rrf"]["status"] == "skipped"
     assert timings["degraded"]["ingest_write_only"]["status"] == "skipped"
+    assert timings["degraded"]["boot_to_first_use"]["status"] == "skipped"
+    assert timings["degraded"]["idle_engine"]["status"] == "skipped"
 
 
 def test_linux_cache_sizes_parse_unit_suffixes(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -250,8 +270,8 @@ def test_replay_resolver_is_pure_and_deterministic() -> None:
             "ram_bytes": {"bytes": 34359738368},
         },
     }
-    first = resolve_bindings(measured)
-    second = resolve_bindings(dict(measured))
+    first = bindings.resolve_bindings(measured)
+    second = bindings.resolve_bindings(dict(measured))
     assert first == second
     assert first["vector_write_route"]["chosen"] == "text_literal"
     assert first["blas_threads"]["decided_by"] == "deferred"
@@ -271,7 +291,7 @@ def test_skip_helper_shape() -> None:
     row = skip("A reason.")
     assert row == {"status": "skipped", "reason": "A reason."}
     assert (
-        resolve_bindings(
+        bindings.resolve_bindings(
             {
                 "trials": {"query_bind": skip("x"), "blas_thread_sweep": skip("x")},
                 "hardware": {"cores": skip("x"), "ram_bytes": skip("x")},
@@ -304,3 +324,92 @@ def test_stable_band_boundary_ratio_records_band() -> None:
     """
     edge = [40.0, 40.0, 52.0, 60.0, 60.0]
     assert stable_band(edge, MS_BAND_EDGES) == "b50_150"
+
+
+def test_boot_band_edges_hold_the_wave_0c_gate() -> None:
+    """The BOOT_MS_EDGES ladder carries the 1 s gate edge (Wave 0c).
+
+    A boot at or under 1000 ms bands at ``b650_1000``; one over it falls
+    into the next band, so the gate edge is exact, not fuzzy.
+    """
+    assert quantize_band(999.9, BOOT_MS_EDGES) == "b650_1000"
+    assert quantize_band(1000.1, BOOT_MS_EDGES) == "b1000_1600"
+    assert quantize_band(2500.0, BOOT_MS_EDGES) == "b1600_2600"
+    assert quantize_band(5000.0, BOOT_MS_EDGES) == "b4200_inf"
+
+
+def test_idle_ladders_bound_the_new_rows() -> None:
+    """The idle CPU and RSS ladders band their medians at the edges."""
+    assert quantize_band(0.4, IDLE_CPU_PCT_EDGES) == "b0_0.5"
+    assert quantize_band(1.5, IDLE_CPU_PCT_EDGES) == "b1_2"
+    assert quantize_band(60.0, IDLE_CPU_PCT_EDGES) == "b50_inf"
+    assert quantize_band(100.0, IDLE_RSS_MB_EDGES) == "b64_128"
+    assert quantize_band(2000.0, IDLE_RSS_MB_EDGES) == "b1024_inf"
+
+
+class _FakeProc:
+    """Just enough process shape for the faked boot flow."""
+
+    def __init__(self) -> None:
+        self.pid = 424242
+
+
+def test_boot_rows_band_the_fabricated_samples(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tight fabricated boot samples band; the row shapes hold.
+
+    The spawn helpers are faked, so the test pays no real boots and no
+    idle window; it pins the row assembly (schema keys, band names).
+    """
+    import types
+
+    monkeypatch.setitem(sys.modules, "duckdb", types.ModuleType("duckdb"))
+    monkeypatch.setattr(bootrows, "console_script", lambda: "corpus-kb")
+    monkeypatch.setattr("corpus_kb._setup.setup_duckdb.preinstall_extensions", lambda: 0)
+    monkeypatch.setattr(bootrows, "one_boot", lambda exe, tmp, port: (830.0, _FakeProc()))
+    monkeypatch.setattr(bootrows, "terminate_tree", lambda proc: None)
+    monkeypatch.setattr(
+        bootrows,
+        "_idle_watch",
+        lambda proc: {
+            "idle_cpu_pct_band": "b0_0.5",
+            "idle_rss_mb_band": "b128_256",
+            "window_s": 60.0,
+            "samples": 6,
+            "source": "psutil-idle-window",
+        },
+    )
+    rows = bootrows.boot_rows()
+    boot = rows["boot_to_first_use"]
+    assert boot["degraded_boot_to_first_use_ms_band"] == "b650_1000"
+    assert boot["runs"] == 3
+    assert boot["poll"] == "GET /api/ingest/status"
+    idle = rows["idle_engine"]
+    assert idle["idle_cpu_pct_band"] == "b0_0.5"
+    assert idle["idle_rss_mb_band"] == "b128_256"
+
+
+def test_boot_rows_skip_honestly_when_a_boot_times_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A boot that never serves skips both rows with the reason set."""
+    import types
+
+    monkeypatch.setitem(sys.modules, "duckdb", types.ModuleType("duckdb"))
+    monkeypatch.setattr(bootrows, "console_script", lambda: "corpus-kb")
+    monkeypatch.setattr("corpus_kb._setup.setup_duckdb.preinstall_extensions", lambda: 0)
+    monkeypatch.setattr(bootrows, "one_boot", lambda exe, tmp, port: (None, _FakeProc()))
+    monkeypatch.setattr(bootrows, "terminate_tree", lambda proc: None)
+    rows = bootrows.boot_rows()
+    for section in ("boot_to_first_use", "idle_engine"):
+        row = rows[section]
+        assert row["status"] == "skipped"
+        assert "did not serve" in row["reason"]
+
+
+def test_boot_rows_skip_without_the_console_script(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A machine without the corpus-kb script records skips, no boots."""
+    import types
+
+    monkeypatch.setitem(sys.modules, "duckdb", types.ModuleType("duckdb"))
+    monkeypatch.setattr(bootrows, "console_script", lambda: None)
+    rows = bootrows.boot_rows()
+    assert rows["boot_to_first_use"]["status"] == "skipped"
+    assert rows["idle_engine"]["status"] == "skipped"

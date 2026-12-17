@@ -11,12 +11,14 @@ from __future__ import annotations
 
 import json
 import logging
+from typing import TYPE_CHECKING
 
 import typer
 
 from corpus_kb.cli._plumbing import EXIT_OK
-from corpus_kb.cli.cli_ingest import _finish
-from corpus_kb.ingestion.textbook_scan import ScanResult, scan_path
+
+if TYPE_CHECKING:
+    from corpus_kb.ingestion.textbook_scan import ScanResult
 
 textbook_app = typer.Typer(help="Textbook scans over local PDF files")
 
@@ -45,7 +47,11 @@ def scan(
     json_output: bool = typer.Option(False, "--json", help="Machine-readable JSON output"),
 ) -> int:
     """Score PDFs for textbook signals; list candidates by score."""
+    # Loaded on first use (Wave 0c): the scan stack costs about 100 ms of
+    # import time, and only a real scan pays it — never the boot path.
+    from corpus_kb.cli.cli_ingest import _finish
     from corpus_kb.errors import CorpusError
+    from corpus_kb.ingestion.textbook_scan import scan_path
 
     _quiet_pdf_chatter()
     try:

@@ -45,7 +45,6 @@ from corpus_kb.ask.steps import (
 )
 from corpus_kb.contracts.handoff import build_handoff
 from corpus_kb.contracts.model import DEFAULT_TENANT_ID
-from corpus_kb.research.notebook import cite_sentences
 
 # The honest-status vocabulary for the ask operation.
 STATUS_SUCCESS = "success"
@@ -212,6 +211,10 @@ async def compose_answer(
     model = gen_model or model
     if failed:
         return _degraded(GENERATION_UNAVAILABLE)
+    # Loaded on first use: the notebook chain costs about 300 ms of
+    # import time and only a real compose needs it (Wave 0c boot path).
+    from corpus_kb.research.notebook import cite_sentences
+
     sentences = cite_sentences(text, len(sources))
     if not sentences:
         return _degraded(NO_CITABLE_SENTENCES)

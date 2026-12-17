@@ -105,16 +105,6 @@ def _setup_tracing(cfg: dict[str, Any]) -> None:
         logger.warning("Tracing not enabled: %s. Remedy: %s", exc, remedy)
 
 
-async def _await_cancelled(*tasks: asyncio.Task[object]) -> None:
-    """Await cancelled tasks; one bad task never aborts the rest of shutdown."""
-    for task in tasks:
-        try:
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
-        except Exception as exc:
-            logger.warning("Projection stopped with an error: %s", exc)
-
-
 async def _wire_query_stack(
     cfg: dict[str, Any], pool: asyncpg.Pool | DuckDbGateway
 ) -> tuple[OllamaEmbedder | PgmlEmbedder, QueryHandler, CommandHandler]:
@@ -399,12 +389,10 @@ async def run_all(services: dict[str, Any]) -> None:
 
     from corpus_kb.recovery import start_recovery, stop_recovery
     from corpus_kb.server_port import coerce_server_port
+    from corpus_kb.server_wiring_lane import stop_lane_or_projections
 
     http_app = services["http_app"]
     socket_server = services["socket_server"]
-    embed_projection = services["embed_projection"]
-    docs_projection = services["docs_projection"]
-    event_reader = services["event_reader"]
     config = services["config"]
 
     server_cfg = config.get("server", {})
@@ -414,11 +402,19 @@ async def run_all(services: dict[str, Any]) -> None:
     await socket_server.start()
 
     # ALL registered projections run (the pre-spike wiring started only embed_projection).
+    # With a model lane present (Wave 0c duckdb boot) the lane starts them.
     from uuid import UUID
 
     default_tenant = UUID(DEFAULT_TENANT_ID)
-    projection_task = asyncio.create_task(embed_projection.run(default_tenant, event_reader))
-    docs_projection_task = asyncio.create_task(docs_projection.run(default_tenant, event_reader))
+    lane_task = services.get("lane_task")
+    projection_task = docs_projection_task = None
+    if lane_task is None:
+        projection_task = asyncio.create_task(
+            services["embed_projection"].run(default_tenant, services["event_reader"])
+        )
+        docs_projection_task = asyncio.create_task(
+            services["docs_projection"].run(default_tenant, services["event_reader"])
+        )
     warm_task = start_recovery(config, services["pool"] or services.get("gateway"))  # F5(i)+#655
 
     # Browser auto-open (UX Wave 3): only when the [ui] extra mounted and CORPUS_KB_UI_OPEN != "0".
@@ -450,9 +446,7 @@ async def run_all(services: dict[str, Any]) -> None:
             with contextlib.suppress(asyncio.CancelledError):
                 await browser_task
         await asyncio.gather(socket_server.stop(), stop_recovery(warm_task))
-        projection_task.cancel()
-        docs_projection_task.cancel()
-        await _await_cancelled(projection_task, docs_projection_task)
+        await stop_lane_or_projections(lane_task, projection_task, docs_projection_task)
         logger.info("All servers stopped")
 
 

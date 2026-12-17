@@ -37,11 +37,17 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Skip the degraded fixture rows (search and ingest).",
     )
+    parser.add_argument(
+        "--skip-boot",
+        action="store_true",
+        help="Skip the degraded boot rows (three engine boots plus the idle watch).",
+    )
     args = parser.parse_args(argv)
     result = run_probe(
         args.out_dir,
         with_trials=not args.skip_trials,
         with_fixture_rows=not args.skip_degraded,
+        with_boot_rows=not args.skip_boot,
     )
     print(f"machine.json written to {result.machine_path}")
     print(f"machine_timings.json written to {result.timings_path}")

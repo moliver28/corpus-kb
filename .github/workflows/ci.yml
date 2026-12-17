@@ -87,6 +87,10 @@ jobs:
     outputs:
       ollama_code: ${{ steps.filter.outputs.ollama_code }}
       docker_code: ${{ steps.filter.outputs.docker_code }}
+      # boot_latency_code arms the degraded boot gate (Wave 0c): the gate
+      # script, its shared spawn-poll driver, the poe target surface,
+      # and the gate wiring itself.
+      boot_latency_code: ${{ steps.filter.outputs.boot_latency_code }}
       # parity_code arms the config-backend-parity gate: the config
       # surfaces, the two matrix modules, the gate script, the poe
       # target surface, and the bound backend-gates tests.
@@ -175,6 +179,16 @@ jobs:
               - '.github/workflows/ci.yml'
               - 'pyproject.toml'
               - 'ui_src/**'
+            boot_latency_code:
+              # The degraded boot gate (latency pass Wave 0c, rule 10):
+              # the gate script, the shared P1 spawn-poll driver it
+              # reuses, the poe target surface (pyproject), or the gate
+              # wiring itself must re-run the structure rule + the boot
+              # timing check.
+              - 'scripts/boot_latency_gate*'
+              - 'scripts/_bench_latency_paths*'
+              - 'pyproject.toml'
+              - '.github/workflows/ci.yml'
             parity_code:
               # The config-backend parity gate (rule 12): its whole input
               # universe — defaults (config.py + both config.yamls), the
@@ -478,6 +492,51 @@ jobs:
       - name: Config-backend parity gate
         if: needs.changes.outputs.parity_code == 'true'
         run: poe config-backend-parity
+
+  # ─────────────────────────────────────────────────────────────────────
+  # Degraded boot gate (latency pass Wave 0c, zero-drift rule 10): the
+  # lazy-import structure rule enforces everywhere; the boot timing
+  # half runs ADVISORY here because runner hardware is not the recorded
+  # reference machine (the docker-smoke honesty pattern, declared in
+  # the enforcement map). `poe boot-latency` is the local enforcing
+  # target on the machine whose probe profile is committed.
+  # ─────────────────────────────────────────────────────────────────────
+  boot-latency:
+    name: "boot-latency (degraded boot gate)"
+    runs-on: ubuntu-latest
+    needs: [changes]
+
+    steps:
+      - name: Path gate notice
+        env:
+          BOOT_ARMED: ${{ needs.changes.outputs.boot_latency_code }}
+        run: |
+          if [ "$BOOT_ARMED" = "true" ]; then
+            echo "Boot-latency path gate OPEN: the degraded boot gate proceeds."
+          else
+            echo "Boot-latency path gate CLOSED: this job short-circuits green; no gate ran."
+          fi
+
+      - uses: actions/checkout@v4
+        if: needs.changes.outputs.boot_latency_code == 'true'
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        if: needs.changes.outputs.boot_latency_code == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install poethepoet and project deps
+        if: needs.changes.outputs.boot_latency_code == 'true'
+        run: |
+          pip install poethepoet
+          pip install -e ".[duckdb]"
+
+      - name: Degraded boot gate (structure enforced; timing advisory)
+        if: needs.changes.outputs.boot_latency_code == 'true'
+        run: poe boot-latency --timing-advisory
 
   # ─────────────────────────────────────────────────────────────────────
   # Toolname lockstep (issue #416, zero-drift rule 10): VALID_TOOL_NAMES

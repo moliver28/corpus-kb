@@ -358,6 +358,12 @@ async def test_duckdb_startup_mounts_the_spa_through_the_same_seam(
 
     cfg: dict[str, Any] = {"database": {"backend": "duckdb"}}
     services = await startup_duckdb(cfg, str(tmp_path / "single.duckdb"))
+    # The background lane must be gone before the loop closes (no
+    # pending-task warnings); wait for the wiring, then stop it.
+    await services["lane_wired"].wait()
+    from corpus_kb.server_wiring_lane import stop_lane_wiring
+
+    await stop_lane_wiring(services["lane_task"])
 
     assert len(calls) == 1, "the DuckDB path must route through mount_spa"
     mounted_app, mounted_cfg = calls[0]

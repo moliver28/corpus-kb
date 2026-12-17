@@ -82,11 +82,17 @@ async def upload_world(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> dict[s
 
     cfg = cast("dict[str, Any]", yaml.safe_load(cfg_path.read_text(encoding="utf-8")))
     services = await startup_duckdb(cfg, dsn)
+    # The Wave 0c boot wires the model lane in the background; the route
+    # legs need the wired singletons, so wait for the swap.
+    await services["lane_wired"].wait()
     gateway = services["gateway"]
     assert isinstance(gateway, DuckDbGateway)
     research_http.set_research_pool(gateway)
     yield {"gateway": gateway, "app": services["http_app"]}
     research_http.set_research_pool(None)
+    from corpus_kb.server_wiring_lane import stop_lane_wiring
+
+    await stop_lane_wiring(services["lane_task"])
     await gateway.close()
     from corpus_kb.domain.application import reset_app
 

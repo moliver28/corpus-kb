@@ -2,7 +2,8 @@
 
 ``run_probe`` collects the plan's Wave 0 row set: the design §4 layered
 rows and the §14 additions, minus the deferred Model-runtime and Disk
-rows, plus the degraded rows of the latency plan. Machine facts go to
+rows, plus the degraded rows and the degraded boot rows of the latency
+plan. Machine facts go to
 ``machine.json``; timing rows go to ``machine_timings.json`` (never
 byte-compared); the bindings evidence goes to ``kernel_bindings.json``.
 Every row degrades to an honest skip record when its source is absent;
@@ -15,14 +16,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from corpus_kb._setup.probe import blas, hardware, isa, osrows, trials
+from corpus_kb._setup.probe import bindings, blas, bootrows, hardware, isa, osrows, trials
 from corpus_kb._setup.probe.writers import (
     BINDINGS_FILE,
     MACHINE_FILE,
     TIMINGS_FILE,
-    bindings_payload,
     fingerprint_id,
-    resolve_bindings,
     write_canonical,
 )
 
@@ -54,6 +53,7 @@ def run_probe(
     *,
     with_trials: bool = True,
     with_fixture_rows: bool = True,
+    with_boot_rows: bool = False,
 ) -> ProbeResult:
     """Run every probe row and write the three canonical artifacts."""
     target = Path(out_dir) if out_dir is not None else DEFAULT_OUT_DIR
@@ -109,23 +109,29 @@ def run_probe(
         "embed_refusal": _embed_refusal_row(loopback),
         "search_lexical_rrf": trials.skip("Not run."),
         "ingest_write_only": trials.skip("Not run."),
+        "boot_to_first_use": trials.skip("Not run."),
+        "idle_engine": trials.skip("Not run."),
     }
     if with_fixture_rows:
         timings["degraded"].update(trials.degraded_rows(target))
+    if with_boot_rows:
+        timings["degraded"].update(bootrows.boot_rows())
 
     machine["fingerprint"] = _fingerprint_payload(machine)
     measured = {**machine, "trials": timings["trials"]}
-    bindings = bindings_payload(machine["fingerprint"]["id"], resolve_bindings(measured))
+    payload = bindings.bindings_payload(
+        machine["fingerprint"]["id"], bindings.resolve_bindings(measured)
+    )
     machine_path = target / MACHINE_FILE
     timings_path = target / TIMINGS_FILE
     bindings_path = target / BINDINGS_FILE
     write_canonical(machine_path, machine)
     write_canonical(timings_path, timings)
-    write_canonical(bindings_path, bindings)
+    write_canonical(bindings_path, payload)
     return ProbeResult(
         machine=machine,
         timings=timings,
-        bindings=bindings,
+        bindings=payload,
         machine_path=machine_path,
         timings_path=timings_path,
         bindings_path=bindings_path,

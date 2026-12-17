@@ -368,7 +368,8 @@ async def test_all_not_evaluable_rerank_fail_open_to_fused_order(monkeypatch) ->
     pair): the fused results must survive, in fused order."""
     from corpus_kb.rag.reranker import OllamaReranker
 
-    monkeypatch.setattr("corpus_kb.rag.reranker.Client", lambda **kw: _NotEvaluableClient())
+    # The lazy client import (Wave 0c) reads the source module at call time.
+    monkeypatch.setattr("ollama.Client", lambda **kw: _NotEvaluableClient())
     reranker = OllamaReranker({"search": {"rerank": {"enabled": True}}})
 
     fts_rows, cid1, cid2 = _fused_fixture()

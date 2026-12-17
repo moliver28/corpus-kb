@@ -1,12 +1,10 @@
 """The ``corpus-kb quickstart`` front door (novice first-run path).
 
-Routes on the storage backend (explicit DSN/env/config, else one
-confirm prompt defaulting to DuckDB), provisions the store, checks
-Ollama models, and runs doctor. Lifecycle command (not in
-``registry.surfaces``). Postgres modules load lazily inside
-``build_deps`` so the DuckDB route stays free of asyncpg.
-
-Exit codes: ``0`` ready, ``1`` step failed, ``3`` config error.
+Routes on the storage backend (explicit DSN/env/config, else one confirm
+prompt defaulting to DuckDB), provisions the store, checks Ollama
+models, and runs doctor. Lifecycle command (not in
+``registry.surfaces``). Postgres modules load lazily in ``build_deps``.
+Exit codes: 0 ready, 1 step failed, 3 config error.
 """
 
 from __future__ import annotations
@@ -20,11 +18,8 @@ import shutil
 import sys
 from typing import TYPE_CHECKING
 
-import httpx
 import typer
 
-from corpus_kb._setup.config_writeback import config_write_target, write_connection_string
-from corpus_kb._setup.quickstart import QuickstartRunner
 from corpus_kb._setup.quickstart_types import (
     QuickstartDeps,
     QuickstartOptions,
@@ -45,6 +40,9 @@ def register(app: typer.Typer) -> None:
 
 async def _ollama_get(base_url: str, path: str) -> tuple[int, dict[str, object]] | None:
     """GET one Ollama endpoint; None when the server does not answer."""
+    # Loaded on first use (Wave 0c): only a real quickstart probe pays it.
+    import httpx
+
     try:
         async with httpx.AsyncClient(timeout=3.0) as client:
             response = await client.get(f"{base_url}{path}")
@@ -80,32 +78,33 @@ def _set_env_dsn(dsn: str) -> None:
 
 
 async def _postgres_only_probe(dsn: str) -> PgProbe:
-    """Guard stub: the DuckDB route never probes Postgres."""
     raise RuntimeError("quickstart resolved the duckdb route; Postgres probes never run")
 
 
 async def _postgres_only_provision(superuser: str, parts: DsnParts) -> str:
-    """Guard stub: the DuckDB route never provisions Postgres."""
+    # Guard stub: the DuckDB route never provisions Postgres.
     raise RuntimeError("quickstart resolved the duckdb route; Postgres provisioning never runs")
 
 
 async def _postgres_only_schema(dsn: str) -> SchemaApplyResult:
-    """Guard stub: the DuckDB route never applies the Postgres schema."""
+    # Guard stub: the DuckDB route never applies the Postgres schema.
     raise RuntimeError("quickstart resolved the duckdb route; the Postgres schema never applies")
 
 
 def _postgres_only_write(dsn: str) -> str:
-    """Guard stub: the DuckDB route writes through the setup pair writer."""
     raise RuntimeError("quickstart resolved the duckdb route; the DSN write never runs")
 
 
 def build_deps(config: dict[str, object], backend: str = "postgres") -> QuickstartDeps:
     """Real collaborators (tests monkeypatch this whole factory).
 
-    The DuckDB route gets guard stubs for the Postgres-only
-    collaborators: they raise if ever called, which surfaces a routing
-    bug instead of silently probing a database the install cannot reach.
+    The DuckDB route gets guard stubs for the Postgres-only collaborators:
+    they raise if ever called, surfacing a routing bug instead of
+    silently probing a database the install cannot reach.
     """
+    # Loaded on first use (Wave 0c): only a real quickstart pays the setup stack.
+    from corpus_kb._setup.config_writeback import config_write_target, write_connection_string
+
     if backend == "duckdb":
         return QuickstartDeps(
             config=config,
@@ -217,6 +216,7 @@ def quickstart(
 
     Exit codes: 0 ready, 1 a step failed, 3 config error.
     """
+    from corpus_kb._setup.quickstart import QuickstartRunner
     from corpus_kb.config import load_config
 
     runner: QuickstartRunner | None = None

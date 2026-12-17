@@ -72,7 +72,7 @@ async def test_self_query_parser_builds_from_canonical_key(
     _singletons_restored: None,
 ) -> None:
     """G05: both wiring twins build the parser from retrieval.self_query."""
-    from corpus_kb.server_wiring_duckdb import _wire_handlers as _duck_wire_handlers
+    from corpus_kb.server_wiring_duckdb import wire_handlers_full as _duck_wire_handlers
 
     cfg = _offline_wiring_config(self_query_enabled=True)
 
