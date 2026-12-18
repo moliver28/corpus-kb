@@ -85,3 +85,29 @@ def test_llamacpp_ok_when_files_present(tmp_path: Any) -> None:
     check = embedder_check(config, pgml_installed=None)
     assert check.status == dr.STATUS_OK
     assert "runtime files present" in check.detail
+
+
+def test_pgml_absent_warn_fires_only_for_the_pgml_provider() -> None:
+    """Regression: the pgml-absent WARN must not fire for other providers.
+
+    The round-2 decomposition dropped develop's provider guard and every
+    provider warned once pgml_installed was False (CI run 50296014514,
+    ubuntu leg). ollama must answer OK; pgml must answer WARN.
+    """
+    ollama_cfg = {
+        "embedding": {
+            "provider": "ollama",
+            "model": "qwen3-embedding:4b",
+            "dimensions": 2560,
+        },
+        "research": {"embedder": {"dimensions": 1024}},
+    }
+    assert embedder_check(ollama_cfg, pgml_installed=False).status == dr.STATUS_OK
+
+    pgml_cfg = {
+        "embedding": {"provider": "pgml", "model": "pgml"},
+        "research": {"embedder": {"dimensions": 1024}},
+    }
+    pgml = embedder_check(pgml_cfg, pgml_installed=False)
+    assert pgml.status == dr.STATUS_WARN
+    assert "pgml extension is absent" in pgml.detail

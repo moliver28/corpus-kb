@@ -65,9 +65,9 @@ def _width_fail(dimensions: int) -> ResearchCheck | None:
     )
 
 
-def _pgml_warn(dimensions: int, pgml_installed: bool | None) -> ResearchCheck | None:
+def _pgml_warn(provider: str, dimensions: int, pgml_installed: bool | None) -> ResearchCheck | None:
     """WARN when pgml is selected but the extension is absent."""
-    if pgml_installed is not False:
+    if provider != "pgml" or pgml_installed is not False:
         return None
     return ResearchCheck(
         name=_CHECK_NAME,
@@ -181,7 +181,7 @@ def embedder_check(config: dict[str, Any], pgml_installed: bool | None) -> Resea
     guard = _width_fail(dimensions)
     if guard is not None:
         return guard
-    pgml = _pgml_warn(dimensions, pgml_installed)
+    pgml = _pgml_warn(provider, dimensions, pgml_installed)
     if pgml is not None:
         return pgml
     if provider == "llamacpp":
