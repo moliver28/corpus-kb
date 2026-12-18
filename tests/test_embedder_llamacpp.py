@@ -148,3 +148,33 @@ def test_unknown_provider_message_lists_llamacpp(
 ) -> None:
     with pytest.raises(ConfigError, match="llamacpp"):
         embedder_factory.create_embedder({"embedding": {"provider": "bogus"}})
+
+
+def test_missing_model_file_raises_even_with_real_dll_dir(
+    fake_runtime: type[FakeRuntime], tmp_path: Any
+) -> None:
+    with pytest.raises(ConfigError, match="llamacpp_model_path"):
+        LlamaCppEmbedder(_config(tmp_path, llamacpp_model_path=str(tmp_path / "absent.gguf")))
+
+
+def test_embed_batch_matryoshka_slices_whole_batches(
+    fake_runtime: type[FakeRuntime], tmp_path: Any
+) -> None:
+    embedder = LlamaCppEmbedder(_config(tmp_path))
+    vectors = embedder.embed_batch_matryoshka(["a", "bb"], 2)
+    assert len(vectors) == 2
+    for vector in vectors:
+        assert len(vector) == 2
+        norm = math.sqrt(sum(value * value for value in vector))
+        assert norm == pytest.approx(1.0)
+    embedder.close()
+
+
+def test_slice_renormalize_zero_row_stays_zero(
+    fake_runtime: type[FakeRuntime], tmp_path: Any
+) -> None:
+    embedder = LlamaCppEmbedder(_config(tmp_path))
+    embedder._runtime.embed = lambda text, add_eos: [0.0, 0.0, 0.0, 0.0]  # type: ignore[method-assign]
+    vector = embedder.embed_matryoshka("q", 3)
+    assert vector == [0.0, 0.0, 0.0]
+    embedder.close()
