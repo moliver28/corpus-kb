@@ -524,10 +524,19 @@ def test_memory_model_unified_on_darwin_arm64(
     assert gpu_probe.memory_model_row({"models": ["Apple M2"]}) == "unified"
 
 
-def test_memory_model_none_when_gpu_row_skipped() -> None:
+def test_memory_model_none_when_gpu_row_skipped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The darwin gate answers unified first; pin a non-darwin platform so
+    # the patched GPU row drives the verdict on any OS.
+    monkeypatch.setattr("corpus_kb._setup.probe.gpu.sys.platform", "win32")
     assert gpu_probe.memory_model_row({"status": "skipped"}) is None
 
 
-def test_memory_model_discrete_on_nvidia() -> None:
+def test_memory_model_discrete_on_nvidia(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Same darwin-first gate as the skipped-row test above: pin win32.
+    monkeypatch.setattr("corpus_kb._setup.probe.gpu.sys.platform", "win32")
     gpu = {"models": ["NVIDIA GeForce RTX 3080"], "memory_model": "discrete"}
     assert gpu_probe.memory_model_row(gpu) == "discrete"
