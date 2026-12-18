@@ -880,6 +880,31 @@ help = "Degraded boot gate (boot_latency_gate.py): lazy-import structure rule + 
 cmd = "python scripts/manifest_import_gate.py"
 help = "Generated-surface import gate (manifest_import_gate.py): lean-plane structure rule + manifest cold-import p50 vs the pinned seat (program ceiling 300 ms)."
 
+# Arena read gate (latency pass Wave RA + Wave 1, rule 10: poe target +
+# the ci.yml arena-probe job + the enforcement-map row). Two checks in
+# one target: the STRUCTURE half (derivation byte-determinism + the
+# envelope row-shape contract — hardware-free in shape, enforced on
+# every run) and the TIMING + RECALL half (top-10 BLAS read p50 at
+# 106k x 2560 vs bench_arena_read_p50_ms, and recall parity SQL-vs-arena
+# on a real corpus's stored embeddings via CORPUS_ARENA_GATE_DB; a
+# machine without the env var prints one SKIP line for the half). The
+# CI job runs --timing-advisory (no corpus and no reference hardware on
+# runners — the boot-latency honesty pattern); the structure half still
+# enforces there, and this target is the local enforcing run.
+[tool.poe.tasks.arena-probe]
+cmd = "python scripts/arena_gate.py"
+help = "Arena read gate (arena_gate.py): derivation determinism + envelope shape + top-10 read p50 vs the pinned seat + recall parity on real corpus vectors (SKIP without CORPUS_ARENA_GATE_DB)."
+
+# Kernel-binding drift gate (latency pass Wave RA, rule 10: poe target +
+# the ci.yml kernel-bindings job + the enforcement-map row). Stdlib
+# only, no skip semantics: the fixture matrix proves every drift shape
+# (missing, stale schema, fingerprint mismatch, malformed JSON, unknown
+# variant) re-derives to the default binding and never raises, and the
+# reader's schema constant stays in lockstep with the probe writer.
+[tool.poe.tasks.kernel-bindings]
+cmd = "python scripts/kernel_bindings_gate.py"
+help = "Kernel-binding drift gate (kernel_bindings_gate.py): stale probe artifacts re-derive to the default binding; enforced everywhere, no deps."
+
 # Per-op probe harness (perf-program W0, zero-drift rule 10: poe target +
 # the weekly-reports.yml bench-ops weekly report-only job + the
 # enforcement-map row). ENFORCING since W0-b: the
@@ -1162,6 +1187,24 @@ name = "storage must not import the installer"
 type = "forbidden"
 source_modules = ["corpus_kb.storage"]
 forbidden_modules = ["corpus_kb._setup"]
+
+[[tool.importlinter.contracts]]
+name = "storage must not import the kernel plane"
+type = "forbidden"
+source_modules = ["corpus_kb.storage"]
+forbidden_modules = ["corpus_kb.kernels"]
+
+[[tool.importlinter.contracts]]
+name = "kernels must not import the surface or orchestration packages"
+type = "forbidden"
+source_modules = ["corpus_kb.kernels"]
+forbidden_modules = [
+    "corpus_kb.api",
+    "corpus_kb.tools",
+    "corpus_kb.handlers",
+    "corpus_kb.cli",
+    "corpus_kb.server_wiring",
+]
 
 [[tool.importlinter.contracts]]
 name = "contracts must not import surfaces or pipeline packages"

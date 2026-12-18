@@ -117,7 +117,8 @@
     "src/corpus_kb/config_defaults_core.py": 269,
     "tests/test_surface_parity_deep.py": 1313,
     "src/corpus_kb/api/socket.py": 251,
-    "src/corpus_kb/domain/models.py": 252
+    "src/corpus_kb/domain/models.py": 252,
+    "scripts/arena_gate.py": 405
   },
   "persona_meter": {
     "report_path": "tests/fixtures/persona_meter/report.v1.json",
@@ -174,5 +175,8 @@
   },
   "bench_degraded_boot_p50_ms": 2071,
   "bench_manifest_surface_import_p50_ms": 100,
-  "bench_ingest_writes_p50_ms": 300
+  "bench_ingest_writes_p50_ms": 300,
+  "bench_arena_read_p50_ms": 30.0,
+  "bench_arena_recall_at10_min": 0.99,
+  "bench_arena_score_delta_max": 0.0001
 }
