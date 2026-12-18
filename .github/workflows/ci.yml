@@ -204,6 +204,7 @@ jobs:
               - 'src/corpus_kb/handlers/query_arena_arm.py'
               - 'src/corpus_kb/storage/duckdb_gateway.py'
               - 'scripts/arena_gate*'
+              - 'scripts/arena_write_gate*'
               - 'scripts/quality-baselines.json'
               - 'pyproject.toml'
               - '.github/workflows/ci.yml'
@@ -701,6 +702,10 @@ jobs:
       - name: Arena read gate (timing advisory)
         if: needs.changes.outputs.arena_code == 'true'
         run: poe arena-probe --timing-advisory
+
+      - name: Arena write gate (timing advisory)
+        if: needs.changes.outputs.arena_code == 'true'
+        run: poe arena-write-gate --timing-advisory
 
   # ─────────────────────────────────────────────────────────────────────
   # Toolname lockstep (issue #416, zero-drift rule 10): VALID_TOOL_NAMES

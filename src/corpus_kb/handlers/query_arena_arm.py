@@ -24,10 +24,14 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from corpus_kb.kernels.arena_catchup import (
+    catch_up_delta,
+    compact_arena,
+    delta_matches,
+)
 from corpus_kb.kernels.arena_derive import (
     FRESHNESS_SQL,
     catch_up_status,
-    derive_arena,
 )
 from corpus_kb.kernels.arena_files import arena_root, read_pointer
 from corpus_kb.kernels.arena_search import arena_top_k, forget_arena
@@ -151,6 +155,7 @@ class ArenaDuckDbSearchBackend(DuckDbSearchBackend):
         Returns False when the caller should use SQL (no arena possible).
         """
         assert self._arena_dir is not None
+        root = self._arena_dir
         cache_key = (str(self._arena_dir), tenant_id, model)
         now = asyncio.get_running_loop().time()
         if now - _fresh_since.get(cache_key, 0.0) < FRESH_TTL_SECONDS:
@@ -160,20 +165,38 @@ class ArenaDuckDbSearchBackend(DuckDbSearchBackend):
         total = int(probe["total"]) if probe is not None else 0
         watermark = probe["watermark"] if probe is not None else None
         watermark_iso = watermark.isoformat() if watermark is not None else None
-        if pointer is not None and catch_up_status(pointer, model, total, watermark_iso) == "fresh":
+        fresh_pointer = (
+            pointer is not None and catch_up_status(pointer, model, total, watermark_iso) == "fresh"
+        )
+        if fresh_pointer and delta_matches(root, tenant_id, total, watermark_iso):
             _fresh_since[cache_key] = now
             return True
-        report = await self._run_sync(
-            lambda conn: derive_arena(conn, self._arena_dir, tenant_id, model)
+        # Wave 1c: the catch-up extends the delta first (append what the
+        # table gained, tombstone what it lost); the full re-derive runs
+        # only when the kernel says so (a model switch, no pointer,
+        # tombstones past 10 percent, or a count that still drifts).
+        outcome = await self._run_sync(
+            lambda conn: catch_up_delta(conn, root, tenant_id, model, total, watermark_iso)
         )
-        logger.info(
-            "Arena derived: epoch %d, %d rows, %d dims, %.0f ms.",
-            report.epoch,
-            report.rows,
-            report.dims,
-            report.seconds * 1000.0,
-        )
-        forget_arena(self._arena_dir, tenant_id)
+        if outcome.needs_compact:
+            report = await self._run_sync(lambda conn: compact_arena(conn, root, tenant_id, model))
+            logger.info(
+                "Arena compacted: epoch %d, %d rows, %d dims, %.0f ms (%s).",
+                report.epoch,
+                report.rows,
+                report.dims,
+                report.seconds * 1000.0,
+                outcome.reason or "drift",
+            )
+            forget_arena(self._arena_dir, tenant_id)
+        else:
+            logger.info(
+                "Arena caught up: %d appended, %d skipped, %d tombstoned, %.0f ms.",
+                outcome.appended,
+                outcome.skipped,
+                outcome.tombstoned,
+                outcome.seconds * 1000.0,
+            )
         _fresh_since[cache_key] = asyncio.get_running_loop().time()
         return True
 

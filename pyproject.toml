@@ -895,6 +895,21 @@ help = "Generated-surface import gate (manifest_import_gate.py): lean-plane stru
 cmd = "python scripts/arena_gate.py"
 help = "Arena read gate (arena_gate.py): derivation determinism + envelope shape + top-10 read p50 vs the pinned seat + recall parity on real corpus vectors (SKIP without CORPUS_ARENA_GATE_DB)."
 
+# Arena write gate (latency pass Wave 1c, rule 10: poe target + the
+# ci.yml arena-probe job's write step + the enforcement-map row). The
+# STRUCTURE half (write-through visibility, restart catch-up from
+# chunks_vectors, compaction idempotence, delta byte-determinism)
+# enforces on every run everywhere. The TIMING half runs always too —
+# no model and no corpus database take part (the owner parity ruling:
+# the write path is model-independent, so one number covers model-up
+# and degraded modes) — mapped write p50 at 106k x 2560 vs
+# bench_arena_write_p50_ms in scripts/quality-baselines.json (moves
+# only down; program gate 0.1 ms/vector). No skip semantics. The CI
+# step runs --timing-advisory (runners are not the reference machine).
+[tool.poe.tasks.arena-write-gate]
+cmd = "python scripts/arena_write_gate.py"
+help = "Arena write gate (arena_write_gate.py): write-through visibility + restart catch-up + compaction idempotence + delta determinism + mapped write p50 vs the pinned seat."
+
 # Kernel-binding drift gate (latency pass Wave RA, rule 10: poe target +
 # the ci.yml kernel-bindings job + the enforcement-map row). Stdlib
 # only, no skip semantics: the fixture matrix proves every drift shape

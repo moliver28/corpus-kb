@@ -767,3 +767,10 @@ reset_model_lane_ready
 verify_arena
 forget_bindings
 rows_per_batch
+
+# latency pass Wave 1c: the kernel-plane test-reset seam. The writers
+# registry drops every tenant's delta writer and reader maps between
+# tests (tests/test_arena_write.py) and in the gate script teardown
+# (scripts/arena_write_gate.py); the vulture scan covers src/ plus this
+# whitelist only, so the cross-suite use sits outside its reach.
+forget_all_writers
