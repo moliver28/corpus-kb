@@ -1,0 +1,108 @@
+"""The kernel-binding reader: recorded wins in, default binding on drift.
+
+The runtime reads ``kernel_bindings.json`` (what the install probe's
+resolver decided) and ``machine.json`` (the facts it decided on). The
+contract this module pins — and the ``poe kernel-bindings`` gate
+fixtures prove — is: a missing, stale, mismatched, or malformed pair
+RE-DERIVES to the default binding and never fails. A machine whose probe
+result is old or absent still runs (the design §4 fallback: every
+kernel's default binding is the numpy/SQL one).
+
+The reader carries its own schema constant and file names; the gate
+script pins them against the probe writer's constants so the two sides
+cannot drift apart silently.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+logger = logging.getLogger(__name__)
+
+#: The probe artifacts' schema version this reader accepts. The gate
+#: script asserts this equals ``_setup.probe.writers.PROBE_SCHEMA_VERSION``.
+PROBE_SCHEMA_VERSION = 1
+
+#: The probe artifact directory (the probe's DEFAULT_OUT_DIR).
+PROBE_DIR = Path.home() / ".corpus-kb" / "probe"
+
+MACHINE_FILE = "machine.json"
+BINDINGS_FILE = "kernel_bindings.json"
+
+#: The kernel family this program binds; later waves add more.
+VECTOR_SCAN_FAMILY = "vector_scan"
+
+
+@dataclass(frozen=True)
+class KernelBinding:
+    """One resolved binding with its honest provenance."""
+
+    variant: str
+    source: str
+    note: str | None = None
+
+
+def resolve_vector_scan_binding(probe_dir: Path | None = None) -> KernelBinding:
+    """The vector-scan binding for this machine, defaulting on any drift.
+
+    ``source`` is ``recorded`` when a valid probe pair named the variant
+    and ``default`` otherwise (missing files, a stale ``schema_version``
+    on either artifact, a fingerprint mismatch, an unknown variant, or
+    malformed JSON). This call never raises. The probe files change only
+    at setup, so a short cache keeps repeated calls off the disk.
+    """
+    key = str(probe_dir or PROBE_DIR)
+    now = time.monotonic()
+    cached = _cache.get(key)
+    if cached is not None and now - cached[0] < CACHE_SECONDS:
+        return cached[1]
+    try:
+        binding = _resolve(probe_dir or PROBE_DIR)
+    except Exception as exc:
+        logger.debug("Kernel bindings re-derived to the default: %s", exc)
+        binding = KernelBinding(
+            variant="default", source="default", note="The binding files were unreadable."
+        )
+    _cache[key] = (now, binding)
+    return binding
+
+
+#: The binding cache: one entry per probe directory, 60 seconds.
+_cache: dict[str, tuple[float, KernelBinding]] = {}
+CACHE_SECONDS = 60.0
+
+
+def forget_bindings() -> None:
+    """Clear the binding cache (tests and a fresh probe run use it)."""
+    _cache.clear()
+
+
+def _resolve(directory: Path) -> KernelBinding:
+    machine = json.loads((directory / MACHINE_FILE).read_text(encoding="utf-8"))
+    bindings = json.loads((directory / BINDINGS_FILE).read_text(encoding="utf-8"))
+    if int(machine.get("schema_version", 0)) != PROBE_SCHEMA_VERSION:
+        return _rederived("The machine.json schema is stale; the bindings re-derived.")
+    if int(bindings.get("schema_version", 0)) != PROBE_SCHEMA_VERSION:
+        return _rederived("The kernel_bindings.json schema is stale; the bindings re-derived.")
+    fingerprint = machine.get("fingerprint")
+    recorded_id = ""
+    if isinstance(fingerprint, dict):
+        recorded_id = str(fingerprint.get("id", ""))
+    if not recorded_id or recorded_id != str(bindings.get("fingerprint_id", "")):
+        return _rederived("The binding fingerprint does not match the machine facts.")
+    family = bindings.get("bindings", {}).get(VECTOR_SCAN_FAMILY)
+    if not isinstance(family, dict):
+        return _rederived("No recorded vector_scan binding; the default stands.")
+    variant = str(family.get("chosen", "default"))
+    if variant in ("default", "blas_float32"):
+        return KernelBinding(variant="blas_float32", source="recorded")
+    return _rederived(f"The recorded variant {variant!r} is unknown; the default stands.")
+
+
+def _rederived(note: str) -> KernelBinding:
+    """The default answer every drift path returns."""
+    return KernelBinding(variant="default", source="default", note=note)

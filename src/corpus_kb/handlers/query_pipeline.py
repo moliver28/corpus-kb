@@ -47,10 +47,21 @@ def select_search_backend(
     SearchBackend protocol. No façade — the default is the engine impl
     for the pool kind (§13: DuckDbGateway -> the DuckDB arms; asyncpg
     pools -> the PG arms), from this handler's config and embedder.
+
+    Latency pass Wave 1: a file-backed DuckDB gateway gets the arena
+    read on its dense arm (the derived-index kernel plane; the factory
+    in handlers/query_arena_arm keeps storage kernel-free). Tests and
+    explicit callers that build ``DuckDbSearchBackend`` directly keep
+    the SQL arm.
     """
     if search_backend is not None:
         return search_backend
     if isinstance(pool, DuckDbGateway):
+        from corpus_kb.handlers.query_arena_arm import maybe_arena_backend
+
+        arena = maybe_arena_backend(pool, embedder, config)
+        if arena is not None:
+            return arena
         return DuckDbSearchBackend(embedder=embedder, config=config)
     return PostgresSearchBackend(embedder=embedder, config=config)
 
