@@ -49,8 +49,11 @@ def create_embedder(
       instance.
     - ``"pgml"``: PgmlEmbedder, embedding in-database via the pool. Without
       a pool it still constructs, but returns zero-vectors.
+    - ``"llamacpp"``: LlamaCppEmbedder, GGUF embeddings served inside this
+      process (the Wave 4 seam; the default stays "ollama" — the eval
+      gate owns the default flip).
 
-    Raises ``ValueError`` for any other provider.
+    Raises ``ConfigError`` for any other provider.
     """
     from corpus_kb.storage.connect import pg_pool_of
     from corpus_kb.storage.gateway import as_gateway, is_gateway
@@ -64,6 +67,10 @@ def create_embedder(
     provider = _str_or_default(embedding, "provider", DEFAULT_EMBEDDING_PROVIDER)
     if provider == "pgml":
         return PgmlEmbedder(cfg, pool)
+    if provider == "llamacpp":
+        from .embedder_llamacpp import LlamaCppEmbedder
+
+        return LlamaCppEmbedder(cfg)
     if provider == "ollama":
         # Issue #539: with a SQL seam available, attach the persistent
         # cache so a cold process skips re-embedding unchanged texts.
@@ -76,7 +83,9 @@ def create_embedder(
                 _int_or_default(embedding, "dimensions", DEFAULT_EMBEDDING_DIMENSIONS),
             )
         return OllamaEmbedder(cfg, cache=cache)
-    raise ConfigError(f"Unknown embedding provider {provider!r}: expected 'pgml' or 'ollama'")
+    raise ConfigError(
+        f"Unknown embedding provider {provider!r}: expected 'pgml', 'ollama', or 'llamacpp'"
+    )
 
 
 async def aembed_batch(

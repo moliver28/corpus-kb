@@ -32,6 +32,7 @@ from corpus_kb.handlers.query_integrity import DegradedExcluded, SearchEnvelope
 from corpus_kb.rag import rerank_gate
 from corpus_kb.rag.rerank_settings import (
     RERANK_CONFIG_DEFAULTS,
+    RERANK_CONNECT_SECONDS,
     RerankSettings,
     load_rerank_settings,
 )
@@ -437,3 +438,30 @@ async def test_one_reranker_build_serves_every_search(monkeypatch) -> None:
     out = await handler._post_fuse([], "q", 2, 60, "tenant")
     assert out == []
     assert calls["builds"] == 1  # the search stages reuse the one build
+
+
+def test_client_timeout_carries_the_connect_bound(monkeypatch) -> None:
+    """The ollama client bounds its connect phase at RERANK_CONNECT_SECONDS.
+
+    A closed loopback port only refuses after the OS ~2 s wait; the plain
+    total bound alone would tax every degraded call with that wait (Wave 4
+    repro, docs/research/perf-w4-llamacpp-reranker-repro.md, Defect 2).
+    """
+    captured: dict[str, object] = {}
+    real_client = _real_ollama_client()
+
+    def spy(**kwargs: object) -> object:
+        captured.update(kwargs)
+        return real_client(**kwargs)
+
+    monkeypatch.setattr("ollama.Client", spy)
+    OllamaReranker({"reranking": {"enabled": True, "model": "qwen3:4b"}})
+    timeout = captured.get("timeout")
+    assert isinstance(timeout, httpx.Timeout)
+    assert timeout.connect == RERANK_CONNECT_SECONDS
+
+
+def _real_ollama_client() -> object:
+    import ollama
+
+    return ollama.Client

@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from corpus_kb._setup.probe import bindings, blas, bootrows, hardware, isa, osrows, trials
+from corpus_kb._setup.probe import gpu as gpu_probe
 from corpus_kb._setup.probe.writers import (
     BINDINGS_FILE,
     MACHINE_FILE,
@@ -66,7 +67,7 @@ def run_probe(
     cache = hardware.cache_row(cim)
     topology = hardware.memory_topology_row(cim)
     ram = hardware.ram_bytes_row(cim)
-    gpu = hardware.gpu_row()
+    gpu = gpu_probe.gpu_row()
     machine["hardware"] = {
         "isa": isa_row,
         "cores": cores,
@@ -74,8 +75,11 @@ def run_probe(
         "memory_topology": topology,
         "ram_bytes": ram,
         "gpu": gpu,
-        "memory_model": hardware.memory_model_row(gpu),
+        "memory_model": gpu_probe.memory_model_row(gpu),
     }
+    # The in-process model runtime verdict (issue #787): the probe picks
+    # the GGUF build per machine. Presence-based, so runs agree (D8).
+    machine["model_runtime"] = gpu_probe.model_runtime_row(gpu)
     machine["os"] = osrows.os_row()
     machine["pages"] = {
         "large_pages": osrows.large_pages_row(),

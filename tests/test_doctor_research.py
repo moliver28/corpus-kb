@@ -11,6 +11,7 @@ stack trace), while a research failure never flips the doctor exit code
 from __future__ import annotations
 
 from io import StringIO
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -191,3 +192,41 @@ async def test_research_checks_end_to_end_on_live_dsn(research_dsn: str) -> None
     checks = await dr.research_checks(research_dsn, {}, extensions=None)
     assert any(c.name == "research.embedder config" for c in checks)
     assert any(c.name == "coding/research migrations" for c in checks)
+
+
+def test_embedder_check_llamacpp_reports_missing_files() -> None:
+    config = {
+        "embedding": {
+            "provider": "llamacpp",
+            "model": "qwen3-embedding:4b",
+            "llamacpp_dll_dir": "",
+            "llamacpp_model_path": "",
+        },
+        "research": {"embedder": {"dimensions": 1024}},
+    }
+    check = dr.embedder_check(config, pgml_installed=None)
+    assert check.status == dr.STATUS_WARN
+    assert "runtime directory" in check.detail
+    assert "GGUF file" in check.detail
+    assert "embedding.llamacpp_dll_dir" in check.fix
+
+
+def test_embedder_check_llamacpp_ok_when_files_present(
+    tmp_path: Any,
+) -> None:
+    dll_dir = tmp_path / "llamacpp"
+    dll_dir.mkdir()
+    model = tmp_path / "qwen3-embedding-4b.gguf"
+    model.write_bytes(b"gguf")
+    config = {
+        "embedding": {
+            "provider": "llamacpp",
+            "model": "qwen3-embedding:4b",
+            "llamacpp_dll_dir": str(dll_dir),
+            "llamacpp_model_path": str(model),
+        },
+        "research": {"embedder": {"dimensions": 1024}},
+    }
+    check = dr.embedder_check(config, pgml_installed=None)
+    assert check.status == dr.STATUS_OK
+    assert "runtime files present" in check.detail

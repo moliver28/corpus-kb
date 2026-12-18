@@ -22,6 +22,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, cast
 
+import httpx
+
 from corpus_kb.errors import ValidationError
 
 # The rerank RULES live in one module (the validate-configs gate and this
@@ -45,8 +47,23 @@ DEFAULT_MAX_PAIR_TOKENS = 768
 DEFAULT_SCORE_FLOOR = 0.15
 DEFAULT_CALIBRATION = "minmax"
 DEFAULT_RERANK_TIMEOUT_SECONDS = 120.0
+# Connect-phase bound for both rerank backends. A closed loopback port
+# only refuses after the OS ~2 second wait, so the total bound alone
+# taxes every degraded call with that wait. This mirrors the query
+# embed lane bound (connect 0.25 s, owner-approved 2026-12-16).
+RERANK_CONNECT_SECONDS = 0.25
 
 CALIBRATION_MODES = frozenset({"minmax", "none"})
+
+
+def client_timeout(settings: RerankSettings) -> httpx.Timeout:
+    """The connect-bounded timeout both rerank clients build with.
+
+    The total bound stays ``reranking.timeout_seconds``; only the
+    connect phase is shortened, so a down endpoint degrades fast
+    instead of paying the OS loopback refuse wait.
+    """
+    return httpx.Timeout(settings.timeout_seconds, connect=RERANK_CONNECT_SECONDS)
 
 
 RERANK_CONFIG_DEFAULTS: dict[str, Any] = {

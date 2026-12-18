@@ -9,8 +9,6 @@ name); ISA comes from feature APIs only.
 from __future__ import annotations
 
 import json
-import platform
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -178,32 +176,6 @@ def ram_bytes_row(cim: dict[str, Any] | None) -> dict[str, Any]:
     return skip("No total-RAM source on this OS.")
 
 
-def gpu_row() -> dict[str, Any]:
-    """GPU model and VRAM from nvidia-smi; an honest skip when absent."""
-    smi = shutil.which("nvidia-smi")
-    if smi is None:
-        return skip("The nvidia-smi tool is not on PATH.")
-    out = _run([smi, "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"])
-    if out is None:
-        return skip("nvidia-smi ran but gave no usable answer.")
-    gpus = []
-    total_bytes = 0
-    for line in out.splitlines():
-        parts = [p.strip() for p in line.split(",")]
-        if len(parts) < 2 or not parts[1].isdigit():
-            continue
-        gpus.append(parts[0])
-        total_bytes += int(parts[1]) * 1024 * 1024
-    if not gpus:
-        return skip("nvidia-smi listed no GPU with a memory size.")
-    return {
-        "models": gpus,
-        "vram_bytes": total_bytes,
-        "memory_model": "discrete",
-        "source": "nvidia-smi",
-    }
-
-
 def _read_text(path: str) -> str | None:
     try:
         return Path(path).read_text(encoding="utf-8", errors="replace")
@@ -221,12 +193,3 @@ def _size_to_bytes(text: str) -> int | None:
     if not raw.isdigit():
         return None
     return int(raw) * multiplier
-
-
-def memory_model_row(gpu: dict[str, Any]) -> str | None:
-    """Unified (Apple silicon) vs discrete memory model, or None."""
-    if sys.platform == "darwin" and platform.machine() in ("arm64", "aarch64"):
-        return "unified"
-    if not isinstance(gpu, dict) or gpu.get("status") == "skipped":
-        return None
-    return str(gpu.get("memory_model")) or None

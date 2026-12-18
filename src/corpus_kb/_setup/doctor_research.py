@@ -31,14 +31,9 @@ from corpus_kb._setup.doctor_checks import (
     STATUS_WARN,
     ResearchCheck,
 )
-from corpus_kb.dimensions import (
-    EMBEDDING_DIMENSIONS,
-    NOMIC_EMBEDDING_DIMENSIONS,
-    RESEARCH_EMBEDDING_DIMENSIONS,
-)
+from corpus_kb._setup.doctor_embedder import embedder_check
 from corpus_kb.install_layout import extra_install_command
 from corpus_kb.projections.research._common import DEFAULT_TENANT, RESEARCH_PROJECTION_NAME
-from corpus_kb.research.promotion import ALLOWED_PROMOTABLE_DIMENSIONS
 from corpus_kb.research.search_settings import (
     MIN_ITERATIVE_SCAN_VERSION,
     parse_pgvector_version,
@@ -166,82 +161,6 @@ def extras_checks() -> list[ResearchCheck]:
             )
         )
     return checks
-
-
-def embedder_check(config: dict[str, Any], pgml_installed: bool | None) -> ResearchCheck:
-    """Validate research.embedder config against the 2560/1024 contract."""
-    research_cfg = config.get("research", {}) or {}
-    embedder_cfg = research_cfg.get("embedder", {}) or {}
-    emb_cfg = config.get("embedding", {}) or {}
-    provider = str(emb_cfg.get("provider", ""))
-    model = str(emb_cfg.get("model", ""))
-    try:
-        dimensions = int(embedder_cfg.get("dimensions", EMBEDDING_DIMENSIONS))
-    except (TypeError, ValueError):
-        dimensions = 0
-    if dimensions not in ALLOWED_PROMOTABLE_DIMENSIONS:
-        allowed = " or ".join(str(d) for d in sorted(ALLOWED_PROMOTABLE_DIMENSIONS))
-        return ResearchCheck(
-            name="research.embedder config",
-            status=STATUS_FAIL,
-            detail=(
-                f"research.embedder.dimensions={dimensions!r}. "
-                f"Research embedders must emit {allowed} dims"
-            ),
-            fix=f"set research.embedder.dimensions: {EMBEDDING_DIMENSIONS} in config.yaml",
-            doc=DOC_RESEARCH,
-            embedding_dimensions=dimensions or None,
-        )
-    if provider == "pgml" and pgml_installed is False:
-        return ResearchCheck(
-            name="research.embedder config",
-            status=STATUS_WARN,
-            detail="provider=pgml but the pgml extension is absent. All research "
-            "embeddings abstain (lexical-only retrieval)",
-            fix=f"set embedding.provider: ollama and embedding.model to a "
-            f">={RESEARCH_EMBEDDING_DIMENSIONS}-dim model (e.g. qwen3-embedding:8b-q8_0)",
-            doc=DOC_RESEARCH,
-            embedding_dimensions=dimensions,
-        )
-    if provider == "ollama":
-        try:
-            emb_dims = int(emb_cfg.get("dimensions", 0))
-        except (TypeError, ValueError):
-            emb_dims = 0
-        if 0 < emb_dims < RESEARCH_EMBEDDING_DIMENSIONS:
-            return ResearchCheck(
-                name="research.embedder config",
-                status=STATUS_WARN,
-                detail=f"model {model!r} emits {emb_dims} dims, below "
-                f"{RESEARCH_EMBEDDING_DIMENSIONS}. "
-                "Research embeddings abstain (never padded)",
-                fix=f"set embedding.model to a >={RESEARCH_EMBEDDING_DIMENSIONS}-dim "
-                "model (e.g. qwen3-embedding:8b-q8_0)",
-                doc=DOC_RESEARCH,
-                embedding_dimensions=emb_dims,
-            )
-        if emb_dims == 0:
-            # Unset dimensions may fall below the research width (nomic is 768).
-            return ResearchCheck(
-                name="research.embedder config",
-                status=STATUS_WARN,
-                detail="embedding.dimensions is not set. Research needs a model with "
-                f">= {RESEARCH_EMBEDDING_DIMENSIONS} dims. nomic-embed-text emits "
-                f"{NOMIC_EMBEDDING_DIMENSIONS} and would abstain",
-                fix="set embedding.dimensions to the model's true dimensionality",
-                doc=DOC_RESEARCH,
-            )
-    try:
-        emb_dims = int(emb_cfg.get("dimensions", dimensions))
-    except (TypeError, ValueError):
-        emb_dims = dimensions
-    return ResearchCheck(
-        name="research.embedder config",
-        status=STATUS_OK,
-        detail=f"provider={provider} model={model} dims={emb_dims}",
-        doc=DOC_RESEARCH,
-        embedding_dimensions=emb_dims,
-    )
 
 
 def check_pgvector_version(extversion: str | None) -> ResearchCheck:
