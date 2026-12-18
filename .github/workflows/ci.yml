@@ -226,6 +226,21 @@ jobs:
               - 'src/corpus_kb/ops_backend_matrix.py'
               - 'scripts/config_backend_parity_gate.py'
               - 'tests/test_backend_gates.py'
+            ingest_writes_code:
+              # The ingest statement-time gate (latency pass Wave 2b,
+              # rule 10): the gate script, the write-path seams it
+              # drives (the ingestion pipeline, the ingest tools, the
+              # storage gateway), the poe target surface (pyproject),
+              # the baselines it pins against, or the gate wiring
+              # itself must re-run the statement-time check.
+              - 'scripts/bench_ingest_writes.py'
+              - 'src/corpus_kb/ingestion/**'
+              - 'src/corpus_kb/tools/ingest_common.py'
+              - 'src/corpus_kb/tools/ingest_*.py'
+              - 'src/corpus_kb/storage/**'
+              - 'scripts/quality-baselines.json'
+              - 'pyproject.toml'
+              - '.github/workflows/ci.yml'
 
   # ─────────────────────────────────────────────────────────────────────
   # Lint: ruff check + format check (fast, ~10s, no deps needed)
