@@ -71,7 +71,7 @@
     "src/corpus_kb/mcp_tools.py": 287,
     "src/corpus_kb/projections/embed_projection.py": 266,
     "src/corpus_kb/queue/worker.py": 273,
-    "src/corpus_kb/rag/embedder.py": 415,
+    "src/corpus_kb/rag/embedder.py": 414,
     "src/corpus_kb/rag/reranker.py": 382,
     "src/corpus_kb/registry/surfaces.py": 950,
     "src/corpus_kb/research/calibration.py": 351,
