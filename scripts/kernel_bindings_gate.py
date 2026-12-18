@@ -53,7 +53,7 @@ def _write_pair(dir_path: Path, machine: str, bindings: str) -> None:
     (dir_path / "kernel_bindings.json").write_text(bindings, encoding="utf-8")
 
 
-def _valid_pair(reader: ModuleType) -> tuple[str, str]:
+def _valid_pair(reader: ModuleType, chosen: str = "blas_float32") -> tuple[str, str]:
     machine = {
         "schema_version": reader.PROBE_SCHEMA_VERSION,
         "fingerprint": {"id": "sha256:gate-fingerprint"},
@@ -62,7 +62,7 @@ def _valid_pair(reader: ModuleType) -> tuple[str, str]:
         "schema_version": reader.PROBE_SCHEMA_VERSION,
         "fingerprint_id": "sha256:gate-fingerprint",
         "bindings": {
-            "vector_scan": {"chosen": "blas_float32", "decided_by": "measured"},
+            "vector_scan": {"chosen": chosen, "decided_by": "measured"},
         },
     }
     return json.dumps(machine), json.dumps(bindings)
@@ -87,6 +87,15 @@ def _run_fixtures(reader: ModuleType) -> list[str]:
         binding = resolve(base / "valid")
         if not (binding.source == "recorded" and binding.variant == "blas_float32"):
             failures.append(f"a valid pair must record its variant, got {binding}")
+
+        # Wave 5 variants: the reader must pass a recorded win through
+        # and keep the runtime seat (the search module dispatches).
+        for variant in sorted(reader.KNOWN_VARIANTS["vector_scan"]):
+            machine_text, bindings_text = _valid_pair(reader, chosen=variant)
+            _write_pair(base / f"variant-{variant}", machine_text, bindings_text)
+            binding = resolve(base / f"variant-{variant}")
+            if not (binding.source == "recorded" and binding.variant == variant):
+                failures.append(f"the known variant {variant} must reach the runtime")
 
         machine = json.loads(machine_text)
         machine["schema_version"] = reader.PROBE_SCHEMA_VERSION + 1
