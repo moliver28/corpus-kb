@@ -58,6 +58,7 @@ def _reporting_embedder(config: dict[str, object], prompt_tokens: int) -> Ollama
         )
 
     embedder._client.embed = MagicMock(side_effect=_respond)
+    embedder._query_client.embed = MagicMock(side_effect=_respond)
     return embedder
 
 

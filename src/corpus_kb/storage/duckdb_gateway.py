@@ -66,9 +66,14 @@ class DuckDbGateway(DuckDbTxMixin, DuckDbArrowMixin):
         conn: duckdb.DuckDBPyConnection,
         *,
         read_pool: DuckDbReadPool[duckdb.DuckDBPyConnection] | None = None,
+        db_path: str | None = None,
     ) -> None:
         self._conn = conn
         self.read_pool = read_pool
+        #: The database file path (``None`` for ``:memory:`` or a direct
+        #: construction); the derived-index plane names its arena files
+        #: beside the database file.
+        self.db_path = db_path
         self._closed = False
         self._thread_lock = threading.Lock()
         self._tx_lock = asyncio.Lock()
@@ -104,9 +109,21 @@ class DuckDbGateway(DuckDbTxMixin, DuckDbArrowMixin):
             raise map_connect_error(exc) from exc
         conn.execute("SET enable_progress_bar = false")
         pool: DuckDbReadPool | None = None
-        if read_pool_size > 0 and duckdb_conn_string_to_path(dsn) != ":memory:":
+        path = duckdb_conn_string_to_path(dsn)
+        if read_pool_size > 0 and path != ":memory:":
             pool = DuckDbReadPool(conn.cursor, read_pool_size)
-        return cls(conn, read_pool=pool)
+        return cls(conn, read_pool=pool, db_path=None if path == ":memory:" else path)
+
+    async def run_sync(self, fn: Callable[[duckdb.DuckDBPyConnection], T]) -> T:
+        """Run one callable on the primary connection, off the event loop.
+
+        The public seam for the kernel plane's synchronous work (the arena
+        derivation kernel): the gateway owns the threading contract (its
+        writer lock serializes against every other statement), the caller
+        owns the callable. Read helpers should use ``fetch``/``fetchrow``;
+        this exists for work that needs the raw connection.
+        """
+        return await self._run_sync(fn)
 
     async def close(self) -> None:
         self._closed = True

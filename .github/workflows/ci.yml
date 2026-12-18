@@ -91,6 +91,10 @@ jobs:
       # script, its shared spawn-poll driver, the poe target surface,
       # and the gate wiring itself.
       boot_latency_code: ${{ steps.filter.outputs.boot_latency_code }}
+      # arena_code arms the arena read gate (latency pass Wave RA + 1):
+      # the kernel plane, the arena arm, the gate script, the baselines
+      # it pins against, and the gate wiring itself.
+      arena_code: ${{ steps.filter.outputs.arena_code }}
       # parity_code arms the config-backend-parity gate: the config
       # surfaces, the two matrix modules, the gate script, the poe
       # target surface, and the bound backend-gates tests.
@@ -187,6 +191,20 @@ jobs:
               # timing check.
               - 'scripts/boot_latency_gate*'
               - 'scripts/_bench_latency_paths*'
+              - 'pyproject.toml'
+              - '.github/workflows/ci.yml'
+            arena_code:
+              # The arena read gate (latency pass Wave RA + Wave 1,
+              # rule 10): the kernel plane, the handler arm that injects
+              # it, the gateway seam the derivation runs on, the gate
+              # script, the baselines it pins against, or the gate
+              # wiring itself must re-run the structure rule + the
+              # advisory timing check.
+              - 'src/corpus_kb/kernels/**'
+              - 'src/corpus_kb/handlers/query_arena_arm.py'
+              - 'src/corpus_kb/storage/duckdb_gateway.py'
+              - 'scripts/arena_gate*'
+              - 'scripts/quality-baselines.json'
               - 'pyproject.toml'
               - '.github/workflows/ci.yml'
             parity_code:
@@ -612,6 +630,77 @@ jobs:
       - name: Ingest statement-time gate (timing advisory)
         if: needs.changes.outputs.ingest_writes_code == 'true'
         run: poe ingest-writes --timing-advisory
+
+  # ─────────────────────────────────────────────────────────────────────
+  # Kernel-binding drift gate (latency pass Wave RA, zero-drift rule
+  # 10): the shipped binding reader re-derives to the default on every
+  # drift shape (missing, stale schema, fingerprint mismatch, malformed,
+  # unknown variant) and never raises. Stdlib only: the job installs no
+  # project deps — the script loads the reader and the probe writer
+  # constants straight from their file paths. No skip semantics: the
+  # fixture matrix always runs (the enforcement map declares it).
+  # ─────────────────────────────────────────────────────────────────────
+  kernel-bindings:
+    name: "kernel-bindings (binding drift gate)"
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Kernel-binding drift gate
+        run: python scripts/kernel_bindings_gate.py
+
+  # ─────────────────────────────────────────────────────────────────────
+  # Arena read gate (latency pass Wave RA + Wave 1, zero-drift rule 10):
+  # the structure half (derivation determinism + envelope row shape)
+  # enforces here; the timing + recall half runs ADVISORY — the runner
+  # has no corpus database with real stored embeddings
+  # (CORPUS_ARENA_GATE_DB absent prints the declared SKIP line), and
+  # runner hardware is not the recorded reference machine. `poe
+  # arena-probe` is the local enforcing target on the machine whose
+  # seat is pinned.
+  # ─────────────────────────────────────────────────────────────────────
+  arena-probe:
+    name: "arena-probe (arena read gate)"
+    runs-on: ubuntu-latest
+    needs: [changes]
+
+    steps:
+      - name: Path gate notice
+        env:
+          ARENA_ARMED: ${{ needs.changes.outputs.arena_code }}
+        run: |
+          if [ "$ARENA_ARMED" = "true" ]; then
+            echo "Arena-probe path gate OPEN: the arena read gate proceeds."
+          else
+            echo "Arena-probe path gate CLOSED: this job short-circuits green; no gate ran."
+          fi
+
+      - uses: actions/checkout@v4
+        if: needs.changes.outputs.arena_code == 'true'
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        if: needs.changes.outputs.arena_code == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install poethepoet and project deps
+        if: needs.changes.outputs.arena_code == 'true'
+        run: |
+          pip install poethepoet
+          pip install -e ".[duckdb]"
+
+      - name: Arena read gate (timing advisory)
+        if: needs.changes.outputs.arena_code == 'true'
+        run: poe arena-probe --timing-advisory
 
   # ─────────────────────────────────────────────────────────────────────
   # Toolname lockstep (issue #416, zero-drift rule 10): VALID_TOOL_NAMES

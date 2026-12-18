@@ -1,11 +1,9 @@
 """Embedders for Corpus-KB.
 
-OllamaEmbedder: calls a local Ollama instance, caching results in memory.
-PgmlEmbedder: PostgresML embeddings (re-exported from ``embedder_pgml.py``).
-FakeEmbedder: deterministic embedder for CI / degraded mode.
-
-On connection failure all embedders log a warning and return zero-vectors
-so callers continue operating in degraded mode.
+OllamaEmbedder calls a local Ollama instance and caches in memory;
+PgmlEmbedder re-exports ``embedder_pgml.py``; FakeEmbedder serves CI and
+degraded mode. On failure every embedder returns zero-vectors, so
+callers keep running degraded.
 """
 
 from __future__ import annotations
@@ -30,6 +28,15 @@ from .embedder_note import note_recovered
 from .embedder_pgml import PgmlEmbedder as PgmlEmbedder
 from .embedder_pgml import _int_or_default
 from .embedder_pgml import _str_or_default as _str_or_default
+from .embedder_timeouts import (  # noqa: F401 — re-export
+    EMBED_KEEP_ALIVE,
+    EMBED_TIMEOUT_SECONDS,
+    QUERY_CONNECT_TIMEOUT_SECONDS,
+    QUERY_EMBED_DEADLINE_SECONDS,
+)
+from .embedder_timeouts import (
+    build_lane_clients as _build_lane_clients,
+)
 from .embedder_usage import EmbedUsage, summarize_usage
 from .model_profiles import native_dimensions
 
@@ -41,24 +48,13 @@ logger = logging.getLogger(__name__)
 MAX_CACHE_SIZE = 10_000
 
 # The shipped defaults (three-way sync: config.py defaults, both config.yaml
-# files, this module). No silent other fallback exists; a config missing the
-# key gets exactly this pair.
+# files, this module); a config missing the key gets exactly this pair.
 DEFAULT_EMBEDDING_MODEL = "qwen3-embedding:4b"
 DEFAULT_EMBEDDING_DIMENSIONS = EMBEDDING_DIMENSIONS
 
-# Bound on every embed call (seconds). Same contract as nli_client.py
-# (commit 3e37bed): without a client timeout, a server that accepts TCP but
-# never answers blocks the caller forever. 120s covers a cold model load on
-# CPU; slower than that must DEGRADE (zero vectors) per the contract below.
-EMBED_TIMEOUT_SECONDS = 120.0
-# Hard cap on the ``input`` array per /api/embed call (issue #468): one
-# giant batch can hold a worker far past any read timeout. The
-# ``embedding.max_batch_texts`` config key overrides this default.
+# Hard cap on the ``input`` array per /api/embed call (issue #468);
+# ``embedding.max_batch_texts`` overrides this default.
 EMBED_MAX_BATCH_TEXTS = 32
-
-# QUERY-side embed wall clock (seconds, W9a-1): a query never waits on a
-# wedged backend for the ingest budget; rag/query_embed.py applies it.
-QUERY_EMBED_DEADLINE_SECONDS = 5.0
 
 # Query-side instruction for instruction-tuned models. QUERIES only —
 # documents embed raw; the wording is BYTE-IDENTICAL (cache-keyed).
@@ -70,11 +66,10 @@ QUERY_INSTRUCTION_PREFIX = (
 def instruct(text: str) -> str:
     """Prefix a query with the instruction-tuned embedding instruction.
 
-    Instruction-tuned embedding models expect the instruction on the QUERY
-    side only; instructing documents too degrades retrieval. Gated per
-    embedder instance by ``embedding.query_instruction`` (see
-    ``OllamaEmbedder.instruct``) — the research grain keeps calling this
-    module function directly (its own committed contract).
+    The instruction is QUERY-side only (instructing documents too
+    degrades retrieval); gated per embedder instance by
+    ``embedding.query_instruction``. The research grain keeps calling
+    this module function directly (its committed contract).
     """
     return QUERY_INSTRUCTION_PREFIX + text
 
@@ -132,19 +127,11 @@ class OllamaEmbedder:
         self.query_instruction = bool(embedding.get("query_instruction", True))
         self.mrl_trained = bool(embedding.get("mrl_trained", False))
 
-        # Issue #468: explicit all-four httpx timeout. Loaded on first use
-        # (Wave 0c): only a real embedder build pays the import cost.
-        import httpx
-        from ollama import Client
-
-        self._client = Client(
-            host=self.base_url,
-            timeout=httpx.Timeout(
-                connect=EMBED_TIMEOUT_SECONDS,
-                read=EMBED_TIMEOUT_SECONDS,
-                write=EMBED_TIMEOUT_SECONDS,
-                pool=EMBED_TIMEOUT_SECONDS,
-            ),
+        # The two lane clients (kills a+c). Heavy imports load here
+        # (Wave 0c first-use); the bounds ride this module's names so
+        # the monkeypatch seam keeps working.
+        self._client, self._query_client = _build_lane_clients(
+            self.base_url, EMBED_TIMEOUT_SECONDS, QUERY_CONNECT_TIMEOUT_SECONDS
         )
         self._cache: OrderedDict[str, list[float]] = OrderedDict()
         # Per-call usage accounting (issue #198): the snapshot of the most
@@ -159,8 +146,8 @@ class OllamaEmbedder:
         self._persist_cache = cache
 
     def embed(self, text: str) -> list[float]:
-        """Return a single embedding vector for ``text``."""
-        return self.embed_batch([text])[0]
+        """Return one vector for ``text`` (the QUERY lane, kill (c))."""
+        return self._embed_lane([text], self._query_client)[0]
 
     def _all_cached_usage(self, text_count: int, results: list[list[float]]) -> list[list[float]]:
         """Record an all-hit call: no backend call, no token count (issue #198)."""
@@ -168,7 +155,17 @@ class OllamaEmbedder:
         return results
 
     def embed_batch(self, texts: list[str]) -> list[list[float]]:
-        """Return embedding vectors for ``texts``, using the cache and batching."""
+        """Return embedding vectors for ``texts``, using the cache and batching.
+
+        The INGEST lane: the client keeps the full 120 s all-four timeout
+        (issue #468) so an ingest that starts while the daemon comes up
+        waits instead of failing fast. Every backend call on both lanes
+        sends keep_alive=EMBED_KEEP_ALIVE (kill (a)).
+        """
+        return self._embed_lane(texts, self._client)
+
+    def _embed_lane(self, texts: list[str], client: Any) -> list[list[float]]:
+        """One lane's cache-and-batch body; the lane only picks the client."""
         if not texts:
             self.last_usage = None
             return []
@@ -184,7 +181,9 @@ class OllamaEmbedder:
             return self._all_cached_usage(len(texts), results)
 
         missing_texts = [text for _, text in missing]
-        batched_results, reported = self._embed_missing_in_batches(missing_texts, previous_note)
+        batched_results, reported = self._embed_missing_in_batches(
+            missing_texts, previous_note, client
+        )
         self.last_usage = summarize_usage(len(texts), len(missing), reported)
         self._admit_to_ram_cache(missing, batched_results, results)
         if self._persist_cache is not None:
@@ -223,7 +222,7 @@ class OllamaEmbedder:
             results[idx] = vector
 
     def _embed_missing_in_batches(
-        self, missing_texts: list[str], previous_note: str | None
+        self, missing_texts: list[str], previous_note: str | None, client: Any
     ) -> tuple[list[list[float]], list[int | None]]:
         """Embed the misses in sub-batches; return vectors and token counts.
 
@@ -242,19 +241,17 @@ class OllamaEmbedder:
                 self.last_note = "Embed deadline reached; remaining texts return zero vectors."
                 break
             batch = missing_texts[start : start + batch_size]
-            batched_results.extend(self._embed_batch(batch, previous_note))
+            batched_results.extend(self._embed_batch(batch, previous_note, client))
             reported.append(self._api_prompt_tokens)
         return batched_results, reported
 
     def pop_usage(self) -> EmbedUsage | None:
         """Take and clear the per-call snapshot in one step (momus F9).
 
-        A reader that pops cannot count the same spend twice, and a
-        second reader finds the snapshot gone. The read-and-clear is one
-        attribute swap, so it closes the read-after-return window on the
-        event loop. This does NOT make a shared instance thread-safe:
-        the confinement contract in ``rag/embedder_usage.py`` still
-        binds every receipt reader.
+        The read-and-clear is one attribute swap, so it closes the
+        read-after-return window on the event loop. This does NOT make
+        a shared instance thread-safe: the confinement contract in
+        ``rag/embedder_usage.py`` still binds every receipt reader.
         """
         usage, self.last_usage = self.last_usage, None
         return usage
@@ -298,25 +295,27 @@ class OllamaEmbedder:
                     ),
                 )
 
-    def _embed_batch(self, texts: list[str], previous_note: str | None) -> list[list[float]]:
-        # Reset first: a failed call must never leak the previous batch's count.
-        self._api_prompt_tokens = None
-        # Loaded on first use (Wave 0c); the typed failures below need both.
-        import httpx
-        from ollama import ResponseError
+    def _embed_batch(
+        self, texts: list[str], previous_note: str | None, client: Any
+    ) -> list[list[float]]:
+        self._api_prompt_tokens = None  # reset: no leak of the last count
+        import httpx  # loaded on first use (Wave 0c)
+        from ollama import ResponseError  # the typed refusal (F5h)
 
         try:
             request_dimensions = self._request_dimensions()
             if request_dimensions is not None:
-                response: EmbedResponse = self._client.embed(
+                response: EmbedResponse = client.embed(
                     model=self.model,
                     input=texts,
                     dimensions=request_dimensions,
+                    keep_alive=EMBED_KEEP_ALIVE,
                 )
             else:
-                response = self._client.embed(
+                response = client.embed(
                     model=self.model,
                     input=texts,
+                    keep_alive=EMBED_KEEP_ALIVE,
                 )
         # httpx.TimeoutException is a SIBLING of NetworkError (both under
         # TransportError): an expired EMBED_TIMEOUT_SECONDS bound must

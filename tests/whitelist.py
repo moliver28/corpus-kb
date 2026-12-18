@@ -759,3 +759,11 @@ HANDOFF_KEYS
 # use sits outside its reach - same class as the HANDOFF_KEYS entry.
 model_lane_ready_since
 reset_model_lane_ready
+
+# latency pass Wave RA + Wave 1: kernel-plane seams (verify is the
+# design §5.1 verify step, consumed by tests + scripts/arena_gate.py;
+# forget_bindings is the binding-cache reset seam for tests and a fresh
+# probe run; rows_per_batch is the ArrowSource protocol stub arg).
+verify_arena
+forget_bindings
+rows_per_batch
