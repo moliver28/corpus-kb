@@ -264,9 +264,7 @@ class TestArenaSearch:
         gateway, matrix, db = arena_gw
         # This test pins the EXACT arm: a machine whose probe recorded
         # the int8 win would otherwise run the quantized kernel here.
-        monkeypatch.setattr(
-            arena_search, "resolve_vector_scan_binding", lambda: _DEFAULT_BINDING
-        )
+        monkeypatch.setattr(arena_search, "resolve_vector_scan_binding", lambda: _DEFAULT_BINDING)
         forget_bindings()
         root = db.parent / "arena"
         derive_arena(gateway._conn, root, TENANT1, MODEL)
@@ -306,9 +304,7 @@ class TestArenaArm:
     ) -> None:
         gateway, matrix, _db = arena_gw
         # Exact-arm parity: pin the default binding (see the search note).
-        monkeypatch.setattr(
-            arena_search, "resolve_vector_scan_binding", lambda: _DEFAULT_BINDING
-        )
+        monkeypatch.setattr(arena_search, "resolve_vector_scan_binding", lambda: _DEFAULT_BINDING)
         forget_bindings()
         embedder = ModelStubEmbedder(matrix)
         arena = maybe_arena_backend(gateway, embedder, dict(_CONFIG))

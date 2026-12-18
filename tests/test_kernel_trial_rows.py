@@ -166,12 +166,8 @@ def test_memory_error_skips_the_trial(tmp_path: Any, monkeypatch: pytest.MonkeyP
     assert "RAM" in row["reason"]
 
 
-def test_import_error_skips_the_int8_pass(
-    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setitem(
-        __import__("sys").modules, "corpus_kb.kernels.arena_scan_int8", None
-    )
+def test_import_error_skips_the_int8_pass(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(__import__("sys").modules, "corpus_kb.kernels.arena_scan_int8", None)
     row = kernel_trial.vector_scan_trial(tmp_path, rows=64, dims=32, passes=1, reps=4)
     assert row["numba_int8"]["status"] == "skipped"
     assert "numba is missing" in row["numba_int8"]["reason"]
