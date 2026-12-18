@@ -22,6 +22,7 @@ import time
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import httpx
 import pytest
 
 from corpus_kb._setup import doctor_reranker
@@ -32,6 +33,7 @@ from corpus_kb.rag.rerank_llamacpp import LlamaCppReranker
 from corpus_kb.rag.rerank_settings import (
     DEFAULT_RERANK_LLAMACPP_URL,
     RERANK_CONFIG_DEFAULTS,
+    RERANK_CONNECT_SECONDS,
     load_rerank_settings,
 )
 from corpus_kb.rag.reranker import OllamaReranker, build_reranker
@@ -260,7 +262,11 @@ def test_connection_refused_returns_none() -> None:
             }
         }
     )
+    start = time.monotonic()
     assert reranker.score("q", ["doc"]) is None
+    # The 0.25 s connect bound must beat the OS ~2 s loopback refuse wait
+    # (Wave 4 repro note, Defect 2: the unbounded connect paid 2050 ms).
+    assert time.monotonic() - start < 1.5
 
 
 def test_http_500_returns_none(stub_server, caplog) -> None:
@@ -541,3 +547,34 @@ async def test_doctor_generative_backend_skips_the_sanity_pair(stub_server) -> N
     )
     assert check.status == STATUS_OK
     assert stub_server.requests == []
+
+
+# ---------------------------------------------------------------------------
+# Connect bound: the per-call client bounds connect, not just the total
+# ---------------------------------------------------------------------------
+
+
+def test_client_timeout_carries_the_connect_bound(monkeypatch, stub_server) -> None:
+    """The score-path client bounds connect at RERANK_CONNECT_SECONDS.
+
+    A closed loopback port only refuses after the OS ~2 s wait (Wave 4
+    repro note, Defect 2); the total bound alone would tax every degraded
+    call with that wait.
+    """
+    from corpus_kb.rag import rerank_llamacpp as rerank_llamacpp_module
+    from corpus_kb.rag.rerank_settings import DEFAULT_RERANK_TIMEOUT_SECONDS
+
+    captured: dict[str, object] = {}
+    real_client = rerank_llamacpp_module.httpx.Client
+
+    def spy(**kwargs: object) -> object:
+        captured.update(kwargs)
+        return real_client(**kwargs)
+
+    monkeypatch.setattr(rerank_llamacpp_module.httpx, "Client", spy)
+    reranker = _reranker(stub_server)
+    assert reranker.score("q", ["doc"]) == [1.0]
+    timeout = captured.get("timeout")
+    assert isinstance(timeout, httpx.Timeout)
+    assert timeout.connect == RERANK_CONNECT_SECONDS
+    assert timeout.read == DEFAULT_RERANK_TIMEOUT_SECONDS

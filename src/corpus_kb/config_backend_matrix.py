@@ -1,16 +1,14 @@
 """Config-leaf x backend declaration matrix (PR-9 rule 12): keys|behavior|reader|note|token|bind.
 
-``scripts/config_backend_parity_gate.py`` fails on set drift, a missing
-reader grep token, or an unbound refusal row. Data + stdlib only.
+``scripts/config_backend_parity_gate.py`` fails on set drift, a missing reader grep
+token, or an unbound refusal row. Data + stdlib only.
 """
 
 from __future__ import annotations
 
 from typing import NamedTuple
 
-POSTGRES = ("postgres",)
-DUCKDB = ("duckdb",)
-BOTH = ("postgres", "duckdb")
+POSTGRES, DUCKDB, BOTH = ("postgres",), ("duckdb",), ("postgres", "duckdb")
 
 
 class ConfigBackendRow(NamedTuple):
@@ -59,6 +57,7 @@ _RAW: list[str] = [
     "embedding.dimensions embedding.late_chunking embedding.model|honored|"
     "rag/embedder_selection.py|||",
     "embedding.fallback_provider|honored|tools/ingest_embed.py|Fallback pick||",
+    "embedding.llamacpp_dll_dir embedding.llamacpp_model_path|honored|rag/embedder_llamacpp.py|||",
     "embedding.mrl_trained|honored|config_gates.py|U32 width gate||",
     "embedding.provider|honored|rag/embedder_factory.py|Pick; pgml refuses on duckdb||",
     "extraction.backend graph.extractor extraction.ensemble.enabled extraction.ensemble.members|"

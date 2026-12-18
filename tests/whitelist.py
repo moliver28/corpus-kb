@@ -774,3 +774,16 @@ rows_per_batch
 # (scripts/arena_write_gate.py); the vulture scan covers src/ plus this
 # whitelist only, so the cross-suite use sits outside its reach.
 forget_all_writers
+
+# Wave 4 in-process GGUF runtime: ctypes Structure ABI-mirror fields
+# (embedder_llamacpp_params.py). Defined to match llama_context_params /
+# llama_model_params at the pinned llama.cpp release; the Python side
+# only WRITES them (the C library reads the packed memory), so vulture
+# flags them as write-only attributes. Verified against include/llama.h
+# at b13435 (docs/research/perf-w4-llamacpp-reranker-repro.md).
+n_gpu_layers
+n_ctx
+n_batch
+n_ubatch
+n_seq_max
+pooling_type

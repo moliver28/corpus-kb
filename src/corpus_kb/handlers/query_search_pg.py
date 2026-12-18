@@ -222,13 +222,13 @@ class PostgresSearchBackend:
                 exact_threshold=self._retrieval_settings.exact_filter_selectivity_threshold,
                 vector_index=self._retrieval_settings.vector_index,
             )
-        elif provider == "ollama":
-            # Provider is ollama but no embedder was wired: the vector arm
-            # cannot run at all — say so instead of a silent FTS-only answer.
+        elif provider in ("ollama", "llamacpp"):
+            # Provider needs a wired embedder; none was wired, so the
+            # vector arm cannot run — say so, not a silent FTS-only answer.
             vector_results, arm_reason = [], REASON_NO_EMBEDDER
         else:
             raise ConfigError(
-                f"Unknown embedding provider {provider!r}: expected 'pgml' or 'ollama'"
+                f"Unknown embedding provider {provider!r}: expected 'pgml', 'ollama', or 'llamacpp'"
             )
         if arm_reason:
             reasons.append(arm_reason)

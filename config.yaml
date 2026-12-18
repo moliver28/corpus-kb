@@ -43,6 +43,12 @@ embedding:
   # embedding.model is a qwen3-embedding* token-level family; otherwise an
   # honest pooled fallback (embedding_note in the ingest result).
   late_chunking: true
+  # In-process GGUF runtime (provider "llamacpp"; the Wave 4 seam). Both
+  # stay empty: the daemon path stays the default, the install probe
+  # records the runtime verdict in machine.json, and doctor reports file
+  # presence when this provider is selected.
+  llamacpp_dll_dir: ""
+  llamacpp_model_path: ""
 
 # Website (URL) ingestion (src/corpus_kb/web/). ingest_url builds its
 # WebFetchConfig from this section — the shipped YAML is the live contract

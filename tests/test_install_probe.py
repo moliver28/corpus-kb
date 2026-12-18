@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 
 from corpus_kb._setup.probe import bindings, bootrows, hardware
+from corpus_kb._setup.probe import gpu as gpu_probe
 from corpus_kb._setup.probe.collect import ProbeResult, run_probe
 from corpus_kb._setup.probe.writers import (
     BINDINGS_FILE,
@@ -59,6 +60,7 @@ REQUIRED_KEYS: tuple[str, ...] = (
     "blas.accelerate",
     "hardware.gpu.vram_bytes",
     "pages.large_pages.state",
+    "model_runtime.verdict",
 )
 
 #: Full key paths the machine_timings.json schema test requires. The
@@ -413,3 +415,128 @@ def test_boot_rows_skip_without_the_console_script(monkeypatch: pytest.MonkeyPat
     rows = bootrows.boot_rows()
     assert rows["boot_to_first_use"]["status"] == "skipped"
     assert rows["idle_engine"]["status"] == "skipped"
+
+
+# ---------------------------------------------------------------------------
+# Model runtime verdict (issue #787): presence-based, fixed order
+# ---------------------------------------------------------------------------
+
+
+def test_model_runtime_metal_on_darwin_arm64(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("corpus_kb._setup.probe.gpu.sys.platform", "darwin")
+    monkeypatch.setattr("platform.machine", lambda: "arm64")
+    row = gpu_probe.model_runtime_row({"models": []})
+    assert row["verdict"] == "metal"
+    assert row["reason"] == "darwin arm64"
+
+
+def test_model_runtime_cuda_when_gpu_row_answered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The fixed order answers metal first on darwin; pin a non-darwin
+    # platform so the patched GPU row drives the verdict on any OS.
+    monkeypatch.setattr("corpus_kb._setup.probe.gpu.sys.platform", "win32")
+    gpu = {"models": ["NVIDIA GeForce RTX 3080"], "vram_bytes": 1}
+    row = gpu_probe.model_runtime_row(gpu)
+    assert row["verdict"] == "cuda"
+    assert "RTX 3080" in row["reason"]
+
+
+def test_model_runtime_vulkan_needs_vulkaninfo(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("corpus_kb._setup.probe.gpu.sys.platform", "win32")
+    monkeypatch.setattr("corpus_kb._setup.probe.gpu.shutil.which", lambda name: "vulkaninfo")
+    monkeypatch.setattr(
+        "corpus_kb._setup.probe.gpu._run",
+        lambda command, timeout=30.0: "GPU0 : discrete",
+    )
+    row = gpu_probe.model_runtime_row({"models": []})
+    assert row["verdict"] == "vulkan"
+
+
+def test_model_runtime_cpu_is_the_last_candidate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("corpus_kb._setup.probe.gpu.sys.platform", "win32")
+    monkeypatch.setattr("corpus_kb._setup.probe.gpu.shutil.which", lambda name: None)
+    row = gpu_probe.model_runtime_row({"models": []})
+    assert row["verdict"] == "cpu"
+    assert row["reason"] == "no accelerated backend present"
+
+
+def test_machine_json_carries_the_model_runtime_row(
+    probe_runs: dict[str, ProbeResult],
+) -> None:
+    row = probe_runs["a"].machine["model_runtime"]
+    assert row["verdict"] in {"metal", "cuda", "vulkan", "cpu"}
+    assert row["reason"]
+    assert row["source"]
+
+
+def test_gpu_row_parses_nvidia_smi_output(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("corpus_kb._setup.probe.gpu.shutil.which", lambda name: "nvidia-smi")
+    monkeypatch.setattr(
+        "corpus_kb._setup.probe.gpu._run",
+        lambda command, timeout=30.0: "NVIDIA GeForce RTX 3080, 12288\n",
+    )
+    row = gpu_probe.gpu_row()
+    assert row["models"] == ["NVIDIA GeForce RTX 3080"]
+    assert row["vram_bytes"] == 12288 * 1024 * 1024
+    assert row["memory_model"] == "discrete"
+
+
+def test_gpu_row_skips_when_smi_has_no_usable_rows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("corpus_kb._setup.probe.gpu.shutil.which", lambda name: "nvidia-smi")
+    monkeypatch.setattr("corpus_kb._setup.probe.gpu._run", lambda command, timeout=30.0: "n/a")
+    row = gpu_probe.gpu_row()
+    assert row["status"] == "skipped"
+
+
+def test_gpu_row_skips_when_smi_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("corpus_kb._setup.probe.gpu.shutil.which", lambda name: "nvidia-smi")
+    monkeypatch.setattr("corpus_kb._setup.probe.gpu._run", lambda command, timeout=30.0: None)
+    row = gpu_probe.gpu_row()
+    assert row["status"] == "skipped"
+
+
+def test_gpu_row_skips_when_smi_absent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("corpus_kb._setup.probe.gpu.shutil.which", lambda name: None)
+    row = gpu_probe.gpu_row()
+    assert row["status"] == "skipped"
+
+
+def test_memory_model_unified_on_darwin_arm64(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("corpus_kb._setup.probe.gpu.sys.platform", "darwin")
+    monkeypatch.setattr("platform.machine", lambda: "arm64")
+    assert gpu_probe.memory_model_row({"models": ["Apple M2"]}) == "unified"
+
+
+def test_memory_model_none_when_gpu_row_skipped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The darwin gate answers unified first; pin a non-darwin platform so
+    # the patched GPU row drives the verdict on any OS.
+    monkeypatch.setattr("corpus_kb._setup.probe.gpu.sys.platform", "win32")
+    assert gpu_probe.memory_model_row({"status": "skipped"}) is None
+
+
+def test_memory_model_discrete_on_nvidia(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Same darwin-first gate as the skipped-row test above: pin win32.
+    monkeypatch.setattr("corpus_kb._setup.probe.gpu.sys.platform", "win32")
+    gpu = {"models": ["NVIDIA GeForce RTX 3080"], "memory_model": "discrete"}
+    assert gpu_probe.memory_model_row(gpu) == "discrete"

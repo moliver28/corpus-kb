@@ -52,7 +52,7 @@ from ..domain.models import SearchResult
 from ..utils.deterministic import HashRandom
 from .embedder import _str_or_default
 from .rerank_gate import is_known_missing, mark_missing
-from .rerank_settings import load_rerank_settings
+from .rerank_settings import client_timeout, load_rerank_settings
 
 logger = logging.getLogger(__name__)
 
@@ -190,7 +190,7 @@ class OllamaReranker:
         self._settings = load_rerank_settings(config or {})
         self.model = self._settings.model
         self.base_url = self._settings.base_url
-        self._client = Client(host=self.base_url, timeout=self._settings.timeout_seconds)
+        self._client = Client(host=self.base_url, timeout=client_timeout(self._settings))
         self._cache: OrderedDict[str, float] = OrderedDict()
         self.last_not_evaluable = 0
         self.rerank_mode = RERANK_MODE_GENERATIVE_BINARY

@@ -29,7 +29,7 @@ from typing import cast
 
 import httpx
 
-from .rerank_settings import load_rerank_settings
+from .rerank_settings import client_timeout, load_rerank_settings
 from .reranker import MAX_CACHE_SIZE, _cache_key
 
 logger = logging.getLogger(__name__)
@@ -105,8 +105,9 @@ class LlamaCppReranker:
         """One POST /v1/rerank; None (fail-open) on any transport or HTTP error."""
         url = f"{self.base_url}/v1/rerank"
         payload = {"model": self.model, "query": query, "documents": documents}
+        timeout = client_timeout(self._settings)
         try:
-            with httpx.Client(timeout=self._settings.timeout_seconds) as client:
+            with httpx.Client(timeout=timeout) as client:
                 response = client.post(url, json=payload)
             response.raise_for_status()
             body: object = response.json()
