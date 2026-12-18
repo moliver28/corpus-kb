@@ -28,6 +28,7 @@ def _stub_both_clients(embedder, mock_embed):
     embedder._query_client.embed = mock_embed
     return mock_embed
 
+
 _LIVE_CONFIG: dict[str, object] = {
     "embedding": {
         "provider": "ollama",
