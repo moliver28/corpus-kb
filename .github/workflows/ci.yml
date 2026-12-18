@@ -317,10 +317,12 @@ jobs:
         # Without this, pyright reports 147+ false-positive missing-import errors.
         # The duckdb extra is REQUIRED here from the first `import duckdb`
         # commit onward (storage portability program, §11 rule 1): CI never
-        # sees an unresolvable import.
+        # sees an unresolvable import. The kernels extra stays in the same
+        # spirit from Wave 5 on: the guarded numba import in the int8 scan
+        # kernel must resolve here even though the runtime extra is opt-in.
         run: |
           pip install pyright
-          pip install -e ".[dev,duckdb,parse,postgres]"
+          pip install -e ".[dev,duckdb,parse,postgres,kernels]"
 
       - name: Pyright type check
         # pyrightconfig.json in the repo root downgrades pre-existing type

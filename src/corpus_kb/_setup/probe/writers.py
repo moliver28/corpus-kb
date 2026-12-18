@@ -58,6 +58,11 @@ DEGRADED_MS_EDGES: tuple[float, ...] = (75.0, 150.0, 320.0, 650.0, 1300.0, 2600.
 #: cold boots on slow disks.
 BOOT_MS_EDGES: tuple[float, ...] = (250.0, 400.0, 650.0, 1000.0, 1600.0, 2600.0, 4200.0)
 
+#: Millisecond bands for the Wave 5 kernel trial: the scan ops sit at
+#: 0.3-20 ms at the arena scale, so the ladder opens below one
+#: millisecond and the edges sit about 1.6x apart.
+KERNEL_MS_EDGES: tuple[float, ...] = (0.5, 1.0, 2.0, 3.5, 6.0, 10.0, 16.0, 26.0, 42.0, 70.0)
+
 #: Percent bands for the idle-CPU row (Wave 0c). An idle engine holds a
 #: fraction of one core; the doublings absorb scheduler jitter and the
 #: 50 edge keeps a legitimate multi-core idle spin off ``b50_inf``.

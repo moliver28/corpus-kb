@@ -25,7 +25,14 @@ from typing import Any
 import numpy as np
 
 from corpus_kb.kernels.arena_delta import DeltaView, delta_lock, delta_view, forget_delta_view
-from corpus_kb.kernels.arena_files import ArenaPointer, load_epoch, read_pointer, tenant_dir
+from corpus_kb.kernels.arena_files import (
+    ArenaPointer,
+    int8_epoch_files,
+    load_epoch,
+    read_pointer,
+    tenant_dir,
+)
+from corpus_kb.kernels.arena_scan_int8 import VARIANT, scan_available, scan_scores
 from corpus_kb.kernels.bindings_reader import resolve_vector_scan_binding
 
 logger = logging.getLogger(__name__)
@@ -40,12 +47,19 @@ DEFAULT_VARIANT = "blas_float32"
 
 @dataclass
 class _Loaded:
-    """One mapped epoch and its cache bookkeeping."""
+    """One mapped epoch and its cache bookkeeping.
+
+    ``int8`` and ``int8_scales`` hold the Wave 5 kernel copy (memory
+    maps) when the recorded binding named the int8 variant and the
+    derive wrote the files; both stay ``None`` otherwise.
+    """
 
     pointer: ArenaPointer
     matrix: Any
     ids: Any
     touched: float
+    int8: Any = None
+    int8_scales: Any = None
 
 
 _loaded: dict[tuple[str, int], _Loaded] = {}
@@ -86,7 +100,13 @@ def arena_top_k(
         if pointer.model != model or len(query_vector) != pointer.dims:
             return None
         binding = resolve_vector_scan_binding()
-        if binding.variant not in (DEFAULT_VARIANT, "default"):
+        wants_int8 = False
+        if binding.variant == VARIANT:
+            if scan_available():
+                wants_int8 = True
+            else:
+                logger.info("The recorded int8 kernel needs numba; the BLAS default runs.")
+        elif binding.variant not in (DEFAULT_VARIANT, "default"):
             logger.info(
                 "Arena kernel variant %s has no compiled implementation; the BLAS default runs.",
                 binding.variant,
@@ -99,11 +119,12 @@ def arena_top_k(
         with delta_lock():
             delta = delta_view(root, pointer)
             matrix = ids = None
+            int8 = int8_scales = None
             if pointer.rows > 0:
-                matrix, ids = _mapped(root, pointer)
+                matrix, ids, int8, int8_scales = _mapped(root, pointer, wants_int8)
             elif delta is None:
                 return []
-            return _scan(pointer, matrix, ids, delta, unit_query, k)
+            return _scan(pointer, matrix, ids, delta, unit_query, k, int8, int8_scales)
     except Exception as exc:
         logger.warning("Arena read fell back to SQL: %s: %s", type(exc).__name__, exc)
         return None
@@ -116,12 +137,24 @@ def _scan(
     delta: DeltaView | None,
     unit_query: np.ndarray,
     k: int,
+    int8: Any = None,
+    int8_scales: Any = None,
 ) -> list[tuple[str, float]]:
-    """One exact combined scan: base epoch plus delta, holes excluded."""
+    """One combined scan: base epoch plus delta, holes excluded.
+    The base arm runs the int8 kernel when its mapped copy exists and
+    the BLAS product otherwise; the delta arm stays BLAS (small between
+    compactions). Under the int8 arm the scores are the quantized
+    kernel's.
+    """
     base_rows = pointer.rows
     parts = []
     if base_rows > 0:
-        parts.append(np.asarray(matrix, dtype=np.float32) @ unit_query)
+        base_scores = None
+        if int8 is not None and int8_scales is not None:
+            base_scores = scan_scores(int8, int8_scales, unit_query)
+        if base_scores is None:
+            base_scores = np.asarray(matrix, dtype=np.float32) @ unit_query
+        parts.append(base_scores)
     if delta is not None and delta.rows > 0:
         parts.append(delta.scores(unit_query))
     if not parts:
@@ -164,27 +197,54 @@ def _scan(
     return [(chunk_id, -neg_score) for neg_score, chunk_id, _ in rows[:k]]
 
 
-def _mapped(root: Any, pointer: ArenaPointer) -> tuple[Any, Any]:
-    """The mapped epoch for one pointer, loaded or cached."""
-    key = (str(tenant_dir(root, pointer.tenant_id)), pointer.epoch)
+def _mapped(
+    root: Any, pointer: ArenaPointer, wants_int8: bool = False
+) -> tuple[Any, Any, Any, Any]:
+    """The mapped epoch for one pointer, loaded or cached.
+
+    The cache key carries the int8 want, so a binding change between
+    calls maps (or drops) the kernel copy instead of reusing a stale one.
+    """
+    key = (str(tenant_dir(root, pointer.tenant_id)), pointer.epoch, wants_int8)
     with _lock:
         entry = _loaded.get(key)
         if entry is not None and entry.pointer == pointer:
             entry.touched = time.monotonic()
-            return entry.matrix, entry.ids
+            return entry.matrix, entry.ids, entry.int8, entry.int8_scales
         if entry is not None:
             _close(_loaded.pop(key))
-        matrix, ids = load_epoch(pointer, tenant_dir(root, pointer.tenant_id))
-        _loaded[key] = _Loaded(pointer=pointer, matrix=matrix, ids=ids, touched=time.monotonic())
+        directory = tenant_dir(root, pointer.tenant_id)
+        matrix, ids = load_epoch(pointer, directory)
+        int8 = int8_scales = None
+        if wants_int8:
+            i8_path, scales_path = int8_epoch_files(directory, pointer.epoch)
+            if i8_path.exists() and scales_path.exists():
+                shape = (pointer.rows, pointer.dims)
+                int8 = np.memmap(i8_path, dtype=np.int8, mode="r", shape=shape)
+                int8_scales = np.memmap(
+                    scales_path, dtype=np.float32, mode="r", shape=(pointer.rows,)
+                )
+            else:
+                logger.info(
+                    "The int8 kernel copy is missing for epoch %s; BLAS runs.", pointer.epoch
+                )
+        _loaded[key] = _Loaded(
+            pointer=pointer,
+            matrix=matrix,
+            ids=ids,
+            touched=time.monotonic(),
+            int8=int8,
+            int8_scales=int8_scales,
+        )
         while len(_loaded) > _CACHE_LIMIT:
             oldest_key = min(_loaded, key=lambda k: _loaded[k].touched)
             _close(_loaded.pop(oldest_key))
-        return matrix, ids
+        return matrix, ids, int8, int8_scales
 
 
 def _close(entry: _Loaded) -> None:
     """Release one epoch's mapping (Windows locks need the close)."""
-    for view in (entry.matrix, entry.ids):
+    for view in (entry.matrix, entry.ids, entry.int8, entry.int8_scales):
         mmap = getattr(view, "_mmap", None)
         if mmap is not None:
             mmap.close()

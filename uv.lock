@@ -1174,6 +1174,9 @@ inductive = [
     { name = "hdbscan" },
     { name = "umap-learn" },
 ]
+kernels = [
+    { name = "numba" },
+]
 langextract = [
     { name = "langextract" },
 ]
@@ -1279,6 +1282,7 @@ requires-dist = [
     { name = "marimo", marker = "extra == 'notebook'", specifier = ">=0.25" },
     { name = "mcp", extras = ["cli"], specifier = ">=1.0" },
     { name = "murmurhash", specifier = "<1.0.16" },
+    { name = "numba", marker = "extra == 'kernels'", specifier = ">=0.68" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "ollama", specifier = ">=0.4" },
     { name = "openinference-semantic-conventions", marker = "extra == 'otel'", specifier = ">=0.1.41" },
@@ -1341,7 +1345,7 @@ requires-dist = [
     { name = "vulture", marker = "extra == 'dev'", specifier = ">=2.10" },
     { name = "xenon", marker = "extra == 'dev'", specifier = ">=0.9" },
 ]
-provides-extras = ["graphqlite", "langextract", "pynvml", "duckdb", "postgres", "latechunk", "quality", "inductive", "ml", "tune", "topics", "ui", "otel", "eval", "semchunk", "dedup", "calibrate", "parse", "code", "docling", "scan", "ocr-vl", "notebook", "classify", "setfit", "llamaindex", "dev"]
+provides-extras = ["graphqlite", "langextract", "pynvml", "kernels", "duckdb", "postgres", "latechunk", "quality", "inductive", "ml", "tune", "topics", "ui", "otel", "eval", "semchunk", "dedup", "calibrate", "parse", "code", "docling", "scan", "ocr-vl", "notebook", "classify", "setfit", "llamaindex", "dev"]
 
 [[package]]
 name = "coverage"

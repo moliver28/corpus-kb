@@ -16,7 +16,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from corpus_kb._setup.probe import bindings, blas, bootrows, hardware, isa, osrows, trials
+from corpus_kb._setup.probe import (
+    bindings,
+    blas,
+    bootrows,
+    hardware,
+    isa,
+    kernel_trial,
+    osrows,
+    trials,
+)
 from corpus_kb._setup.probe import gpu as gpu_probe
 from corpus_kb._setup.probe.writers import (
     BINDINGS_FILE,
@@ -55,8 +64,14 @@ def run_probe(
     with_trials: bool = True,
     with_fixture_rows: bool = True,
     with_boot_rows: bool = False,
+    trial_scale: str = "full",
 ) -> ProbeResult:
-    """Run every probe row and write the three canonical artifacts."""
+    """Run every probe row and write the three canonical artifacts.
+
+    ``trial_scale`` shrinks the Wave 5 kernel trial for tests; only a
+    full-scale run carries binding evidence (the resolver ignores the
+    smoke scale by rule).
+    """
     target = Path(out_dir) if out_dir is not None else DEFAULT_OUT_DIR
     machine: dict[str, Any] = {"schema_version": 1}
 
@@ -104,6 +119,11 @@ def run_probe(
         "dram_bandwidth": blas.dram_bandwidth_trial(),
         "blas_thread_sweep": _not_run(),
         "query_bind": trials.bind_trial() if with_trials else _not_run(),
+        "vector_scan": (
+            kernel_trial.vector_scan_trial(target, **kernel_trial.trial_scale_args(trial_scale))
+            if with_trials
+            else _not_run()
+        ),
     }
     sweep_evidence: dict[str, Any] = _not_run()
     if with_trials:

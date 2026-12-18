@@ -134,6 +134,12 @@ Changelog = "https://github.com/moliver28/corpus-kb/blob/master/CHANGELOG.md"
 graphqlite = ["graphqlite>=0.4"]
 langextract = ["langextract"]
 pynvml = ["pynvml"]
+# The Wave 5 int8 scan kernel (design §14 step 5, latency pass): the
+# compiled kernel behind the probe-gated numba_int8_avx2 binding. The
+# default binding never imports it; the runtime import is guarded and
+# falls back to the BLAS default, and CI never installs this extra.
+# BSD-2-Clause (numba, llvmlite).
+kernels = ["numba>=0.68"]
 # DuckDB storage backend (storage portability program, issue #127, rule 9):
 # opt-in engine behind graph.backend: duckdb. MIT license. The 1.4 LTS pin
 # (decision log 2026-10-19) was lifted to the vetted 1.5 line on 2026-10-24

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from corpus_kb._setup.probe.scan_rule import resolve_vector_scan
 from corpus_kb._setup.probe.writers import (
     FINE_MS_EDGES,
     MS_BAND_EDGES,
@@ -70,13 +71,14 @@ def resolve_bindings(measured: dict[str, Any]) -> dict[str, dict[str, Any]]:
     # blas_threads: deferred. The Wave 0 sweep measures the plateau, but
     # plateau thread counts sit inside the 2x margin of each other
     # (D3), and a winner flipped between runs on the dev box (D4) — so
-    # the binding waits for the Wave 5 golden-tensor trial.
+    # the binding stays deferred. The Wave 5 int8 kernel pins its own
+    # thread count inside the trial evidence instead.
     bindings["blas_threads"] = {
         "chosen": "default",
         "decided_by": "deferred",
         "reason": (
             "The sweep rates sit inside the decision margin between"
-            " plateau counts; the Wave 5 trial decides the binding."
+            " plateau counts; the int8 kernel pins its own threads."
         ),
     }
 
@@ -104,6 +106,10 @@ def resolve_bindings(measured: dict[str, Any]) -> dict[str, dict[str, Any]]:
             "decided_by": "default",
             "reason": "No candidates in this schema version; later waves land them.",
         }
+
+    # vector_scan (Wave 5): the compiled-kernel trial decides, after the
+    # defaults above so a full-scale trial row can replace the default.
+    bindings["vector_scan"] = resolve_vector_scan(measured, measured["trials"].get("vector_scan"))
     return bindings
 
 

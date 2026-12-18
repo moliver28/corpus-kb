@@ -34,10 +34,13 @@ from corpus_kb.kernels.arena_files import (
     ArenaPointer,
     cleanup_old_epochs,
     epoch_files,
+    int8_epoch_files,
     read_pointer,
     tenant_dir,
     write_pointer,
 )
+from corpus_kb.kernels.arena_scan_int8 import VARIANT, quantize_matrix, scan_available
+from corpus_kb.kernels.bindings_reader import resolve_vector_scan_binding
 
 logger = logging.getLogger(__name__)
 
@@ -147,6 +150,7 @@ def derive_arena(conn: ArrowSource, root: Any, tenant_id: str, model: str) -> De
     id_buf.tofile(ids_tmp)
     f32_tmp.replace(f32_path)
     ids_tmp.replace(ids_path)
+    _maybe_write_int8_copy(matrix, directory, epoch)
     write_pointer(
         ArenaPointer(
             epoch=epoch,
@@ -166,6 +170,29 @@ def derive_arena(conn: ArrowSource, root: Any, tenant_id: str, model: str) -> De
         dims=dims,
         seconds=time.monotonic() - started,
     )
+
+
+def _maybe_write_int8_copy(matrix: np.ndarray, directory: Path, epoch: int) -> bool:
+    """Write the int8 kernel copy when the recorded binding names it.
+
+    The copy is a derived artifact beside the float32 epoch: a crash
+    loses nothing, and a machine without the recorded win never pays the
+    quantize cost. Returns whether the files landed.
+    """
+    if matrix.size == 0:
+        return False
+    binding = resolve_vector_scan_binding()
+    if binding.variant != VARIANT or not scan_available():
+        return False
+    weights, scales = quantize_matrix(matrix)
+    i8_path, scales_path = int8_epoch_files(directory, epoch)
+    i8_tmp = Path(str(i8_path) + ".tmp")
+    scales_tmp = Path(str(scales_path) + ".tmp")
+    weights.tofile(i8_tmp)
+    scales.tofile(scales_tmp)
+    i8_tmp.replace(i8_path)
+    scales_tmp.replace(scales_path)
+    return True
 
 
 def catch_up_status(

@@ -32,6 +32,7 @@ from corpus_kb.domain.models import SearchQuery
 from corpus_kb.handlers.query_arena_arm import (
     maybe_arena_backend,
 )
+from corpus_kb.kernels import arena_search
 from corpus_kb.kernels.arena_derive import (
     FRESHNESS_SQL,
     catch_up_status,
@@ -48,6 +49,8 @@ from corpus_kb.kernels.bindings_reader import (
     BINDINGS_FILE,
     MACHINE_FILE,
     PROBE_SCHEMA_VERSION,
+    KernelBinding,
+    forget_bindings,
     resolve_vector_scan_binding,
 )
 from corpus_kb.storage.duckdb_gateway import DuckDbGateway
@@ -56,6 +59,10 @@ from corpus_kb.storage.duckdb_support import duckdb_path_to_conn_string, vector_
 from corpus_kb.storage.search_backend import SearchRequest
 
 pytest.importorskip("duckdb")
+
+#: The exact-arm binding the parity tests pin (a machine whose probe
+#: recorded the int8 win must not run the quantized kernel here).
+_DEFAULT_BINDING = KernelBinding(variant="default", source="default")
 
 TENANT1 = "a0000000-0000-0000-0000-000000000001"
 DOC1 = "d0000000-0000-0000-0000-000000000001"
@@ -252,9 +259,15 @@ class TestVerify:
 
 class TestArenaSearch:
     def test_top_k_matches_brute_force_and_order_is_deterministic(
-        self, arena_gw: tuple[DuckDbGateway, np.ndarray, Path]
+        self, arena_gw: tuple[DuckDbGateway, np.ndarray, Path], monkeypatch: pytest.MonkeyPatch
     ) -> None:
         gateway, matrix, db = arena_gw
+        # This test pins the EXACT arm: a machine whose probe recorded
+        # the int8 win would otherwise run the quantized kernel here.
+        monkeypatch.setattr(
+            arena_search, "resolve_vector_scan_binding", lambda: _DEFAULT_BINDING
+        )
+        forget_bindings()
         root = db.parent / "arena"
         derive_arena(gateway._conn, root, TENANT1, MODEL)
         query = (matrix[7] / np.linalg.norm(matrix[7])).tolist()
@@ -289,9 +302,14 @@ class TestArenaSearch:
 
 class TestArenaArm:
     async def test_rows_carry_exactly_the_sql_arm_keys_and_scores_match(
-        self, arena_gw: tuple[DuckDbGateway, np.ndarray, Path]
+        self, arena_gw: tuple[DuckDbGateway, np.ndarray, Path], monkeypatch: pytest.MonkeyPatch
     ) -> None:
         gateway, matrix, _db = arena_gw
+        # Exact-arm parity: pin the default binding (see the search note).
+        monkeypatch.setattr(
+            arena_search, "resolve_vector_scan_binding", lambda: _DEFAULT_BINDING
+        )
+        forget_bindings()
         embedder = ModelStubEmbedder(matrix)
         arena = maybe_arena_backend(gateway, embedder, dict(_CONFIG))
         assert arena is not None

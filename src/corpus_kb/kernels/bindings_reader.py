@@ -36,6 +36,15 @@ BINDINGS_FILE = "kernel_bindings.json"
 #: The kernel family this program binds; later waves add more.
 VECTOR_SCAN_FAMILY = "vector_scan"
 
+#: Variants the runtime executes beyond the BLAS default (Wave 5: the
+#: int8 scan won its trial). A recorded variant outside this set
+#: re-derives to the default, so an old runtime stays safe on new
+#: bindings. ``vram_int8_fused`` records its trial win now; its
+#: residency runtime lands in a later wave and runs BLAS until then.
+KNOWN_VARIANTS: dict[str, frozenset[str]] = {
+    VECTOR_SCAN_FAMILY: frozenset({"numba_int8_avx2", "vram_int8_fused"}),
+}
+
 
 @dataclass(frozen=True)
 class KernelBinding:
@@ -100,6 +109,8 @@ def _resolve(directory: Path) -> KernelBinding:
     variant = str(family.get("chosen", "default"))
     if variant in ("default", "blas_float32"):
         return KernelBinding(variant="blas_float32", source="recorded")
+    if variant in KNOWN_VARIANTS.get(VECTOR_SCAN_FAMILY, frozenset()):
+        return KernelBinding(variant=variant, source="recorded")
     return _rederived(f"The recorded variant {variant!r} is unknown; the default stands.")
 
 

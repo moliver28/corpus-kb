@@ -74,6 +74,10 @@ TIMING_KEYS: tuple[str, ...] = (
     "trials.query_bind.per_value_ms_band",
     "trials.query_bind.list_2560_ms_band",
     "trials.query_bind.text_vector_2560_ms_band",
+    "trials.vector_scan",
+    "trials.vector_scan.scale",
+    "trials.vector_scan.numba_int8",
+    "trials.vector_scan.vram_int8_fused",
     "loopback_refusals.refusal_ipv4_ms_band",
     "loopback_refusals.refusal_ipv6_ms_band",
     "degraded.embed_refusal",
@@ -117,12 +121,12 @@ def probe_runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, ProbeResul
     """Two full probe runs: one fresh, one idempotent re-run over a copy."""
     dir_a = tmp_path_factory.mktemp("probe_a")
     dir_b = tmp_path_factory.mktemp("probe_b")
-    run_a = run_probe(dir_a, with_trials=True, with_fixture_rows=True)
+    run_a = run_probe(dir_a, with_trials=True, with_fixture_rows=True, trial_scale="smoke")
     machine_a = (dir_a / MACHINE_FILE).read_bytes()
     (dir_b / MACHINE_FILE).write_bytes(machine_a)
     (dir_b / TIMINGS_FILE).write_bytes(b"{}\n")
     (dir_b / BINDINGS_FILE).write_bytes((dir_a / BINDINGS_FILE).read_bytes())
-    run_b = run_probe(dir_b, with_trials=True, with_fixture_rows=True)
+    run_b = run_probe(dir_b, with_trials=True, with_fixture_rows=True, trial_scale="smoke")
     return {"a": run_a, "b": run_b, "dir_a": dir_a, "dir_b": dir_b}
 
 
@@ -206,7 +210,7 @@ def test_honest_skip_when_sensors_absent(tmp_path: Path, monkeypatch: pytest.Mon
 
     monkeypatch.setattr(shutil, "which", lambda name: None)
     monkeypatch.setitem(sys.modules, "duckdb", None)
-    result = run_probe(tmp_path, with_trials=True, with_fixture_rows=True)
+    result = run_probe(tmp_path, with_trials=True, with_fixture_rows=True, trial_scale="smoke")
     skip_names = set(result.skip_names)
     assert "hardware.gpu" in skip_names
     assert "trials.query_bind" in skip_names

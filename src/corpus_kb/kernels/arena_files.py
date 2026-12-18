@@ -29,6 +29,8 @@ POINTER_SCHEMA_VERSION = 1
 
 F32_SUFFIX = ".f32"
 IDS_SUFFIX = ".ids"
+INT8_SUFFIX = ".i8"
+SCALES_SUFFIX = ".scales"
 TMP_SUFFIX = ".tmp"
 
 #: Characters allowed in a tenant directory name; anything else hashes.
@@ -96,6 +98,12 @@ def epoch_files(directory: Path, epoch: int) -> tuple[Path, Path]:
     return base.with_suffix(F32_SUFFIX), base.with_suffix(IDS_SUFFIX)
 
 
+def int8_epoch_files(directory: Path, epoch: int) -> tuple[Path, Path]:
+    """The int8 weights and scale file paths (the Wave 5 kernel's copy)."""
+    base = directory / f"epoch-{epoch}"
+    return base.with_suffix(INT8_SUFFIX), base.with_suffix(SCALES_SUFFIX)
+
+
 def read_pointer(root: Path, tenant_id: str) -> ArenaPointer | None:
     """The live pointer, or ``None`` when absent or unreadable.
 
@@ -144,9 +152,10 @@ def cleanup_old_epochs(directory: Path, live_epoch: int, keep: int = 1) -> None:
     disk (a later pass removes it). A failure never reaches a caller.
     """
     floor = live_epoch - keep
-    for path in sorted(directory.glob(f"epoch-*{F32_SUFFIX}")) + sorted(
-        directory.glob(f"epoch-*{IDS_SUFFIX}")
-    ):
+    old_files: list[Path] = []
+    for suffix in (F32_SUFFIX, IDS_SUFFIX, INT8_SUFFIX, SCALES_SUFFIX):
+        old_files.extend(sorted(directory.glob(f"epoch-*{suffix}")))
+    for path in old_files:
         stem = path.name.split(".")[0]
         try:
             epoch = int(stem.split("-")[1])
