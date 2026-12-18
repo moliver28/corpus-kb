@@ -219,3 +219,59 @@ class TestOversizedBatchSplits:
         overridden.embed_batch([f"text-{i}" for i in range(20)])
 
         assert seen_override == [8, 8, 4]
+
+
+class TestTwoLaneTimeouts:
+    """Latency pass Wave 1 kills (a)+(c): two clients, one embedder.
+
+    The INGEST lane keeps the issue #468 all-four 120 s timeout; the QUERY
+    lane binds connect at QUERY_CONNECT_TIMEOUT_SECONDS (owner-approved
+    2026-12-16, reply "c") so a nothing-listening host degrades a query in
+    a quarter second instead of the OS's ~2.03 s refuse wall. Both lanes
+    send keep_alive=EMBED_KEEP_ALIVE so Ollama's 5-minute idle unload
+    stops re-charging the cold load.
+    """
+
+    def test_query_lane_pins_connect_and_ingest_lane_stays_at_120s(self) -> None:
+        embedder = OllamaEmbedder(_config("http://127.0.0.1:9"))
+        query_timeout = embedder._query_client._client.timeout
+        ingest_timeout = embedder._client._client.timeout
+        assert query_timeout.connect == embedder_module.QUERY_CONNECT_TIMEOUT_SECONDS
+        assert embedder_module.QUERY_CONNECT_TIMEOUT_SECONDS == 0.25
+        assert query_timeout.read == embedder_module.EMBED_TIMEOUT_SECONDS
+        assert query_timeout.write == embedder_module.EMBED_TIMEOUT_SECONDS
+        assert query_timeout.pool == embedder_module.EMBED_TIMEOUT_SECONDS
+        values = (
+            ingest_timeout.connect,
+            ingest_timeout.read,
+            ingest_timeout.write,
+            ingest_timeout.pool,
+        )
+        for value in values:
+            assert value == embedder_module.EMBED_TIMEOUT_SECONDS
+
+    def test_both_lanes_send_keep_alive(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        calls: list[dict[str, Any]] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            payload = json.loads(request.content.decode("utf-8"))
+            calls.append(payload)
+            return httpx.Response(
+                200,
+                json={
+                    "embeddings": [[0.5] * _DIMENSIONS for _ in payload["input"]],
+                    "prompt_eval_count": 1,
+                },
+            )
+
+        def fake_client(**kwargs: Any) -> RealOllamaClient:
+            return RealOllamaClient(transport=httpx.MockTransport(handler), **kwargs)
+
+        monkeypatch.setattr("ollama.Client", fake_client)
+        embedder = OllamaEmbedder(_config("http://127.0.0.1:11434"))
+        embedder.embed_batch(["ingest-a"])
+        embedder.embed("query-b")
+        assert len(calls) == 2
+        for payload in calls:
+            assert payload["keep_alive"] == embedder_module.EMBED_KEEP_ALIVE
+            assert embedder_module.EMBED_KEEP_ALIVE == "10m"

@@ -15,6 +15,19 @@ from corpus_kb.rag.embedder_factory import create_embedder
 
 pytestmark = [pytest.mark.ollama]
 
+
+def _stub_both_clients(embedder, mock_embed):
+    """Stub BOTH lane clients (Wave 1 kills a+c split the clients).
+
+    ``embed()`` rides the query client (connect=0.25 s) and
+    ``embed_batch()`` the ingest client (the issue #468 120 s bound);
+    a test stubbing one lane must stub both or the other lane hits the
+    live daemon.
+    """
+    embedder._client.embed = mock_embed
+    embedder._query_client.embed = mock_embed
+    return mock_embed
+
 _LIVE_CONFIG: dict[str, object] = {
     "embedding": {
         "provider": "ollama",
@@ -78,7 +91,7 @@ class TestOllamaEmbedderCache:
         embedder = OllamaEmbedder(_FAKE_CONFIG)
         fake_response = EmbedResponse(embeddings=[[0.1] * embedder.dimensions])
         mock_embed = MagicMock(return_value=fake_response)
-        embedder._client.embed = mock_embed
+        _stub_both_clients(embedder, mock_embed)
 
         vector_a = embedder.embed("hello")
         vector_b = embedder.embed("hello")
@@ -102,7 +115,7 @@ class TestOllamaEmbedderUsage:
                 embeddings=[[0.1] * embedder.dimensions for _ in inputs], prompt_eval_count=42
             )
 
-        embedder._client.embed = MagicMock(side_effect=_respond)
+        _stub_both_clients(embedder, MagicMock(side_effect=_respond))
 
         embedder.embed_batch(["a", "b", "c"])
 
@@ -131,7 +144,7 @@ class TestOllamaEmbedderUsage:
                 prompt_eval_count=next(counts),
             )
 
-        embedder._client.embed = MagicMock(side_effect=_respond)
+        _stub_both_clients(embedder, MagicMock(side_effect=_respond))
         embedder.embed_batch(["a", "b", "c"])
 
         assert embedder.last_usage is not None
@@ -148,7 +161,7 @@ class TestOllamaEmbedderUsage:
             )
 
         mock_embed = MagicMock(side_effect=_respond)
-        embedder._client.embed = mock_embed
+        _stub_both_clients(embedder, mock_embed)
 
         embedder.embed_batch(["a", "b"])
         embedder.embed_batch(["a", "b"])
@@ -162,7 +175,7 @@ class TestOllamaEmbedderUsage:
     def test_snapshot_has_no_token_count_when_api_omits_it(self) -> None:
         embedder = OllamaEmbedder(_FAKE_CONFIG)
         fake_response = EmbedResponse(embeddings=[[0.1] * embedder.dimensions])
-        embedder._client.embed = MagicMock(return_value=fake_response)
+        _stub_both_clients(embedder, MagicMock(return_value=fake_response))
 
         embedder.embed_batch(["a"])
 
@@ -181,7 +194,7 @@ class TestOllamaEmbedderUsage:
                 embeddings=[[0.1] * embedder.dimensions for _ in inputs], prompt_eval_count=42
             )
 
-        embedder._client.embed = MagicMock(side_effect=_respond)
+        _stub_both_clients(embedder, MagicMock(side_effect=_respond))
         embedder.embed_batch(["a"])
 
         taken = embedder.pop_usage()
@@ -439,6 +452,7 @@ class TestDimensionsPassthrough:
     def _embedder(self, config: dict[str, object], client: _RecordingClient) -> OllamaEmbedder:
         embedder = OllamaEmbedder(config)
         embedder._client = client
+        embedder._query_client = client
         return embedder
 
     def test_mrl_and_lower_dims_pass_dimensions(self) -> None:
@@ -517,6 +531,7 @@ class TestReturnedWidthValidation:
             }
         )
         embedder._client = client
+        embedder._query_client = client
         with pytest.raises(ConfigError) as excinfo:
             embedder.embed("q")
         assert "768" in str(excinfo.value)
@@ -534,6 +549,7 @@ class TestReturnedWidthValidation:
             }
         )
         embedder._client = client
+        embedder._query_client = client
         assert embedder.embed("q") == [0.1] * 768
 
 
@@ -587,7 +603,7 @@ class TestDegradedToReadyNote:
                     prompt_eval_count=1,
                 )
 
-            embedder._client.embed = MagicMock(side_effect=_respond)
+            _stub_both_clients(embedder, MagicMock(side_effect=_respond))
             embedder.embed_batch(["b"])  # a fresh text forces a real backend call
         assert embedder.last_note is None
         recovered = [r for r in caplog.records if "answers again" in r.message]
@@ -603,7 +619,7 @@ class TestDegradedToReadyNote:
                 prompt_eval_count=1,
             )
 
-        embedder._client.embed = MagicMock(side_effect=_respond)
+        _stub_both_clients(embedder, MagicMock(side_effect=_respond))
         with caplog.at_level(logging.INFO):
             embedder.embed_batch(["a", "b"])
             embedder.embed_batch(["c"])
