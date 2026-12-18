@@ -358,7 +358,7 @@ class TestArenaArm:
         assert rows, "the SQL path still serves a filtered request"
         assert not (root / TENANT1 / "pointer.json").exists()
 
-    async def test_behind_table_rederives_and_sees_the_new_row(
+    async def test_behind_table_catches_up_and_sees_the_new_row(
         self, arena_gw: tuple[DuckDbGateway, np.ndarray, Path]
     ) -> None:
         gateway, matrix, db = arena_gw
@@ -388,8 +388,14 @@ class TestArenaArm:
         query_arena_arm._fresh_since.clear()
         rows2, _ = await arena._vector_rows(_request(gateway, f"seed {ROWS}"), gateway, TENANT1, 10)
         assert rows2
+        # Wave 1c: drift takes the catch-up, not a re-derive — the new row
+        # lands in the delta, the epoch stays, and serving is unchanged.
         pointer = read_pointer(root, TENANT1)
-        assert pointer is not None and pointer.rows == ROWS + 1
+        assert pointer is not None and pointer.rows == ROWS
+        from corpus_kb.kernels.arena_delta import read_delta_meta
+
+        meta = read_delta_meta(root / TENANT1)
+        assert meta is not None and meta.rows == 1
 
 
 def test_maybe_arena_backend_needs_a_model_and_a_path(arena_gw) -> None:

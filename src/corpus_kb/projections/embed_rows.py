@@ -64,6 +64,24 @@ async def insert_chunk_vectors(
             }
             for j, vector in enumerate(vectors)
         ]
+        # The write-side arena first (Wave 1c): usable vectors land in the
+        # delta in microseconds, then the table write runs below. The sink
+        # never raises; a skipped row is the catch-up's repair job.
+        from corpus_kb.handlers.arena_write_arm import arena_write_for_vectors
+
+        usable = [
+            (str(row["chunk_id"]), vector)
+            for row, vector in zip(rows, vectors, strict=True)
+            if not row["degraded"]
+        ]
+        if usable:
+            await arena_write_for_vectors(
+                tx,
+                str(tenant_id),
+                model,
+                [item[0] for item in usable],
+                [item[1] for item in usable],
+            )
         await tx.arrow_insert(
             "chunks_vectors",
             rows,

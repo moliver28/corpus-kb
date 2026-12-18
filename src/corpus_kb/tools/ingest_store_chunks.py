@@ -92,6 +92,13 @@ async def store_vectors(gateway: SqlGateway, tenant_id: str, rows: list[VectorRo
     sql = ingest_sql_for(gateway_backend(gateway))
     params = [row.params for row in rows]
     degraded_flags = [row.degraded for row in rows]
+    # The write-side arena first (Wave 1c): the delta lands the usable
+    # rows before the table write. The sink never raises; the catch-up
+    # repairs any row it skipped.
+    if sql.is_duckdb and rows:
+        from corpus_kb.handlers.arena_write_arm import arena_write_for_rows
+
+        await arena_write_for_rows(gateway, tenant_id, rows)
     async with gateway.transaction(tenant_id) as tx:
         if rows:
             await _probe_vector_width(sql, tx, rows[0].dimensions, rows[0].embedding_model)

@@ -1,14 +1,17 @@
 """The arena read: BLAS matrix product + argpartition top-k.
 
 Search over one tenant's arena is one float32 matrix-vector product and
-an ``argpartition`` cut — an EXACT scan over the full matrix (the
-envelope's ``exact_scan`` honesty mode stays truthful; this is not an
-approximation). The kernel variant comes from ``kernel_bindings.json``
-when a fresh probe result exists and stays the numpy BLAS default when
-it does not (design §4 fallback: a machine with no probe still runs).
+an ``argpartition`` cut — an EXACT scan (the envelope's ``exact_scan``
+honesty mode stays truthful; this is not an approximation). The scan
+covers the base epoch AND the write-side delta rows (latency pass Wave
+1c): rows the writer landed stay answerable before the next compaction,
+with tombstoned rows excluded, so results still match the SQL arm.
 
-Loaded epochs stay memory-mapped and shared per process; the cache holds
-at most two tenants and forgets an old epoch when a new one publishes.
+The kernel variant comes from ``kernel_bindings.json`` when a fresh
+probe result exists and stays the numpy BLAS default when it does not
+(design §4 fallback: a machine with no probe still runs). Loaded epochs
+stay memory-mapped and shared per process; the cache holds at most two
+tenants and forgets an old epoch when a new one publishes.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ from typing import Any
 
 import numpy as np
 
+from corpus_kb.kernels.arena_delta import DeltaView, delta_lock, delta_view, forget_delta_view
 from corpus_kb.kernels.arena_files import ArenaPointer, load_epoch, read_pointer, tenant_dir
 from corpus_kb.kernels.bindings_reader import resolve_vector_scan_binding
 
@@ -49,12 +53,13 @@ _lock = threading.Lock()
 
 
 def forget_arena(root: Any, tenant_id: str) -> None:
-    """Drop any mapped epoch for one tenant (tests and cleanup use it)."""
+    """Drop any mapped epoch and delta maps for one tenant."""
     key_prefix = str(tenant_dir(root, tenant_id))
     with _lock:
         for key in [key for key in _loaded if key[0] == key_prefix]:
             entry = _loaded.pop(key)
             _close(entry)
+    forget_delta_view(key_prefix)
 
 
 def arena_top_k(
@@ -76,8 +81,8 @@ def arena_top_k(
     """
     try:
         pointer = read_pointer(root, tenant_id)
-        if pointer is None or pointer.rows == 0:
-            return [] if pointer is not None and pointer.rows == 0 else None
+        if pointer is None:
+            return None
         if pointer.model != model or len(query_vector) != pointer.dims:
             return None
         binding = resolve_vector_scan_binding()
@@ -86,24 +91,77 @@ def arena_top_k(
                 "Arena kernel variant %s has no compiled implementation; the BLAS default runs.",
                 binding.variant,
             )
-        matrix, ids = _mapped(root, pointer)
         query = np.asarray(query_vector, dtype=np.float32)
         norm = float(np.sqrt(np.dot(query, query)))
         if norm == 0.0:
             norm = 1.0
-        scores = np.asarray(matrix, dtype=np.float32) @ (query / norm)
-        take = min(k, pointer.rows)
-        cut = np.argpartition(-scores, take - 1)[:take]
-        order = sorted(
-            (-float(scores[index]), _id_at(ids, pointer.id_stride, index), int(index))
-            for index in cut
-        )
-        return [
-            (_id_at(ids, pointer.id_stride, index), -neg_score) for neg_score, _, index in order
-        ]
+        unit_query = query / norm
+        with delta_lock():
+            delta = delta_view(root, pointer)
+            matrix = ids = None
+            if pointer.rows > 0:
+                matrix, ids = _mapped(root, pointer)
+            elif delta is None:
+                return []
+            return _scan(pointer, matrix, ids, delta, unit_query, k)
     except Exception as exc:
         logger.warning("Arena read fell back to SQL: %s: %s", type(exc).__name__, exc)
         return None
+
+
+def _scan(
+    pointer: ArenaPointer,
+    matrix: Any,
+    ids: Any,
+    delta: DeltaView | None,
+    unit_query: np.ndarray,
+    k: int,
+) -> list[tuple[str, float]]:
+    """One exact combined scan: base epoch plus delta, holes excluded."""
+    base_rows = pointer.rows
+    parts = []
+    if base_rows > 0:
+        parts.append(np.asarray(matrix, dtype=np.float32) @ unit_query)
+    if delta is not None and delta.rows > 0:
+        parts.append(delta.scores(unit_query))
+    if not parts:
+        return []
+    scores = parts[0] if len(parts) == 1 else np.concatenate(parts)
+
+    def decode(index: int) -> str:
+        if index < base_rows:
+            return bytes(ids[index]).decode("utf-8").rstrip(" ")
+        return delta.id_at(index - base_rows) if delta is not None else ""
+
+    tomb_ids = set(delta.tombstone_ids) if delta is not None else set[str]()
+    tomb_rows = set(delta.tombstone_rows) if delta is not None else set[int]()
+
+    def is_hidden(index: int) -> bool:
+        """A base row hides by id; a delta row hides by its row number."""
+        if index < base_rows:
+            return decode(index) in tomb_ids
+        return (index - base_rows) in tomb_rows
+
+    total = scores.shape[0]
+    hidden_count = len(tomb_ids) + len(tomb_rows)
+    live_floor = min(k, max(total - hidden_count, 0))
+    window = min(k * 2, total)
+    candidates = (
+        np.argpartition(-scores, window - 1)[:window] if window < total else np.arange(total)
+    )
+    rows = [
+        (-float(scores[index]), decode(int(index)), int(index))
+        for index in candidates
+        if not is_hidden(int(index))
+    ]
+    if len(rows) < live_floor and window < total:
+        rows = [
+            (-float(scores[index]), decode(int(index)), int(index))
+            for index in range(scores.shape[0])
+            if not is_hidden(int(index))
+        ]
+    rows.sort(key=lambda item: (item[0], item[1]))
+    return [(chunk_id, -neg_score) for neg_score, chunk_id, _ in rows[:k]]
 
 
 def _mapped(root: Any, pointer: ArenaPointer) -> tuple[Any, Any]:
@@ -122,11 +180,6 @@ def _mapped(root: Any, pointer: ArenaPointer) -> tuple[Any, Any]:
             oldest_key = min(_loaded, key=lambda k: _loaded[k].touched)
             _close(_loaded.pop(oldest_key))
         return matrix, ids
-
-
-def _id_at(ids: Any, stride: int, index: int) -> str:
-    """One padded id row, decoded."""
-    return bytes(ids[index]).decode("utf-8").rstrip(" ")
 
 
 def _close(entry: _Loaded) -> None:
