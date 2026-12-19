@@ -558,6 +558,10 @@ DEP002 = [
     # installs them, so deptry cannot see the import edges.
     "scikit-learn",
     "setfit",
+    # The [gpu] extra (Wave 5b, issue #809): arena_vram reaches cupy through
+    # the guarded importlib seam (the optional-extra house pattern), so
+    # deptry cannot see the import edge. CI never installs the extra.
+    "cupy-cuda12x",
     # Wave 4 extras (semchunk/dedup): imported lazily behind the
     # ingestion.tokenizer / ingestion.dedup config gates; CI never installs
     # them, so deptry cannot see the import edges.
