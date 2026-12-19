@@ -21,6 +21,7 @@ import pytest
 from ollama import Client as RealOllamaClient
 
 from corpus_kb._setup.probe import bindings, model_trial
+from corpus_kb.rag import rerank_gate
 from corpus_kb.rag.embedder import OllamaEmbedder
 from corpus_kb.rag.keep_alive import resolve_keep_alive
 from corpus_kb.rag.keep_alive_settings import (
@@ -32,6 +33,20 @@ from corpus_kb.rag.reranker import OllamaReranker
 from corpus_kb.warm_pass import WarmPassReport, _run_tiers
 
 _DIMENSIONS = 16
+
+
+@pytest.fixture(autouse=True)
+def _isolated_rerank_state() -> None:
+    """Clean the module caches suite members before this file may poison.
+
+    A test that scores against a server without the rerank model marks
+    the pair missing in ``rerank_gate._MISSING``; the registry is
+    module-global, so this file's reranker calls would then return
+    before any generate. The probe binding cache gets the same wipe so
+    a real ``~/.corpus-kb/probe`` row cannot leak into these asserts.
+    """
+    rerank_gate._MISSING.clear()
+    forget_bindings()
 
 
 def _probe_pair(directory: Path, family: dict[str, Any]) -> Path:
