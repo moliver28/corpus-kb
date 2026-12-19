@@ -8,6 +8,10 @@ driver refuses — a missing sensor never fails the probe.
 The kernel answers from VRAM with no PCIe on the query path. The
 timed op covers the fused int8 scan, the device-side top-k, and the
 10-row ride back: the only PCIe on the measured path.
+
+The CUDA source is the RUNTIME's (``kernels/arena_vram.SCAN_KERNEL_SOURCE``),
+imported — not copied — from ``kernels/vram_kernel`` so the evidence
+and the shipped kernel cannot drift apart (zero-drift rule 2).
 """
 
 from __future__ import annotations
@@ -19,6 +23,7 @@ from typing import Any
 import numpy as np
 
 from corpus_kb._setup.probe.writers import KERNEL_MS_EDGES, stable_band
+from corpus_kb.kernels.vram_kernel import KERNEL_NAME, SCAN_KERNEL_SOURCE
 
 
 def gpu_pass(matrix: np.ndarray, query: np.ndarray, reps: int, cold: bool) -> dict[str, Any]:
@@ -39,7 +44,7 @@ def gpu_pass(matrix: np.ndarray, query: np.ndarray, reps: int, cold: bool) -> di
         query_gpu = cp.asarray(np.ascontiguousarray(query))
         cp.cuda.runtime.deviceSynchronize()
         upload_ms = (time.perf_counter() - upload_started) * 1000.0
-        kernel = cp.RawKernel(_SCAN_SOURCE, "scan_i8_f32q")
+        kernel = cp.RawKernel(SCAN_KERNEL_SOURCE, KERNEL_NAME)
         scores_gpu = cp.empty(weights.shape[0], dtype=cp.float32)
         threads = 256
         warps = threads // 32
@@ -98,30 +103,3 @@ def _timed_ms(call: Any, reps: int) -> list[float]:
 def _p50(samples: list[float]) -> float:
     ordered = sorted(samples)
     return ordered[len(ordered) // 2]
-
-
-#: The fused int8 scan: one warp per row, coalesced column reads, a
-#: shuffle reduction, then the row scale. Weights stay int8; the query
-#: and the accumulate stay float (the trial's winning shape).
-_SCAN_SOURCE = r"""
-extern "C" __global__
-void scan_i8_f32q(const signed char* m, const float* scales, const float* q,
-                  int rows, int dims, float* scores)
-{
-    int warps_per_block = blockDim.x / 32;
-    int row = blockIdx.x * warps_per_block + (threadIdx.x / 32);
-    int lane = threadIdx.x % 32;
-    if (row >= rows) return;
-    const signed char* prow = m + (size_t)row * dims;
-    float acc = 0.0f;
-    for (int j = lane; j < dims; j += 32) {
-        acc = fmaf((float)prow[j], q[j], acc);
-    }
-    for (int off = 16; off > 0; off >>= 1) {
-        acc += __shfl_down_sync(0xffffffff, acc, off);
-    }
-    if (lane == 0) {
-        scores[row] = acc * scales[row];
-    }
-}
-"""

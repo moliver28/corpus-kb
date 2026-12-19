@@ -23,6 +23,7 @@ from corpus_kb._setup.probe import (
     hardware,
     isa,
     kernel_trial,
+    model_trial,
     osrows,
     trials,
 )
@@ -65,12 +66,16 @@ def run_probe(
     with_fixture_rows: bool = True,
     with_boot_rows: bool = False,
     trial_scale: str = "full",
+    ollama_host: str | None = None,
+    ollama_model: str | None = None,
 ) -> ProbeResult:
     """Run every probe row and write the three canonical artifacts.
 
     ``trial_scale`` shrinks the Wave 5 kernel trial for tests; only a
     full-scale run carries binding evidence (the resolver ignores the
-    smoke scale by rule).
+    smoke scale by rule). ``ollama_host`` and ``ollama_model`` arm the
+    model-runtime keep-alive trial; without them that row skips
+    honestly and the lane keeps its shipped behavior.
     """
     target = Path(out_dir) if out_dir is not None else DEFAULT_OUT_DIR
     machine: dict[str, Any] = {"schema_version": 1}
@@ -123,6 +128,9 @@ def run_probe(
             kernel_trial.vector_scan_trial(target, **kernel_trial.trial_scale_args(trial_scale))
             if with_trials
             else _not_run()
+        ),
+        "model_runtime": (
+            model_trial.keep_alive_trial(ollama_host, ollama_model) if with_trials else _not_run()
         ),
     }
     sweep_evidence: dict[str, Any] = _not_run()

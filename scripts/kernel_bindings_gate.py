@@ -16,6 +16,8 @@ probe result is old or absent still runs):
 - a fingerprint mismatch between the pair -> re-derive;
 - malformed JSON -> re-derive;
 - a valid pair -> the recorded variant reaches the runtime;
+- the model_runtime keep-alive rides through when measured, and every
+  drift shape omits it (the lane default holds);
 - the reader's schema constant equals the probe writer's (drift lockstep).
 
 Every drift shape must return a value with ``source == "default"`` and a
@@ -63,9 +65,53 @@ def _valid_pair(reader: ModuleType, chosen: str = "blas_float32") -> tuple[str, 
         "fingerprint_id": "sha256:gate-fingerprint",
         "bindings": {
             "vector_scan": {"chosen": chosen, "decided_by": "measured"},
+            "model_runtime": {"chosen": "30m", "decided_by": "measured"},
         },
     }
     return json.dumps(machine), json.dumps(bindings)
+
+
+def _model_fixtures(
+    reader: ModuleType, base: Path, machine_text: str, bindings_text: str
+) -> list[str]:
+    """The model_runtime fixture matrix; return the contract breaches.
+
+    The measured keep-alive binding rides through; every drift shape
+    omits it (the lane default holds).
+    """
+    failures: list[str] = []
+    model_resolve = reader.resolve_model_runtime_binding
+    binding = model_resolve(base / "missing")
+    if binding.keep_alive is not None or binding.source != "default":
+        failures.append("missing files must omit keep-alive with the default source")
+    _write_pair(base / "model-measured", machine_text, bindings_text)
+    binding = model_resolve(base / "model-measured")
+    if not (binding.source == "recorded" and binding.keep_alive == "30m"):
+        failures.append(f"a measured keep-alive binding must reach the runtime, got {binding}")
+
+    def mutate_to(name: str, family: dict) -> Path:
+        parsed = json.loads(bindings_text)
+        parsed["bindings"]["model_runtime"] = family
+        fixture = base / name
+        _write_pair(fixture, machine_text, json.dumps(parsed))
+        return fixture
+
+    cold = mutate_to("model-cold", {"chosen": "cold", "decided_by": "measured"})
+    binding = model_resolve(cold)
+    if binding.keep_alive is not None or binding.source != "recorded":
+        failures.append("a measured cold verdict must omit keep-alive, recorded")
+    unmeasured = mutate_to("model-unmeasured", {"chosen": "30m", "decided_by": "default"})
+    binding = model_resolve(unmeasured)
+    if binding.keep_alive is not None or binding.source != "default":
+        failures.append("an unmeasured keep-alive row must omit (the lane default)")
+    stale = base / "stale-bindings"
+    binding = model_resolve(stale)
+    if binding.keep_alive is not None or binding.source != "default":
+        failures.append("a stale bindings schema must omit keep-alive")
+    binding = model_resolve(base / "malformed")
+    if binding.keep_alive is not None or binding.source != "default":
+        failures.append("malformed JSON must omit keep-alive, never raise")
+    return failures
 
 
 def _run_fixtures(reader: ModuleType) -> list[str]:
@@ -124,6 +170,8 @@ def _run_fixtures(reader: ModuleType) -> list[str]:
         _write_pair(base / "unknown-variant", machine_text, json.dumps(parsed))
         if resolve(base / "unknown-variant").source != "default":
             failures.append("an unknown variant must fall back to the default")
+
+        failures.extend(_model_fixtures(reader, base, machine_text, bindings_text))
     return failures
 
 

@@ -63,6 +63,11 @@ BOOT_MS_EDGES: tuple[float, ...] = (250.0, 400.0, 650.0, 1000.0, 1600.0, 2600.0,
 #: millisecond and the edges sit about 1.6x apart.
 KERNEL_MS_EDGES: tuple[float, ...] = (0.5, 1.0, 2.0, 3.5, 6.0, 10.0, 16.0, 26.0, 42.0, 70.0)
 
+#: Millisecond bands for the model-runtime trial's cold reload (Wave 5b,
+#: issue #810). The gate edge is the 2000 wall: a reload at or above it
+#: pays for a keep-alive; a warm re-read sits far below the first edges.
+READY_MS_EDGES: tuple[float, ...] = (250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0)
+
 #: Percent bands for the idle-CPU row (Wave 0c). An idle engine holds a
 #: fraction of one core; the doublings absorb scheduler jitter and the
 #: 50 edge keeps a legitimate multi-core idle spin off ``b50_inf``.

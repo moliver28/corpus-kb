@@ -33,6 +33,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from corpus_kb.rag.keep_alive import resolve_keep_alive
+
 logger = logging.getLogger(__name__)
 
 #: Whole-pass budget in seconds (bounded, per decision E4).
@@ -124,7 +126,9 @@ async def _run_tiers(cfg: dict[str, Any], report: WarmPassReport) -> bool:
 
     listed = await _backend_models(client, report)
     if model and model in listed:
-        tier2 = await _ping_embed(client, model, report)
+        # Issue #810: a bare ping holds nothing — the resolved keep-alive
+        # (config override -> probe binding -> omit) rides the ping too.
+        tier2 = await _ping_embed(client, model, report, resolve_keep_alive(cfg, None))
     return tier2
 
 
@@ -148,11 +152,15 @@ async def _backend_models(client: Any, report: WarmPassReport) -> set[str]:
     return tags
 
 
-async def _ping_embed(client: Any, model: str, report: WarmPassReport) -> bool:
+async def _ping_embed(
+    client: Any, model: str, report: WarmPassReport, keep_alive: str | None
+) -> bool:
     """One tiny embed so the backend's RAM holds the weights (tier 2)."""
     try:
         await asyncio.wait_for(
-            asyncio.to_thread(lambda: client.embed(model=model, input=["ping"])),
+            asyncio.to_thread(
+                lambda: client.embed(model=model, input=["ping"], keep_alive=keep_alive)
+            ),
             TIER2_TIMEOUT_SECONDS,
         )
         return True

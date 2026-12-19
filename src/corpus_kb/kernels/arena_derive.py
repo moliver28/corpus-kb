@@ -40,6 +40,7 @@ from corpus_kb.kernels.arena_files import (
     write_pointer,
 )
 from corpus_kb.kernels.arena_scan_int8 import VARIANT, quantize_matrix, scan_available
+from corpus_kb.kernels.arena_vram import VRAM_VARIANT
 from corpus_kb.kernels.bindings_reader import resolve_vector_scan_binding
 
 logger = logging.getLogger(__name__)
@@ -177,12 +178,17 @@ def _maybe_write_int8_copy(matrix: np.ndarray, directory: Path, epoch: int) -> b
 
     The copy is a derived artifact beside the float32 epoch: a crash
     loses nothing, and a machine without the recorded win never pays the
-    quantize cost. Returns whether the files landed.
+    quantize cost. Both compiled arms consume it (the numba GEMV reads
+    the files; the VRAM residency uploads them), so the VRAM variant
+    lands it without numba — the quantize is numpy-only. Returns whether
+    the files landed.
     """
     if matrix.size == 0:
         return False
     binding = resolve_vector_scan_binding()
-    if binding.variant != VARIANT or not scan_available():
+    if binding.variant not in (VARIANT, VRAM_VARIANT):
+        return False
+    if binding.variant == VARIANT and not scan_available():
         return False
     weights, scales = quantize_matrix(matrix)
     i8_path, scales_path = int8_epoch_files(directory, epoch)

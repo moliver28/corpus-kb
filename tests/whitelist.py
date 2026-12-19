@@ -787,3 +787,12 @@ n_batch
 n_ubatch
 n_seq_max
 pooling_type
+
+# Wave 5b VRAM residency + model-lane keep-alive (issues #809/#810):
+# forget_device_check/forget_all run from the test seams only (the scan
+# covers src/ plus this whitelist, not the test files), and
+# KEEP_ALIVE_CONFIG_KEY is the config-backend-parity gate's grep token
+# (the gate greps the reader file's text; no code reads the constant).
+forget_device_check
+forget_all
+KEEP_ALIVE_CONFIG_KEY

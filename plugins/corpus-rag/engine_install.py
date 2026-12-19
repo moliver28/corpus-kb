@@ -44,7 +44,7 @@ TAG_PREFIX = "corpus-rag-v"
 BASE_EXTRAS = ("duckdb",)
 # Every engine extra except ``dev`` (contributor tools) and ``duckdb`` (the default).
 OPTIONAL_EXTRAS = tuple(
-    "calibrate classify code dedup docling eval graphqlite inductive kernels langextract "
+    "calibrate classify code dedup docling eval gpu graphqlite inductive kernels langextract "
     "latechunk llamaindex ml notebook ocr-vl otel parse postgres pynvml quality "
     "scan semchunk setfit topics tune ui".split()
 )
