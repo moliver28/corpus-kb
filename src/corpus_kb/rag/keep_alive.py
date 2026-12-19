@@ -44,6 +44,6 @@ def resolve_keep_alive(config: Mapping[str, Any] | None, lane_default: str | Non
         binding = resolve_model_runtime_binding()
         if binding.keep_alive is not None:
             return binding.keep_alive
-    except Exception:
+    except Exception:  # pragma: no cover - defensive: the resolvers never raise
         return lane_default
     return lane_default

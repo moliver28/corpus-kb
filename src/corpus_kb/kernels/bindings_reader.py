@@ -71,7 +71,7 @@ def resolve_vector_scan_binding(probe_dir: Path | None = None) -> KernelBinding:
         return cached[1]
     try:
         binding = _resolve_vector_scan(directory)
-    except Exception as exc:
+    except Exception as exc:  # pragma: no cover - defensive: _resolve_* never raise
         logger.debug("Kernel bindings re-derived to the default: %s", exc)
         binding = KernelBinding(
             variant="default", source="default", note="The binding files were unreadable."

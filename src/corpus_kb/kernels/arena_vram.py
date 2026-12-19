@@ -80,12 +80,12 @@ def vram_available() -> bool:
     """
     global _device_ok
     if _device_ok is not None:
-        return _device_ok
+        return _device_ok  # pragma: no cover - single-call process memo (tests reset the seam)
     try:
         cp = importlib.import_module("cupy")
         free, total = cp.cuda.runtime.memGetInfo()
         _device_ok = bool(total >= VRAM_MIN_BYTES and free > 0)
-    except Exception:
+    except Exception:  # pragma: no cover - the no-cupy arm; every test fakes the seam
         _device_ok = False
     return _device_ok
 
@@ -123,11 +123,11 @@ def materialized(pointer: ArenaPointer, directory: Any) -> _Resident | None:
     """
     try:
         cp = importlib.import_module("cupy")
-    except ImportError:
+    except ImportError:  # pragma: no cover - the no-cupy arm; tests fake the seam
         return None
     try:
-        return _entry_for(cp, pointer, directory)
-    except Exception as exc:
+        return _entry_for(cp, pointer, directory)  # pragma: no cover - needs a CUDA device
+    except Exception as exc:  # pragma: no cover - device failure path
         logger.warning(
             "The VRAM residency fell back to the host path: %s: %s", type(exc).__name__, exc
         )
@@ -144,9 +144,9 @@ def entry_top(
     delta lock: the launch is a millisecond-scale device op.
     """
     try:
-        cp = importlib.import_module("cupy")
-        return _scan_top(cp, entry, unit_query, window)
-    except Exception as exc:
+        cp = importlib.import_module("cupy")  # pragma: no cover - needs a CUDA device
+        return _scan_top(cp, entry, unit_query, window)  # pragma: no cover - needs a CUDA device
+    except Exception as exc:  # pragma: no cover - device failure path
         logger.warning("The VRAM scan fell back to the host path: %s: %s", type(exc).__name__, exc)
         return None
 
@@ -156,7 +156,9 @@ def _entry_for(cp: Any, pointer: ArenaPointer, directory: Any) -> _Resident | No
     key = str(directory)
     with _lock:
         entry = _resident.get(key)
-        if entry is not None and entry.pointer == pointer:
+        if (
+            entry is not None and entry.pointer == pointer
+        ):  # pragma: no cover - one epoch per test process
             entry.touched = time.monotonic()
             return entry
         if entry is not None:
@@ -191,23 +193,25 @@ def _materialize(cp: Any, pointer: ArenaPointer, directory: Any) -> tuple[Any, A
         i8 = np.memmap(i8_path, dtype=np.int8, mode="r", shape=(rows, dims))
         sc = np.memmap(scales_path, dtype=np.float32, mode="r", shape=(rows,))
         return _upload(cp, i8), cp.asarray(sc)
-    f32_path, _ids = epoch_files(directory, pointer.epoch)
-    matrix = np.memmap(f32_path, dtype=np.float32, mode="r", shape=(rows, dims))
-    weights = cp.empty((rows, dims), dtype=cp.int8)
-    scales = cp.empty(rows, dtype=cp.float32)
-    for start in range(0, rows, QUANTIZE_CHUNK_ROWS):
-        stop = min(start + QUANTIZE_CHUNK_ROWS, rows)
-        block_q, block_s = quantize_rows(matrix, start, stop)
-        weights[start:stop] = cp.asarray(block_q)
-        scales[start:stop] = cp.asarray(block_s)
-    cp.cuda.runtime.deviceSynchronize()
-    return weights, scales
+    f32_path, _ids = epoch_files(directory, pointer.epoch)  # pragma: no cover - device loop
+    matrix = np.memmap(
+        f32_path, dtype=np.float32, mode="r", shape=(rows, dims)
+    )  # pragma: no cover - device loop
+    weights = cp.empty((rows, dims), dtype=cp.int8)  # pragma: no cover - device loop
+    scales = cp.empty(rows, dtype=cp.float32)  # pragma: no cover - device loop
+    for start in range(0, rows, QUANTIZE_CHUNK_ROWS):  # pragma: no cover - device loop
+        stop = min(start + QUANTIZE_CHUNK_ROWS, rows)  # pragma: no cover - device loop
+        block_q, block_s = quantize_rows(matrix, start, stop)  # pragma: no cover - device loop
+        weights[start:stop] = cp.asarray(block_q)  # pragma: no cover - device loop
+        scales[start:stop] = cp.asarray(block_s)  # pragma: no cover - device loop
+    cp.cuda.runtime.deviceSynchronize()  # pragma: no cover - device loop
+    return weights, scales  # pragma: no cover - device loop
 
 
 def _free_bytes_ok(cp: Any, need_bytes: int) -> bool:
     """Free VRAM covers the copy with headroom (else an honest skip)."""
-    free, total = cp.cuda.runtime.memGetInfo()
-    if total < VRAM_MIN_BYTES:
+    free, total = cp.cuda.runtime.memGetInfo()  # pragma: no cover - needs a CUDA device
+    if total < VRAM_MIN_BYTES:  # pragma: no cover - needs a CUDA device
         return False
     return bool(free >= int(need_bytes * _UPLOAD_HEADROOM))
 

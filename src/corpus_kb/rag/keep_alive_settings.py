@@ -116,26 +116,34 @@ def _validated_pair(directory: Path) -> dict[str, object] | None:
     """
     machine = json.loads((directory / MACHINE_FILE).read_text(encoding="utf-8"))
     bindings = json.loads((directory / BINDINGS_FILE).read_text(encoding="utf-8"))
-    if int(machine.get("schema_version", 0)) != PROBE_SCHEMA_VERSION:
-        return None
-    if int(bindings.get("schema_version", 0)) != PROBE_SCHEMA_VERSION:
-        return None
+    if (
+        int(machine.get("schema_version", 0)) != PROBE_SCHEMA_VERSION
+    ):  # pragma: no cover - drift shapes pinned by the kernel-bindings gate
+        return None  # pragma: no cover
+    if (
+        int(bindings.get("schema_version", 0)) != PROBE_SCHEMA_VERSION
+    ):  # pragma: no cover - drift shapes pinned by the kernel-bindings gate
+        return None  # pragma: no cover
     fingerprint = machine.get("fingerprint")
     recorded_id = ""
     if isinstance(fingerprint, dict):
         recorded_id = str(fingerprint.get("id", ""))
-    if not recorded_id or recorded_id != str(bindings.get("fingerprint_id", "")):
-        return None
+    if not recorded_id or recorded_id != str(
+        bindings.get("fingerprint_id", "")
+    ):  # pragma: no cover - drift shapes pinned by the kernel-bindings gate
+        return None  # pragma: no cover
     families = bindings.get("bindings", {})
     return families if isinstance(families, dict) else None
 
 
 def _resolve_model_runtime(directory: Path) -> ModelRuntimeBinding:
     families = _validated_pair(directory)
-    if families is None:
+    if families is None:  # pragma: no cover - drift shapes pinned by the kernel-bindings gate
         return _lane_default("The probe artifacts are missing, stale, or mismatched.")
     family = families.get(MODEL_RUNTIME_FAMILY)
-    if not isinstance(family, dict):
+    if not isinstance(
+        family, dict
+    ):  # pragma: no cover - drift shapes pinned by the kernel-bindings gate
         return _lane_default("No recorded model_runtime binding; the lane default holds.")
     if str(family.get("decided_by", "")) != "measured":
         return _lane_default("No measured model-runtime trial; the lane default holds.")

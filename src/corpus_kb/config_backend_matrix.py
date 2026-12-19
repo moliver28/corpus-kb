@@ -15,7 +15,7 @@ from typing import NamedTuple
 
 try:
     from corpus_kb.config_backend_matrix_records import RAW_RECORDS
-except ImportError:  # the path-loaded context (no corpus_kb package)
+except ImportError:  # pragma: no cover - the path-loaded validate context (no corpus_kb package)
     _spec = importlib.util.spec_from_file_location(
         "config_backend_matrix_records",
         Path(__file__).with_name("config_backend_matrix_records.py"),
