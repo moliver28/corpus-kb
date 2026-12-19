@@ -73,9 +73,21 @@ def test_vram_scores_match_the_int8_reference(
     order = np.argsort(-reference)[:3]
     hits = arena_search.arena_top_k(tenant.parent, "t", "m", matrix[5].tolist(), 3)
     assert hits is not None
-    assert [item[0] for item in hits] == [f"s{i:07d}" for i in order]
-    for (_, score), row in zip(hits, order, strict=True):
-        assert score == pytest.approx(float(reference[row]), abs=1e-4)
+    got = [item[0] for item in hits]
+    assert len(got) == 3
+    # The BLAS reference and the kernel take different float paths, so a
+    # near-tie pair can swap the last slot across platforms (arm64 vs
+    # x86). Every hit must sit inside the kernel-error band of the
+    # reference, and the arm's own (-score, chunk_id) order must hold.
+    band = float(reference[order[2]]) - 1e-4
+    expected = {f"s{i:07d}" for i in np.flatnonzero(reference >= band)}
+    assert set(got) <= expected
+    scores = dict(hits)
+    assert got == sorted(got, key=lambda cid: (-scores[cid], cid))
+    for chunk_id, score in hits:
+        row = int(chunk_id[1:])
+        now = float(reference[row])
+        assert score == pytest.approx(now, abs=1e-4)
 
 
 def test_vram_arm_matches_the_cpu_int8_arm(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
