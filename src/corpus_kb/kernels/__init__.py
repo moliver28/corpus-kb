@@ -22,7 +22,6 @@ from corpus_kb.kernels.arena_search import arena_top_k, forget_arena
 from corpus_kb.kernels.arena_vram import VRAM_MIN_BYTES, VRAM_VARIANT, vram_available
 from corpus_kb.kernels.bindings_reader import (
     KernelBinding,
-    resolve_model_runtime_binding,
     resolve_vector_scan_binding,
 )
 
@@ -37,7 +36,6 @@ __all__ = [
     "derive_arena",
     "forget_arena",
     "read_pointer",
-    "resolve_model_runtime_binding",
     "resolve_vector_scan_binding",
     "vram_available",
 ]

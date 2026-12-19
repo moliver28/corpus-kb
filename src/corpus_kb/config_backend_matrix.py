@@ -9,13 +9,21 @@ path — hence the dual import below.
 
 from __future__ import annotations
 
-import importlib
+import importlib.util
+from pathlib import Path
 from typing import NamedTuple
 
 try:
     from corpus_kb.config_backend_matrix_records import RAW_RECORDS
 except ImportError:  # the path-loaded context (no corpus_kb package)
-    RAW_RECORDS = importlib.import_module("config_backend_matrix_records").RAW_RECORDS
+    _spec = importlib.util.spec_from_file_location(
+        "config_backend_matrix_records",
+        Path(__file__).with_name("config_backend_matrix_records.py"),
+    )
+    assert _spec is not None and _spec.loader is not None
+    _module = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(_module)
+    RAW_RECORDS = _module.RAW_RECORDS
 
 POSTGRES, DUCKDB, BOTH = ("postgres",), ("duckdb",), ("postgres", "duckdb")
 

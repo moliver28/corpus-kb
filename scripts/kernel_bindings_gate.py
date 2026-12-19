@@ -1,9 +1,10 @@
 """The kernel-binding drift gate (latency pass Wave RA, rule 10).
 
 Stdlib only; no project dependency install is needed. The script loads
-the runtime reader (``corpus_kb/kernels/bindings_reader.py``) and the
+the runtime reader (``corpus_kb/kernels/bindings_reader.py``), the
+keep-alive reader (``corpus_kb/rag/keep_alive_settings.py``), and the
 probe writer constants (``corpus_kb/_setup/probe/writers.py``) straight
-from their file paths, so the gate exercises the SHIPPED reader without
+from their file paths, so the gate exercises the SHIPPED readers without
 importing the kernel package's numpy/pyarrow baggage.
 
 The fixture matrix pins the re-derive contract (the design §4 fallback:
@@ -37,6 +38,7 @@ from types import ModuleType
 REPO_ROOT = Path(__file__).resolve().parent.parent
 READER_PATH = REPO_ROOT / "src" / "corpus_kb" / "kernels" / "bindings_reader.py"
 WRITERS_PATH = REPO_ROOT / "src" / "corpus_kb" / "_setup" / "probe" / "writers.py"
+SETTINGS_PATH = REPO_ROOT / "src" / "corpus_kb" / "rag" / "keep_alive_settings.py"
 
 
 def _load_module(name: str, path: Path) -> ModuleType:
@@ -72,7 +74,7 @@ def _valid_pair(reader: ModuleType, chosen: str = "blas_float32") -> tuple[str, 
 
 
 def _model_fixtures(
-    reader: ModuleType, base: Path, machine_text: str, bindings_text: str
+    settings: ModuleType, base: Path, machine_text: str, bindings_text: str
 ) -> list[str]:
     """The model_runtime fixture matrix; return the contract breaches.
 
@@ -80,7 +82,7 @@ def _model_fixtures(
     omits it (the lane default holds).
     """
     failures: list[str] = []
-    model_resolve = reader.resolve_model_runtime_binding
+    model_resolve = settings.resolve_model_runtime_binding
     binding = model_resolve(base / "missing")
     if binding.keep_alive is not None or binding.source != "default":
         failures.append("missing files must omit keep-alive with the default source")
@@ -114,7 +116,7 @@ def _model_fixtures(
     return failures
 
 
-def _run_fixtures(reader: ModuleType) -> list[str]:
+def _run_fixtures(reader: ModuleType, settings: ModuleType) -> list[str]:
     """Run the drift fixture matrix; return the list of contract breaches."""
     failures: list[str] = []
     with tempfile.TemporaryDirectory(prefix="kb-gate-") as tmp:
@@ -171,7 +173,7 @@ def _run_fixtures(reader: ModuleType) -> list[str]:
         if resolve(base / "unknown-variant").source != "default":
             failures.append("an unknown variant must fall back to the default")
 
-        failures.extend(_model_fixtures(reader, base, machine_text, bindings_text))
+        failures.extend(_model_fixtures(settings, base, machine_text, bindings_text))
     return failures
 
 
@@ -182,6 +184,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.parse_args(argv)
     reader = _load_module("gate_bindings_reader", READER_PATH)
     writers = _load_module("gate_probe_writers", WRITERS_PATH)
+    settings = _load_module("gate_keep_alive_settings", SETTINGS_PATH)
     failures: list[str] = []
 
     if reader.PROBE_SCHEMA_VERSION != writers.PROBE_SCHEMA_VERSION:
@@ -189,7 +192,15 @@ def main(argv: list[str] | None = None) -> int:
             "schema lockstep: the reader pins version"
             f" {reader.PROBE_SCHEMA_VERSION}, the writer {writers.PROBE_SCHEMA_VERSION}"
         )
-    failures.extend(_run_fixtures(reader))
+    if settings.PROBE_SCHEMA_VERSION != reader.PROBE_SCHEMA_VERSION:
+        failures.append(
+            "schema lockstep: the keep-alive reader pins version"
+            f" {settings.PROBE_SCHEMA_VERSION}, the kernel reader {reader.PROBE_SCHEMA_VERSION}"
+        )
+    for name in ("MACHINE_FILE", "BINDINGS_FILE", "PROBE_DIR"):
+        if getattr(settings, name) != getattr(reader, name):
+            failures.append(f"artifact lockstep: {name} differs between the two readers")
+    failures.extend(_run_fixtures(reader, settings))
 
     if failures:
         print(f"[kernel-bindings] FAIL: {len(failures)} contract breach:", file=sys.stderr)

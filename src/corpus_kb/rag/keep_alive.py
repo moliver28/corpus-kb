@@ -26,8 +26,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from corpus_kb.kernels.bindings_reader import resolve_model_runtime_binding
-from corpus_kb.rag.keep_alive_settings import keep_alive_from_config
+from corpus_kb.rag.keep_alive_settings import keep_alive_from_config, resolve_model_runtime_binding
 
 
 def resolve_keep_alive(config: Mapping[str, Any] | None, lane_default: str | None) -> str | None:

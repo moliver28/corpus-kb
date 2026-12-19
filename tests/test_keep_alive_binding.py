@@ -21,13 +21,13 @@ import pytest
 from ollama import Client as RealOllamaClient
 
 from corpus_kb._setup.probe import bindings, model_trial
-from corpus_kb.kernels.bindings_reader import (
-    forget_bindings,
-    resolve_model_runtime_binding,
-)
 from corpus_kb.rag.embedder import OllamaEmbedder
 from corpus_kb.rag.keep_alive import resolve_keep_alive
-from corpus_kb.rag.keep_alive_settings import keep_alive_from_config
+from corpus_kb.rag.keep_alive_settings import (
+    forget_bindings,
+    keep_alive_from_config,
+    resolve_model_runtime_binding,
+)
 from corpus_kb.rag.reranker import OllamaReranker
 from corpus_kb.warm_pass import WarmPassReport, _run_tiers
 
@@ -52,7 +52,7 @@ def _reader_case(
 ) -> Any:
     if directory is not None and family is not None:
         _probe_pair(directory, family)
-    monkeypatch.setattr("corpus_kb.kernels.bindings_reader.PROBE_DIR", directory)
+    monkeypatch.setattr("corpus_kb.rag.keep_alive_settings.PROBE_DIR", directory)
     forget_bindings()
     return resolve_model_runtime_binding()
 
@@ -186,7 +186,7 @@ def test_embed_lane_follows_the_measured_binding(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _probe_pair(tmp_path, {"chosen": "45m", "decided_by": "measured"})
-    monkeypatch.setattr("corpus_kb.kernels.bindings_reader.PROBE_DIR", tmp_path)
+    monkeypatch.setattr("corpus_kb.rag.keep_alive_settings.PROBE_DIR", tmp_path)
     forget_bindings()
     payloads = _embed_payloads(monkeypatch, {"embedding": {"dimensions": _DIMENSIONS}})
     assert all(payload["keep_alive"] == "45m" for payload in payloads)
@@ -233,7 +233,7 @@ def test_ping_omits_by_default_and_sends_when_bound(
     asyncio.run(_run_tiers({"embedding": {"base_url": "http://h", "model": "m"}}, report))
     assert embed_calls and embed_calls[-1].get("keep_alive") is None
     _probe_pair(tmp_path, {"chosen": "30m", "decided_by": "measured"})
-    monkeypatch.setattr("corpus_kb.kernels.bindings_reader.PROBE_DIR", tmp_path)
+    monkeypatch.setattr("corpus_kb.rag.keep_alive_settings.PROBE_DIR", tmp_path)
     forget_bindings()
     asyncio.run(_run_tiers({"embedding": {"base_url": "http://h", "model": "m"}}, report))
     assert embed_calls[-1].get("keep_alive") == "30m"

@@ -37,9 +37,6 @@ BINDINGS_FILE = "kernel_bindings.json"
 #: The kernel family this program binds; later waves add more.
 VECTOR_SCAN_FAMILY = "vector_scan"
 
-#: The model-lane family (Wave 5b, issue #810): the keep-alive binding.
-MODEL_RUNTIME_FAMILY = "model_runtime"
-
 #: Variants the runtime executes beyond the BLAS default. A recorded
 #: variant outside this set re-derives to the default, so an old runtime
 #: stays safe on new bindings.
@@ -53,20 +50,6 @@ class KernelBinding:
     """One resolved binding with its honest provenance."""
 
     variant: str
-    source: str
-    note: str | None = None
-
-
-@dataclass(frozen=True)
-class ModelRuntimeBinding:
-    """The model-lane binding: a keep-alive value, or ``None`` = omit.
-
-    ``keep_alive`` rides every embed/query/rerank request body when it
-    names a duration; ``None`` means the request body stays exactly as
-    the lane shipped it (today's behavior, byte for byte).
-    """
-
-    keep_alive: str | None
     source: str
     note: str | None = None
 
@@ -92,31 +75,6 @@ def resolve_vector_scan_binding(probe_dir: Path | None = None) -> KernelBinding:
         logger.debug("Kernel bindings re-derived to the default: %s", exc)
         binding = KernelBinding(
             variant="default", source="default", note="The binding files were unreadable."
-        )
-    _cache[key] = (now, binding)
-    return binding
-
-
-def resolve_model_runtime_binding(probe_dir: Path | None = None) -> ModelRuntimeBinding:
-    """The model-lane keep-alive binding, ``None`` (omit) on any drift.
-
-    The probe's measured trial records ``chosen`` (an Ollama keep-alive
-    duration such as ``"30m"``) with ``decided_by``; a default or
-    absent row keeps today's lane behavior. Same never-raises contract
-    as the vector-scan resolver.
-    """
-    directory = probe_dir or PROBE_DIR
-    key = ("model_runtime", str(directory))
-    cached = _cache.get(key)
-    now = time.monotonic()
-    if cached is not None and now - cached[0] < CACHE_SECONDS:
-        return cached[1]
-    try:
-        binding = _resolve_model_runtime(directory)
-    except Exception as exc:
-        logger.debug("Model-runtime binding re-derived to the lane default: %s", exc)
-        binding = ModelRuntimeBinding(
-            keep_alive=None, source="default", note="The binding files were unreadable."
         )
     _cache[key] = (now, binding)
     return binding
@@ -170,30 +128,6 @@ def _resolve_vector_scan(directory: Path) -> KernelBinding:
     return _rederived(f"The recorded variant {variant!r} is unknown; the default stands.")
 
 
-def _resolve_model_runtime(directory: Path) -> ModelRuntimeBinding:
-    families = _validated_bindings(directory)
-    if families is None:
-        return _lane_default("The probe artifacts are missing, stale, or mismatched.")
-    family = families.get(MODEL_RUNTIME_FAMILY)
-    if not isinstance(family, dict):
-        return _lane_default("No recorded model_runtime binding; the lane default holds.")
-    if str(family.get("decided_by", "")) != "measured":
-        return _lane_default("No measured model-runtime trial; the lane default holds.")
-    chosen = family.get("chosen")
-    if isinstance(chosen, str) and chosen not in ("", "cold", "default", "omit"):
-        return ModelRuntimeBinding(keep_alive=chosen, source="recorded")
-    return ModelRuntimeBinding(
-        keep_alive=None,
-        source="recorded",
-        note="The measured trial chose the idle unload; no keep_alive is sent.",
-    )
-
-
 def _rederived(note: str) -> KernelBinding:
     """The default answer every drift path returns."""
     return KernelBinding(variant="default", source="default", note=note)
-
-
-def _lane_default(note: str) -> ModelRuntimeBinding:
-    """The lane-default answer every drift path returns: omit."""
-    return ModelRuntimeBinding(keep_alive=None, source="default", note=note)
