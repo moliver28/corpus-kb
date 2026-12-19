@@ -41,27 +41,32 @@ def scan_available() -> bool:
     return numba is not None
 
 
-def quantize_matrix(matrix: Any) -> tuple[np.ndarray, np.ndarray]:
-    """Per-row symmetric int8 weights plus one float32 scale per row.
+def quantize_rows(data: Any, start: int, stop: int) -> tuple[np.ndarray, np.ndarray]:
+    """Per-row symmetric int8 weights plus one scale per row for a block.
 
     ``scale = max|row| / 127``; a zero row keeps scale 1.0, so its
-    scores stay 0 (the SQL arm's zero flag behavior). Chunked to bound
-    the peak copy; output is C-contiguous for the kernel.
+    scores stay 0 (the SQL arm's zero flag behavior). ``data`` may be a
+    memmap: the block copy bounds the peak RAM. Output is
+    C-contiguous for the kernel.
     """
+    block = np.ascontiguousarray(np.asarray(data[start:stop], dtype=np.float32))
+    row_max = np.abs(block).max(axis=1)
+    scale = row_max / np.float32(127.0)
+    scale[scale == 0.0] = np.float32(1.0)
+    quantized = np.rint(block / scale[:, None]).astype(np.int8)
+    np.clip(quantized, -127, 127, out=quantized)
+    return quantized, scale
+
+
+def quantize_matrix(matrix: Any) -> tuple[np.ndarray, np.ndarray]:
+    """The whole-matrix quantize: chunked calls to :func:`quantize_rows`."""
     data = np.asarray(matrix, dtype=np.float32)
     rows, dims = data.shape
     out = np.empty((rows, dims), dtype=np.int8)
     scales = np.empty(rows, dtype=np.float32)
     for start in range(0, rows, QUANTIZE_CHUNK_ROWS):
         stop = min(start + QUANTIZE_CHUNK_ROWS, rows)
-        block = np.ascontiguousarray(data[start:stop])
-        row_max = np.abs(block).max(axis=1)
-        scale = row_max / np.float32(127.0)
-        scale[scale == 0.0] = np.float32(1.0)
-        quantized = np.rint(block / scale[:, None]).astype(np.int8)
-        np.clip(quantized, -127, 127, out=quantized)
-        out[start:stop] = quantized
-        scales[start:stop] = scale
+        out[start:stop], scales[start:stop] = quantize_rows(data, start, stop)
     return out, scales
 
 

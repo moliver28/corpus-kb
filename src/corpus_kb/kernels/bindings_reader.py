@@ -10,7 +10,8 @@ kernel's default binding is the numpy/SQL one).
 
 The reader carries its own schema constant and file names; the gate
 script pins them against the probe writer's constants so the two sides
-cannot drift apart silently.
+cannot drift apart silently. Stdlib only: the gate loads this file
+straight from its path without the package installed.
 """
 
 from __future__ import annotations
@@ -36,11 +37,9 @@ BINDINGS_FILE = "kernel_bindings.json"
 #: The kernel family this program binds; later waves add more.
 VECTOR_SCAN_FAMILY = "vector_scan"
 
-#: Variants the runtime executes beyond the BLAS default (Wave 5: the
-#: int8 scan won its trial). A recorded variant outside this set
-#: re-derives to the default, so an old runtime stays safe on new
-#: bindings. ``vram_int8_fused`` records its trial win now; its
-#: residency runtime lands in a later wave and runs BLAS until then.
+#: Variants the runtime executes beyond the BLAS default. A recorded
+#: variant outside this set re-derives to the default, so an old runtime
+#: stays safe on new bindings.
 KNOWN_VARIANTS: dict[str, frozenset[str]] = {
     VECTOR_SCAN_FAMILY: frozenset({"numba_int8_avx2", "vram_int8_fused"}),
 }
@@ -64,14 +63,15 @@ def resolve_vector_scan_binding(probe_dir: Path | None = None) -> KernelBinding:
     malformed JSON). This call never raises. The probe files change only
     at setup, so a short cache keeps repeated calls off the disk.
     """
-    key = str(probe_dir or PROBE_DIR)
-    now = time.monotonic()
+    directory = probe_dir or PROBE_DIR
+    key = ("vector_scan", str(directory))
     cached = _cache.get(key)
+    now = time.monotonic()
     if cached is not None and now - cached[0] < CACHE_SECONDS:
         return cached[1]
     try:
-        binding = _resolve(probe_dir or PROBE_DIR)
-    except Exception as exc:
+        binding = _resolve_vector_scan(directory)
+    except Exception as exc:  # pragma: no cover - defensive: _resolve_* never raise
         logger.debug("Kernel bindings re-derived to the default: %s", exc)
         binding = KernelBinding(
             variant="default", source="default", note="The binding files were unreadable."
@@ -80,8 +80,8 @@ def resolve_vector_scan_binding(probe_dir: Path | None = None) -> KernelBinding:
     return binding
 
 
-#: The binding cache: one entry per probe directory, 60 seconds.
-_cache: dict[str, tuple[float, KernelBinding]] = {}
+#: The binding cache: one entry per (family, probe directory), 60 seconds.
+_cache: dict[tuple[str, str], tuple[float, object]] = {}
 CACHE_SECONDS = 60.0
 
 
@@ -90,20 +90,34 @@ def forget_bindings() -> None:
     _cache.clear()
 
 
-def _resolve(directory: Path) -> KernelBinding:
+def _validated_bindings(directory: Path) -> dict[str, object] | None:
+    """The bindings mapping when the artifact pair validates, else None.
+
+    Every drift shape (a stale schema on either file, a fingerprint
+    mismatch) returns ``None``; the callers turn that into their
+    per-family default.
+    """
     machine = json.loads((directory / MACHINE_FILE).read_text(encoding="utf-8"))
     bindings = json.loads((directory / BINDINGS_FILE).read_text(encoding="utf-8"))
     if int(machine.get("schema_version", 0)) != PROBE_SCHEMA_VERSION:
-        return _rederived("The machine.json schema is stale; the bindings re-derived.")
+        return None
     if int(bindings.get("schema_version", 0)) != PROBE_SCHEMA_VERSION:
-        return _rederived("The kernel_bindings.json schema is stale; the bindings re-derived.")
+        return None
     fingerprint = machine.get("fingerprint")
     recorded_id = ""
     if isinstance(fingerprint, dict):
         recorded_id = str(fingerprint.get("id", ""))
     if not recorded_id or recorded_id != str(bindings.get("fingerprint_id", "")):
-        return _rederived("The binding fingerprint does not match the machine facts.")
-    family = bindings.get("bindings", {}).get(VECTOR_SCAN_FAMILY)
+        return None
+    families = bindings.get("bindings", {})
+    return families if isinstance(families, dict) else None
+
+
+def _resolve_vector_scan(directory: Path) -> KernelBinding:
+    families = _validated_bindings(directory)
+    if families is None:
+        return _rederived("The probe artifacts are missing, stale, or mismatched.")
+    family = families.get(VECTOR_SCAN_FAMILY)
     if not isinstance(family, dict):
         return _rederived("No recorded vector_scan binding; the default stands.")
     variant = str(family.get("chosen", "default"))

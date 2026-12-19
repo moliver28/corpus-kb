@@ -5,33 +5,29 @@ results are already fused by the in-process RRF port (``handlers/query_fusion.rr
 PgmlReranker (legacy ``search.reranker: pgml`` selector): cross-encoder
 reranking via ``pgml.rank()`` inside PostgreSQL.
 OllamaReranker (``reranking.enabled: true``, the canonical gate): scores
-(query, chunk) pairs with the qwen3 judgment contract — that model family
-has NO rerank endpoint and NO float score output; it answers a yes/no
-relevance judgment.
+(query, chunk) pairs with the qwen3 judgment contract — no rerank
+endpoint, no float scores; it answers a yes/no relevance judgment.
 
 W3 live verification against Ollama 0.31.1 (2026-10-15, qwen3:4b): the
 token-logprob transport works, but grading is unusable — qwen3 4B reasons
-before any verdict, so the judgment position carries no yes/no mass, and
-echoed instruction words poison a max-mass scan. The live mode is
-``generative-binary``: one bounded generate per pair with ``think``
-disabled, the verdict parsed from the response text, {yes: 1.0, no: 0.0},
-neutral 0.5 when no unambiguous verdict appears. True grading returns
-when Ollama ships a rerank endpoint or stable logprobs.
-FakeReranker: deterministic reranker for CI / degraded mode, mirroring
-FakeEmbedder in corpus_kb/rag/embedder.py.
+before any verdict, and echoed instruction words poison a max-mass scan.
+The live mode is ``generative-binary``: one bounded generate per pair with
+``think`` disabled, the verdict parsed from the response text,
+{yes: 1.0, no: 0.0}, neutral 0.5 when no unambiguous verdict appears.
+True grading returns when Ollama ships a rerank endpoint or stable
+logprobs. FakeReranker: deterministic reranker for CI / degraded mode,
+mirroring FakeEmbedder in corpus_kb/rag/embedder.py.
 LlamaCppReranker (``reranking.backend: llamacpp``): true cross-encoder
 scores via a llama.cpp ``/v1/rerank`` server (rag/rerank_llamacpp.py) —
 the only backend that returns graded relevance floats today, since
 Ollama 0.31.1 cannot serve reranker GGUFs in any mode.
 
 On any pgml failure PgmlReranker logs a warning and returns the input
-unchanged so callers can continue operating in degraded mode — reranking
-must never break search. On any failure (connection, timeout, model not
-pulled) OllamaReranker returns None so callers fall open to the
-pre-rerank RRF order — reranking is a strict quality add-on, never a
-hard dependency of search. A pair whose response text yields no
-unambiguous yes/no verdict scores a neutral 0.5 and is counted in
-``last_not_evaluable`` for honesty reporting.
+unchanged so callers continue in degraded mode — reranking never breaks
+search. On any failure OllamaReranker returns None so callers fall open
+to the pre-rerank RRF order — reranking is a strict quality add-on. A
+pair whose response text yields no unambiguous yes/no verdict scores a
+neutral 0.5 and is counted in ``last_not_evaluable`` for honesty.
 """
 
 from __future__ import annotations
@@ -51,6 +47,7 @@ from ..config import load_config
 from ..domain.models import SearchResult
 from ..utils.deterministic import HashRandom
 from .embedder import _str_or_default
+from .keep_alive import resolve_keep_alive
 from .rerank_gate import is_known_missing, mark_missing
 from .rerank_settings import client_timeout, load_rerank_settings
 
@@ -178,9 +175,8 @@ class OllamaReranker:
     and scores a neutral 0.5.
 
     ``score`` returns None (``not_evaluable``) when the backend is
-    unavailable. The shipped tag is NOT on the Ollama registry, so the
-    not-found warning names the fix: a pulled chat model for judging,
-    or ``reranking.backend: llamacpp`` for true scores.
+    unavailable. The shipped tag is NOT on the Ollama registry; the
+    not-found warning names the fix (a pulled chat model or llamacpp).
     """
 
     def __init__(self, config: dict[str, object] | None = None) -> None:
@@ -194,6 +190,8 @@ class OllamaReranker:
         self._cache: OrderedDict[str, float] = OrderedDict()
         self.last_not_evaluable = 0
         self.rerank_mode = RERANK_MODE_GENERATIVE_BINARY
+        # Issue #810: config override -> probe binding -> omit (as shipped).
+        self._keep_alive = resolve_keep_alive(config, None)
 
     def score(self, query: str, texts: list[str]) -> list[float] | None:
         """Return a relevance score per text, or None if the backend is unavailable."""
@@ -284,6 +282,7 @@ class OllamaReranker:
                 stream=False,
                 think=False,
                 options=options,
+                keep_alive=self._keep_alive,
             )
         except ResponseError as exc:
             if "think" not in str(exc).lower():
@@ -294,6 +293,7 @@ class OllamaReranker:
                 prompt=prompt,
                 stream=False,
                 options=options,
+                keep_alive=self._keep_alive,
             )
 
 

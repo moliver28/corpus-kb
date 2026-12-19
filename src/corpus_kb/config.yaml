@@ -651,6 +651,12 @@ llm:
   model: qwen3:4b
   base_url: http://127.0.0.1:11434
 
+# Model-lane keep-alive (issue #810): null defers to the probe's
+# measured model_runtime binding; a duration ("30m", "-1m") overrides
+# it on every Ollama lane.
+model_runtime:
+  keep_alive: null
+
 models:
   tiers:
     small:

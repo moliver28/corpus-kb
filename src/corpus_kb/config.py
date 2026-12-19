@@ -469,21 +469,21 @@ def _apply_typed_module_defaults(config: dict[str, object]) -> None:
     # Wave 4 topics layer (topics/settings.py is the typed reader): the
     # opt-in BERTopic block, dormant behind topics.enabled: false.
     config.setdefault("topics", _detached_defaults(TOPICS_CONFIG_DEFAULTS))
-    # UX Wave 6 notebooks console (notebooks/settings.py is the typed
-    # reader): the marimo console block, mounted at /notebooks behind the
-    # [notebook] extra. Same passthrough rule as research/ui above.
+    # UX Wave 6 notebooks console (notebooks/settings.py, typed reader).
     from corpus_kb.notebooks.settings import NOTEBOOKS_CONFIG_DEFAULTS
 
     config.setdefault("notebooks", _detached_defaults(NOTEBOOKS_CONFIG_DEFAULTS))
     # Corpus analysis program (analysis/settings.py is the typed reader):
-    # the labeling/classification/topics-over-time blocks, every feature
-    # dormant behind enabled: false.
+    # the labeling/classification/topics-over-time feature blocks.
     from corpus_kb.analysis.settings import ANALYSIS_CONFIG_DEFAULTS
 
     config.setdefault("analysis", _detached_defaults(ANALYSIS_CONFIG_DEFAULTS))
     from corpus_kb.ask.ask_settings import ASK_CONFIG_DEFAULTS  # issue #540
 
     config.setdefault("ask", _detached_defaults(ASK_CONFIG_DEFAULTS))
+    from corpus_kb.rag.keep_alive_settings import MODEL_RUNTIME_CONFIG_DEFAULTS
+
+    config.setdefault("model_runtime", _detached_defaults(MODEL_RUNTIME_CONFIG_DEFAULTS))
 
 
 def _detached_defaults(defaults: Mapping[str, object]) -> dict[str, object]:

@@ -78,6 +78,7 @@ TIMING_KEYS: tuple[str, ...] = (
     "trials.vector_scan.scale",
     "trials.vector_scan.numba_int8",
     "trials.vector_scan.vram_int8_fused",
+    "trials.model_runtime",
     "loopback_refusals.refusal_ipv4_ms_band",
     "loopback_refusals.refusal_ipv6_ms_band",
     "degraded.embed_refusal",

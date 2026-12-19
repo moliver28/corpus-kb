@@ -42,12 +42,26 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Skip the degraded boot rows (three engine boots plus the idle watch).",
     )
+    parser.add_argument(
+        "--ollama-host",
+        default=None,
+        help="Serving host for the keep-alive trial (default: CORPUS_KB_OLLAMA_HOST).",
+    )
+    parser.add_argument(
+        "--ollama-model",
+        default=None,
+        help="Serving model for the keep-alive trial (default: CORPUS_KB_EMBEDDING_MODEL).",
+    )
     args = parser.parse_args(argv)
+    import os
+
     result = run_probe(
         args.out_dir,
         with_trials=not args.skip_trials,
         with_fixture_rows=not args.skip_degraded,
         with_boot_rows=not args.skip_boot,
+        ollama_host=args.ollama_host or os.environ.get("CORPUS_KB_OLLAMA_HOST"),
+        ollama_model=args.ollama_model or os.environ.get("CORPUS_KB_EMBEDDING_MODEL"),
     )
     print(f"machine.json written to {result.machine_path}")
     print(f"machine_timings.json written to {result.timings_path}")

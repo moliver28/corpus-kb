@@ -140,6 +140,13 @@ pynvml = ["pynvml"]
 # falls back to the BLAS default, and CI never installs this extra.
 # BSD-2-Clause (numba, llvmlite).
 kernels = ["numba>=0.68"]
+# The Wave 5b VRAM residency runtime (design §14, issue #809): cupy
+# drives the fused int8 scan + device top-k where the probe-gated
+# vram_int8_fused binding names this machine. The default binding never
+# imports it; the runtime import is guarded and falls back to the CPU
+# path, and CI never installs this extra. MIT (cupy-cuda12x); the
+# CUDA-x wheel must match the driver's major CUDA version.
+gpu = ["cupy-cuda12x>=13.4"]
 # DuckDB storage backend (storage portability program, issue #127, rule 9):
 # opt-in engine behind graph.backend: duckdb. MIT license. The 1.4 LTS pin
 # (decision log 2026-10-19) was lifted to the vetted 1.5 line on 2026-10-24
@@ -551,6 +558,10 @@ DEP002 = [
     # installs them, so deptry cannot see the import edges.
     "scikit-learn",
     "setfit",
+    # The [gpu] extra (Wave 5b, issue #809): arena_vram reaches cupy through
+    # the guarded importlib seam (the optional-extra house pattern), so
+    # deptry cannot see the import edge. CI never installs the extra.
+    "cupy-cuda12x",
     # Wave 4 extras (semchunk/dedup): imported lazily behind the
     # ingestion.tokenizer / ingestion.dedup config gates; CI never installs
     # them, so deptry cannot see the import edges.

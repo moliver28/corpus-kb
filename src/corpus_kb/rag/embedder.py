@@ -38,6 +38,7 @@ from .embedder_timeouts import (
     build_lane_clients as _build_lane_clients,
 )
 from .embedder_usage import EmbedUsage, summarize_usage
+from .keep_alive import resolve_keep_alive
 from .model_profiles import native_dimensions
 
 if TYPE_CHECKING:
@@ -134,16 +135,16 @@ class OllamaEmbedder:
             self.base_url, EMBED_TIMEOUT_SECONDS, QUERY_CONNECT_TIMEOUT_SECONDS
         )
         self._cache: OrderedDict[str, list[float]] = OrderedDict()
-        # Per-call usage accounting (issue #198): the snapshot of the most
-        # recent embed_batch call; the API token count (None = no API call).
+        # Per-call usage accounting (issue #198); None tokens = no API call.
         self.last_usage: EmbedUsage | None = None
         self._api_prompt_tokens: int | None = None
         # Issue #468 honesty note: set on degrade; None after a clean call.
         self.last_note: str | None = None
-        # Issue #539: the SQL-backed second tier (optional; built by
-        # create_embedder when a pool is available). The RAM LRU above
-        # still sits in front of it.
+        # Issue #539: the SQL-backed second tier (built by
+        # create_embedder when a pool is available); the RAM LRU fronts it.
         self._persist_cache = cache
+        # Issue #810: config override -> probe binding -> the shipped value.
+        self._keep_alive = resolve_keep_alive(self._config, EMBED_KEEP_ALIVE)
 
     def embed(self, text: str) -> list[float]:
         """Return one vector for ``text`` (the QUERY lane, kill (c))."""
@@ -159,8 +160,7 @@ class OllamaEmbedder:
 
         The INGEST lane: the client keeps the full 120 s all-four timeout
         (issue #468) so an ingest that starts while the daemon comes up
-        waits instead of failing fast. Every backend call on both lanes
-        sends keep_alive=EMBED_KEEP_ALIVE (kill (a)).
+        waits instead of failing fast. Every call sends the lane keep-alive.
         """
         return self._embed_lane(texts, self._client)
 
@@ -309,13 +309,13 @@ class OllamaEmbedder:
                     model=self.model,
                     input=texts,
                     dimensions=request_dimensions,
-                    keep_alive=EMBED_KEEP_ALIVE,
+                    keep_alive=self._keep_alive,
                 )
             else:
                 response = client.embed(
                     model=self.model,
                     input=texts,
-                    keep_alive=EMBED_KEEP_ALIVE,
+                    keep_alive=self._keep_alive,
                 )
         # httpx.TimeoutException is a SIBLING of NetworkError (both under
         # TransportError): an expired EMBED_TIMEOUT_SECONDS bound must
