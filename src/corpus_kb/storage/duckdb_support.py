@@ -24,6 +24,7 @@ from corpus_kb.errors import (
     DatabaseUnavailableError,
     ValidationError,
 )
+from corpus_kb.storage.sql_scan import mask_comments
 
 if TYPE_CHECKING:  # function-local at runtime (program rule 9: deptry-visible)
     import asyncpg
@@ -273,25 +274,12 @@ def _two_word_tag(sql: str, verb: str) -> str:
     return f"{verb} {second.upper()}" if second else verb
 
 
-_BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
-
-
-def _strip_leading_comments(sql: str) -> str:
-    """Drop leading block and line comments so the verb is the first word.
-
-    The guard is the only append-only enforcement on DuckDB (the mirror
-    ships no triggers), so a comment must never hide the UPDATE/DELETE.
-    """
-    text = _BLOCK_COMMENT_RE.sub(" ", sql)
-    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("--"))
+_WRITE_RE = re.compile(r"\s*(?:UPDATE|DELETE)\s+(?:ONLY\s+)?(?:FROM\s+)?([A-Za-z_]\w*)", re.I)
 
 
 def _check_append_only(sql: str) -> None:
-    match = re.match(
-        r"\s*(?:UPDATE|DELETE)\s+(?:ONLY\s+)?(?:FROM\s+)?([A-Za-z_][A-Za-z_0-9]*)",
-        _strip_leading_comments(sql),
-        re.IGNORECASE,
-    )
+    # The only append-only guard on DuckDB: masked comments never hide a write.
+    match = _WRITE_RE.match(mask_comments(sql))
     if match and match.group(1).lower() in APPEND_ONLY_TABLES:
         table = match.group(1).lower()
         raise ConflictError(

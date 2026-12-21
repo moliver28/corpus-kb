@@ -72,3 +72,50 @@ def test_append_only_guard_sees_through_a_block_comment() -> None:
     ):
         with pytest.raises(ConflictError):
             _check_append_only(sql)
+
+
+def test_append_only_guard_sees_through_a_line_comment_holding_an_open_block() -> None:
+    """A ``--`` comment that holds an unclosed ``/*`` ends at its newline.
+
+    The line comment does not reach past the newline, so the UPDATE on the
+    next line is real SQL. A regex pass that strips ``/* ... */`` first
+    deletes that UPDATE with the comment tail and the guard misses it.
+    """
+    from corpus_kb.errors import ConflictError
+
+    sql = "-- a /* b\nUPDATE chunk_signals SET score = 1\n*/"
+    with pytest.raises(ConflictError):
+        _check_append_only(sql)
+
+
+def test_append_only_guard_sees_through_a_nested_block_comment() -> None:
+    """Postgres nests block comments, so the inner close ends nothing.
+
+    A flat ``/* ... */`` strip ends the comment at the inner close and
+    leaves a stray ``*/`` in front of the UPDATE, so the anchored verb
+    match never fires.
+    """
+    from corpus_kb.errors import ConflictError
+
+    sql = "/* outer /* inner */ */ UPDATE chunk_signals SET score = 1"
+    with pytest.raises(ConflictError):
+        _check_append_only(sql)
+
+
+def test_append_only_guard_ignores_writes_that_only_appear_in_a_comment() -> None:
+    """Comment text is not SQL: no write runs, so the guard stays quiet."""
+    for sql in (
+        "-- UPDATE chunk_signals SET score = 1",
+        "/* DELETE FROM chunk_codes */ SELECT 1",
+        "SELECT '/*' AS opener",
+        "SELECT 'UPDATE chunk_signals SET score = 1' AS note",
+    ):
+        _check_append_only(sql)
+
+
+def test_append_only_guard_still_refuses_a_write_beside_a_literal() -> None:
+    """A string literal in the statement body never hides the real verb."""
+    from corpus_kb.errors import ConflictError
+
+    with pytest.raises(ConflictError):
+        _check_append_only("UPDATE chunk_signals SET note = '/* */'")
