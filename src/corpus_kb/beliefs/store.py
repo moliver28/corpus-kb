@@ -58,8 +58,26 @@ ON CONFLICT (tenant_id, subject, relation, object) DO UPDATE SET
 RETURNING belief_id::text
 """
 
+# The rebuild's in-place arm. DuckDB runs ON CONFLICT DO UPDATE as a
+# delete+insert, and its FK check refuses that delete while
+# belief_revisions rows reference the belief, so an existing row is
+# updated (never deleted) and the insert runs only for a new key.
+# RETURNING on this UPDATE is a second DuckDB trap: any RETURNING turns
+# the update into the same refused delete+insert, so the id is re-read.
+UPDATE_BELIEF_SQL = """
+UPDATE beliefs
+SET alpha = $2, beta = $3, evidence_count = $4, era_count = $5,
+    prior_strength = $6, updated_at = NOW()
+WHERE tenant_id = $1 AND subject = $7 AND relation = $8 AND object = $9
+"""
+
+SELECT_BELIEF_ID_SQL = """
+SELECT belief_id::text FROM beliefs
+WHERE tenant_id = $1 AND subject = $2 AND relation = $3 AND object = $4
+"""
+
 CURRENT_SQL = """
-SELECT belief_id::text, subject, relation, object, alpha, beta,
+SELECT belief_id::text AS belief_id, subject, relation, object, alpha, beta,
        evidence_count, era_count, updated_at
 FROM beliefs
 WHERE tenant_id = $1
@@ -138,18 +156,38 @@ class BeliefStore:
     async def _write_belief(self, bundle: BeliefEvidence, post: Posterior) -> None:
         key = bundle.key
         async with tenant_connection(self._pool, self._tenant_id) as conn:
-            belief_id = await conn.fetchval(
-                UPSERT_BELIEF_SQL,
+            await conn.execute(
+                UPDATE_BELIEF_SQL,
                 self._tenant_id,
-                key.subject,
-                key.relation,
-                key.object,
                 post.alpha,
                 post.beta,
                 post.evidence_count,
                 post.era_count,
                 6.0,
+                key.subject,
+                key.relation,
+                key.object,
             )
+            belief_id = await conn.fetchval(
+                SELECT_BELIEF_ID_SQL,
+                self._tenant_id,
+                key.subject,
+                key.relation,
+                key.object,
+            )
+            if belief_id is None:
+                belief_id = await conn.fetchval(
+                    UPSERT_BELIEF_SQL,
+                    self._tenant_id,
+                    key.subject,
+                    key.relation,
+                    key.object,
+                    post.alpha,
+                    post.beta,
+                    post.evidence_count,
+                    post.era_count,
+                    6.0,
+                )
             await conn.execute(
                 "DELETE FROM belief_revisions WHERE tenant_id = $1 AND belief_id = $2::uuid",
                 self._tenant_id,
