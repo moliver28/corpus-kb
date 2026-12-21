@@ -335,12 +335,41 @@ async def test_snapshot_replay_identical(pool, reader_and_app):
         await conn.close()
 
 
+def _pgvector_version_tuple(version: str) -> tuple[int, ...]:
+    """Parse a pgvector extversion string into a comparable tuple.
+
+    pgvector left the 0.x series: 1.0.0 and later carry halfvec (added in
+    0.7), so a numeric tuple compare must replace the old second-component
+    check that read 1.0.0 as major "0".
+    """
+    parts: list[int] = []
+    for chunk in version.split("."):
+        digits = ""
+        for char in chunk:
+            if char.isdigit():
+                digits += char
+            else:
+                break
+        if not digits:
+            break
+        parts.append(int(digits))
+    return tuple(parts)
+
+
 async def test_halfvec_supported(superuser):
     distance = await superuser.fetchval("SELECT '[1,2,3]'::halfvec <=> '[4,5,6]'::halfvec")
     assert distance is not None
     version = await superuser.fetchval("SELECT extversion FROM pg_extension WHERE extname='vector'")
-    major = int(version.split(".")[1])
-    assert major >= 7, f"pgvector {version} lacks halfvec (>=0.7 required)"
+    assert _pgvector_version_tuple(version) >= (0, 7), (
+        f"pgvector {version} lacks halfvec (>=0.7 required)"
+    )
+
+
+def test_pgvector_version_tuple_handles_the_one_point_zero_series() -> None:
+    """1.0.0 satisfies the halfvec floor; the old parse read it as 0."""
+    assert _pgvector_version_tuple("1.0.0") >= (0, 7)
+    assert _pgvector_version_tuple("0.8.1") >= (0, 7)
+    assert _pgvector_version_tuple("0.6.2") < (0, 7)
 
 
 async def test_tenant_contract_on_all_document_events(pool, reader_and_app):
