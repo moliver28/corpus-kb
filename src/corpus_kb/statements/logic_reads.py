@@ -18,7 +18,8 @@ Row = dict[str, Any]
 
 # One statement by id (live only), for the pair operators.
 STATEMENT_BY_ID_SQL = """
-SELECT statement_id::text, document_id::text, statement_hash, text,
+SELECT statement_id::text AS statement_id,
+       document_id::text AS document_id, statement_hash, text,
        template_id, confidence, valid_at, observed_at, entities
 FROM statements
 WHERE tenant_id = $1
@@ -29,8 +30,8 @@ WHERE tenant_id = $1
 # The evidence scan: mirrors beliefs/store.py SCAN_SQL (same bound and
 # order) plus the conflicted flag the rebuild discounts.
 EVIDENCE_SCAN_SQL = """
-SELECT s.statement_id::text, s.text, s.template_id, s.confidence,
-       s.exchange_id, s.superseded_by::text, s.observed_at, s.entities,
+SELECT s.statement_id::text AS statement_id, s.text, s.template_id, s.confidence,
+       s.exchange_id, s.superseded_by::text AS superseded_by, s.observed_at, s.entities,
        EXISTS (
            SELECT 1 FROM statement_conflicts c
            WHERE c.tenant_id = s.tenant_id
@@ -45,7 +46,8 @@ LIMIT 2000
 
 # Unresolved conflict flags: all of them, or one statement's pairs.
 UNRESOLVED_FLAGS_SQL = """
-SELECT conflict_id::text, statement_a_id::text AS a, statement_b_id::text AS b,
+SELECT conflict_id::text AS conflict_id,
+       statement_a_id::text AS a, statement_b_id::text AS b,
        anchor_name, kind, gate_reached, verdict, nli_verdict
 FROM statement_conflicts
 WHERE tenant_id = $1
@@ -68,7 +70,8 @@ WHERE tenant_id = $1
 
 # Same-template live rows: the uplevel parent-candidate scope.
 SCOPE_ROWS_SQL = """
-SELECT statement_id::text, document_id::text, statement_hash, text,
+SELECT statement_id::text AS statement_id,
+       document_id::text AS document_id, statement_hash, text,
        template_id, confidence, valid_at, observed_at
 FROM statements
 WHERE tenant_id = $1

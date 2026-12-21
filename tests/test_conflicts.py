@@ -247,3 +247,16 @@ def test_cascade_verdict_is_frozen() -> None:
     verdict = CascadeVerdict("a", "b", "x", "temporal", "A", "revision")
     with pytest.raises(AttributeError):
         verdict.verdict = "conflict"  # type: ignore[misc]
+
+
+def test_duckdb_cast_columns_keep_their_postgres_names() -> None:
+    """DuckDB names an unaliased cast CAST(x AS VARCHAR); consumers read x."""
+    from corpus_kb.conflicts.store import LIST_SQL, RESOLVE_SQL, SCAN_SQL
+
+    for sql, names in (
+        (SCAN_SQL, ("statement_id", "superseded_by")),
+        (LIST_SQL, ("conflict_id", "statement_a_id", "statement_b_id")),
+        (RESOLVE_SQL, ("statement_a_id", "statement_b_id")),
+    ):
+        for name in names:
+            assert f"{name}::text AS {name}" in sql
