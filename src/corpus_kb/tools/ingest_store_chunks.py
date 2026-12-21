@@ -18,6 +18,7 @@ from corpus_kb.storage.gateway import SqlGateway, gateway_backend
 from corpus_kb.utils.models import Chunk
 
 from . import ingest_batch
+from .ingest_batch import _qa_context_param
 from .ingest_sql import (
     IngestSql,
     duckdb_vector_width_probe,
@@ -202,6 +203,7 @@ async def store_chunks_duckdb(gateway: SqlGateway, tenant_id: str, chunks: list[
                         chunk.source_timestamp,
                         chunk.context_blurb,
                         json.dumps(chunk.metadata),
+                        _qa_context_param(chunk),
                         existing[0],
                     )
                 )

@@ -31,6 +31,7 @@ from itertools import chain
 
 from corpus_kb.storage.duckdb_support import _MAX_PLACEHOLDERS
 from corpus_kb.storage.gateway import SqlGateway
+from corpus_kb.tools.ingest_batch import _qa_context_param
 from corpus_kb.utils.models import Chunk
 
 _PROBE_SQL_HEAD = (
@@ -43,8 +44,8 @@ INSERT_MANY_SQL = """
     INSERT INTO chunks (chunk_id, tenant_id, doc_id, chunk_index,
         text, source_type, entity_name, heading_path, file_path,
         start_line, end_line, metadata, chunk_hash, source_timestamp,
-        context_blurb)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+        context_blurb, qa_context)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
     ON CONFLICT (tenant_id, doc_id, chunk_index) DO NOTHING
 """
 
@@ -52,17 +53,17 @@ INSERT_RETURNING_SQL = """
     INSERT INTO chunks (chunk_id, tenant_id, doc_id, chunk_index,
         text, source_type, entity_name, heading_path, file_path,
         start_line, end_line, metadata, chunk_hash, source_timestamp,
-        context_blurb)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+        context_blurb, qa_context)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
     ON CONFLICT (tenant_id, doc_id, chunk_index) DO NOTHING
     RETURNING chunk_id
 """
 
 UPDATE_ROW_SQL = """
     UPDATE chunks SET text = $1, chunk_hash = $2, source_timestamp = $3,
-        context_blurb = $4, metadata = $5, superseded_at = NULL,
-        tombstoned_at = NULL
-    WHERE chunk_id = $6
+        context_blurb = $4, metadata = $5, qa_context = $6,
+        superseded_at = NULL, tombstoned_at = NULL
+    WHERE chunk_id = $7
 """
 
 _PROBE_ROW_SQL = (
@@ -73,16 +74,18 @@ _PROBE_ROW_SQL = (
 _UPDATE_VALUES_HEAD = (
     "UPDATE chunks SET text = v.text, chunk_hash = v.chunk_hash, "
     "source_timestamp = v.source_timestamp, context_blurb = v.context_blurb, "
-    "metadata = v.metadata, superseded_at = NULL, tombstoned_at = NULL "
+    "metadata = v.metadata, qa_context = v.qa_context, "
+    "superseded_at = NULL, tombstoned_at = NULL "
     "FROM (VALUES "
 )
 _UPDATE_VALUES_TAIL = (
-    ") AS v(text, chunk_hash, source_timestamp, context_blurb, metadata, chunk_id) "
+    ") AS v(text, chunk_hash, source_timestamp, context_blurb, metadata, "
+    "qa_context, chunk_id) "
     "WHERE chunks.chunk_id = v.chunk_id"
 )
 # One update row: text, chunk_hash, source_timestamp, context_blurb,
-# metadata JSON, chunk_id — six bound values.
-_UPDATE_ROW_PARAMS = 6
+# metadata JSON, qa_context JSON, chunk_id — seven bound values.
+_UPDATE_ROW_PARAMS = 7
 
 # Probe slice: two fixed params plus the chunk_index list.
 _PROBE_SLICE = _MAX_PLACEHOLDERS - _PROBE_FIXED_PARAMS
@@ -149,6 +152,7 @@ def chunk_insert_rows(
                 chunk.chunk_hash,
                 chunk.source_timestamp,
                 chunk.context_blurb,
+                _qa_context_param(chunk),
             )
         )
     return rows
@@ -173,7 +177,8 @@ async def update_chunks_values(tx: SqlGateway, rows: list[tuple[object, ...]]) -
             row_sql.append(
                 f"(CAST(${base} AS VARCHAR), CAST(${base + 1} AS VARCHAR), "
                 f"CAST(${base + 2} AS TIMESTAMPTZ), CAST(${base + 3} AS VARCHAR), "
-                f"CAST(${base + 4} AS JSON), CAST(${base + 5} AS VARCHAR))"
+                f"CAST(${base + 4} AS JSON), CAST(${base + 5} AS JSON), "
+                f"CAST(${base + 6} AS VARCHAR))"
             )
         params = list(chain.from_iterable(batch))
         await tx.execute(_UPDATE_VALUES_HEAD + ", ".join(row_sql) + _UPDATE_VALUES_TAIL, *params)
@@ -210,6 +215,7 @@ async def rewrite_chunk_row(
             chunk.chunk_hash,
             chunk.source_timestamp,
             chunk.context_blurb,
+            _qa_context_param(chunk),
         )
         if row is not None:
             needs_embedding.add(str(row["chunk_id"]))
@@ -221,6 +227,7 @@ async def rewrite_chunk_row(
             chunk.source_timestamp,
             chunk.context_blurb,
             json.dumps(chunk.metadata),
+            _qa_context_param(chunk),
             existing["chunk_id"],
         )
         chunk.chunk_id = str(existing["chunk_id"])
