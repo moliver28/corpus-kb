@@ -742,9 +742,13 @@ async def test_migrate_refuses_an_empty_database_then_quickstart_bootstraps_it()
         finally:
             await conn.close()
         await apply_schema(dsn)
-        report = await run_migrations(dsn)
-        assert report.backend == "postgres"
-        assert report.pending == []
-        assert report.applied_now == []
+        first = await run_migrations(dsn)
+        assert first.backend == "postgres"
+        # apply_schema always skips the extension-gated files, so on a host
+        # that ships AGE/pgml this run applies them. Either way the next run
+        # is the no-op that proves the normal path is healthy.
+        second = await run_migrations(dsn)
+        assert second.pending == []
+        assert second.applied_now == []
     finally:
         await _drop()
