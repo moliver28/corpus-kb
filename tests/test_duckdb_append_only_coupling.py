@@ -16,7 +16,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from corpus_kb.storage.duckdb_support import APPEND_ONLY_TABLES
+import pytest
+
+from corpus_kb.storage.duckdb_support import APPEND_ONLY_TABLES, _check_append_only
 
 REPO = Path(__file__).resolve().parents[1]
 MIGRATIONS = REPO / "src" / "corpus_kb" / "migrations"
@@ -54,3 +56,19 @@ def test_append_only_frozenset_matches_the_pg_triggers() -> None:
         f"APPEND_ONLY_TABLES drift: duckdb-only={sorted(set(APPEND_ONLY_TABLES) - guarded)}, "
         f"pg-trigger-only={sorted(guarded - set(APPEND_ONLY_TABLES))}"
     )
+
+
+def test_append_only_guard_sees_through_a_block_comment() -> None:
+    """The guard is the only append-only enforcement on DuckDB.
+
+    The DuckDB mirror drops the pg triggers, so a statement that hides an
+    UPDATE or DELETE behind a block comment must still be refused.
+    """
+    from corpus_kb.errors import ConflictError
+
+    for sql in (
+        "/* note */ UPDATE chunk_signals SET score = 1",
+        "/* a\n b */\nDELETE FROM chunk_codes",
+    ):
+        with pytest.raises(ConflictError):
+            _check_append_only(sql)
