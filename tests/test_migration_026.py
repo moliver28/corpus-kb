@@ -22,6 +22,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+import research_db
+from tests.research_db import RLS_PROBE_ROLE, ensure_rls_probe, super_dsn_for
+
 if TYPE_CHECKING:
     import asyncpg
 
@@ -35,12 +38,14 @@ SCHEMA_SQL = REPO / "src" / "corpus_kb" / "storage" / "schema.sql"
 MIGRATION_026 = MIGRATIONS / "026_topics.sql"
 ROLLBACK_026 = MIGRATIONS / "rollback_026_topics.sql"
 
-BASE_DSN = "postgresql://corpus_user:corpus_pass@localhost:5432"
+# Env-derived DSNs (program rule 20): locally the superuser/app roles
+# differ from the CI service image defaults.
+BASE_DSN = research_db.BASE_DSN
 # Per-process name: two live sessions sharing one fixed name force-drop
 # each other's database mid-run (issue #327, the research_db.py precedent).
 DB_NAME = f"corpus_kb_mig026_{os.getpid() % 100000}_test"
 DSN = f"{BASE_DSN}/{DB_NAME}"
-SUPER_DSN = f"{BASE_DSN}/postgres"
+SUPER_DSN = super_dsn_for("postgres")
 TENANT = "00000000-0000-0000-0000-000000000001"
 OTHER_TENANT = "00000000-0000-0000-0000-000000000002"
 DOC_ID = "11111111-1111-1111-1111-111111111111"
@@ -52,18 +57,22 @@ async def _bootstrap() -> None:
     """Scratch DB at the current schema + migrations 001-026 (minus AGE/pgml)."""
     import asyncpg
 
-    admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
+    admin = await asyncpg.connect(SUPER_DSN)
     try:
         statements = {
             "drop": f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)',
-            "create": f'CREATE DATABASE "{DB_NAME}" OWNER corpus_user',
+            "create": f'CREATE DATABASE "{DB_NAME}" OWNER {research_db._PG_USER}',
         }
         await admin.execute(statements["drop"])
         await admin.execute(statements["create"])
+        # Negative RLS reads go through the shared non-superuser probe role:
+        # a superuser (the app role in the CI image and on a Homebrew local
+        # server) bypasses row level security entirely.
+        await ensure_rls_probe(admin)
     finally:
         await admin.close()
 
-    superconn = await asyncpg.connect(DSN, user="postgres", password="postgres")
+    superconn = await asyncpg.connect(DSN)
     try:
         await superconn.execute("CREATE EXTENSION IF NOT EXISTS vector")
         await superconn.execute('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"')
@@ -72,7 +81,12 @@ async def _bootstrap() -> None:
 
     conn = await asyncpg.connect(DSN)
     try:
-        await conn.execute(SCHEMA_SQL.read_text(encoding="utf-8"))
+        # Issue #559: substitute the __EMBEDDING_DIMS__ placeholder exactly
+        # like the shared bootstrap does (the 025 regime retypes to
+        # halfvec(2560)).
+        from corpus_kb._setup.store_width import substitute_dims
+
+        await conn.execute(substitute_dims(SCHEMA_SQL.read_text(encoding="utf-8"), 2560))
         from corpus_kb._setup.migrate_postgres import ensure_migrations_table
 
         await ensure_migrations_table(conn)
@@ -81,7 +95,7 @@ async def _bootstrap() -> None:
                 continue
             if path.name in _EXTENSION_GATED or path.name.startswith("026_"):
                 continue
-            await conn.execute(path.read_text(encoding="utf-8"))
+            await conn.execute(substitute_dims(path.read_text(encoding="utf-8"), 2560))
             await conn.execute(
                 "INSERT INTO corpus.schema_migrations (filename) VALUES ($1)"
                 " ON CONFLICT DO NOTHING",
@@ -154,7 +168,7 @@ def dsn() -> str:
 async def _drop_scratch_db() -> None:
     import asyncpg
 
-    admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
+    admin = await asyncpg.connect(SUPER_DSN)
     try:
         statements = {"drop": f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)'}
         await admin.execute(statements["drop"])
@@ -257,6 +271,9 @@ async def test_026_rollback_drops_and_reapplies(conn: asyncpg.Connection) -> Non
 
 async def test_writer_round_trip_and_wholesale_replace(conn: asyncpg.Connection) -> None:
     await conn.execute(MIGRATION_026.read_text(encoding="utf-8"))
+    # topics exists only now: grant the RLS probe its SELECT for the
+    # cross-tenant negative read at the end of this test.
+    await conn.execute(f"GRANT SELECT ON topics TO {RLS_PROBE_ROLE}")
     pool = _pool(conn)
     written = await write_build(pool, TENANT, TWO_TOPICS, TWO_ASSIGNMENTS)
     assert written["topics_written"] == 2
@@ -286,9 +303,11 @@ async def test_writer_round_trip_and_wholesale_replace(conn: asyncpg.Connection)
     rows_after = await read_topics(pool, TENANT)
     assert [str(row["label"]) for row in rows_after] == ["0_merged"]
 
-    # RLS: inside one tenant-GUC transaction, the other tenant reads
-    # nothing (FORCE RLS honors the in-transaction GUC only).
+    # RLS: the non-superuser probe role in the OTHER tenant's GUC context
+    # reads nothing (FORCE RLS honors the GUC only, and a superuser would
+    # bypass the policy entirely).
     async with conn.transaction():
+        await conn.execute(f"SET ROLE {RLS_PROBE_ROLE}")
         await conn.execute("SELECT set_config('app.current_tenant_id', $1, true)", OTHER_TENANT)
         other = await conn.fetch("SELECT count(*) AS n FROM topics")
     assert int(other[0]["n"]) == 0
