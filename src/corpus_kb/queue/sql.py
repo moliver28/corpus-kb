@@ -74,10 +74,15 @@ RETURNING {_ROW_COLUMNS}
 #: at or after it wait for a later pass, so one drain pass gives each row
 #: one attempt instead of a tight retry loop. An app clock slightly ahead
 #: of the database only relaxes that to same-pass retries.
+#: The stamp GREATESTs the old value with the watermark: a row RELEASED by
+#: a mid-pass failure keeps a started_at at or after the watermark, so the
+#: claim loop in the SAME pass cannot pick it up again (one attempt per
+#: pass, the FakeQueuePool contract). Without the bump a row that has ever
+#: been claimed burns all its remaining retries in one drain pass.
 CLAIM_SQL = f"""
 UPDATE ingest_queue q
 SET status = 'running', claimed_by = $2, heartbeat_at = now(),
-    started_at = COALESCE(q.started_at, now()), updated_at = now()
+    started_at = GREATEST(COALESCE(q.started_at, now()), $3::timestamptz), updated_at = now()
 WHERE q.id = (
     SELECT c.id FROM ingest_queue c
     WHERE c.tenant_id = $1 AND c.status = 'pending'
