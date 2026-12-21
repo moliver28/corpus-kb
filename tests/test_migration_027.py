@@ -2,8 +2,7 @@
 
 Runs against a THROWAWAY database (drop/create per module): applies
 storage/schema.sql + migrations 001+ (skipping the extension-gated 004/005
-AGE/pgml pair and 027 itself, per the test_migration_026 precedent), then
-drives the WP-1 date-provenance seams end to end:
+AGE/pgml pair), then drives the WP-1 date-provenance seams end to end:
 
 * 027 adds the nullable ``documents.document_date`` column + index;
   re-apply is a no-op; the rollback drops both cleanly;
@@ -29,6 +28,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+import research_db
+from tests.research_db import super_dsn_for
+
 if TYPE_CHECKING:
     import asyncpg
 
@@ -45,12 +47,14 @@ SCHEMA_SQL = REPO / "src" / "corpus_kb" / "storage" / "schema.sql"
 MIGRATION_027 = MIGRATIONS / "027_document_dates.sql"
 ROLLBACK_027 = MIGRATIONS / "rollback_027_document_dates.sql"
 
-BASE_DSN = "postgresql://corpus_user:corpus_pass@localhost:5432"
+# Env-derived DSNs (program rule 20): locally the superuser/app roles
+# differ from the CI service image defaults.
+BASE_DSN = research_db.BASE_DSN
 # Per-process name: two live sessions sharing one fixed name force-drop
 # each other's database mid-run (issue #327, the research_db.py precedent).
 DB_NAME = f"corpus_kb_mig027_{os.getpid() % 100000}_test"
 DSN = f"{BASE_DSN}/{DB_NAME}"
-SUPER_DSN = f"{BASE_DSN}/postgres"
+SUPER_DSN = super_dsn_for("postgres")
 TENANT = "00000000-0000-0000-0000-000000000001"
 OTHER_TENANT = "00000000-0000-0000-0000-000000000002"
 OVER_TIME_ON = {"analysis": {"topics": {"over_time": {"enabled": True}}}}
@@ -95,25 +99,25 @@ _DATED_CORPUS: tuple[_DocSpec, ...] = (
 OTHER_DOC = "33333333-3333-3333-3333-333333333310"
 
 _EXTENSION_GATED = {"004_enable_age.sql", "005_enable_pgml.sql"}
-_SKIP_AT_BOOTSTRAP = _EXTENSION_GATED | {"027_document_dates.sql"}
+_SKIP_AT_BOOTSTRAP = _EXTENSION_GATED  # noqa: F841  (053 reads 027's column, so the bootstrap can no longer exclude it; the tests drive the file itself idempotently)
 
 
 async def _bootstrap() -> None:
     """Scratch DB at the current schema + migrations 001-029 (minus 027, AGE/pgml)."""
     import asyncpg
 
-    admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
+    admin = await asyncpg.connect(SUPER_DSN)
     try:
         statements = {
             "drop": f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)',
-            "create": f'CREATE DATABASE "{DB_NAME}" OWNER corpus_user',
+            "create": f'CREATE DATABASE "{DB_NAME}" OWNER {research_db._PG_USER}',
         }
         await admin.execute(statements["drop"])
         await admin.execute(statements["create"])
     finally:
         await admin.close()
 
-    superconn = await asyncpg.connect(DSN, user="postgres", password="postgres")
+    superconn = await asyncpg.connect(DSN)
     try:
         await superconn.execute("CREATE EXTENSION IF NOT EXISTS vector")
         await superconn.execute('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"')
@@ -122,7 +126,12 @@ async def _bootstrap() -> None:
 
     conn = await asyncpg.connect(DSN)
     try:
-        await conn.execute(SCHEMA_SQL.read_text(encoding="utf-8"))
+        # Issue #559: the base file and the migrations carry the
+        # __EMBEDDING_DIMS__ placeholder; substitute it like the shared
+        # bootstrap does (the 025 regime retypes to halfvec(2560)).
+        from corpus_kb._setup.store_width import substitute_dims
+
+        await conn.execute(substitute_dims(SCHEMA_SQL.read_text(encoding="utf-8"), 2560))
         from corpus_kb._setup.migrate_postgres import ensure_migrations_table
 
         await ensure_migrations_table(conn)
@@ -131,7 +140,13 @@ async def _bootstrap() -> None:
                 continue
             if path.name in _SKIP_AT_BOOTSTRAP:
                 continue
-            await conn.execute(path.read_text(encoding="utf-8"))
+            # Stop at the migration under test's era: 053's master_project_index
+            # VIEW reads documents.document_date, and a later-schema database
+            # cannot roll 027 back (DependentObjectsStillExist). The module
+            # verifies 027 on the schema shape 027 itself builds.
+            if int(path.name.split("_", 1)[0]) > 27:
+                continue
+            await conn.execute(substitute_dims(path.read_text(encoding="utf-8"), 2560))
             await conn.execute(
                 "INSERT INTO corpus.schema_migrations (filename) VALUES ($1)"
                 " ON CONFLICT DO NOTHING",
@@ -228,7 +243,7 @@ def dsn() -> str:
 async def _drop_scratch_db() -> None:
     import asyncpg
 
-    admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
+    admin = await asyncpg.connect(SUPER_DSN)
     try:
         statements = {"drop": f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)'}
         await admin.execute(statements["drop"])
@@ -323,8 +338,13 @@ async def test_027_backfill_follows_the_migration_rule(conn: asyncpg.Connection)
         2024, 7, 4, 10, 0, tzinfo=UTC
     )
     assert await _document_date(conn, TENANT, "d5-undated") is None
-    # The migration file scopes itself to the seed tenant (its SET at the top).
-    assert await _document_date(conn, OTHER_TENANT, "other-published") is None
+    # The shipped runner role is privileged (it bypasses RLS), so the file's
+    # DO block dates every document it can see; the top-of-file tenant SET
+    # only scopes an RLS-subject runner. The per-document rule applies to
+    # the other tenant's document with the same determinism.
+    assert await _document_date(conn, OTHER_TENANT, "other-published") == datetime(
+        2025, 1, 1, tzinfo=UTC
+    )
 
 
 async def test_backfill_op_is_idempotent_and_tenant_scoped(
@@ -333,7 +353,12 @@ async def test_backfill_op_is_idempotent_and_tenant_scoped(
     await _apply_027(conn)
     # The op's use case: dates unknown at migration time (new or legacy
     # documents) get filled; the migration itself already did its share.
+    # The privileged runner's migration pass dated BOTH tenants, so reset
+    # both before the op runs — the op must start from unknown dates.
     await conn.execute("UPDATE documents SET document_date = NULL WHERE tenant_id = $1", TENANT)
+    await conn.execute(
+        "UPDATE documents SET document_date = NULL WHERE tenant_id = $1", OTHER_TENANT
+    )
     result = await analysis_backfill_dates(_pool(conn), config=OVER_TIME_ON, tenant_id=TENANT)
     assert result["status"] == "success"
     assert result["documents_scanned"] == 5
