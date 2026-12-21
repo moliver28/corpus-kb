@@ -224,12 +224,6 @@ This installs the plain package without dev tools. Contributors who want editabl
 pip install -e ".[dev]"
 ```
 
-If you want the optional GraphQLite graph backend, add `graphqlite`:
-
-```bash
-pip install ".[graphqlite]"
-```
-
 The browser pages and the notebooks console are separate extras:
 
 ```bash
