@@ -16,6 +16,9 @@ from pathlib import Path
 
 import pytest
 
+import research_db
+from tests.research_db import super_dsn_for
+
 REPO = Path(__file__).resolve().parent.parent
 MIGRATIONS = REPO / "src" / "corpus_kb" / "migrations"
 MIGRATION_023 = MIGRATIONS / "023_qa_context.sql"
@@ -67,22 +70,24 @@ def test_rollback_drops_indexes_and_column() -> None:
 # Behavioral test (scratch DB; skips without Postgres)
 # ---------------------------------------------------------------------------
 
-BASE_DSN = "postgresql://corpus_user:corpus_pass@localhost:5432"
+# Env-derived DSNs (program rule 20): locally the superuser/app roles
+# differ from the CI service image defaults.
+BASE_DSN = research_db.BASE_DSN
 # Per-process name: two live sessions sharing one fixed name force-drop
 # each other's database mid-run (issue #327, the research_db.py precedent).
 DB_NAME = f"corpus_kb_m023_{os.getpid() % 100000}_test"
 DSN = f"{BASE_DSN}/{DB_NAME}"
-SUPER_DSN = f"{BASE_DSN}/postgres"
+SUPER_DSN = super_dsn_for("postgres")
 
 
 async def _create_db() -> str:
     import asyncpg
 
-    admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
+    admin = await asyncpg.connect(SUPER_DSN)
     try:
         statements = {
             "drop": f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)',
-            "create": f'CREATE DATABASE "{DB_NAME}" OWNER corpus_user',
+            "create": f'CREATE DATABASE "{DB_NAME}" OWNER {research_db._PG_USER}',
         }
         await admin.execute(statements["drop"])
         await admin.execute(statements["create"])
@@ -90,7 +95,7 @@ async def _create_db() -> str:
         await admin.close()
     # Pre-create the extensions schema.sql needs, as the superuser (same
     # harness step as tests/test_ingest_integrity.py).
-    superconn = await asyncpg.connect(DSN, user="postgres", password="postgres")
+    superconn = await asyncpg.connect(DSN)
     try:
         await superconn.execute("CREATE EXTENSION IF NOT EXISTS vector")
         await superconn.execute('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"')
@@ -113,7 +118,7 @@ async def _create_db() -> str:
 async def _drop_db() -> None:
     import asyncpg
 
-    admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
+    admin = await asyncpg.connect(SUPER_DSN)
     try:
         statements = {"drop": f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)'}
         await admin.execute(statements["drop"])
