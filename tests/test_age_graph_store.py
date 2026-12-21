@@ -23,8 +23,6 @@ from corpus_kb.storage.age_graph_store import AgeGraphStore, AgeUnavailableError
 from corpus_kb.storage.graph_store import DEFAULT_TENANT_ID, GraphStore
 from corpus_kb.utils.models import Chunk, Document, Entity, Relation
 
-LIVE_DSN = "postgresql://corpus_user:corpus_pass@localhost:5432/corpus_kb"
-
 TENANT_A = "00000000-0000-0000-0000-00000000000a"
 TENANT_B = "00000000-0000-0000-0000-00000000000b"
 
@@ -516,10 +514,12 @@ async def test_unknown_alias_id_keeps_the_caller_id(conn: FakeConnection) -> Non
 
 
 @pytest.mark.requires_postgres
-async def test_live_degraded_probe_raises_clear_error_without_age() -> None:
+async def test_live_degraded_probe_raises_clear_error_without_age(research_dsn: str) -> None:
     import asyncpg
 
-    pool = await asyncpg.create_pool(LIVE_DSN, min_size=1, max_size=1, timeout=3)
+    # The live probe rides the session throwaway database (env-derived, rule
+    # 20): it only needs a reachable Postgres whose AGE state it checks.
+    pool = await asyncpg.create_pool(research_dsn, min_size=1, max_size=1, timeout=3)
     try:
         async with pool.acquire() as conn:
             age_present = await conn.fetchval(
@@ -545,10 +545,12 @@ async def test_live_degraded_probe_raises_clear_error_without_age() -> None:
 
 
 @pytest.mark.requires_postgres
-async def test_live_age_roundtrip_when_available() -> None:
+async def test_live_age_roundtrip_when_available(research_dsn: str) -> None:
     import asyncpg
 
-    pool = await asyncpg.create_pool(LIVE_DSN, min_size=1, max_size=2, timeout=3)
+    # Session throwaway database (env-derived, rule 20): the full research
+    # schema is present, so the AGE-present roundtrip can write entities.
+    pool = await asyncpg.create_pool(research_dsn, min_size=1, max_size=2, timeout=3)
     try:
         async with pool.acquire() as conn:
             age_present = await conn.fetchval(
