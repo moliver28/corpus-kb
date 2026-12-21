@@ -56,8 +56,26 @@ def _mask_literals(sql: str) -> list[bool]:
         elif ch in ("'", '"'):
             quote = ch
             keep[i] = False
+        elif ch == "$" and (tag := _dollar_tag(sql, i)) is not None:
+            # A dollar-quoted body is a literal: mask it whole, up to its
+            # closing tag (the tail when unterminated).
+            end = sql.find(tag, i + len(tag))
+            stop = len(sql) if end == -1 else end + len(tag)
+            for j in range(i, stop):
+                keep[j] = False
+            i = stop
+            continue
         i += 1
     return keep
+
+
+_DOLLAR_TAG_RE = re.compile(r"\$(?:[A-Za-z_][A-Za-z_0-9]*)?\$")
+
+
+def _dollar_tag(sql: str, start: int) -> str | None:
+    """The opening tag when a dollar quote starts at ``start``, else None."""
+    match = _DOLLAR_TAG_RE.match(sql, start)
+    return match.group(0) if match else None
 
 
 @lru_cache(maxsize=512)
