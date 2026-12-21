@@ -477,7 +477,7 @@ async def test_ingest_span_tree(otel_exporter: object, monkeypatch: pytest.Monke
 class _DumpResult:
     """Duck-typed handler result: every surface calls model_dump(mode=...)."""
 
-    def model_dump(self, mode: str) -> dict[str, object]:
+    def model_dump(self, mode: str, **_kwargs: object) -> dict[str, object]:
         return {"kind": "parity"}
 
 
