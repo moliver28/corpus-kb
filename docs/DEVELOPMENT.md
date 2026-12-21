@@ -250,7 +250,7 @@ The research-suite throwaway database gets a per-process name by default. Two py
 
 ### Local test database
 
-The Postgres test legs use two roles. The app role connects with `CORPUS_KB_DATABASE_URL`. The admin role creates the throwaway databases and extensions; it defaults to `postgres`/`postgres` (the CI service image settings). On a local server with different roles, export the three variables before the run:
+The Postgres test legs use two roles. The app role connects with `CORPUS_KB_DATABASE_URL`. The admin role creates the throwaway databases and extensions; it defaults to `postgres`/`postgres` (the CI service image settings). On a local server with different roles, export these variables before the run:
 
 ```bash
 export POSTGRES_SUPERUSER="$(whoami)"
