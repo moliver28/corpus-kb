@@ -122,3 +122,38 @@ def _relation(source: str, target: str) -> Relation:
         confidence=0.7,
         extractor_id="member",
     )
+
+
+# ============================================================================
+# The config gate: extraction.ensemble.enabled decides the factory product
+# ============================================================================
+
+
+def _ensemble_config(enabled: bool, members: list[str]) -> dict[str, object]:
+    return {"extraction": {"backend": "ml", "ensemble": {"enabled": enabled, "members": members}}}
+
+
+def test_factory_off_returns_the_plain_ml_extractor() -> None:
+    """Gate OFF: the voting wrapper never builds, even with members named."""
+    from corpus_kb.extraction import create_extractor
+    from corpus_kb.extraction.ml_backend import MLExtractor
+
+    assert type(create_extractor(_ensemble_config(False, ["regex"]))) is MLExtractor
+
+
+def test_factory_on_puts_the_primary_first_and_members_after() -> None:
+    """Gate ON: the ml primary leads; the named member follows once."""
+    from corpus_kb.extraction import create_extractor
+
+    extractor = create_extractor(_ensemble_config(True, ["regex"]))
+    assert isinstance(extractor, EnsembleExtractor)
+    assert [member.extractor_id for member in extractor._members] == ["ml", "regex"]
+
+
+def test_factory_on_without_extra_members_stays_plain() -> None:
+    """Gate ON but nothing to vote with: no single-member ensemble is built."""
+    from corpus_kb.extraction import create_extractor
+    from corpus_kb.extraction.ml_backend import MLExtractor
+
+    assert type(create_extractor(_ensemble_config(True, ["ml"]))) is MLExtractor
+    assert type(create_extractor(_ensemble_config(True, []))) is MLExtractor
