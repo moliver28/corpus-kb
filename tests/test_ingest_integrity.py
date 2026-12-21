@@ -25,7 +25,7 @@ import pytest
 
 from corpus_kb._setup.store_width import substitute_dims
 from corpus_kb.errors import ConfigError
-from tests.research_db import RLS_PROBE_ROLE, ensure_rls_probe, super_dsn_for
+from tests.research_db import RLS_PROBE_ROLE, BASE_DSN, ensure_rls_probe, super_dsn_for
 
 pytestmark = [pytest.mark.ollama]
 
@@ -35,7 +35,12 @@ MIGRATION_022 = MIGRATIONS / "022_ingest_integrity.sql"
 ROLLBACK_022 = MIGRATIONS / "rollback_022_ingest_integrity.sql"
 SCHEMA_SQL = REPO / "src" / "corpus_kb" / "storage" / "schema.sql"
 
-BASE_DSN = "postgresql://corpus_user:corpus_pass@localhost:5432"
+# The base DSN and app role ride the env-derived research_db contract
+# (program rule 20): locally the superuser/app roles differ from the CI
+# service image defaults, so nothing here hardcodes corpus_user.
+import research_db  # noqa: E402  (sys.path-pinned test package)
+
+APP_ROLE = research_db._PG_USER
 DB_NAME = "corpus_kb_ir022_test"
 DSN = f"{BASE_DSN}/{DB_NAME}"
 # Admin/extension connections follow the env-derived research_db contract
@@ -643,7 +648,7 @@ def integrity_dsn():
         try:
             admin_statements = {
                 "drop": f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)',
-                "create": f'CREATE DATABASE "{DB_NAME}" OWNER corpus_user',
+                "create": f'CREATE DATABASE "{DB_NAME}" OWNER {APP_ROLE}',
             }
             await admin.execute(admin_statements["drop"])
             await admin.execute(admin_statements["create"])
@@ -1069,8 +1074,9 @@ def _document(source: str) -> Any:
 # Live-PG FORCE-RLS verification of the #87 v1-store migration (closes #75)
 # ---------------------------------------------------------------------------
 
-# Fully static DSN literal (no interpolation) for the FORCE-RLS scratch DB.
-IR075_DSN = "postgresql://corpus_user:corpus_pass@localhost:5432/corpus_kb_ir075_force_rls_test"
+# Env-derived DSN for the FORCE-RLS scratch DB (program rule 20): the base
+# host/role come from tests/research_db, only the database name is local.
+IR075_DSN = f"{BASE_DSN}/corpus_kb_ir075_force_rls_test"
 
 # Same extension-gated skips as the shadow harness (004/005 need AGE/pgml
 # server packages) — but 011/013 are the POINT here: FORCE RLS is exactly the
@@ -1100,7 +1106,9 @@ async def _create_force_rls_db() -> str:
     admin = await asyncpg.connect(SUPER_DSN)
     try:
         await admin.execute('DROP DATABASE IF EXISTS "corpus_kb_ir075_force_rls_test" WITH (FORCE)')
-        await admin.execute('CREATE DATABASE "corpus_kb_ir075_force_rls_test" OWNER corpus_user')
+        await admin.execute(
+            f'CREATE DATABASE "corpus_kb_ir075_force_rls_test" OWNER {APP_ROLE}'
+        )
         # Cluster-wide non-owner role for the RLS probe (idempotent).
         await admin.execute(
             """
