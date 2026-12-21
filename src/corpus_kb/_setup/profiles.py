@@ -7,6 +7,7 @@ module's patchable GPU probe through, so tests that patch
 
 from __future__ import annotations
 
+import contextlib
 import platform
 import sys
 from collections.abc import Callable
@@ -41,10 +42,8 @@ def _detect_gpu_vram_gb() -> tuple[float, bool]:
     finally:
         # Best-effort cleanup: a NVML handle that fails mid-read must not
         # stay open. A shutdown error never turns detection into a raise.
-        try:
+        with contextlib.suppress(Exception):
             pynvml.nvmlShutdown()
-        except Exception:
-            pass
 
 
 def detect_profile(gpu_detector: Callable[[], tuple[float, bool]]) -> dict[str, Any]:

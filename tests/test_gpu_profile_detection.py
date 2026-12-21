@@ -33,21 +33,25 @@ class _FakePynvml:
         self.fail_init = False
         self.fail_memory_info = False
 
-    def nvmlInit(self) -> None:
+    def nvmlInit(self) -> None:  # noqa: N802 - mirrors the NVML API
         self.calls.append("init")
         if self.fail_init:
             raise RuntimeError("driver mismatch")
 
-    def nvmlShutdown(self) -> None:
+    def nvmlShutdown(self) -> None:  # noqa: N802 - mirrors the NVML API
         self.calls.append("shutdown")
 
-    def nvmlDeviceGetCount(self) -> int:
+    def nvmlDeviceGetCount(self) -> int:  # noqa: N802 - mirrors the NVML API
         return len(self.totals)
 
-    def nvmlDeviceGetHandleByIndex(self, index: int) -> int:
+    def nvmlDeviceGetHandleByIndex(  # noqa: N802 - mirrors the NVML API
+        self, index: int
+    ) -> int:
         return index
 
-    def nvmlDeviceGetMemoryInfo(self, handle: int) -> _FakeMemInfo:
+    def nvmlDeviceGetMemoryInfo(  # noqa: N802 - mirrors the NVML API
+        self, handle: int
+    ) -> _FakeMemInfo:
         if self.fail_memory_info:
             raise RuntimeError("device gone")
         return _FakeMemInfo(self.totals[handle])
