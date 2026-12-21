@@ -490,6 +490,7 @@ async def _bootstrap_pre_043(db_name: str) -> str:
     from corpus_kb._setup.migrate_postgres import ensure_migrations_table
     from corpus_kb._setup.schema_apply import EXTENSION_GATED_MIGRATIONS, packaged_schema_path
     from tests.research_db import BASE_DSN, drop_research_db, super_dsn_for
+    import research_db
 
     # DDL identifiers cannot be bound. Guard the name first, then key the
     # statement, like tests/research_db.py does.
@@ -498,7 +499,7 @@ async def _bootstrap_pre_043(db_name: str) -> str:
     await drop_research_db()
     admin = await asyncpg.connect(super_dsn_for("postgres"))
     try:
-        statements = {"create": f'CREATE DATABASE "{db_name}" OWNER corpus_user'}
+        statements = {"create": f'CREATE DATABASE "{db_name}" OWNER {research_db._PG_USER}'}
         await admin.execute(statements["create"])
     finally:
         await admin.close()
@@ -590,6 +591,7 @@ async def test_superuser_run_hands_ownership_to_app_role() -> None:
     import asyncpg
 
     from tests.research_db import DB_NAME, drop_research_db, super_dsn_for
+    import research_db
 
     app_dsn = await _bootstrap_pre_043(DB_NAME)
     try:
@@ -601,7 +603,9 @@ async def test_superuser_run_hands_ownership_to_app_role() -> None:
                 "SELECT DISTINCT tableowner FROM pg_tables WHERE schemaname IN ('public', 'corpus')"
             )
             owners = {row["tableowner"] for row in rows}
-            assert owners == {"corpus_user"}
+            # The app role is the migration runner's connecting role
+            # (env-derived, program rule 20).
+            assert owners == {research_db._PG_USER}
         finally:
             await conn.close()
     finally:
