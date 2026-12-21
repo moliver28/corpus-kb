@@ -26,16 +26,25 @@ def _detect_gpu_vram_gb() -> tuple[float, bool]:
         import pynvml  # type: ignore[import-not-found]
 
         pynvml.nvmlInit()
+    except Exception:
+        return 0.0, False
+    try:
         device_count = pynvml.nvmlDeviceGetCount()
         total_bytes = 0
         for i in range(device_count):
             handle = pynvml.nvmlDeviceGetHandleByIndex(i)
             mem_info = pynvml.nvmlDeviceGetMemoryInfo(handle)
             total_bytes += int(mem_info.total)
-        pynvml.nvmlShutdown()
         return total_bytes / (1024**3), True
     except Exception:
         return 0.0, False
+    finally:
+        # Best-effort cleanup: a NVML handle that fails mid-read must not
+        # stay open. A shutdown error never turns detection into a raise.
+        try:
+            pynvml.nvmlShutdown()
+        except Exception:
+            pass
 
 
 def detect_profile(gpu_detector: Callable[[], tuple[float, bool]]) -> dict[str, Any]:
