@@ -219,6 +219,72 @@ def clear_seed_tenant(con: StreamConn, ref: str) -> None:
     )
 
 
+def self_fk_columns(con: StreamConn, bare: str, schema: str = "main") -> tuple[str, ...]:
+    """Columns of one target table whose FK references the table itself."""
+    rows = con.execute(
+        "SELECT constraint_column_names FROM duckdb_constraints()"
+        " WHERE database_name = current_database() AND schema_name = ?"
+        " AND table_name = ? AND constraint_type = 'FOREIGN KEY'"
+        " AND referenced_table = ?",
+        [schema, bare, bare],
+    ).fetchall()
+    columns: list[str] = []
+    for row in rows:
+        names = row[0]
+        if isinstance(names, (list, tuple)):
+            columns.extend(str(name) for name in names)
+    return tuple(columns)
+
+
+def _copy_self_ref_table(
+    con: StreamConn,
+    source_ref: str,
+    target_ref: str,
+    target_plain: str,
+    names: str,
+    parts: str,
+    self_fks: Sequence[str],
+) -> int:
+    """Parent-first multi-pass insert for a self-referencing table.
+
+    duckdb checks foreign keys row by row as rows land (and has no
+    deferred checks), so one INSERT fails when a child precedes its
+    parent in source order. Each pass inserts only rows whose parent is
+    already present; a pass that adds nothing with rows left is a cycle
+    or an orphan, refused loudly instead of copied lossily.
+    """
+    pks = target_pks(con, target_plain)
+    if not pks:
+        raise ConflictError(
+            "A self-referencing table has no primary key to order it by.",
+            remediation="Give the mirror table a primary key, then retry.",
+        )
+    pk = quoted_identifier(pks[0])
+    source = sql_qualified(source_ref)
+    parent_ready = " AND ".join(
+        f"(s.{quoted_identifier(column)} IS NULL"
+        f" OR s.{quoted_identifier(column)}::VARCHAR IN (SELECT {pk} FROM {target_ref}))"
+        for column in self_fks
+    )
+    insert = (
+        f"INSERT INTO {target_ref} ({names}) SELECT {parts} FROM {source} AS s"
+        f" WHERE s.{pk}::VARCHAR NOT IN (SELECT {pk} FROM {target_ref})"
+        f" AND {parent_ready}"
+    )
+    source_count = cast("int", con.execute(f"SELECT count(*) FROM {source}").fetchone()[0])
+    while True:
+        before = cast("int", con.execute(f"SELECT count(*) FROM {target_ref}").fetchone()[0])
+        con.execute(insert)
+        after = cast("int", con.execute(f"SELECT count(*) FROM {target_ref}").fetchone()[0])
+        if after == source_count:
+            return after
+        if after == before:
+            raise ConflictError(
+                "A self-referencing row points at a parent the source does not have.",
+                remediation="Repair the parent reference in the source, then retry.",
+            )
+
+
 def attach_copy(
     con: StreamConn, entries: Sequence[TablePlan], order: Sequence[str]
 ) -> list[dict[str, str | int]]:
@@ -234,10 +300,15 @@ def attach_copy(
         columns = _columns(con, entry.name)
         transforms = {t.column: t for t in entry.transforms}
         names = ", ".join(quoted_identifier(c) for c in columns)
+        self_fks = self_fk_columns(con, bare)
         parts = ", ".join(_select_parts(columns, transforms, True))
         target_ref = sql_qualified(f"main.{bare}")
-        statements = {
-            "copy": (
+        if self_fks:
+            rows_written = _copy_self_ref_table(
+                con, entry.name, target_ref, f"main.{bare}", names, parts, self_fks
+            )
+        else:
+            con.execute(
                 "INSERT INTO "
                 + target_ref
                 + " ("
@@ -246,12 +317,9 @@ def attach_copy(
                 + parts
                 + " FROM "
                 + sql_qualified(entry.name)
-            ),
-            "count": "SELECT count(*) FROM " + target_ref,
-        }
-        con.execute(statements["copy"])
-        count = con.execute(statements["count"]).fetchone()
-        rows_written = cast("int", count[0]) if count else 0
+            )
+            count = con.execute("SELECT count(*) FROM " + target_ref).fetchone()
+            rows_written = cast("int", count[0]) if count else 0
         report.append({"name": bare, "rows": rows_written})
     return report
 
