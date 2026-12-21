@@ -486,11 +486,11 @@ async def _bootstrap_pre_043(db_name: str) -> str:
     the superuser leg then only owns what IT creates (037+).
     """
     import asyncpg
+    import research_db
 
     from corpus_kb._setup.migrate_postgres import ensure_migrations_table
     from corpus_kb._setup.schema_apply import EXTENSION_GATED_MIGRATIONS, packaged_schema_path
     from tests.research_db import BASE_DSN, drop_research_db, super_dsn_for
-    import research_db
 
     # DDL identifiers cannot be bound. Guard the name first, then key the
     # statement, like tests/research_db.py does.
@@ -589,9 +589,9 @@ async def test_pre043_scratch_applies_037_to_044_once() -> None:
 async def test_superuser_run_hands_ownership_to_app_role() -> None:
     """With --superuser-dsn the app role ends up owning every table."""
     import asyncpg
+    import research_db
 
     from tests.research_db import DB_NAME, drop_research_db, super_dsn_for
-    import research_db
 
     app_dsn = await _bootstrap_pre_043(DB_NAME)
     try:

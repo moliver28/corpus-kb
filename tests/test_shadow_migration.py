@@ -20,11 +20,11 @@ import pytest
 if TYPE_CHECKING:
     import asyncpg
 
+import research_db
+
 from corpus_kb.domain.models import DEFAULT_TENANT_ID
 from corpus_kb.tools.ingest_common import ingest_text
 from tests.research_db import RLS_PROBE_ROLE, ensure_rls_probe, super_dsn_for
-
-import research_db
 
 REPO = Path(__file__).resolve().parent.parent
 MIGRATIONS = REPO / "src" / "corpus_kb" / "migrations"

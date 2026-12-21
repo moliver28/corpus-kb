@@ -21,9 +21,9 @@ import pytest
 if TYPE_CHECKING:
     import asyncpg
 
-from tests.research_db import RLS_PROBE_ROLE, ensure_rls_probe, super_dsn_for
-
 import research_db
+
+from tests.research_db import RLS_PROBE_ROLE, ensure_rls_probe, super_dsn_for
 
 REPO = Path(__file__).resolve().parent.parent
 MIGRATIONS = REPO / "src" / "corpus_kb" / "migrations"

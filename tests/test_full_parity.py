@@ -431,7 +431,9 @@ async def _run_battery(leg: Leg) -> dict[str, dict[str, Any]]:
     return await search_payloads(handler, tuple(case.query for case in BATTERY))
 
 
-def _assert_battery_leg(payloads: dict[str, dict[str, Any]], backend: str, cjk_fts_supported: bool = True) -> None:
+def _assert_battery_leg(
+    payloads: dict[str, dict[str, Any]], backend: str, cjk_fts_supported: bool = True
+) -> None:
     for case in BATTERY:
         payload = payloads[case.query]
         order = case.duckdb_order if backend == "duckdb" else case.pg_order

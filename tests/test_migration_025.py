@@ -24,8 +24,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-
 import research_db
+
 from corpus_kb._setup.store_width import substitute_dims
 from tests.research_db import super_dsn_for
 

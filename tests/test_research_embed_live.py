@@ -50,7 +50,9 @@ async def test_qwen3_slice_is_exactly_1024_and_cached(research_pool):
     if not _ollama_up():
         pytest.skip("Ollama not reachable")
     if not _model_pulled("qwen3-embedding:8b-q8_0"):
-        pytest.skip("qwen3-embedding:8b-q8_0 is not pulled on this host (ollama pull to run this leg)")
+        pytest.skip(
+            "qwen3-embedding:8b-q8_0 is not pulled on this host (ollama pull to run this leg)"
+        )
 
     calls = {"n": 0}
 

@@ -15,8 +15,8 @@ import re
 from pathlib import Path
 
 import pytest
-
 import research_db
+
 from tests.research_db import super_dsn_for
 
 REPO = Path(__file__).resolve().parent.parent

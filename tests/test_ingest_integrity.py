@@ -25,7 +25,7 @@ import pytest
 
 from corpus_kb._setup.store_width import substitute_dims
 from corpus_kb.errors import ConfigError
-from tests.research_db import RLS_PROBE_ROLE, BASE_DSN, ensure_rls_probe, super_dsn_for
+from tests.research_db import BASE_DSN, RLS_PROBE_ROLE, ensure_rls_probe, super_dsn_for
 
 pytestmark = [pytest.mark.ollama]
 
@@ -1106,9 +1106,7 @@ async def _create_force_rls_db() -> str:
     admin = await asyncpg.connect(SUPER_DSN)
     try:
         await admin.execute('DROP DATABASE IF EXISTS "corpus_kb_ir075_force_rls_test" WITH (FORCE)')
-        await admin.execute(
-            f'CREATE DATABASE "corpus_kb_ir075_force_rls_test" OWNER {APP_ROLE}'
-        )
+        await admin.execute(f'CREATE DATABASE "corpus_kb_ir075_force_rls_test" OWNER {APP_ROLE}')
         # Cluster-wide non-owner role for the RLS probe (idempotent).
         await admin.execute(
             """

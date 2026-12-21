@@ -20,11 +20,9 @@ from typing import TYPE_CHECKING
 from uuid import uuid4
 
 import pytest
+import research_db
 
 from tests.research_db import RLS_PROBE_ROLE, ensure_rls_probe, super_dsn_for
-
-import research_db
-from tests.research_db import super_dsn_for
 
 if TYPE_CHECKING:
     import asyncpg

@@ -27,8 +27,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-
 import research_db
+
 from tests.research_db import super_dsn_for
 
 if TYPE_CHECKING:
@@ -99,7 +99,7 @@ _DATED_CORPUS: tuple[_DocSpec, ...] = (
 OTHER_DOC = "33333333-3333-3333-3333-333333333310"
 
 _EXTENSION_GATED = {"004_enable_age.sql", "005_enable_pgml.sql"}
-_SKIP_AT_BOOTSTRAP = _EXTENSION_GATED  # noqa: F841  (053 reads 027's column, so the bootstrap can no longer exclude it; the tests drive the file itself idempotently)
+_SKIP_AT_BOOTSTRAP = _EXTENSION_GATED
 
 
 async def _bootstrap() -> None:

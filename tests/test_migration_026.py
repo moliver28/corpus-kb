@@ -21,8 +21,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-
 import research_db
+
 from tests.research_db import RLS_PROBE_ROLE, ensure_rls_probe, super_dsn_for
 
 if TYPE_CHECKING:

@@ -13,6 +13,7 @@ extensions installed as superuser, migrations applied as corpus_user.
 from __future__ import annotations
 
 import pytest
+import research_db
 
 from corpus_kb._setup.schema_apply import EXTENSION_GATED_MIGRATIONS, apply_schema
 from tests.research_db import (
@@ -22,7 +23,6 @@ from tests.research_db import (
     drop_research_db,
     super_dsn_for,
 )
-import research_db
 
 SCRATCH_DB = "corpus_kb_schema_apply_test"
 SCRATCH_DSN = f"{BASE_DSN}/{SCRATCH_DB}"
