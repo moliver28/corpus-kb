@@ -83,6 +83,7 @@ def copy_self_ref_table(
         f" WHERE s.{pk}::VARCHAR NOT IN (SELECT {pk} FROM {target_ref})"
         f" AND {parent_ready}"
     )
+
     def count(ref: str) -> int:
         row = con.execute(f"SELECT count(*) FROM {ref}").fetchone()
         return cast("int", row[0]) if row else 0

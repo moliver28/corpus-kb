@@ -24,17 +24,17 @@ from urllib.parse import urlparse
 
 from corpus_kb.contracts.model import DEFAULT_TENANT_ID as SEED_TENANT_ID
 from corpus_kb.errors import ConflictError, ValidationError
-from corpus_kb.handlers.migrate_self_ref import (
-    copy_self_ref_table,
-    self_fk_columns,
-    target_pks,
-)
 from corpus_kb.handlers.migrate_data import (
     ColumnTransform,
     StreamConn,
     TablePlan,
     _columns,
     _select_parts,
+)
+from corpus_kb.handlers.migrate_self_ref import (
+    copy_self_ref_table,
+    self_fk_columns,
+    target_pks,
 )
 from corpus_kb.storage.sql_ident import (
     quoted_identifier,
