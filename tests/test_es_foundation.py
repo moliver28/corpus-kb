@@ -443,6 +443,13 @@ async def test_migration_016_rollback_and_reapply(research_pool, research_dsn):
         await conn.execute(
             (migrations / "052_coding_grade_columns.sql").read_text(encoding="utf-8")
         )
+        # 055 adds the parallel 2560-dim dense plane to the 016-owned unit and
+        # exchange tables (ADD COLUMN IF NOT EXISTS: idempotent replay). The
+        # ask dense arm selects u.embedding_2560, so a stale replay fails every
+        # later Postgres ask in the session.
+        await conn.execute(
+            (migrations / "055_research_embeddings_2560.sql").read_text(encoding="utf-8")
+        )
     finally:
         await conn.close()
 
@@ -472,6 +479,15 @@ async def test_migration_016_rollback_and_reapply(research_pool, research_dsn):
         )
         assert len(span_columns) == 2, (
             "re-apply did not restore the research unit char spans (migration 035)"
+        )
+        dense_2560 = await conn.fetch(
+            "SELECT table_name FROM information_schema.columns "
+            "WHERE table_name IN ('research_units','research_exchanges') "
+            "AND column_name='embedding_2560'"
+        )
+        assert {r[0] for r in dense_2560} == {"research_units", "research_exchanges"}, (
+            "re-apply did not restore the parallel 2560-dim dense plane (migration 055); "
+            "the Postgres ask dense arm selects u.embedding_2560 and would fail"
         )
     finally:
         await conn.close()
