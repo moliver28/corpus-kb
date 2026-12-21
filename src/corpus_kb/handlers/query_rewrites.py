@@ -20,7 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from typing import Any, cast
+from typing import Any
 
 import httpx
 from ollama import Client, ResponseError
@@ -142,5 +142,12 @@ class QueryRewriter:
             format=_REWRITE_SCHEMA,
             options={"temperature": 0, "seed": rewrite_seed(cache_key)},
         )
-        message = response.get("message", {}) if isinstance(response, dict) else {}
-        return str(cast(dict[str, Any], message).get("content", "{}"))
+        # Client.chat returns a ChatResponse model (ollama-python >= 0.4);
+        # a dict-shape reply stays supported for typed fakes. Both shapes
+        # subscript, so read the message the same way.
+        if isinstance(response, dict):
+            message: Any = response.get("message", {})
+        else:
+            message = getattr(response, "message", None)
+        content = message.get("content", "{}") if message is not None else "{}"
+        return str(content)
