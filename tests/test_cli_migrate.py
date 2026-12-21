@@ -690,3 +690,61 @@ async def test_session_settings_take_effect() -> None:
             await run_migrations(dsn, session_settings={"work_mem": "nope drop"})
     finally:
         await _drop()
+
+
+@pytest.mark.requires_postgres
+async def test_migrate_refuses_an_empty_database_then_quickstart_bootstraps_it() -> None:
+    """An empty database gets one actionable refusal, then the normal path.
+
+    RCA: ``migrate`` applies only the numbered migrations, and they build
+    on storage/schema.sql. On a fresh database migration 007 died with
+    ``relation "chunks" does not exist`` after 001..006 had been recorded,
+    which left a half-migrated database behind. The guard refuses before
+    anything is written; the documented bootstrap (quickstart/setup, the
+    same ``apply_schema`` handler) then makes the normal run a clean no-op.
+    """
+    import os
+
+    import research_db
+
+    from corpus_kb._setup.schema_apply import apply_schema
+    from tests.research_db import super_dsn_for
+
+    db_name = f"corpus_kb_empty_{os.getpid() % 100000}_test"
+    dsn = f"{research_db.BASE_DSN}/{db_name}"
+
+    async def _drop() -> None:
+        admin = await asyncpg.connect(super_dsn_for("postgres"))
+        try:
+            await admin.execute(f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)')
+        finally:
+            await admin.close()
+
+    await _drop()
+    admin = await asyncpg.connect(super_dsn_for("postgres"))
+    try:
+        await admin.execute(f'CREATE DATABASE "{db_name}" OWNER {research_db._PG_USER}')
+    finally:
+        await admin.close()
+    su = await asyncpg.connect(super_dsn_for(db_name))
+    try:
+        await su.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        await su.execute('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"')
+    finally:
+        await su.close()
+    try:
+        with pytest.raises(ConfigError, match="corpus-kb quickstart"):
+            await run_migrations(dsn)
+        conn = await asyncpg.connect(dsn)
+        try:
+            # The refusal lands before any migration, so the ledger is absent.
+            assert await conn.fetchval("SELECT to_regclass('corpus.schema_migrations')") is None
+        finally:
+            await conn.close()
+        await apply_schema(dsn)
+        report = await run_migrations(dsn)
+        assert report.backend == "postgres"
+        assert report.pending == []
+        assert report.applied_now == []
+    finally:
+        await _drop()
