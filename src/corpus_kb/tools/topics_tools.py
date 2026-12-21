@@ -39,7 +39,9 @@ MAX_LIST_LIMIT = 500
 
 # BERTopic cannot fit on a single document; below this the build is an
 # honest empty result, never a crash.
-MIN_BUILD_DOCUMENTS = 2
+# At least three vectors: umap's spectral init needs n_components + 1 < n,
+# and the clamp floors n_components at 1.
+MIN_BUILD_DOCUMENTS = 3
 
 
 def _disabled() -> dict[str, object]:

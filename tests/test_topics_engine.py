@@ -219,6 +219,20 @@ def test_umap_gets_the_pinned_random_state(fake_bertopic: None) -> None:
     assert _FakeUMAP.last_kwargs["metric"] == "cosine"
 
 
+def test_umap_shape_clamps_on_a_tiny_fit_sample(fake_bertopic: None) -> None:
+    """Six docs: umap needs n_components + 1 < 6, so the pinned 5 clamps.
+
+    Before the clamp, the spectral layout fell through to a dense scipy
+    call on a sparse Laplacian and raised TypeError (the 6-chunk build).
+    """
+    engine.build_topics(_chunks(6), TopicsSettings(enabled=True))
+    assert _FakeUMAP.last_kwargs["n_components"] == 4
+    assert _FakeUMAP.last_kwargs["n_neighbors"] == 5
+    engine.build_topics(_chunks(30), TopicsSettings(enabled=True))
+    assert _FakeUMAP.last_kwargs["n_components"] == 5
+    assert _FakeUMAP.last_kwargs["n_neighbors"] == 15
+
+
 def test_make_umap_06_shape_passes_the_layout_kwarg() -> None:
     """umap 0.6 keeps the 0.5.x pipeline on the topics fit and on inspect.
 

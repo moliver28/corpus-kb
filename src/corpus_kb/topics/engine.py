@@ -328,20 +328,33 @@ def _make_bertopic(
     min_topic_size: int,
     guided: list[str],
     zeroshot: list[str],
+    n_components: int = 5,
+    n_neighbors: int | None = None,
 ) -> BERTopicModel:
     """Construct the model; absent params pass the library defaults (None).
 
-    Byte-identical behavior to the pre-AMR build path.
+    Byte-identical behavior to the pre-AMR build path. ``n_components``
+    and ``n_neighbors`` are the fit-sample clamps (tiny corpora only).
     """
     return bertopic_module.BERTopic(
         min_topic_size=min_topic_size,
-        umap_model=_make_umap(umap_module),
+        umap_model=_make_umap(umap_module, n_neighbors=n_neighbors, n_components=n_components),
         calculate_probabilities=False,
         verbose=False,
         seed_topic_list=[guided] if guided else None,
         zeroshot_topic_list=zeroshot if zeroshot else None,
         zeroshot_min_similarity=settings.zeroshot_min_similarity if zeroshot else None,
     )
+
+
+def _fit_umap_shape(fit_n: int) -> tuple[int, int]:
+    """(n_components, n_neighbors) for a fit sample of ``fit_n`` docs.
+
+    umap's spectral layout needs ``n_components + 1 < fit_n`` and its
+    neighbor graph needs ``n_neighbors < fit_n``. Large corpora keep the
+    pinned (5, 15); tiny ones clamp instead of crashing inside scipy.
+    """
+    return max(1, min(5, fit_n - 2)), max(2, min(15, fit_n - 1))
 
 
 def build_topics_with_model(
@@ -384,7 +397,17 @@ def build_topics_with_model(
         "zeroshot": bool(zeroshot),
     }
     _guided_zeroshot_params(settings, guided, zeroshot, params)
-    model = _make_bertopic(bertopic_module, umap_module, settings, min_topic_size, guided, zeroshot)
+    n_components, n_neighbors = _fit_umap_shape(len(sample_index))
+    model = _make_bertopic(
+        bertopic_module,
+        umap_module,
+        settings,
+        min_topic_size,
+        guided,
+        zeroshot,
+        n_components=n_components,
+        n_neighbors=n_neighbors,
+    )
     sample = [chunks[i] for i in sample_index]
     fit_docs = [chunk.text for chunk in sample]
     fit_vectors = np.array([chunk.vector for chunk in sample], dtype=np.float32)
@@ -451,12 +474,16 @@ def _umap_has_compatibility_layout(umap_module: UmapModule) -> bool:
     return "compatibility_layout" in inspect.signature(umap_module.UMAP).parameters
 
 
-def _make_umap(umap_module: UmapModule, n_neighbors: int | None = None) -> UmapInstance:
+def _make_umap(
+    umap_module: UmapModule, n_neighbors: int | None = None, n_components: int = 5
+) -> UmapInstance:
     """The deterministic UMAP instance (random state pinned at 42).
 
     ``n_neighbors`` stays at the library default for the topics fit (large
     corpora); the cluster-inspect path passes a clamped value so tiny
-    samples never trip umap's truncation warning.
+    samples never trip umap's truncation warning. ``n_components`` is the
+    pinned 5 for the topics fit; tiny corpora pass a clamped value because
+    umap's spectral init needs ``n_components + 1 < n_samples``.
     """
     has_layout_kwarg = _umap_has_compatibility_layout(umap_module)
     if n_neighbors is None:
@@ -466,7 +493,7 @@ def _make_umap(umap_module: UmapModule, n_neighbors: int | None = None) -> UmapI
             # silences the 0.6 FutureWarning (the warnings ceiling is 0).
             return umap_module.UMAP(
                 random_state=UMAP_RANDOM_STATE,
-                n_components=5,
+                n_components=n_components,
                 min_dist=0.0,
                 metric="cosine",
                 # random_state pins umap to serial anyway; saying so here
@@ -478,7 +505,7 @@ def _make_umap(umap_module: UmapModule, n_neighbors: int | None = None) -> UmapI
         # the kwarg selects the same 0.5.x pipeline.
         return umap_module.UMAP(
             random_state=UMAP_RANDOM_STATE,
-            n_components=5,
+            n_components=n_components,
             min_dist=0.0,
             metric="cosine",
             n_jobs=1,
@@ -489,7 +516,7 @@ def _make_umap(umap_module: UmapModule, n_neighbors: int | None = None) -> UmapI
         return umap_module.UMAP(
             random_state=UMAP_RANDOM_STATE,
             n_neighbors=n_neighbors,
-            n_components=5,
+            n_components=n_components,
             min_dist=0.0,
             metric="cosine",
             compatibility_layout=True,
@@ -498,7 +525,7 @@ def _make_umap(umap_module: UmapModule, n_neighbors: int | None = None) -> UmapI
     return umap_module.UMAP(
         random_state=UMAP_RANDOM_STATE,
         n_neighbors=n_neighbors,
-        n_components=5,
+        n_components=n_components,
         min_dist=0.0,
         metric="cosine",
         n_jobs=1,

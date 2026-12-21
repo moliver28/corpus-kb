@@ -337,7 +337,7 @@ async def test_trends_below_the_dated_floor_is_insufficient(
     _patch_engine(monkeypatch, _chunks(1, 5), [TopicBuild(0, "0_a", 1)], _FakeFittedModel())
     result = await topics_tools.topics_trends(_TrendsPool(), config=ENABLED, tenant_id=TENANT)
     assert result["status"] == "insufficient_data"
-    assert "1 dated chunks is below the minimum topic size (2)" in str(result["reason"])
+    assert "1 dated chunks is below the minimum topic size (3)" in str(result["reason"])
     assert "5 undated chunks excluded" in str(result["reason"])
 
 
