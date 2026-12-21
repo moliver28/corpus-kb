@@ -32,7 +32,11 @@ pytestmark = pytest.mark.asyncio
 
 TENANT = "00000000-0000-0000-0000-000000000001"
 STUB_DIMS = 2560
-CHUNK_COUNT = 12
+# 40 points, not 12: UMAP's default n_neighbors (15) must stay below the
+# corpus size. A smaller corpus truncates n_neighbors to n-1 and the tiny
+# neighborhood graph sometimes collapses both clusters into HDBSCAN noise,
+# so the fit flipped to an empty topic list between runs.
+CHUNK_COUNT = 40
 
 CLUSTER_A = "quantum computing research advances qubit coherence today"
 CLUSTER_B = "garden compost soil watering tomatoes harvest autumn"
