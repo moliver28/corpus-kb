@@ -80,8 +80,6 @@ reader-and-key pairing green; the refusals hold the refused rows green.
 | `cache.inductive_enabled` | honored | honored | honored | honored | `research/exact_cache.py` |
 | `coding.coder` | honored | honored | honored | honored | `coding/coder_dispatch.py` |
 | `coding.model` `llm.base_url` `llm.model` | honored | honored | honored | honored | `coding/coder_client.py` |
-| `coding.repair_retries` | honored | honored | honored | honored | `coding/structured_output.py` |
-| `coding.require_structured_enforcement` | honored | honored | honored | honored | `config.py` |
 | `database.backend` `database.connection_string` `routing.enabled` `retrieval.self_query.enabled` `retrieval.self_query.model` `retrieval.self_query.base_url` `retrieval.self_query.timeout_seconds` `server.host` | honored | honored | honored | honored | `server_wiring.py` |
 | `embedding.base_url` `embedding.batch_size` `embedding.max_batch_texts` `embedding.query_instruction` | honored | honored | honored | honored | `rag/embedder.py` |
 | `embedding.dimensions` `embedding.late_chunking` `embedding.model` | honored | honored | honored | honored | `rag/embedder_selection.py` |

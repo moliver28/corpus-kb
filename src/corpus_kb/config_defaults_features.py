@@ -41,10 +41,6 @@ _FEATURE_CONFIG: dict[str, object] = {
         # TAO T0 (TD-16): directory for the codebook CSV tables. Empty
         # means coding_export writes no files.
         "export_dir": "",
-        # U43 validate/repair: retries before a response is marked
-        # invalid_output; strict enforcement opt-in (default off).
-        "repair_retries": 1,
-        "require_structured_enforcement": False,
     },
     # research: MUST stay in lockstep with the packaged config.yaml block —
     # write_config's passthrough writes THIS dict into user configs, so a

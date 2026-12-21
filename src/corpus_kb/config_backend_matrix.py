@@ -48,8 +48,6 @@ _RAW: list[str] = [
     "Cloud rungs; consent gate (TD-05)|coding.cloud.|",
     "coding.quality.min_quality_cosine coding.quality.lid_weights_path|honored|"
     "coding/translation_quality.py|Quality floor; LID weights (TD-12)|coding.quality.|",
-    "coding.repair_retries|honored|coding/structured_output.py|Repair loop||",
-    "coding.require_structured_enforcement|honored|config_defaults_features.py||require_structured_enforcement|",
     "database.backend database.connection_string retrieval.self_query.enabled "
     "retrieval.self_query.model retrieval.self_query.timeout_seconds "
     "retrieval.self_query.base_url server.host|honored|server_wiring.py|Engine, DSN|self_query|",
