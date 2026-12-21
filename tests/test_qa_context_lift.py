@@ -192,8 +192,9 @@ async def test_transcript_ingest_fills_the_qa_context_column_postgres(
         assert qa_rows, "the transcript strategy must stamp qa_context metadata"
         for row in qa_rows:
             assert row["qa_context"] is not None, "the store must lift metadata into the column"
-            stored = json.loads(row["qa_context"]) if isinstance(row["qa_context"], str) else row["qa_context"]
-            meta = json.loads(row["meta_qa"]) if isinstance(row["meta_qa"], str) else row["meta_qa"]
+            raw_stored, raw_meta = row["qa_context"], row["meta_qa"]
+            stored = json.loads(raw_stored) if isinstance(raw_stored, str) else raw_stored
+            meta = json.loads(raw_meta) if isinstance(raw_meta, str) else raw_meta
             assert stored["question"] == meta["question"]
             assert stored["exchange_id"] == meta["exchange_id"]
     finally:

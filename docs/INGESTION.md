@@ -456,7 +456,8 @@ returning arbitrary cosine orderings.
 Reranking happens after RRF fusion. Two selection mechanisms coexist:
 
 - `reranking.*` is the score-based pipeline block (canonical):
-  - `enabled: true` (the default) builds an `OllamaReranker`.
+  - `enabled: false` (the default) keeps search single-pass; `enabled:
+    true` builds an `OllamaReranker`.
   - `backend: fake` builds the deterministic `FakeReranker` for CI.
   - `model`, `base_url`, `over_retrieve_n`, `score_floor`, and
     `calibration` tune scoring and filtering.
@@ -614,7 +615,7 @@ Five backends exist; the standalone GLiNER backend is opt-in:
 5. **GLiNER** (`extraction.backend: gliner`, opt-in): schema-conditioned
    mention-level NER (`fastino/gliner2-large-v1`) for six types (person,
    organization, location, date, money, product). No relations. Requires
-   the `ner` extra and `extraction.gliner.enabled: true`; gate promotion on
+   the `ml` extra and `extraction.gliner.enabled: true`; gate promotion on
    the span-eval harness (see Stage 4 above).
 
 ## Ingestion Strategies
@@ -1050,10 +1051,10 @@ the same seam.
 | `extraction.backend` | `ml` | Extractor: `ml`, `pgml`, `langextract`, `gliner`, or `regex` (`graph.extractor` is the accepted legacy alias) |
 | `graph.extract_entities` | `true` | Enable entity extraction |
 | `graph.ontology_path` | `config/ontology.yaml` | Path to ontology YAML |
-| `graph.backend` | `age` | Graph store backend (`age` or `postgres`) |
+| `graph.backend` | `duckdb` (follows `database.backend` when unchosen) | Graph store backend (`duckdb`, `postgres`, or `age`) |
 | `graph.model_version` | `langextract-default` | Model version recorded in relation provenance |
 | `graph.prompt_version` | `v1` | Prompt version recorded in relation provenance |
-| `extraction.gliner.enabled` | `false` | Opt-in GLiNER mention-level NER backend (requires the `ner` extra) |
+| `extraction.gliner.enabled` | `false` | Opt-in GLiNER mention-level NER backend (requires the `ml` extra) |
 | `extraction.gliner.model` | `fastino/gliner2-large-v1` | GLiNER model id |
 | `extraction.gliner.revision` | `d7aa8a2850d175a9227ff80358ea380723d03ad2` | Model revision pin for reproducible GLiNER loads (HF commit sha; issue #86 item 4) |
 | `extraction.gliner.types` | 6 mention types | Mention types GLiNER extracts (person, organization, location, date, money, product) |

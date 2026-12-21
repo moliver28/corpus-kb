@@ -52,7 +52,7 @@ _RAW: list[str] = [
     "coding.require_structured_enforcement|honored|config_defaults_features.py||require_structured_enforcement|",
     "database.backend database.connection_string retrieval.self_query.enabled "
     "retrieval.self_query.model retrieval.self_query.timeout_seconds "
-    "retrieval.self_query.base_url server.host|honored|server_wiring.py|Engine, DSN, router|self_query|",
+    "retrieval.self_query.base_url server.host|honored|server_wiring.py|Engine, DSN|self_query|",
     "routing.enabled|honored|handlers/router_handler.py|Adaptive routing gate|routing.enabled|",
     "embedding.base_url embedding.batch_size embedding.max_batch_texts embedding.query_instruction|"
     "honored|rag/embedder.py||base_url|",

@@ -112,7 +112,9 @@ async def gw(tmp_path: Path):
             Path(f"{path}{suffix}").unlink(missing_ok=True)
 
 
-async def _run(gateway: DuckDbGateway, dedup: bool, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+async def _run(
+    gateway: DuckDbGateway, dedup: bool, monkeypatch: pytest.MonkeyPatch
+) -> dict[str, Any]:
     _stub_stages(monkeypatch)
     return await ingest_common.run_pipeline(
         DUPLICATED_TEXT,
@@ -145,7 +147,7 @@ async def test_gate_off_stores_every_duplicate_chunk(
     assert result["chunk_count"] >= 2, "the document must carry two duplicate chunks"
     assert "dedup_dropped" not in result, "the gate-off envelope must not name dropped chunks"
     stored = await _stored_texts(gw)
-    assert stored == [t for t in stored], "sanity"
+    assert stored == list(stored), "sanity"
     assert len(stored) == result["chunk_count"]
 
 

@@ -121,9 +121,7 @@ async def gw(tmp_path: Path):
         await gateway.close()
 
 
-def _handler(
-    gateway: DuckDbGateway, rerank_enabled: bool, score_floor: float = 0.0
-) -> Any:
+def _handler(gateway: DuckDbGateway, rerank_enabled: bool, score_floor: float = 0.0) -> Any:
     from corpus_kb.handlers.query_handler import QueryHandler
 
     return QueryHandler(

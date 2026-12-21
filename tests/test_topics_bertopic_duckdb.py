@@ -15,8 +15,6 @@ locally this file runs the live BERTopic fit over a migrated tmp
 
 from __future__ import annotations
 
-import hashlib
-import uuid
 from pathlib import Path
 from typing import Any
 
@@ -125,9 +123,7 @@ async def test_flag_on_fits_real_bertopic_and_writes_the_rows(
     assert result["status"] == "success", result
     topics = result["topics"]
     assert isinstance(topics, list) and topics, result
-    rows = await gw.fetch(
-        "SELECT count(*) AS n FROM topics WHERE tenant_id = $1", TENANT
-    )
+    rows = await gw.fetch("SELECT count(*) AS n FROM topics WHERE tenant_id = $1", TENANT)
     assert int(rows[0]["n"]) >= 1, "the build must write its topics"
 
     listing = await topics_tools.topics_list(gw, config=_config(False), tenant_id=TENANT)

@@ -141,13 +141,12 @@ def test_claim_sql_stamps_started_at_at_or_after_the_watermark() -> None:
     from corpus_kb.queue.sql import CLAIM_SQL, CLAIM_SQL_DUCKDB
 
     for sql in (CLAIM_SQL, CLAIM_SQL_DUCKDB):
-        assert (
-            "started_at = GREATEST(COALESCE(q.started_at, now()), $3::timestamptz)" in sql
-        ), sql
+        assert "started_at = GREATEST(COALESCE(q.started_at, now()), $3::timestamptz)" in sql, sql
         assert "started_at < $3::timestamptz" in sql, sql
     # The DuckDB twin is derived from the Postgres statement: every line
     # except the FOR UPDATE clause must be shared.
-    assert "FOR UPDATE SKIP LOCKED" in CLAIM_SQL and "FOR UPDATE SKIP LOCKED" not in CLAIM_SQL_DUCKDB
+    assert "FOR UPDATE SKIP LOCKED" in CLAIM_SQL
+    assert "FOR UPDATE SKIP LOCKED" not in CLAIM_SQL_DUCKDB
 
 
 def test_migration_037_pins_the_queue_table_and_indexes() -> None:

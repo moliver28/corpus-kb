@@ -96,9 +96,7 @@ async def _v1024_rows(pg_pool: Any, source: str) -> list[tuple[str, int | None]]
             str(DEFAULT_TENANT_ID),
             source,
         )
-    return [
-        (r["chunk_id"], int(r["width"]) if r["width"] is not None else None) for r in rows
-    ]
+    return [(r["chunk_id"], int(r["width"]) if r["width"] is not None else None) for r in rows]
 
 
 @pytest.mark.asyncio
@@ -165,5 +163,5 @@ def test_arm_refused_while_mrl_trained_is_false(tmp_path: Any) -> None:
     cfg_path.write_text(
         "embedding:\n  mrl_trained: false\nretrieval:\n  matryoshka_enabled: true\n"
     )
-    with pytest.raises(Exception, match="[Mm]atryoshka"):
+    with pytest.raises(Exception, match=r"[Mm]atryoshka"):
         load_config(cfg_path)

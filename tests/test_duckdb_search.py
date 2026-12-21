@@ -572,7 +572,7 @@ async def test_multi_query_fanout_runs_on_the_duckdb_store(
     rewrites = {"rewrites": ["quick"]}
 
     class _RewriteHandler(BaseHTTPRequestHandler):
-        def do_POST(self) -> None:  # noqa: N802 (http.server API)
+        def do_POST(self) -> None:
             self.rfile.read(int(self.headers.get("content-length", 0)))
             body = _json.dumps(
                 {"message": {"role": "assistant", "content": _json.dumps(rewrites)}}
