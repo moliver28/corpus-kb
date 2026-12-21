@@ -82,7 +82,7 @@ async def _bootstrap_pre_051(tmp_path: Path) -> None:
     await _drop_db()
     admin = await asyncpg.connect(research_db.super_dsn_for("postgres"))
     try:
-        await admin.execute("CREATE DATABASE corpus_kb_mig051_test OWNER corpus_user")
+        await admin.execute(f"CREATE DATABASE {DB_NAME} OWNER {research_db._PG_USER}")
     finally:
         await admin.close()
 
