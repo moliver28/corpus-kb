@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 from ..contracts.handoff import AGENT_RESOLVED_BY_PREFIX, build_handoff
 from ..errors import ValidationError
 from ..utils.config_sections import mapping_section
+from ..utils.json_safe import json_safe
 from .ingest_common import DEFAULT_TENANT_ID
 
 __all__ = ["conflicts_list", "conflicts_resolve", "conflicts_scan"]
@@ -112,7 +113,7 @@ async def conflicts_list(
         raise ValidationError("limit must be a positive integer.")
     store = ConflictStore(pg_pool, tenant_id)
     rows = await store.list_conflicts(verdict=verdict, limit=limit)
-    return {"status": "success", "conflicts": rows, "count": len(rows)}
+    return {"status": "success", "conflicts": [json_safe(row) for row in rows], "count": len(rows)}
 
 
 async def conflicts_resolve(

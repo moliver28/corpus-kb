@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     import asyncpg
 
 from ..errors import ValidationError
+from ..utils.json_safe import json_safe
 from .ingest_common import DEFAULT_TENANT_ID
 
 __all__ = [
@@ -128,7 +129,8 @@ async def statements_list(
     rows = await store.list_statements(
         pg_pool, template_id=template_id, document_id=document_id, limit=limit
     )
-    return {"status": "success", "statements": rows, "count": len(rows)}
+    # Every surface serializes this envelope: datetimes become strings here.
+    return {"status": "success", "statements": [json_safe(row) for row in rows], "count": len(rows)}
 
 
 async def statements_timeline(
@@ -149,7 +151,7 @@ async def statements_timeline(
     _check_limit(limit)
     store = StatementStore(pg_pool, tenant_id)
     rows = await store.statements_timeline(pg_pool, text_query=text_query, limit=limit)
-    return {"status": "success", "statements": rows, "count": len(rows)}
+    return {"status": "success", "statements": [json_safe(row) for row in rows], "count": len(rows)}
 
 
 async def statements_saturation(
