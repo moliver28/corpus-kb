@@ -54,6 +54,15 @@ async def test_gather_bounded_empty_input() -> None:
     assert await gather_bounded([], _noop, concurrency=4) == []
 
 
+async def test_gather_bounded_keeps_none_results() -> None:
+    """A None result is a result: one entry per input, in input order."""
+
+    async def _maybe(item: int) -> int | None:
+        return None if item % 2 else item
+
+    assert await gather_bounded([0, 1, 2, 3], _maybe, concurrency=2) == [0, None, 2, None]
+
+
 class _FakeRunConn:
     """research_runs row backed by a dict, statements asserted by shape."""
 

@@ -69,11 +69,13 @@ async def gather_bounded(
         return index, value
 
     tasks = [asyncio.ensure_future(_worker(i, item)) for i, item in enumerate(items)]
-    results: list[R | None] = [None] * len(items)
+    # Every worker returns (index, value), so fill by index: one result per
+    # input, input order kept, and a None value stays a result (never dropped).
+    results: list[R] = [cast("R", None)] * len(items)
     for task in asyncio.as_completed(tasks):
         index, value = await task
         results[index] = value
-    return [value for value in results if value is not None]
+    return results
 
 
 # ---------------------------------------------------------------------------
