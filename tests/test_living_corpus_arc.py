@@ -30,7 +30,12 @@ from corpus_kb.tools.ingest_common import ingest_text
 
 pytestmark = pytest.mark.asyncio
 
-_TEST_DSN = "postgresql://corpus_user:corpus_pass@localhost:5432/corpus_kb_test"
+# Env-first (program rule 20): mirrors conftest's pg_pool resolution — the
+# graph backend's config string must land on the SAME database the pool uses.
+_TEST_DSN = os.environ.get(
+    "CORPUS_KB_DATABASE_URL",
+    "postgresql://corpus_user:corpus_pass@localhost:5432/corpus_kb_test",
+)
 
 DOC_EARLY = "Interview, session one. I really like ice cream after dinner."
 DOC_LATE = "Interview, session two. I dislike ice cream now."
