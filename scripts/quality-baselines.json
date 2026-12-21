@@ -31,6 +31,7 @@
     "src/corpus_kb/_setup/doctor_env.py": 282,
     "src/corpus_kb/_setup/doctor_research.py": 771,
     "src/corpus_kb/_setup/install.py": 565,
+    "src/corpus_kb/_setup/migrate_postgres.py": 268,
     "src/corpus_kb/_setup/setup_steps.py": 310,
     "src/corpus_kb/analysis/meta_build.py": 260,
     "src/corpus_kb/analysis/settings.py": 412,
