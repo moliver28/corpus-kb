@@ -151,9 +151,7 @@ async def test_a_missing_file_climbs_the_attempt_ladder_to_failed(
     queue_id = str(enqueued["queue_id"])
 
     first = await _worker(gw).drain_once()
-    assert [o.status for o in first.outcomes] == ["pending"], [
-        o.detail for o in first.outcomes
-    ]
+    assert [o.status for o in first.outcomes] == ["pending"], [o.detail for o in first.outcomes]
     state = await _row_state(gw, queue_id)
     assert state["attempts"] == 1
     assert state["status"] == "pending", "one failure must keep the row retryable"
@@ -161,9 +159,7 @@ async def test_a_missing_file_climbs_the_attempt_ladder_to_failed(
     second = await _worker(gw).drain_once()
     # One attempt per pass: the same pass may not re-claim a row its own
     # loop just released (the FakeQueuePool watermark contract).
-    assert [o.status for o in second.outcomes] == ["pending"], [
-        o.detail for o in second.outcomes
-    ]
+    assert [o.status for o in second.outcomes] == ["pending"], [o.detail for o in second.outcomes]
     state = await _row_state(gw, queue_id)
     assert state["attempts"] == 2
     assert state["status"] == "pending"
@@ -175,9 +171,7 @@ async def test_a_missing_file_climbs_the_attempt_ladder_to_failed(
     assert state["status"] == "failed"
 
 
-async def test_max_attempts_cap_lands_the_row_on_failed(
-    gw: DuckDbGateway, tmp_path: Path
-) -> None:
+async def test_max_attempts_cap_lands_the_row_on_failed(gw: DuckDbGateway, tmp_path: Path) -> None:
     config = _worker_config()
     config["queue"]["max_attempts"] = 1
     missing = str(tmp_path / "capped-book.md")
@@ -199,3 +193,50 @@ async def test_a_drained_queue_stops_claiming(gw: DuckDbGateway, tmp_path: Path)
     assert [o.status for o in first.outcomes] == ["done"]
     second = await worker.drain_once()
     assert second.outcomes == [], "a drained queue must claim nothing on the next pass"
+
+
+async def test_autorun_on_drains_the_real_gateway(
+    gw: DuckDbGateway, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """queue.autorun: true starts one drain task over the real DuckDB file.
+
+    The lifecycle fakes live in tests/test_queue_worker_autorun.py; this
+    leg wires the ON flag to the real gateway, watches one book settle to
+    done, and stops the task cleanly. OFF starts nothing (pinned there).
+    """
+    import asyncio
+
+    from corpus_kb.queue.autorun import start_queue_autorun
+
+    _stub_stages(monkeypatch)
+    book = tmp_path / "autorun-book.md"
+    book.write_text(BOOK_TEXT, encoding="utf-8")
+    config = _worker_config()
+    config["queue"] = {"autorun": True, "poll_seconds": 0.01}
+    enqueued = await queue_enqueue(gw, config, TENANT, path=str(book))
+    queue_id = str(enqueued["queue_id"])
+
+    assert start_queue_autorun(gw, _worker_config()) is None  # flag off
+    handle = start_queue_autorun(gw, config)
+    assert handle is not None
+    state = await _row_state(gw, queue_id)
+    try:
+        for _ in range(600):
+            state = await _row_state(gw, queue_id)
+            if state["status"] == "done":
+                break
+            await asyncio.sleep(0.02)
+        assert state["status"] == "done", f"autorun never settled the row: {state}"
+        assert any(
+            "Queue drain probe" in r["text"]
+            for r in await gw.fetch(
+                "SELECT c.text FROM chunks c"
+                " JOIN documents d ON d.doc_id = c.doc_id AND d.tenant_id = c.tenant_id"
+                " WHERE c.tenant_id = $1 AND d.source LIKE '%autorun-book.md'",
+                TENANT,
+            )
+        )
+    finally:
+        await handle.stop()
+    assert handle.task.done()
+    assert handle.task.exception() is None
