@@ -25,14 +25,20 @@ UPSERT_SQL = (
 )
 
 # DuckDB twin column is FLOAT[2560]: the vector binds as a plain Python
-# list and the halfvec cast must not appear.
+# list and the halfvec cast must not appear. Two steps, never ON CONFLICT
+# DO UPDATE: DuckDB runs that as delete+insert, which trips the ART index
+# ("Failed to delete all rows from index") on the second build.
 UPSERT_SQL_DUCK = (
     "INSERT INTO meta_embeddings"
     " (tenant_id, meta_kind, meta_key, label, embedding, source_count)"
     " VALUES ($1, $2, $3, $4, $5, $6)"
-    " ON CONFLICT (tenant_id, meta_kind, meta_key) DO UPDATE SET"
-    " label = EXCLUDED.label, embedding = EXCLUDED.embedding,"
-    " source_count = EXCLUDED.source_count, built_at = NOW()"
+    " ON CONFLICT (tenant_id, meta_kind, meta_key) DO NOTHING"
+)
+
+UPDATE_SQL_DUCK = (
+    "UPDATE meta_embeddings SET label = $4, embedding = $5, source_count = $6,"
+    " built_at = NOW()"
+    " WHERE tenant_id = $1 AND meta_kind = $2 AND meta_key = $3"
 )
 
 
@@ -78,3 +84,13 @@ async def _write_rows(
             embedding,
             row.source_count,
         )
+        if is_duckdb:
+            await conn.execute(
+                UPDATE_SQL_DUCK,
+                tenant_id,
+                row.meta_kind,
+                row.meta_key,
+                row.label,
+                embedding,
+                row.source_count,
+            )
