@@ -306,3 +306,40 @@ def test_host_env_override_sets_server_host(
 def test_host_var_is_registered(no_env_overrides: None) -> None:
     """The entrypoint reads this variable, so the doctor must not call it dead."""
     assert "CORPUS_KB_HOST" in KNOWN_CORPUS_KB_ENV_VARS
+
+
+def test_graph_backend_env_override_sets_graph_backend(
+    no_env_overrides: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CORPUS_KB_GRAPH_BACKEND overrides graph.backend (compose app service).
+
+    The packaged default is duckdb on the duckdb engine, so the override
+    pairs with CORPUS_KB_DATABASE_BACKEND to name the postgres stack (the
+    backend-mix gate would refuse graph.postgres on the duckdb engine).
+    """
+    monkeypatch.setenv("CORPUS_KB_DATABASE_BACKEND", "postgres")
+    monkeypatch.setenv("CORPUS_KB_GRAPH_BACKEND", "postgres")
+    cfg = load_config()
+    graph = cast(dict[str, object], cfg["graph"])
+    assert graph["backend"] == "postgres"
+
+
+def test_graph_backend_var_is_registered(no_env_overrides: None) -> None:
+    assert "CORPUS_KB_GRAPH_BACKEND" in KNOWN_CORPUS_KB_ENV_VARS
+
+
+@pytest.mark.parametrize(
+    "raw, expected", [("true", True), ("false", False), ("1", True), ("0", False)]
+)
+def test_telemetry_env_override_sets_telemetry_enabled(
+    no_env_overrides: None, monkeypatch: pytest.MonkeyPatch, raw: str, expected: bool
+) -> None:
+    """CORPUS_KB_TELEMETRY_ENABLED is a boolean override of telemetry.enabled."""
+    monkeypatch.setenv("CORPUS_KB_TELEMETRY_ENABLED", raw)
+    cfg = load_config()
+    telemetry = cast(dict[str, object], cfg["telemetry"])
+    assert telemetry["enabled"] is expected
+
+
+def test_telemetry_var_is_registered(no_env_overrides: None) -> None:
+    assert "CORPUS_KB_TELEMETRY_ENABLED" in KNOWN_CORPUS_KB_ENV_VARS

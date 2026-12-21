@@ -412,3 +412,39 @@ def test_setup_skip_note_and_ingest_note_name_the_same_commands(
     note = asyncio.run(ml_provision_note({"installer": {"ml_pull": False}}))
     assert "models pull ml" in note
     assert "nothing downloaded" in note
+
+
+def test_setup_pull_weights_on_branch_reaches_the_weight_step(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """installer.ml_pull: true with apply=True reaches install_extraction_weights.
+
+    The declined confirmation prints the plain skip and downloads
+    nothing; a missing hub prints the [ml] remedy. The OFF branch keeps
+    printing the self-provision note (pinned above).
+    """
+    from corpus_kb._setup import setup_stack
+    from corpus_kb.registry.capabilities import provisions
+
+    ml_pull_on = {"installer": {"ml_pull": True}}
+
+    # Declined confirmation: no download, plain skip line.
+    monkeypatch.setattr("corpus_kb._setup.install.confirm", lambda _step: False)
+    rc = setup_stack.setup_pull_weights(apply=True, config=ml_pull_on)
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "Skipped." in out
+    assert "models pull ml" not in out
+
+    # Missing hub: the honest remedy names the [ml] extra.
+    class _FakeImportlib:
+        @staticmethod
+        def import_module(name: str) -> object:
+            assert name == "huggingface_hub"
+            raise ImportError("no hub")
+
+    monkeypatch.setattr(provisions, "importlib", _FakeImportlib)
+    rc = setup_stack.setup_pull_weights(apply=True, config=ml_pull_on)
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "huggingface_hub not installed" in out and "[ml]" in out

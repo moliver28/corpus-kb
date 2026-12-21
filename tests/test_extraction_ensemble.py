@@ -157,3 +157,53 @@ def test_factory_on_without_extra_members_stays_plain() -> None:
 
     assert type(create_extractor(_ensemble_config(True, ["ml"]))) is MLExtractor
     assert type(create_extractor(_ensemble_config(True, []))) is MLExtractor
+
+
+def test_create_extractor_wraps_ml_in_the_ensemble_when_enabled() -> None:
+    """extraction.ensemble.enabled: true wraps the primary ml extractor.
+
+    Registry-level ON proof (issue #133): create_extractor with the ml
+    backend plus one extra member returns EnsembleExtractor with the ml
+    extractor first and the named member second. The OFF side (no
+    ensemble block, or enabled not true) returns the bare extractor —
+    pinned by test_extract_* legs that run the default backend.
+    """
+    from corpus_kb.extraction import create_extractor
+
+    config: dict[str, object] = {
+        "embedding": {"dimensions": 2560},
+        "extraction": {
+            "backend": "ml",
+            "mode": "zero_shot",
+            "ensemble": {"enabled": True, "members": ["regex"]},
+        },
+    }
+    extractor = create_extractor(dict(config))
+    assert extractor.extractor_id == "ensemble"
+    entities, _relations, stats = extractor.extract([_chunk()], _ontology(), "doc-1")
+    assert stats.backend == "ensemble"
+    assert isinstance(entities, list)
+    assert isinstance(_relations, list)
+
+    off_extractor = create_extractor({"extraction": {"backend": "ml", "mode": "zero_shot"}})
+    assert off_extractor.extractor_id == "ml"
+
+
+def test_create_extractor_ensemble_without_members_keeps_primary() -> None:
+    """Enabled with no usable extra members degrades to the bare primary.
+
+    members: ["ml"] is skipped (never duplicated), so nothing wraps the
+    primary and the build must not lose the extractor_id.
+    """
+    from corpus_kb.extraction import create_extractor
+
+    extractor = create_extractor(
+        {
+            "extraction": {
+                "backend": "ml",
+                "mode": "zero_shot",
+                "ensemble": {"enabled": True, "members": ["ml"]},
+            }
+        }
+    )
+    assert extractor.extractor_id == "ml"

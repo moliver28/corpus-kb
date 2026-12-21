@@ -531,3 +531,38 @@ async def test_run_all_survives_dirty_projection_cancel(monkeypatch, caplog):
     await sw.run_all(services)  # before the fix this raises RuntimeError
     assert clean.cancel_observed
     assert "Projection stopped with an error" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_judge_gate_wires_ollama_judge_only_when_enabled(
+    _singletons_restored,
+) -> None:
+    """judge.enabled gates the wired judge on both wiring twins (the PG
+    stack here; the duckdb twin reads the same rule in
+    server_wiring_duckdb.py). Off (the shipped default) the ask/verify
+    handlers abstain; on, the OllamaJudge lands on the shared handler.
+    """
+    on_config = _wiring_config()
+    on_config["judge"] = {"enabled": True}
+    _embedder, on_handler, _command = await _wire_query_stack(on_config, None)
+    assert on_handler._judge is not None
+
+    _embedder_off, off_handler, _command_off = await _wire_query_stack(_wiring_config(), None)
+    assert off_handler._judge is None
+
+    # The duckdb twin reads the same gate (server_wiring_duckdb._wire_handlers).
+    from corpus_kb.server_wiring_duckdb import _wire_handlers as _duck_wire_handlers
+    from corpus_kb.storage.gateway import DuckDbGateway
+
+    duck_cfg = dict(on_config)
+    duck_cfg["database"] = {"backend": "duckdb"}
+    gateway = await DuckDbGateway.connect(":memory:")
+    try:
+        duck_handlers = await _duck_wire_handlers(duck_cfg, gateway)
+        assert duck_handlers.query_handler._judge is not None
+        duck_off = dict(_wiring_config())
+        duck_off["database"] = {"backend": "duckdb"}
+        duck_handlers_off = await _duck_wire_handlers(duck_off, gateway)
+        assert duck_handlers_off.query_handler._judge is None
+    finally:
+        await gateway.close()

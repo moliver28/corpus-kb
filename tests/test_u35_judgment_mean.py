@@ -308,3 +308,47 @@ class TestJudgmentMeanEnabled:
         config = {"research": {"judgment_distribution": "yes"}}
         with pytest.raises(ValueError, match=r"judgment_distribution must be a mapping"):
             judgment_sampling.judgment_mean_enabled(config)
+
+
+async def test_judgment_seed_above_zero_binds_into_the_live_draws(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """coding.judgment_seed > 0 reaches the sampled generate calls.
+
+    The reader maps 0 -> None (off); above 0 every temperature draw of
+    the same window carries the bound seed, so replays reproduce the
+    sampled distribution (TD-06, D-7).
+    """
+    seeds: list[int | None] = []
+    temperatures: list[float] = []
+
+    def fake_generate(
+        window: str,
+        model: str,
+        base_url: str,
+        temperature: float = 0,
+        seed: int | None = None,
+    ) -> tuple[Any, Any]:
+        seeds.append(seed)
+        temperatures.append(temperature)
+        return json.dumps(_reply(0.9)), []
+
+    monkeypatch.setattr(coder_client, "_generate", fake_generate)
+    config = _default_config_mutated("use_mean", True)
+    coding = config["coding"]
+    assert isinstance(coding, dict)
+    coding["judgment_seed"] = 42
+    monkeypatch.setattr(judgment_sampling, "load_config", lambda: config)
+
+    pool = _FakePool()
+    result = await dispatch_chunk(pool, TENANT, CHUNK, [CODE], model="fake-model")
+    assert result["results"][0]["judgment"]["n_samples"] == 5
+    assert temperatures[0] == 0  # greedy draw: temperature 0
+    assert all(t == judgment_sampling.JUDGMENT_SAMPLE_TEMPERATURE for t in temperatures[1:])
+    assert all(s == 42 for s in seeds[1:])  # every sampled draw binds the seed
+
+    # Off (0): no seed reaches the calls.
+    seeds.clear()
+    coding["judgment_seed"] = 0
+    await dispatch_chunk(_FakePool(), TENANT, CHUNK, [CODE], model="fake-model")
+    assert all(s is None for s in seeds)
