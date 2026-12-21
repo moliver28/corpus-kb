@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -59,6 +60,26 @@ def test_missing_ceiling_key_fails_the_gate_loudly(
     monkeypatch.setattr(bench, "BASELINES_PATH", path)
     assert bench.main(["--check", "--skip-cold-start"]) == 1
     assert "Missing bench ceilings" in capsys.readouterr().err
+
+
+def test_main_does_not_leak_the_dead_ollama_host(monkeypatch: Any, capsys: Any) -> None:
+    """The in-process main() must not mutate the process env permanently.
+
+    The P1 boot drivers measure with a dead Ollama host when none is
+    configured, but that default must ride the measured call only: a
+    permanent ``CORPUS_KB_OLLAMA_HOST`` leak poisons the conftest
+    requires_ollama probe for every LATER test in the session (the probe
+    is cached once), silently skipping every live-model leg.
+    """
+    bench = _load("bench_latency")
+
+    async def _fake_measure(*args: Any, **kwargs: Any) -> dict[str, float]:
+        return {"bench_route_p50_ms": 1.0}
+
+    monkeypatch.setattr(bench, "measure", _fake_measure)
+    monkeypatch.delenv("CORPUS_KB_OLLAMA_HOST", raising=False)
+    assert bench.main(["--write", "--skip-cold-start"]) == 0
+    assert "CORPUS_KB_OLLAMA_HOST" not in os.environ
 
 
 def test_offline_fts_skips_p1_with_typed_signal(monkeypatch: Any, capsys: Any) -> None:

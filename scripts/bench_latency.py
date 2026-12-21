@@ -151,12 +151,24 @@ def main(argv: list[str] | None = None) -> int:
         help="Skip the P1 boot drivers for a fast local loop.",
     )
     args = parser.parse_args(argv)
-    os.environ.setdefault("CORPUS_KB_OLLAMA_HOST", DEAD_OLLAMA_HOST)
-    cold = COLD_START_DEFAULT_ITERATIONS
-    other = OTHER_DEFAULT_ITERATIONS
-    if args.iterations is not None:
-        cold = other = args.iterations
-    measured = asyncio.run(measure(cold, other, args.skip_cold_start))
+    # The boot drivers must see a dead Ollama host only INSIDE the
+    # measurement: a permanent setdefault leaks the env var to the rest of
+    # the process, and an in-process caller (the tests) would poison the
+    # cached conftest requires_ollama probe for every later test.
+    saved_ollama_host = os.environ.get("CORPUS_KB_OLLAMA_HOST")
+    if saved_ollama_host is None:
+        os.environ["CORPUS_KB_OLLAMA_HOST"] = DEAD_OLLAMA_HOST
+    try:
+        cold = COLD_START_DEFAULT_ITERATIONS
+        other = OTHER_DEFAULT_ITERATIONS
+        if args.iterations is not None:
+            cold = other = args.iterations
+        measured = asyncio.run(measure(cold, other, args.skip_cold_start))
+    finally:
+        if saved_ollama_host is None:
+            os.environ.pop("CORPUS_KB_OLLAMA_HOST", None)
+        else:
+            os.environ["CORPUS_KB_OLLAMA_HOST"] = saved_ollama_host
     print(json.dumps(measured, sort_keys=True))
     if not args.check:
         return 0
