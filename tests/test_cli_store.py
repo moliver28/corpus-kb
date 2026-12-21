@@ -65,7 +65,12 @@ async def test_wired_store_closes_the_store_when_the_embedder_build_fails(
 
 @pytest.mark.requires_ollama
 async def test_wired_store_duckdb_embedder_embeds_for_real(tmp_path) -> None:
-    """Ollama up: the duckdb embedder returns a real 1024-d unit vector."""
+    """Ollama up: the duckdb embedder returns a real unit vector.
+
+    The width is whatever the loaded config selects (2560 shipped since
+    W1-c, 1024 the legacy parallel width) — the pin proves the embedder
+    really embeds and L2-normalizes, not a width that predates the flip.
+    """
     import math
 
     from corpus_kb._setup.migrate import run_migrations
@@ -78,7 +83,8 @@ async def test_wired_store_duckdb_embedder_embeds_for_real(tmp_path) -> None:
             "00000000-0000-0000-0000-000000000001", "grid investment"
         )
         assert vec is not None, "Ollama is up: the embedder must embed, not abstain"
-        assert len(vec) == 1024
+        assert len(vec) == int(wired.embedder.target_dimensions)
+        assert len(vec) in (1024, 2560)
         assert abs(math.sqrt(sum(x * x for x in vec)) - 1.0) < 1e-6
 
 
