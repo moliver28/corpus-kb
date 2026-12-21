@@ -22,6 +22,7 @@ from tests.research_db import (
     drop_research_db,
     super_dsn_for,
 )
+import research_db
 
 SCRATCH_DB = "corpus_kb_schema_apply_test"
 SCRATCH_DSN = f"{BASE_DSN}/{SCRATCH_DB}"
@@ -36,7 +37,7 @@ async def _create_scratch() -> None:
     admin = await asyncpg.connect(SUPER_DSN)
     statements = {
         "drop": f'DROP DATABASE IF EXISTS "{SCRATCH_DB}" WITH (FORCE)',
-        "create": f'CREATE DATABASE "{SCRATCH_DB}" OWNER corpus_user',
+        "create": f'CREATE DATABASE "{SCRATCH_DB}" OWNER {research_db._PG_USER}',
     }
     await admin.execute(statements["drop"])
     await admin.execute(statements["create"])
