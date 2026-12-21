@@ -25,6 +25,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+import research_db
+from corpus_kb._setup.store_width import substitute_dims
+from tests.research_db import super_dsn_for
+
 if TYPE_CHECKING:
     import asyncpg
 
@@ -36,12 +40,14 @@ SCHEMA_SQL = REPO / "src" / "corpus_kb" / "storage" / "schema.sql"
 MIGRATION_025 = MIGRATIONS / "025_halfvec_2560.sql"
 ROLLBACK_025 = MIGRATIONS / "rollback_025_halfvec_2560.sql"
 
-BASE_DSN = "postgresql://corpus_user:corpus_pass@localhost:5432"
+# Env-derived DSNs (program rule 20): locally the superuser/app roles
+# differ from the CI service image defaults.
+BASE_DSN = research_db.BASE_DSN
 # Per-process name: two live sessions sharing one fixed name force-drop
 # each other's database mid-run (issue #327, the research_db.py precedent).
 DB_NAME = f"corpus_kb_mig025_{os.getpid() % 100000}_test"
 DSN = f"{BASE_DSN}/{DB_NAME}"
-SUPER_DSN = f"{BASE_DSN}/postgres"
+SUPER_DSN = super_dsn_for("postgres")
 TENANT = "00000000-0000-0000-0000-000000000001"
 
 # The AGE/pgml migrations need server packages the test host may lack
@@ -71,18 +77,18 @@ async def _bootstrap_old_shape() -> asyncpg.Connection:
     """Scratch DB at the OLD (pre-025) shape, with fixture vectors in it."""
     import asyncpg
 
-    admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
+    admin = await asyncpg.connect(SUPER_DSN)
     try:
         statements = {
             "drop": f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)',
-            "create": f'CREATE DATABASE "{DB_NAME}" OWNER corpus_user',
+            "create": f'CREATE DATABASE "{DB_NAME}" OWNER {research_db._PG_USER}',
         }
         await admin.execute(statements["drop"])
         await admin.execute(statements["create"])
     finally:
         await admin.close()
 
-    superconn = await asyncpg.connect(DSN, user="postgres", password="postgres")
+    superconn = await asyncpg.connect(DSN)
     try:
         await superconn.execute("CREATE EXTENSION IF NOT EXISTS vector")
         await superconn.execute('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"')
@@ -94,7 +100,9 @@ async def _bootstrap_old_shape() -> asyncpg.Connection:
     # (the file now ships the halfvec end state), so reconstruct the 4096
     # shape by applying the new schema then rewinding the column DDL — the
     # exact transformation migration 025 declares as its start state.
-    await conn.execute(SCHEMA_SQL.read_text(encoding="utf-8"))
+    # 2560 first: every halfvec HNSW index in the file is legal at that
+    # width; 4096 would fail the pgvector 4000-dim index cap.
+    await conn.execute(substitute_dims(SCHEMA_SQL.read_text(encoding="utf-8"), 2560))
     await conn.execute("DROP INDEX IF EXISTS idx_chunks_vectors_hnsw_halfvec2560")
     await conn.execute(
         "ALTER TABLE chunks_vectors ALTER COLUMN embedding TYPE vector(4096) USING NULL"
@@ -115,7 +123,7 @@ async def _bootstrap_old_shape() -> asyncpg.Connection:
             continue
         if path.name in _EXTENSION_GATED or path.name.startswith("025_"):
             continue
-        await conn.execute(path.read_text(encoding="utf-8"))
+        await conn.execute(substitute_dims(path.read_text(encoding="utf-8"), 4096))
         await conn.execute(
             "INSERT INTO corpus.schema_migrations (filename) VALUES ($1) ON CONFLICT DO NOTHING",
             path.name,
@@ -182,7 +190,7 @@ def dsn() -> str:
 async def _drop_scratch_db() -> None:
     import asyncpg
 
-    admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
+    admin = await asyncpg.connect(SUPER_DSN)
     try:
         statements = {"drop": f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)'}
         await admin.execute(statements["drop"])
@@ -204,7 +212,7 @@ async def seeded_db(dsn: str) -> asyncpg.Connection:
 async def test_025_applies_and_retypes(seeded_db: asyncpg.Connection) -> None:
     conn = seeded_db
     assert await _column_type(conn, "chunks_vectors", "vector") == "vector(4096)"
-    await conn.execute(MIGRATION_025.read_text(encoding="utf-8"))
+    await conn.execute(substitute_dims(MIGRATION_025.read_text(encoding="utf-8"), 2560))
 
     assert await _column_type(conn, "chunks_vectors", "embedding") == "halfvec(2560)"
     assert await _column_type(conn, "chunks_vectors", "vector") is None
@@ -266,7 +274,7 @@ async def test_025_reapply_is_idempotent(seeded_db: asyncpg.Connection) -> None:
     conn = seeded_db
     # Run the FILE a second time: every guard must hold (the runner records
     # by filename and would skip, but ops rehearse by re-running files).
-    await conn.execute(MIGRATION_025.read_text(encoding="utf-8"))
+    await conn.execute(substitute_dims(MIGRATION_025.read_text(encoding="utf-8"), 2560))
     assert await _column_type(conn, "chunks_vectors", "embedding") == "halfvec(2560)"
     count = await conn.fetchval("SELECT count(*) FROM chunks_vectors")
     assert int(count) == 2
@@ -289,5 +297,5 @@ async def test_025_rollback_restores_shape_then_reapplies(seeded_db: asyncpg.Con
     assert await _column_type(conn, "code_registry", "definition_vector") == "vector(4096)"
 
     # Forward again: the migration re-applies on the rolled-back shape.
-    await conn.execute(MIGRATION_025.read_text(encoding="utf-8"))
+    await conn.execute(substitute_dims(MIGRATION_025.read_text(encoding="utf-8"), 2560))
     assert await _column_type(conn, "chunks_vectors", "embedding") == "halfvec(2560)"
