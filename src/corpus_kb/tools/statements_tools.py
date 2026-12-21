@@ -129,7 +129,6 @@ async def statements_list(
     rows = await store.list_statements(
         pg_pool, template_id=template_id, document_id=document_id, limit=limit
     )
-    # Every surface serializes this envelope: datetimes become strings here.
     return {"status": "success", "statements": [json_safe(row) for row in rows], "count": len(rows)}
 
 

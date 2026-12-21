@@ -242,7 +242,7 @@ class TestTargetHelpers:
         INSERT failed on the child-first source order (migrate-data PG to
         DuckDB, shadow_chunks). The copy now runs parent-first passes.
         """
-        from corpus_kb.handlers.migrate_attach import _copy_self_ref_table
+        from corpus_kb.handlers.migrate_self_ref import copy_self_ref_table
 
         con = duckdb.connect()
         con.execute("CREATE TABLE main.src (id VARCHAR, parent_id VARCHAR)")
@@ -253,14 +253,14 @@ class TestTargetHelpers:
             "CREATE TABLE main.tgt (id VARCHAR PRIMARY KEY,"
             " parent_id VARCHAR REFERENCES main.tgt(id))"
         )
-        copied = _copy_self_ref_table(
+        copied = copy_self_ref_table(
             con,
             "main.src",
             '"main"."tgt"',
-            "main.tgt",
             '"id", "parent_id"',
             '"id", "parent_id"',
             ("parent_id",),
+            ("id",),
         )
         assert copied == 3
         row = con.execute("SELECT parent_id FROM main.tgt WHERE id = 'grand'").fetchone()

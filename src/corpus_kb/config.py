@@ -389,8 +389,7 @@ def _follow_graph_backend(
         if graph_cfg.get("backend") == "age":
             graph_cfg["backend"] = "duckdb"
     elif graph_cfg.get("backend") == "duckdb":
-        # The reverse follow: a Postgres store whose operator never chose a
-        # graph engine reaches the probed AGE default, not a duckdb refusal.
+        # Reverse follow: an unchosen key reaches the probed AGE default.
         graph_cfg["backend"] = "age"
 
 

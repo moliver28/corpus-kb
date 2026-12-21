@@ -31,6 +31,7 @@ import logging
 from dataclasses import dataclass, field
 from datetime import datetime
 from types import ModuleType
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
 import numpy as np
@@ -351,8 +352,8 @@ def _fit_umap_shape(fit_n: int) -> tuple[int, int]:
     """(n_components, n_neighbors) for a fit sample of ``fit_n`` docs.
 
     umap's spectral layout needs ``n_components + 1 < fit_n`` and its
-    neighbor graph needs ``n_neighbors < fit_n``. Large corpora keep the
-    pinned (5, 15); tiny ones clamp instead of crashing inside scipy.
+    neighbor graph needs ``n_neighbors < fit_n``; large corpora keep the
+    pinned (5, 15) and tiny ones clamp instead of crashing in scipy.
     """
     return max(1, min(5, fit_n - 2)), max(2, min(15, fit_n - 1))
 
@@ -485,51 +486,23 @@ def _make_umap(
     pinned 5 for the topics fit; tiny corpora pass a clamped value because
     umap's spectral init needs ``n_components + 1 < n_samples``.
     """
-    has_layout_kwarg = _umap_has_compatibility_layout(umap_module)
-    if n_neighbors is None:
-        if has_layout_kwarg:
-            # umap 0.6 changed the default layout pipeline. True keeps the
-            # 0.5.x pipeline, so stored topics stay stable, and it
-            # silences the 0.6 FutureWarning (the warnings ceiling is 0).
-            return umap_module.UMAP(
-                random_state=UMAP_RANDOM_STATE,
-                n_components=n_components,
-                min_dist=0.0,
-                metric="cosine",
-                # random_state pins umap to serial anyway; saying so here
-                # skips its "n_jobs overridden" UserWarning.
-                n_jobs=1,
-                compatibility_layout=True,
-            )
-        # umap 0.5.x (the lock's pin) predates the parameter. Omitting
-        # the kwarg selects the same 0.5.x pipeline.
-        return umap_module.UMAP(
-            random_state=UMAP_RANDOM_STATE,
-            n_components=n_components,
-            min_dist=0.0,
-            metric="cosine",
-            n_jobs=1,
-        )
-    if has_layout_kwarg:
+    kwargs: dict[str, object] = {
+        "random_state": UMAP_RANDOM_STATE,
+        "n_components": n_components,
+        "min_dist": 0.0,
+        "metric": "cosine",
+        # random_state pins umap to serial; saying so skips its n_jobs warning.
+        "n_jobs": 1,
+    }
+    if n_neighbors is not None:
+        kwargs["n_neighbors"] = n_neighbors
+    if _umap_has_compatibility_layout(umap_module):
         # umap 0.6 changed the default layout pipeline. True keeps the
-        # 0.5.x pipeline, so inspect output stays stable.
-        return umap_module.UMAP(
-            random_state=UMAP_RANDOM_STATE,
-            n_neighbors=n_neighbors,
-            n_components=n_components,
-            min_dist=0.0,
-            metric="cosine",
-            compatibility_layout=True,
-            n_jobs=1,
-        )
-    return umap_module.UMAP(
-        random_state=UMAP_RANDOM_STATE,
-        n_neighbors=n_neighbors,
-        n_components=n_components,
-        min_dist=0.0,
-        metric="cosine",
-        n_jobs=1,
-    )
+        # 0.5.x pipeline, so stored topics stay stable, and it silences
+        # the 0.6 FutureWarning (the warnings ceiling is 0). umap 0.5.x
+        # (the lock's pin) predates the parameter and must never see it.
+        kwargs["compatibility_layout"] = True
+    return cast("Callable[..., UmapInstance]", umap_module.UMAP)(**kwargs)
 
 
 def _collect(
