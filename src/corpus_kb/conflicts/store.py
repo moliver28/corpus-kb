@@ -31,7 +31,9 @@ RETURNING conflict_id
 """
 
 LIST_SQL = """
-SELECT conflict_id::text, statement_a_id::text, statement_b_id::text,
+SELECT conflict_id::text AS conflict_id,
+       statement_a_id::text AS statement_a_id,
+       statement_b_id::text AS statement_b_id,
        anchor_name, kind, gate_reached, verdict, nli_verdict,
        resolved_verdict, resolved_by, metadata, created_at
 FROM statement_conflicts
@@ -45,7 +47,8 @@ RESOLVE_SQL = """
 UPDATE statement_conflicts
 SET resolved_verdict = $2, resolved_by = $3
 WHERE tenant_id = $1 AND conflict_id = $4::uuid
-RETURNING statement_a_id::text, statement_b_id::text
+RETURNING statement_a_id::text AS statement_a_id,
+          statement_b_id::text AS statement_b_id
 """
 
 SUPERSEDE_SQL = """
@@ -57,8 +60,11 @@ WHERE tenant_id = $1 AND statement_id = $3::uuid AND superseded_by IS NULL
 SCAN_SQL = """
 -- Live-set policy (#635): EXCLUDED — the detector never pairs a
 -- superseded claim; a retired statement cannot enter a conflict.
-SELECT statement_id::text, text, template_id, entities, valid_at, observed_at,
-       superseded_by::text
+-- Explicit aliases: DuckDB names an unaliased cast expression
+-- CAST(col AS VARCHAR), so the row keys must be pinned here.
+SELECT statement_id::text AS statement_id,
+       text, template_id, entities, valid_at, observed_at,
+       superseded_by::text AS superseded_by
 FROM statements
 WHERE tenant_id = $1 AND superseded_by IS NULL
 ORDER BY observed_at DESC, statement_id
