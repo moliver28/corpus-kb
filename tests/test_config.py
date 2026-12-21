@@ -343,3 +343,36 @@ def test_telemetry_env_override_sets_telemetry_enabled(
 
 def test_telemetry_var_is_registered(no_env_overrides: None) -> None:
     assert "CORPUS_KB_TELEMETRY_ENABLED" in KNOWN_CORPUS_KB_ENV_VARS
+
+
+def test_unchosen_graph_backend_follows_postgres(no_env_overrides: None) -> None:
+    """An unchosen graph.backend follows a Postgres engine (was stuck duckdb).
+
+    The shipped default is duckdb; before the reverse follow, a plain
+    Postgres config reached the graph factory with 'duckdb' and refused.
+    The pure function is tested directly: the repo's own config.yaml sets
+    graph.backend explicitly, so a load_config test would see that choice.
+    """
+    from corpus_kb.config import _follow_graph_backend
+
+    config: dict[str, object] = {
+        "database": {"backend": "postgres"},
+        "graph": {"backend": "duckdb"},
+    }
+    _follow_graph_backend(config, {})
+    assert cast(dict[str, object], config["graph"])["backend"] == "age"
+
+    # The duckdb direction still follows, and an explicit choice is kept.
+    duck: dict[str, object] = {
+        "database": {"backend": "duckdb"},
+        "graph": {"backend": "age"},
+    }
+    _follow_graph_backend(duck, {})
+    assert cast(dict[str, object], duck["graph"])["backend"] == "duckdb"
+
+    chosen: dict[str, object] = {
+        "database": {"backend": "postgres"},
+        "graph": {"backend": "duckdb"},
+    }
+    _follow_graph_backend(chosen, {"graph": {"backend": "duckdb"}})
+    assert cast(dict[str, object], chosen["graph"])["backend"] == "duckdb"

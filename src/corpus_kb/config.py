@@ -369,28 +369,29 @@ def _section_dict(config: dict[str, object], section: str) -> dict[str, object]:
 def _follow_graph_backend(
     config: dict[str, object], file_config: dict[str, object], operator_file: bool = True
 ) -> None:
-    """Point graph.backend at duckdb when the operator never chose one.
+    """Point graph.backend at the database engine when never chosen.
 
-    The shipped default 'age' is a Postgres preference, so a duckdb
-    database whose config file (or CORPUS_KB_GRAPH_BACKEND) does not name
-    a graph store follows duckdb instead of tripping the AGE mix refusal.
-    An explicit choice keeps the mix gate (issue #330). ``operator_file``
-    is False when ``file_config`` IS the packaged default (issue #638):
-    its in-file ``graph.backend: age`` is a shipped default, so it
-    follows the database backend like any other unchosen key.
+    The shipped default is engine-bound: 'duckdb' while the duckdb engine
+    is set, 'age' (the probed Postgres default) on Postgres. An explicit
+    choice keeps the mix gate (issue #330). ``operator_file`` is False
+    when ``file_config`` IS the packaged default (issue #638): its in-file
+    ``graph.backend`` is a shipped default, so it follows the database
+    backend like any other unchosen key.
     """
-    if str(_section_dict(config, "database").get("backend") or "postgres") != "duckdb":
-        return
+    backend = str(_section_dict(config, "database").get("backend") or "postgres")
     graph_cfg = _section_dict(config, "graph")
     chosen = operator_file and (
         "graph" in file_config and "backend" in _section_dict(file_config, "graph")
     )
-    if (
-        graph_cfg.get("backend") == "age"
-        and not chosen
-        and "CORPUS_KB_GRAPH_BACKEND" not in os.environ
-    ):
-        graph_cfg["backend"] = "duckdb"
+    if chosen or "CORPUS_KB_GRAPH_BACKEND" in os.environ:
+        return
+    if backend == "duckdb":
+        if graph_cfg.get("backend") == "age":
+            graph_cfg["backend"] = "duckdb"
+    elif graph_cfg.get("backend") == "duckdb":
+        # The reverse follow: a Postgres store whose operator never chose a
+        # graph engine reaches the probed AGE default, not a duckdb refusal.
+        graph_cfg["backend"] = "age"
 
 
 def backend_mix_errors(
