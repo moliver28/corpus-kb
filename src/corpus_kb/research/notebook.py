@@ -44,7 +44,7 @@ ANSWER_SYSTEM_PROMPT = (
 )
 
 _REF_RE = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
-_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
+SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
 
 
 @dataclass(frozen=True)
@@ -293,7 +293,7 @@ def cite_sentences(answer_text: str, n_evidence: int) -> list[dict[str, object]]
     the sentence text (display form); ``citations`` carries the indices.
     """
     sentences: list[dict[str, object]] = []
-    for raw in _SENTENCE_SPLIT_RE.split(answer_text.strip()):
+    for raw in SENTENCE_SPLIT_RE.split(answer_text.strip()):
         sentence = raw.strip()
         if not sentence:
             continue

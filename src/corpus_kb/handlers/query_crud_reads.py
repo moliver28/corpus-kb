@@ -3,10 +3,9 @@
 ``sql_query``, ``list_entities``, and ``verify_answer`` as module
 functions; ``QueryHandler`` keeps its thin delegating methods so every
 surface keeps its exact call shape. Logic is byte-identical to the
-pre-split functions. The search family (``search_similar``,
-``search_context``, ``list_documents``) stays in ``query_crud.py`` — the
-determinism audit scans that file's score ORDER BY clauses and the
-context-proximity pin reads it directly.
+pre-split functions. ``search_similar`` and ``list_documents`` stay in
+``query_crud.py``; ``search_context`` moved to ``query_context.py``,
+where the context-proximity ORDER BY pin reads it.
 
 The tenant-context and gateway notes in ``query_crud``'s module docstring
 apply here unchanged (same acquire shape: gateway ``transaction`` scope or

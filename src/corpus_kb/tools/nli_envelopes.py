@@ -9,9 +9,7 @@ touching them.
 
 from __future__ import annotations
 
-from ..coding.uncertainty.nli_client import NLI_MODEL
-
-__all__ = ["_empty_classify", "_unavailable"]
+from corpus_kb.coding.uncertainty.nli_client import NLI_MODEL
 
 _NO_CORPUS_REASON = "the tenant has no embedded chunks."
 _NO_CORPUS_REMEDY = (

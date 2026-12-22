@@ -35,7 +35,7 @@ def window(monkeypatch: pytest.MonkeyPatch):
 
     async def _rows_fn(pool: object, *, tenant_id: str, limit: int) -> list[dict[str, Any]]:
         state.seen.append((tenant_id, limit))
-        return state.rows
+        return state.rows[:limit]
 
     monkeypatch.setattr("corpus_kb.handlers.query_lexical_reads.chunk_text_rows", _rows_fn)
     return state
@@ -123,6 +123,50 @@ async def test_similar_abstains_when_the_seed_is_absent(window) -> None:
     assert envelope["result"] == []
 
 
+async def test_similar_seed_outside_the_window_names_the_window(window, monkeypatch) -> None:
+    """A corpus cut past the seed must not claim the seed is not in the corpus."""
+    monkeypatch.setattr(lex, "MAX_CHUNK_WINDOW", 2)
+    window.rows = _rows(
+        (_OTHER, "alpha beta gamma", "a.txt"),
+        (_THIRD, "delta epsilon zeta", "c.txt"),
+        ("00000000-0000-0000-0000-000000000004", "eta theta", "d.txt"),
+    )
+    seen: list[str] = []
+
+    async def _present(pool: object, *, tenant_id: str, chunk_id: str) -> bool:
+        seen.append(chunk_id)
+        return True
+
+    monkeypatch.setattr("corpus_kb.handlers.query_lexical_reads.chunk_exists", _present)
+
+    envelope = await lex.lexical_similar(_FakePool(), _SEED, k=10)
+
+    assert seen == [_SEED], "the probe asks chunks for the seed id"
+    assert envelope["status"] == "unavailable"
+    assert envelope["reason"] == lex.LEXICAL_WINDOW_REASON
+    assert envelope["remedy"] == lex.LEXICAL_WINDOW_REMEDY
+
+
+async def test_similar_seed_truly_absent_keeps_the_ingest_reason(window, monkeypatch) -> None:
+    """The probe's no answer keeps the factual not-found reason."""
+    monkeypatch.setattr(lex, "MAX_CHUNK_WINDOW", 2)
+    window.rows = _rows(
+        (_OTHER, "alpha beta gamma", "a.txt"),
+        (_THIRD, "delta epsilon zeta", "c.txt"),
+        ("00000000-0000-0000-0000-000000000004", "eta theta", "d.txt"),
+    )
+
+    async def _absent_from_chunks(pool: object, *, tenant_id: str, chunk_id: str) -> bool:
+        return False
+
+    monkeypatch.setattr("corpus_kb.handlers.query_lexical_reads.chunk_exists", _absent_from_chunks)
+
+    envelope = await lex.lexical_similar(_FakePool(), _SEED, k=10)
+
+    assert envelope["reason"] == lex.LEXICAL_SEED_REASON
+    assert envelope["remedy"] == lex.LEXICAL_SEED_REMEDY
+
+
 # ---------------------------------------------------------------------------
 # lexical_duplicates: LSH pairs, best-overlap rows, empty corpus
 # ---------------------------------------------------------------------------
@@ -158,8 +202,8 @@ async def test_duplicates_empty_corpus_is_an_empty_success(window) -> None:
     }
 
 
-async def test_window_truncated_flags_a_full_window(window, monkeypatch) -> None:
-    """A corpus that fills the window reports the prefix honestly."""
+async def test_window_exactly_full_is_not_truncated(window, monkeypatch) -> None:
+    """Exactly MAX rows is a whole corpus, not a prefix: no cut, no flag."""
     monkeypatch.setattr(lex, "MAX_CHUNK_WINDOW", 3)
     window.rows = [
         {"chunk_id": f"{i:08x}-0000-0000-0000-000000000000", "text": f"text {i}", "source": "s"}
@@ -168,7 +212,22 @@ async def test_window_truncated_flags_a_full_window(window, monkeypatch) -> None
 
     envelope = await lex.lexical_duplicates(_FakePool(), k=2)
 
+    assert envelope["window_truncated"] is False
+    assert envelope["status"] == "success"
+
+
+async def test_window_truncated_flags_only_a_cut_window(window, monkeypatch) -> None:
+    """One row past the window proves the prefix: flag it, keep MAX rows."""
+    monkeypatch.setattr(lex, "MAX_CHUNK_WINDOW", 3)
+    window.rows = [
+        {"chunk_id": f"{i:08x}-0000-0000-0000-000000000000", "text": f"text {i}", "source": "s"}
+        for i in range(4)
+    ]
+
+    envelope = await lex.lexical_duplicates(_FakePool(), k=2)
+
     assert envelope["window_truncated"] is True
+    assert window.seen[-1][1] == 4, "the read asks for one row past the window"
     assert envelope["status"] == "success"
 
 
