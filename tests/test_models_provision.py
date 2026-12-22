@@ -193,11 +193,26 @@ async def test_lazy_hook_success(monkeypatch: pytest.MonkeyPatch) -> None:
 # ---------------------------------------------------------------------------
 
 
-async def test_ml_fallback_notes_the_models_command() -> None:
+async def test_ml_fallback_notes_the_models_command(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Without the [ml] extra, the ml backend degrades and names the pull."""
+    from corpus_kb.extraction import gliner_backend, relex_backend
     from corpus_kb.ontology import Ontology
     from corpus_kb.tools.ingest_extract import extract_with_fallback
     from corpus_kb.utils.models import Chunk
+
+    # Fake the absence at the lazy-import seams: the host may have the [ml]
+    # extra installed (and the weights cached), and this test pins the
+    # bare-install contract, not the host's package set.
+    def _missing(name: str) -> object:
+        def _raise() -> object:
+            raise ModuleNotFoundError(f"No module named {name!r}")
+
+        return _raise
+
+    monkeypatch.setattr(gliner_backend, "import_gliner2", _missing("gliner2"))
+    monkeypatch.setattr(relex_backend, "import_gliner", _missing("gliner"))
 
     ontology = Ontology.model_validate(
         {
