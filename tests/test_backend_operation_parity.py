@@ -627,3 +627,29 @@ async def test_beliefs_current_read_envelope_on_duckdb_and_http(parity_store: An
     assert body["beliefs"][0]["belief_id"] == rows[0]["belief_id"]
     assert compare_response.status_code == 200, compare_response.text
 
+
+@pytest.mark.asyncio
+async def test_belief_rebuild_twice_keeps_revision_rows_on_duckdb(parity_store: Any) -> None:
+    """A second rebuild updates in place while revisions still reference it.
+
+    DuckDB runs a conflicting upsert (or an UPDATE with RETURNING) as a
+    delete+insert, and its FK check refuses that while
+    ``belief_revisions`` rows point at the belief, so the rebuild must
+    update the row and replace the revisions.
+    """
+    from corpus_kb.beliefs.store import BeliefStore
+
+    count_sql = "SELECT count(*) FROM belief_revisions WHERE tenant_id = $1"
+    chunk_id = await _seed_anchor(parity_store, TENANT)
+    await _seed_belief_world(parity_store, TENANT, chunk_id)
+    before = await parity_store.fetchval(count_sql, TENANT)
+    assert int(before) == 2
+
+    summary = await BeliefStore(parity_store, TENANT).rebuild()
+
+    assert summary["beliefs"] == 1
+    assert int(await parity_store.fetchval(count_sql, TENANT)) == int(before)
+    belief = await parity_store.fetchrow(
+        "SELECT belief_id, evidence_count FROM beliefs WHERE tenant_id = $1", TENANT
+    )
+    assert belief is not None and int(belief["evidence_count"]) == 2
