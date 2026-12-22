@@ -97,15 +97,19 @@ COPY --from=builder /wheels /wheels
 # corpus-kb from PyPI. Only the extras' dependencies resolve from PyPI.
 # The glob keeps the build working across version bumps (the wheel
 # filename embeds the version).
+# torch<2.16 caps the floating resolution: torch 2.16 removed
+# torch.jit.script, and transformers' deberta_v2 module imports it at
+# module load through gliner. Without the cap the self-check below fails
+# with "module 'torch.jit' has no attribute 'script'" (run 51024323448).
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install /wheels/corpus_kb-*.whl "corpus-kb[ml,parse,topics,classify,otel,postgres]" \
+    pip install /wheels/corpus_kb-*.whl "corpus-kb[ml,parse,topics,classify,otel,postgres]" "torch<2.16" \
  && rm -rf /wheels
 
 # Extras self-check: every feature extra must import, or the build
 # fails. gliner and gliner2 cover `ml`; bertopic covers `topics`;
 # sklearn covers `classify`; the OpenTelemetry SDK, the OTLP HTTP
-# exporter, and the OpenInference conventions cover `otel`. The torch
-# import is slow but proves the whole runtime stack ships complete.
+# exporter, and the OpenInference conventions cover `otel`. gliner pulls
+# torch, so this check also proves the whole torch runtime stack imports.
 RUN python -c "import gliner, gliner2, bertopic, sklearn, \
 opentelemetry.sdk, opentelemetry.exporter.otlp.proto.http, \
 openinference.semconv; \
