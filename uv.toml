@@ -22,5 +22,8 @@ ignore = [
     "PYSEC-2026-4405", # orjson 3.13.0 CVE-2026-111189: no fix version; see comment above
     "PYSEC-2026-4406", # orjson 3.13.0 CVE-2026-120506: no fix version; see comment above
     "GHSA-rr9w-vmjp-9cg9", # pillow 13.0.0 (2026-12-21): ImageMath hardware exception; NO fix release yet
-    "GHSA-p9cj-vqc4-6qf6", # transformers 5.16.1 (2026-12-21): fix 5.25.0 resolves only with huggingface-hub 2.8.0rc1 (pre-release) on the 3.11..3.14 matrix; revisit on next hub stable
+    # 2026-12-21 retry: huggingface-hub 2.8.0 is stable now, yet transformers>=5.25.0
+    # still does not resolve: hub>=2.4.0 needs click>=8.4.2 while deepeval (eval
+    # extra) caps click<8.4.0, and gliner 0.2.30 caps transformers<5.23.0.
+    "GHSA-p9cj-vqc4-6qf6", # transformers 5.16.1: fix 5.25.0 blocked; see comment above
 ]
