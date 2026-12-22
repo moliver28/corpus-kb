@@ -15,7 +15,7 @@ Project-scoped read views over the research read models:
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeAlias
 from uuid import UUID
 
 if TYPE_CHECKING:
@@ -23,10 +23,7 @@ if TYPE_CHECKING:
 
 from corpus_kb.dimensions import RESEARCH_EMBEDDING_DIMENSIONS
 from corpus_kb.projections.research._embed import ResearchEmbedder
-from corpus_kb.research.analytics_aggregates import (
-    code_centroids_256,
-    coded_unit_vectors_256,
-)
+from corpus_kb.research.analytics_aggregates import code_centroids_256, coded_unit_vectors_256
 from corpus_kb.research.analytics_sql import mrl_256, uncoded_units_ranking
 from corpus_kb.research.notebook_evidence import (
     DEFAULT_DELTA_AMB,
@@ -47,6 +44,9 @@ from corpus_kb.research.report_inputs import (
 )
 from corpus_kb.storage.gateway import SqlGateway, is_gateway
 from corpus_kb.storage.tenant_conn import tenant_connection
+
+# The read surface both engine arms share (tenant connection or gateway).
+ReadConn: TypeAlias = "asyncpg.Connection | SqlGateway"
 
 __all__ = ["DEFAULT_DELTA_AMB", "evidence_for_code", "overlap_view", "uncoded_units"]
 
@@ -92,7 +92,7 @@ WHERE ra.tenant_id = $1 AND ru.is_codable
 
 
 async def _gold_prototypes(
-    conn: Any, tenant_id: UUID, codes: list[tuple[str, dict[str, Any]]]
+    conn: ReadConn, tenant_id: UUID, codes: list[tuple[str, dict[str, Any]]]
 ) -> list[Any]:
     """The gold-view prototypes for every code (the residual ranking's anchors)."""
     gold_by_code = {
@@ -111,7 +111,7 @@ async def _gold_prototypes(
 
 
 async def _scope_to_project(
-    conn: Any, tenant_id: UUID, project_id: UUID, ranked: list[dict[str, Any]]
+    conn: ReadConn, tenant_id: UUID, project_id: UUID, ranked: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     """The ranked rows whose unit belongs to the project (the radar's scope)."""
     project_ids = {

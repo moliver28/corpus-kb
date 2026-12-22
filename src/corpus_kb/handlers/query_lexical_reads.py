@@ -1,8 +1,9 @@
 """Small lexical query reads (degraded-mode wave 3, decision G1).
 
-Serves the seed-vector probe behind ``search_similar``'s honest abstain
-and the chunk-text window the two ``lexical_*`` read ops rank. Both
-reads are dual-engine: Postgres keeps the shipped pgvector schema shape
+Serves the seed-vector probe behind ``search_similar``'s honest abstain,
+the chunk-text window the two ``lexical_*`` read ops rank, and the seed
+presence probe behind ``lexical_similar``'s window abstain. The reads
+are dual-engine: Postgres keeps the shipped pgvector schema shape
 (``chunks_vectors.degraded``, migration 022); the DuckDB mirror schema
 carries the same columns, so the SQL is one statement for both arms.
 Dispatch mirrors ``query_crud`` (gateway transaction vs tenant
@@ -21,7 +22,7 @@ if TYPE_CHECKING:
 
     from corpus_kb.storage.gateway import SqlGateway
 
-__all__ = ["chunk_text_rows", "seed_vector_usable"]
+__all__ = ["chunk_exists", "chunk_text_rows", "seed_vector_usable"]
 
 _CHUNK_WINDOW_SQL = """
 SELECT c.chunk_id, c.text, d.source
@@ -30,6 +31,14 @@ JOIN documents d ON c.doc_id = d.doc_id
 WHERE c.tenant_id = $1 AND c.tombstoned_at IS NULL AND c.superseded_at IS NULL
 ORDER BY c.chunk_id ASC
 LIMIT $2
+"""
+
+_CHUNK_EXISTS_SQL = """
+SELECT EXISTS (
+    SELECT 1 FROM chunks
+    WHERE tenant_id = $1 AND chunk_id = $2
+      AND tombstoned_at IS NULL AND superseded_at IS NULL
+)
 """
 
 _SEED_VECTOR_SQL = """
@@ -73,3 +82,14 @@ async def chunk_text_rows(
     async with tenant_connection(pool, tenant_id) as conn:
         rows = await conn.fetch(_CHUNK_WINDOW_SQL, tenant_id, limit)
     return [dict(row) for row in rows]
+
+
+async def chunk_exists(pool: asyncpg.Pool | SqlGateway, *, tenant_id: str, chunk_id: str) -> bool:
+    """Whether one chunk id is in the tenant's corpus (dual-engine probe)."""
+    if isinstance(pool, DuckDbGateway):
+        async with pool.transaction(tenant_id) as reader:
+            found = await reader.fetchval(_CHUNK_EXISTS_SQL, tenant_id, chunk_id)
+    else:
+        async with tenant_connection(pool, tenant_id) as conn:
+            found = await conn.fetchval(_CHUNK_EXISTS_SQL, tenant_id, chunk_id)
+    return bool(found)

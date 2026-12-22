@@ -1,16 +1,16 @@
 """The search-context op (moved from query_crud.py, zero-drift W8-3).
 
-:func:`search_context` moves here byte-identical (same SQL, same tenant
-transaction shape). :func:`search_context_meta` composes the search
-family's degraded honesty (``query_integrity.finalize_envelope``) over the
-expanded rows, so the envelope — never the rows — carries the degraded
-record, and every surface serializes the declared key-set only.
+:func:`search_context_meta` composes the search family's degraded honesty
+(``query_integrity.finalize_envelope``) over the rows
+:func:`_expand_context` attaches, so the envelope — never the rows —
+carries the degraded record, and every surface serializes the declared
+key-set only.
 """
 
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     import asyncpg
@@ -24,28 +24,7 @@ from corpus_kb.handlers.query_integrity import (
 from corpus_kb.storage.gateway import SqlGateway, is_gateway
 from corpus_kb.storage.tenant_conn import tenant_connection
 
-__all__ = ["search_context", "search_context_meta"]
-
-
-async def search_context(
-    pool: asyncpg.Pool | SqlGateway,
-    base_search: Callable[[SearchQuery], Awaitable[list[SearchResult]]],
-    query: SearchContextQuery,
-) -> list[SearchResult]:
-    """Search with surrounding context chunks."""
-    base_results = await base_search(
-        SearchQuery(
-            tenant_id=query.tenant_id,
-            query=query.query,
-            k=query.k,
-            scope=query.scope,
-        )
-    )
-    if is_gateway(pool):
-        async with pool.transaction(str(query.tenant_id)) as reader:
-            return await _expand_context(reader, base_results, query)
-    async with tenant_connection(pool, str(query.tenant_id)) as conn:
-        return await _expand_context(conn, base_results, query)
+__all__ = ["search_context_meta"]
 
 
 async def search_context_meta(
@@ -83,7 +62,7 @@ async def search_context_meta(
 
 
 async def _expand_context(
-    reader: Any,
+    reader: asyncpg.Connection | SqlGateway,
     base_results: list[SearchResult],
     query: SearchContextQuery,
 ) -> list[SearchResult]:
