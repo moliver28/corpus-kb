@@ -586,7 +586,11 @@ jobs:
       # every file — a silent no-op gate).
       - name: Duplication gate
         run: |
-          poe dup-check > dup-check.log 2>&1; status=$?
+          # Actions runs this step under `bash -e`, which would abort on a
+          # failing gate before the report prints. Capture the exit instead
+          # of arming it, so the jscpd table always reaches the log.
+          status=0
+          poe dup-check > dup-check.log 2>&1 || status=$?
           cat dup-check.log
           if grep -q "analyzed no files" dup-check.log; then
             echo "::error::jscpd analyzed no files - the duplication gate measured nothing"
