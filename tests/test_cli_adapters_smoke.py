@@ -30,7 +30,10 @@ runner = CliRunner()
 def offline_cli(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """Patch the two pool seams so a command flow runs without a store."""
     import corpus_kb.cli._plumbing as plumbing
+    import corpus_kb.cli.cli_classification as cli_classification
     import corpus_kb.cli.cli_ingest as cli_ingest
+    import corpus_kb.cli.cli_ingest_runs as cli_ingest_runs
+    import corpus_kb.cli.cli_topics as cli_topics
 
     cfg: dict[str, Any] = {
         "database": {"backend": "duckdb", "connection_string": "unused.duckdb"},
@@ -55,8 +58,12 @@ def offline_cli(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         return instance
 
     monkeypatch.setattr(plumbing, "_routed_result", no_route)
-    monkeypatch.setattr(cli_ingest, "_load_config", lambda: cfg)
-    monkeypatch.setattr(cli_ingest, "_open_pool", fake_pool)
+    # The topic/classification/ingest-run modules bind these names at import
+    # (``from ...cli_ingest import _load_config``), so patching only the
+    # origin leaves them talking to the real database. Patch every holder.
+    for module in (cli_ingest, cli_topics, cli_classification, cli_ingest_runs):
+        monkeypatch.setattr(module, "_load_config", lambda: cfg)
+        monkeypatch.setattr(module, "_open_pool", fake_pool)
     return {"config": cfg, "pool": instance}
 
 
