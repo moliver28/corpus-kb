@@ -14,9 +14,11 @@ token grant, documented in ``docs/ADMIN.md``.
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,6 +40,8 @@ def _pr_step_script() -> str:
 
 def _branch_for(tag: str) -> str:
     """Evaluate the workflow's own branch assignment for one release tag."""
+    if shutil.which("bash") is None:
+        pytest.skip("bash is required to exercise the workflow shell, not available")
     lines = [
         line.strip()
         for line in _pr_step_script().splitlines()
