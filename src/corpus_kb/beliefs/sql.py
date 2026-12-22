@@ -57,7 +57,7 @@ WHERE tenant_id = $1 AND subject = $2 AND relation = $3 AND object = $4
 """
 
 CURRENT_SQL = """
-SELECT belief_id::text, subject, relation, object, alpha, beta,
+SELECT belief_id::text AS belief_id, subject, relation, object, alpha, beta,
        evidence_count, era_count, updated_at
 FROM beliefs
 WHERE tenant_id = $1

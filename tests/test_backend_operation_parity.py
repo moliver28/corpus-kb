@@ -587,3 +587,43 @@ async def test_seeded_parity_operations_run_on_duckdb(parity_store: Any) -> None
             failures.append(f"{op}: {envelope}")
 
     assert not failures, "DuckDB seeded-operation parity failures:\n" + "\n".join(failures)
+
+
+@pytest.mark.asyncio
+async def test_beliefs_current_read_envelope_on_duckdb_and_http(parity_store: Any) -> None:
+    """The current-beliefs read keeps its documented key and serializes.
+
+    DuckDB names an unaliased cast after the expression, so the row key
+    must stay ``belief_id``; ``updated_at`` is a datetime, so both the
+    raw tool envelope and the HTTP JSON response must survive JSON.
+    """
+    from starlette.testclient import TestClient
+
+    import corpus_kb.api.research_http as research_http_module
+    from corpus_kb.api.http import create_http_app
+    from corpus_kb.tools.beliefs_tools import beliefs_compare, beliefs_current
+
+    chunk_id = await _seed_anchor(parity_store, TENANT)
+    await _seed_belief_world(parity_store, TENANT, chunk_id)
+
+    envelope = await beliefs_current(parity_store, config={}, rebuild=False)
+    rows = cast("list[dict[str, Any]]", envelope["beliefs"])
+    assert rows, envelope
+    assert "belief_id" in rows[0], sorted(rows[0])
+    assert json.loads(json.dumps(envelope))["count"] == len(rows)
+
+    compared = await beliefs_compare(parity_store, config={}, subject="speaker:777")
+    assert json.loads(json.dumps(compared))["count"] == len(rows)
+
+    research_http_module.set_research_pool(parity_store)
+    try:
+        client = TestClient(create_http_app())
+        response = client.post("/api/beliefs/current", json={"rebuild": False})
+        compare_response = client.post("/api/beliefs/compare", json={"subject": "speaker:777"})
+    finally:
+        research_http_module.set_research_pool(None)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["beliefs"][0]["belief_id"] == rows[0]["belief_id"]
+    assert compare_response.status_code == 200, compare_response.text
+

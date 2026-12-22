@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     import asyncpg
 
 from ..errors import ValidationError
+from ..utils.json_safe import json_safe
 from .ingest_common import DEFAULT_TENANT_ID
 
 __all__ = ["beliefs_compare", "beliefs_current", "beliefs_predict", "beliefs_timeline"]
@@ -51,7 +52,7 @@ async def beliefs_current(
     rows = await store.current(subject=subject, limit=limit)
     return {
         "status": "success",
-        "beliefs": rows,
+        "beliefs": [json_safe(row) for row in rows],
         "count": len(rows),
         "rebuild": rebuild_note,
     }
@@ -131,4 +132,9 @@ async def beliefs_compare(
 
     store = BeliefStore(pg_pool, tenant_id)
     rows = await store.current(subject=_require(subject, "subject"), limit=200)
-    return {"status": "success", "subject": subject, "rows": rows, "count": len(rows)}
+    return {
+        "status": "success",
+        "subject": subject,
+        "rows": [json_safe(row) for row in rows],
+        "count": len(rows),
+    }
