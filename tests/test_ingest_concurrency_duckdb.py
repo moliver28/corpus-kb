@@ -122,6 +122,8 @@ async def test_directory_walk_lands_every_file_under_the_serial_cap(
         TENANT,
         f"%{run}.md",
     )
-    assert {r["source"].rsplit("/", 1)[-1] for r in stored} == set(names), (
+    # Path(...).name is the platform's own separator rule: the stored source
+    # keeps the walk's native separators ("/" on POSIX, "\\" on Windows).
+    assert {Path(r["source"]).name for r in stored} == set(names), (
         "every file must land under the concurrency cap"
     )
