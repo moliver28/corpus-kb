@@ -1,31 +1,6 @@
-# Shipped-artifact hygiene: the sdist carries the package and its data,
-# never the development tree. The repository keeps every pruned path;
-# only the artifact drops them. The wheel is built from the package tree
-# in src/corpus_kb, so these rules change the sdist alone.
+# The sdist carries the package tree only. setuptools' sdist defaults add
+# tests/test*.py and tests/*.txt, so tests is the one checkout directory that
+# must be pruned. Every other rule this file used to carry was a no-op: the
+# default file list never includes those paths (verified by diffing the
+# generated SOURCES.txt with and without each rule).
 prune tests
-prune docs
-prune findings
-prune scripts
-prune notebooks
-prune profiles
-prune plugins
-prune ui_src
-prune styles
-prune mcp-configs
-prune config
-prune docker
-
-# Agent notes and checkout-only tooling config.
-exclude NOTES-DEBUG.md
-exclude compose.yaml
-exclude compose.build-local.yaml
-exclude config.yaml
-exclude opencode.json
-exclude pyrightconfig.json
-exclude renovate.json
-exclude uv.toml
-exclude uv.lock
-exclude .jscpd.json
-
-# Never ship byte code or editor droppings.
-global-exclude *.py[cod] __pycache__
