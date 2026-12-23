@@ -77,6 +77,11 @@ def _has_setext(text: str) -> bool:
     )
 
 
+def _has_attendee_lines(text: str) -> bool:
+    """True when any line opens with a meeting attendee label."""
+    return any(_ATTENDEE_LINE.match(line) for line in text.splitlines())
+
+
 def _sections(text: str) -> list[tuple[int, int, int, list[str]]]:
     """Sections as (start, end, level, heading_path) spans on ``text``.
 
@@ -147,7 +152,7 @@ class MarkdownSectionsStrategy:
             scores.append((_ATX_SCORE, "atx-headings"))
         elif _has_setext(head):
             scores.append((_SETEXT_SCORE, "setext-headings"))
-        if any(_ATTENDEE_LINE.match(line) for line in head.splitlines()):
+        if _has_attendee_lines(head):
             scores.append((_ATTENDEE_SCORE, "attendee-lines"))
         if not scores:
             return DetectResult(0.0, "no markdown signal")
@@ -169,7 +174,8 @@ class MarkdownSectionsStrategy:
                 warnings=warnings,
             )
         spans = [span for span in _sections(text) if span[2] > 0 or span[0] < span[1]]
-        if not any(level > 0 for _, _, level, _ in spans):
+        has_headings = any(level > 0 for _, _, level, _ in spans)
+        if not has_headings and not _has_attendee_lines(text):
             return ChunkPlan(
                 strategy=self.name,
                 document_text=text,

@@ -158,6 +158,17 @@ def test_build_chunks_no_headings_is_empty_but_conformant() -> None:
     assert validate_plan(plan) == []
 
 
+def test_build_chunks_attendee_only_meeting_is_one_span() -> None:
+    text = "Attendees: Ana, Ben\nPresent: Cy\nDecision: ship it.\n"
+    resolution = resolve_strategy("internal-meeting", "notes.txt", text, CFG_EMPTY)
+    assert resolution.strategy.name == MARKDOWN_SECTIONS_STRATEGY_NAME
+    plan = resolution.strategy.build_chunks(text, "notes.txt", _profile("notes.txt"))
+    assert len(plan.chunks) == 1
+    assert plan.chunks[0].text == text
+    assert plan.chunks[0].metadata["heading_level"] == 0
+    assert validate_plan(plan) == []
+
+
 def test_build_chunks_empty_input_is_empty_but_conformant() -> None:
     plan = MarkdownSectionsStrategy().build_chunks("", "raw_text", _profile())
     assert plan.chunks == []
