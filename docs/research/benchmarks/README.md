@@ -16,6 +16,9 @@ Producing scripts:
 - `scripts/bench_pg_textsearch.py` — pg_textsearch BM25 comparison
   (`--enable-pg-textsearch` gate; PostgreSQL License verified; native FTS
   stays the default) (U23).
+- `scripts/lexical_arm_study.py` — R5 lexical-arm evaluation through the
+  shared `ranked_children` seam with `compare_all`/Holm stats (issue #196);
+  report in [`../lexical-arm-r5.md`](../lexical-arm-r5.md).
 - `scripts/bench_storage.py` — Postgres (HNSW) vs DuckDB (exact scan)
   storage benchmark at 1k/10k/50k chunks (storage portability program §10
   gate); results in

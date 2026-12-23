@@ -142,6 +142,20 @@ real qwen3-reranker build before judging quality.
   combined with BM25 scoring is not yet a single index scan.
 - ParadeDB `pg_search` is AGPL — **banned**, never benchmarked.
 
+## R5 — lexical arm parser evaluation (NO adoption)
+
+Issue #196 evaluated `websearch_to_tsquery` against the shipped
+`plainto_tsquery('english')` lexical arm through the shared
+`ranked_children` seam on the 52-query retrieval fixture, with the
+`compare_all`/Holm statistics at alpha 0.05 and a 30-query floor.
+Both parsers produced identical rankings on all 52 queries: delta 0.0,
+52 ties, Fisher p-value 1.0, not significant, two identical runs.
+GIN index parameters change scan cost, not ranking, and
+`pg_textsearch` is not installed (extension arm `insufficient_data`).
+**No change adopted.** Full report:
+[lexical-arm-r5.md](lexical-arm-r5.md); raw artifact:
+`findings/lexical-arm-r5.json`.
+
 ## Related settings modules (orchestrator checklist)
 
 - `research/retrieval_settings.py` → `RETRIEVAL_CONFIG_DEFAULTS` (4 keys above)
