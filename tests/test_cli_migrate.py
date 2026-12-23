@@ -590,6 +590,8 @@ async def test_pre043_scratch_applies_037_to_044_once() -> None:
             "054_document_content_sha.sql",
             # SYNC-09: the parallel 2560 research plane joins the tail.
             "055_research_embeddings_2560.sql",
+            # Issue #548: the embedding cache key becomes (sha256, model).
+            "056_embedding_cache_composite_pk.sql",
         ]
         assert first.applied_now == first.pending
         second = await run_migrations(app_dsn)

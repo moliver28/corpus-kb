@@ -59,6 +59,17 @@ PINNED_2560_LINES = frozenset(
         "EXECUTE 'CREATE INDEX IF NOT EXISTS idx_research_exchanges_hnsw_halfvec2560 '",
         "'ON research_exchanges USING hnsw (embedding_2560 halfvec_cosine_ops) '",
         "RAISE WARNING 'Skipping idx_research_exchanges_hnsw_halfvec2560: %', SQLERRM;",
+        # embedding_cache_2560 composite-key migration (pg 056 / duck 057,
+        # issue #548): the table name carries the fixed width by design (the
+        # 046 entry above explains why this cache is not primary-width DDL);
+        # the rebuild restates 046's vector column verbatim.
+        "ALTER TABLE embedding_cache_2560",
+        "DROP CONSTRAINT embedding_cache_2560_pkey;",
+        "WHERE c.conrelid = 'embedding_cache_2560'::regclass",
+        "CREATE TEMP TABLE tmp_embedding_cache AS SELECT * FROM embedding_cache_2560;",
+        "DROP TABLE embedding_cache_2560;",
+        "CREATE TABLE embedding_cache_2560 (",
+        "INSERT INTO embedding_cache_2560 SELECT * FROM tmp_embedding_cache;",
     }
 )
 
