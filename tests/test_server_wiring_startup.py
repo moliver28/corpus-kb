@@ -334,6 +334,33 @@ def test_main_without_host_keeps_config_untouched(monkeypatch: Any) -> None:
     assert seen["cfg"] is None
 
 
+def test_main_host_flag_with_env_port_unset_takes_the_cli_port(monkeypatch: Any) -> None:
+    """--host with CORPUS_KB_PORT unset: the --port flag fills server.port."""
+    seen: dict[str, Any] = {}
+
+    async def fake_startup(cfg: dict[str, Any] | None) -> dict[str, Any]:
+        seen["cfg"] = cfg
+        return {"config": cfg if cfg is not None else {}}
+
+    async def fake_run_all(services: dict[str, Any]) -> None:
+        return None
+
+    async def fake_shutdown(services: dict[str, Any]) -> None:
+        return None
+
+    monkeypatch.setattr(sw, "startup", fake_startup)
+    monkeypatch.setattr(sw, "run_all", fake_run_all)
+    monkeypatch.setattr(sw, "shutdown", fake_shutdown)
+    monkeypatch.delenv("CORPUS_KB_PORT", raising=False)
+
+    sw.main(["--transport", "http", "--port", "8021", "--host", "0.0.0.0"])
+
+    cfg = seen["cfg"]
+    assert cfg is not None
+    assert cfg["server"]["host"] == "0.0.0.0"
+    assert cfg["server"]["port"] == 8021
+
+
 async def test_run_all_starts_and_stops_every_service(monkeypatch: Any) -> None:
     """run_all binds uvicorn, runs the projections, and stops everything."""
     import uvicorn
@@ -373,7 +400,13 @@ async def test_run_all_starts_and_stops_every_service(monkeypatch: Any) -> None:
         "pool": None,
         "gateway": SimpleNamespace(),
     }
-    monkeypatch.setattr(uvicorn, "Config", lambda *a, **k: SimpleNamespace())
+    captured: dict[str, Any] = {}
+
+    def fake_config(*args: Any, **kwargs: Any) -> SimpleNamespace:
+        captured.update(kwargs)
+        return SimpleNamespace()
+
+    monkeypatch.setattr(uvicorn, "Config", fake_config)
     monkeypatch.setattr(uvicorn, "Server", FakeServer)
     import corpus_kb.queue.autorun as autorun
 
@@ -384,6 +417,9 @@ async def test_run_all_starts_and_stops_every_service(monkeypatch: Any) -> None:
 
     assert socket.started and socket.stopped
     assert served["served"] is True
+    # The config's bind reaches uvicorn, not just the local variables.
+    assert captured["host"] == "127.0.0.1"
+    assert captured["port"] == 8019
 
 
 @pytest.mark.asyncio
