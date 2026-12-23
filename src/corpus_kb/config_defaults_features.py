@@ -146,6 +146,8 @@ _FEATURE_CONFIG: dict[str, object] = {
         "templates_dir": "config/claim_templates",
         # Per-chunk cap on atoms; overflow is dropped and reported.
         "max_per_chunk": 12,
+        # Claim-identity cosine threshold; #636 gold-pair study (#636 / AM-10).
+        "tau_dup": 0.91,
     },
     # Website (URL) ingestion; ingest_url builds WebFetchConfig from
     # this section (web/settings.py). Values mirror the WebFetchConfig

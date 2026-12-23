@@ -163,6 +163,11 @@ byte-stable for identical seeds.
   geometry exists: `max inter-code prototype cosine + 0.05`, clamped to
   [0.7, 0.95]; otherwise the config default (0.85). The gate and the
   comparison both run in the deductive space so the similarity is defined.
+  Statements claim ops do NOT reuse this value. They use
+  `statements.tau_dup` (default 0.91), calibrated on the shipped embedder
+  by the #636 gold-pair study (`docs/research/statements-tau-dup-study.md`):
+  the geometry differs (statement text vs answer-view prototypes), and raw
+  cosine thresholds are encoder-specific (Tacheny, arXiv:2601.16907).
 
 ## Exhaustiveness math (v5 §11, todo 17)
 

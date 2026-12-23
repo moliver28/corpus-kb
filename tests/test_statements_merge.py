@@ -4,7 +4,7 @@ The fixture vectors are sha256 one-hot over 1024 dims; gate tests pass
 identical vectors explicitly to force clustering, then assert the
 structured gate and judge outcomes. The NLI judge is a canned async
 callable — no model call anywhere. Write mode must refuse with the
-typed validation error naming the blockers (AM-08, AM-10).
+typed validation error naming the live-set blocker (AM-08).
 """
 
 from __future__ import annotations
@@ -234,8 +234,8 @@ async def test_write_mode_is_refused_with_blockers() -> None:
     with pytest.raises(ValidationError) as excinfo:
         await statements_merge(None, config={}, write=True)
     message = str(excinfo.value)
-    assert "AM-08" in message and "AM-10" in message
-    assert "#635" in message and "#636" in message
+    assert "AM-08" in message and "#635" in message
+    assert "AM-10" not in message and "#636" not in message
     assert "not shipped" in message
 
 

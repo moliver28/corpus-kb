@@ -1,5 +1,3 @@
-"""Config-leaf x backend matrix (PR-9 rule 12): keys|behavior|reader|note|token|bind.
-The parity gate fails on set drift or a dead reader token. Data + stdlib only."""
 
 from __future__ import annotations
 
@@ -181,6 +179,7 @@ _RAW: list[str] = [
     "statements.enabled statements.templates_dir|honored|tools/pipeline/atomize.py|Atomizer gate "
     "and templates|templates_dir|",
     "statements.max_per_chunk|honored|statements/atomize.py|Per-chunk statement cap||",
+    "statements.tau_dup|honored|tools/statements_tools.py|Claim-identity tau (#636)|tau_dup|",
     "storage.vector_type|honored-when-schema-derived|backend_gates.py|Must name the schema "
     "cast family (SYNC-06 #748)|storage.vector_type|VECTOR_TYPE_MISMATCH_ERROR",
     "telemetry.enabled telemetry.log_dir|honored|telemetry/settings.py|||",

@@ -153,6 +153,18 @@ Gate 3 and the `statements_logic` entailment edges trust a zero-shot NLI judge. 
 | E14 | Poliak et al., "Hypothesis Only Baselines in Natural Language Inference" (*SEM 2018, arXiv 1805.01042) | arxiv.org/abs/1805.01042 | A (peer-reviewed, *SEM 2018) | nli, hypothesis-only, bias | Hypothesis-only baselines show a judge can score ENTAIL from the hypothesis alone. Issue #637 runs the one-time 20-pair sanity set on this basis: an ENTAIL rate of 10 percent or more marks Gate 3 bias-suspect. |
 
 **Pillar caveat:** a hypothesis-only probe measures one bias channel, not general judge accuracy. A cleared run does not certify the judge; it only clears this specific failure mode.
+## P7 — STATEMENTS CLAIM-IDENTITY CALIBRATION (issue #636 / AM-10, added 2026-12-23)
+
+| # | Source | Link | Grade | Tags | Use for |
+|---|--------|------|-------|------|---------|
+| E13 | Tacheny, raw-cosine threshold encoder-specificity (arXiv:2601.16907) | arxiv.org/abs/2601.16907 | B (preprint) | encoder-specificity, threshold-drift, cosine | Raw cosine thresholds are not comparable across embedders and drift with model change. Grounds recalibrating `statements.tau_dup` on the shipped embedder and re-running on an embedder change. Cited in issue #636; not independently re-fetched this run. |
+| E14 | Chiu et al., Chao2 underestimation under heterogeneity (Methods in Ecology & Evolution 13, 2022) | (citation supplied in issue #636; not fetched this run) | A (citation-grade; journal) | chao2, heterogeneity, saturation-caveat | Adjacent caveat for saturation counts: Chao2 underestimates richness under catchability heterogeneity. Threshold calibration does not remove this bias. |
+| ST1 | Statements `tau_dup` gold-pair calibration study (issue #636 / AM-10) | docs/research/statements-tau-dup-study.md | Repo study (144 labeled pairs; qwen3-embedding:4b 2560d) | gold-pairs, threshold-calibration, statements, saturation, merge | The chosen statements threshold `statements.tau_dup = 0.91` (F1 0.9388 at 0.91 vs 0.8304 at 0.85), the knob split from `research.inductive.tau_dup`, the residual near-template confusions, and the saturation/merge dry-run deltas. |
+
+**Pillar caveat:** the study fixture is small (n=144; bootstrap F1 CI
+[0.897, 0.975] at 0.91) and machine-local. Re-run
+`scripts/statements_tau_dup_study.py` on the shipped embedder in each
+environment; results are not a universal constant.
 
 ## Honest gaps / UNKNOWN
 - No canonical NLP source exists for the Chao/iNEXT + Heaps saturation adaptation; the piece citations above are the strongest defensible base. Owner assumption statement required in any spec that cites it.

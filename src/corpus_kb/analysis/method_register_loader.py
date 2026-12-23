@@ -1,13 +1,14 @@
 """Loader for the analysis method register.
 
 Reads the register YAML (repo path first, packaged mirror next), validates
-it against the models, and enforces the complete id ledger. The schema
-models and the ``EXPECTED_IDS`` ledger live in ``method_register``; the
-routing checks live in ``method_register_routing``. One loader, many callers.
+it against the models, enforces the repo id ledger 01-33, and merges the
+entry-point plugin rows (``method_register_plugins``). The schema models
+and the ``EXPECTED_IDS`` ledger live in ``method_register``; the routing
+checks live in ``method_register_routing``. One loader, many callers.
 
 Process-lifetime caching (perf-program W2-a): validated registers and their
 precomputed :class:`PhraseIndex` are cached per
-``(resolved source path, st_mtime_ns, st_size)``. Returned
+``(resolved source path, st_mtime_ns, st_size, plugin rows)``. Returned
 :class:`MethodRegister` objects are frozen and shared across callers; do not
 mutate returned instances or their nested lists.
 """
@@ -21,8 +22,9 @@ from pathlib import Path
 
 import yaml
 
-from corpus_kb.analysis.method_register import MethodRegister
-from corpus_kb.analysis.method_register_ids import EXPECTED_IDS
+from corpus_kb.analysis.method_register import MethodRecord, MethodRegister
+from corpus_kb.analysis.method_register_ids import EXPECTED_IDS, is_plugin_id
+from corpus_kb.analysis.method_register_plugins import load_plugin_records
 from corpus_kb.analysis.question_router_centroids import PhraseIndex, build_phrase_index
 from corpus_kb.analysis.settings import load_analysis_settings
 from corpus_kb.errors import ValidationError
@@ -37,7 +39,7 @@ class _RegisterCacheEntry:
 
 
 _CACHE_LOCK = threading.Lock()
-_REGISTER_CACHE: dict[str, tuple[tuple[int, int], _RegisterCacheEntry]] = {}
+_REGISTER_CACHE: dict[str, tuple[tuple[int, int], tuple[str, ...], _RegisterCacheEntry]] = {}
 _INDEX_BY_REG_ID: dict[int, tuple[MethodRegister, PhraseIndex]] = {}
 
 
@@ -66,49 +68,98 @@ def _resolve_source(config: dict[str, object] | None) -> tuple[str, Path]:
     return str(packaged), packaged.resolve()
 
 
-def _parse_and_validate(resolved: Path, source: str) -> _RegisterCacheEntry:
-    """Parse YAML, validate the register schema + id ledger, and build the phrase index."""
+def _check_repo_ledger(register: MethodRegister, source: str) -> None:
+    """Repo rows must cover 01-33 exactly once, with no other ids."""
+    ids = [record.id for record in register.methods]
+    missing = sorted(EXPECTED_IDS - set(ids))
+    duplicated = sorted({one for one in ids if ids.count(one) > 1})
+    extra = sorted(set(ids) - EXPECTED_IDS)
+    if missing or duplicated or extra:
+        raise ValidationError(
+            f"Analysis method register {source}: expected ids "
+            f"{min(EXPECTED_IDS)} to {max(EXPECTED_IDS)} exactly once. "
+            f"missing: {missing or 'none'}. duplicated: {duplicated or 'none'}. "
+            f"non-repo: {extra or 'none'}."
+        )
+
+
+def _check_plugin_ids(plugin_records: tuple[MethodRecord, ...], source: str) -> None:
+    """Plugin rows must use namespaced ids, unique and outside the repo ledger."""
+    seen: set[str] = set()
+    for record in plugin_records:
+        if record.id in EXPECTED_IDS:
+            raise ValidationError(
+                f"Analysis method register {source}: plugin id {record.id!r} is reserved "
+                f"for repo rows {min(EXPECTED_IDS)} to {max(EXPECTED_IDS)}."
+            )
+        if not is_plugin_id(record.id):
+            raise ValidationError(
+                f"Analysis method register {source}: plugin id {record.id!r} must be "
+                "namespaced with a zero-padded ordinal like 'acme:01'."
+            )
+        if record.id in seen:
+            raise ValidationError(
+                f"Analysis method register {source}: duplicate plugin id {record.id!r}."
+            )
+        seen.add(record.id)
+
+
+def _parse_and_validate(
+    resolved: Path, source: str, plugin_records: tuple[MethodRecord, ...]
+) -> _RegisterCacheEntry:
+    """Parse YAML, validate repo + plugin rows, and build the phrase index."""
     text = resolved.read_text(encoding="utf-8")
     raw = yaml.safe_load(text) or {}
     if not isinstance(raw, dict):
         raise ValidationError(f"Analysis method register must be a YAML mapping: {source}")
     try:
-        register = MethodRegister.model_validate(raw)
+        repo_register = MethodRegister.model_validate(raw)
     except Exception as exc:
         raise ValidationError(f"Malformed analysis method register {source}: {exc}") from exc
-    ids = [record.id for record in register.methods]
-    missing = sorted(EXPECTED_IDS - set(ids))
-    duplicated = sorted({one for one in ids if ids.count(one) > 1})
-    if missing or duplicated:
-        raise ValidationError(
-            f"Analysis method register {source}: expected ids "
-            f"{min(EXPECTED_IDS)} to {max(EXPECTED_IDS)} exactly once. "
-            f"missing: {missing or 'none'}. duplicated: {duplicated or 'none'}."
+    _check_repo_ledger(repo_register, source)
+    _check_plugin_ids(plugin_records, source)
+    if not plugin_records:
+        return _RegisterCacheEntry(
+            register=repo_register, phrase_index=build_phrase_index(repo_register)
         )
+    merged_raw = {
+        **raw,
+        "methods": [
+            *raw["methods"],
+            *(record.model_dump(mode="json") for record in plugin_records),
+        ],
+    }
+    try:
+        register = MethodRegister.model_validate(merged_raw)
+    except Exception as exc:
+        raise ValidationError(f"Malformed merged analysis method register {source}: {exc}") from exc
     return _RegisterCacheEntry(register=register, phrase_index=build_phrase_index(register))
 
 
 def load_method_register(config: dict[str, object] | None = None) -> MethodRegister:
     """Load and validate the register. Repo path first, packaged mirror next.
 
-    Process-lifetime cache keyed by ``(resolved path, st_mtime_ns, st_size)``.
-    Hit returns the cached immutable :class:`MethodRegister` without re-parsing;
-    miss parses, validates, enforces the id ledger, and precomputes the phrase
-    index once. Callers MUST NOT mutate the returned object or nested lists.
+    Process-lifetime cache keyed by ``(resolved path, st_mtime_ns, st_size,
+    plugin rows)``. Hit returns the cached immutable :class:`MethodRegister`
+    without re-parsing; miss parses, validates, enforces the id ledger,
+    merges plugin rows, and precomputes the phrase index once. Callers MUST
+    NOT mutate the returned object or nested lists.
     """
     source, resolved = _resolve_source(config)
     resolved_key = str(resolved)
+    plugin_records = load_plugin_records()
+    plugin_key = tuple(record.model_dump_json() for record in plugin_records)
 
     with _CACHE_LOCK:
         stat = resolved.stat()
         stamp = (stat.st_mtime_ns, stat.st_size)
         cached = _REGISTER_CACHE.get(resolved_key)
-        if cached is not None and cached[0] == stamp:
-            return cached[1].register
-        entry = _parse_and_validate(resolved, source)
+        if cached is not None and cached[0] == stamp and cached[1] == plugin_key:
+            return cached[2].register
+        entry = _parse_and_validate(resolved, source, plugin_records)
         if cached is not None:
-            _INDEX_BY_REG_ID.pop(id(cached[1].register), None)
-        _REGISTER_CACHE[resolved_key] = (stamp, entry)
+            _INDEX_BY_REG_ID.pop(id(cached[2].register), None)
+        _REGISTER_CACHE[resolved_key] = (stamp, plugin_key, entry)
         _INDEX_BY_REG_ID[id(entry.register)] = (entry.register, entry.phrase_index)
         return entry.register
 
