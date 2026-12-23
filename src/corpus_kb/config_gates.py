@@ -44,6 +44,22 @@ def matryoshka_mrl_error(config: dict[str, object]) -> str | None:
     )
 
 
+def load_gate_errors(config: dict[str, object]) -> str | None:
+    """The cross-field refusals ``load_config`` runs, first error wins.
+
+    One entry point keeps ``config.py`` at its size ceiling: the
+    matryoshka gate runs first (its message names the embedding fix),
+    then the chat rung gate (one-owner subscription truth).
+    """
+    error = matryoshka_mrl_error(config)
+    if error is not None:
+        return error
+    from corpus_kb.chat.settings import chat_backend_errors
+
+    chat_errors = chat_backend_errors(config)
+    return chat_errors[0] if chat_errors else None
+
+
 def store_width_mismatch_error(config_width: int, store_width: int) -> str | None:
     """The one width-refusal message for both engines (issue #559).
 
@@ -60,4 +76,4 @@ def store_width_mismatch_error(config_width: int, store_width: int) -> str | Non
     )
 
 
-__all__ = ["matryoshka_mrl_error", "store_width_mismatch_error"]
+__all__ = ["load_gate_errors", "matryoshka_mrl_error", "store_width_mismatch_error"]

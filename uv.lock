@@ -850,6 +850,25 @@ wheels = [
 ]
 
 [[package]]
+name = "claude-agent-sdk"
+version = "0.2.204"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "anyio" },
+    { name = "jsonschema" },
+    { name = "mcp" },
+    { name = "sniffio" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/df/4e/3ddad826f7b50dc39ee3ede0af4235c7c3c01766d9deebc4f26dad1053c9/claude_agent_sdk-0.2.204.tar.gz", hash = "sha256:7f8eaf21b4f642a9cda431c7a081f17fcd9dd46e4bded9c89ff64d8479671674", size = 463975, upload-time = "2026-12-23T03:46:34.3Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/49/c9/64550dd6a1469bb049e91d139b5b9a9fb73da98efbc0cee50bcdac58a148/claude_agent_sdk-0.2.204-py3-none-macosx_11_0_arm64.whl", hash = "sha256:5643c23e1bae00f16252d4689a975e58246292d9143a32051e7cb6d4f78b83ea", size = 151478900, upload-time = "2026-12-23T03:46:43.267Z" },
+    { url = "https://files.pythonhosted.org/packages/af/ac/e21502de182f7444285784c56a9ecc6c084cf16cc9533385955dd7ddcb0d/claude_agent_sdk-0.2.204-py3-none-macosx_11_0_x86_64.whl", hash = "sha256:8af5b6c91eea7715c9115720b69840408a4c3b962fee4cf249d32fd100a85fef", size = 152725984, upload-time = "2026-12-23T03:46:54.88Z" },
+    { url = "https://files.pythonhosted.org/packages/ea/bd/f0c0d07de250bb17e7eb011c3cc23f212b872fe19de8a327108e0c8206ab/claude_agent_sdk-0.2.204-py3-none-manylinux_2_17_aarch64.whl", hash = "sha256:8390a39dc09b9f2fb40be0a8a678c7a77ec00ee9b33279d8bedc58bdd5c4b773", size = 160576954, upload-time = "2026-12-23T03:47:05.808Z" },
+    { url = "https://files.pythonhosted.org/packages/cd/4e/debefac2c83f2fd8440193844da6426f1ed27ec3ccd181156eecf0d0e922/claude_agent_sdk-0.2.204-py3-none-manylinux_2_17_x86_64.whl", hash = "sha256:2950c6c70a5594d6737476e063eebf77c10362cc64c0de57ac42ad4f29a806da", size = 158376845, upload-time = "2026-12-23T03:47:14.407Z" },
+    { url = "https://files.pythonhosted.org/packages/54/cf/5a823d875e46949a3c747f464f119ed9cdd9aeec9e261cdbf5ebcef1e48d/claude_agent_sdk-0.2.204-py3-none-win_amd64.whl", hash = "sha256:d00a70221784678dc3dc8a0a6a1f288f36abd6906d28813ef4982a9e21372560", size = 161073260, upload-time = "2026-12-23T03:47:24.075Z" },
+]
+
+[[package]]
 name = "click"
 version = "8.3.3"
 source = { registry = "https://pypi.org/simple" }
@@ -1116,6 +1135,9 @@ dependencies = [
 calibrate = [
     { name = "ranx" },
 ]
+chat = [
+    { name = "claude-agent-sdk" },
+]
 classify = [
     { name = "scikit-learn" },
     { name = "threadpoolctl" },
@@ -1256,6 +1278,7 @@ ui = [
 requires-dist = [
     { name = "asyncpg", marker = "extra == 'postgres'", specifier = ">=0.29.0" },
     { name = "bertopic", marker = "extra == 'topics'", specifier = ">=0.16" },
+    { name = "claude-agent-sdk", marker = "extra == 'chat'", specifier = ">=0.2.181,<0.3" },
     { name = "cymem", specifier = "<2.0.14" },
     { name = "datasketch", marker = "extra == 'dedup'", specifier = ">=2.0,<3" },
     { name = "deepeval", marker = "extra == 'eval'", specifier = ">=4.3" },
@@ -1353,7 +1376,7 @@ requires-dist = [
     { name = "vulture", marker = "extra == 'dev'", specifier = ">=2.10" },
     { name = "xenon", marker = "extra == 'dev'", specifier = ">=0.9" },
 ]
-provides-extras = ["graphqlite", "langextract", "pynvml", "duckdb", "postgres", "latechunk", "quality", "inductive", "ml", "tune", "topics", "ui", "otel", "eval", "semchunk", "dedup", "calibrate", "parse", "pptx", "slides", "refi-qda", "code", "docling", "scan", "ocr-vl", "notebook", "classify", "setfit", "llamaindex", "dev"]
+provides-extras = ["graphqlite", "langextract", "pynvml", "duckdb", "chat", "postgres", "latechunk", "quality", "inductive", "ml", "tune", "topics", "ui", "otel", "eval", "semchunk", "dedup", "calibrate", "parse", "pptx", "slides", "refi-qda", "code", "docling", "scan", "ocr-vl", "notebook", "classify", "setfit", "llamaindex", "dev"]
 
 [[package]]
 name = "coverage"

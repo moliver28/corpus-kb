@@ -131,6 +131,11 @@ pynvml = ["pynvml"]
 # pytz: DuckDB TIMESTAMPTZ fetches and binds need it at runtime (three
 # independent WPs hit the missing wheel on the phase C/D ports).
 duckdb = ["duckdb>=1.5,<2.0", "pytz"]
+# Chat rungs (Phase-2 Wave 7): the claude-agent-sdk rung. The floor is
+# the verified 0.2.181 (ToolAnnotations arrive there); the <0.3 cap
+# holds the 0.x churn down. CI NEVER installs this extra; the base
+# install never imports it (lazy imports in the chat modules).
+chat = ["claude-agent-sdk>=0.2.181,<0.3"]
 # The Postgres stack (perf program W1-b, owner decision 2026-11-27: the
 # shipped default becomes the DuckDB file in W1-c and Postgres turns
 # opt-in). One extra installs everything the postgres path needs:
