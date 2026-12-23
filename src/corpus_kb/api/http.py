@@ -72,6 +72,7 @@ from corpus_kb.api.routes_beliefs import (
     beliefs_predict_route,
     beliefs_timeline_route,
 )
+from corpus_kb.api.routes_chat import CHAT_ROUTES
 from corpus_kb.api.routes_classification import (
     classification_build_route,
     classification_list_route,
@@ -272,10 +273,9 @@ def create_http_app() -> FastAPI:
         Route("/api/embed", embed_text, methods=["POST"]),
         # UX Wave 1 ask operation: the grounded answer front door.
         Route("/api/ask", ask, methods=["POST"]),
-        # UI SPA Task 5a: the demo slice — sample corpus load for investors.
         Route("/api/demo/load", demo_load, methods=["POST"]),
-        # Issue #350 + the prompt lanes: the coding family owns its routes.
         *CODING_ROUTES,
+        *CHAT_ROUTES,
         Route("/api/events/summary", events_summary_route, methods=["GET"]),
         Route("/api/documents", list_documents, methods=["GET"]),
         Route("/api/entities", list_entities, methods=["GET"]),
