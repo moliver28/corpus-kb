@@ -37,9 +37,12 @@ _KEEP_DEFAULT_SUFFIXES = (".md", ".markdown", ".mkd", ".mdown", ".rst")
 _ATX_HEADING = re.compile(r"^(#{1,6})\s+(.*?\S)\s*$")
 _SETEXT_UNDERLINE = re.compile(r"^(=+|-+)\s*$")
 _FENCE = re.compile(r"^(```|~~~)")
-# A meeting-notes attendee line: a labelled list opener at line start.
+# A meeting-notes attendee line: a labelled list opener, optionally behind
+# a markdown list marker and wrapped in emphasis.
 _ATTENDEE_LINE = re.compile(
-    r"^\s*(?:attendees?|present|participants?|in attendance|absent|apologies)\s*[:\-]",
+    r"^\s*(?:[-*+]\s+)?[*_]{0,2}"
+    r"(?:attendees?|present|participants?|in attendance|absent|apologies)"
+    r"[*_]{0,2}\s*[:\-]",
     re.IGNORECASE,
 )
 _ATX_SCORE = 0.55
