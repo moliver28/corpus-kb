@@ -143,10 +143,11 @@ async def test_every_declared_mcp_tool_is_registered() -> None:
     # +2 for the degraded lexical read pair (lexical_similar,
     # lexical_duplicates),
     # +3 for the GAP-01 rows 1-2 ops (project_route, project_reference,
-    # dedup_retro) == 120. The
+    # dedup_retro),
+    # +1 for the issue #361 chunk-signals read (signals_for_chunk) == 121. The
     # set under the pin is the catalogue/registry UNION, so a tool added
     # without a row (or dropped without one) fails here too.
-    assert len(registered) == len(catalogue_mcp | registry_mcp) == 120
+    assert len(registered) == len(catalogue_mcp | registry_mcp) == 121
 
 
 async def test_exclude_set_stays_empty_or_reasoned() -> None:

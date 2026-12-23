@@ -26,6 +26,7 @@ from corpus_kb.api._body import (
     parse_body,
     route_errors,
 )
+from corpus_kb.api.routes_chunks import CHUNK_ROUTES
 from corpus_kb.contracts.model import DEFAULT_TENANT_ID
 
 
@@ -214,4 +215,6 @@ CODING_ROUTES: tuple[Route, ...] = (
     Route("/api/coding/status", coding_status_route, methods=["GET"]),
     Route("/api/coding/export", coding_export_route, methods=["POST"]),
     Route("/api/coding/prompt-render", coding_prompt_render_route, methods=["POST"]),
+    # The chunks family rides this spread: http.py is at its size ceiling.
+    *CHUNK_ROUTES,
 )

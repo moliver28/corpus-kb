@@ -44,6 +44,7 @@ from corpus_kb.api._socket_arms import (
 )
 from corpus_kb.api._socket_lifecycle_arms import LIFECYCLE_ARMS
 from corpus_kb.api._socket_rows import _SPECS
+from corpus_kb.api._socket_rows_chunks import CHUNK_SPECS
 from corpus_kb.api._socket_specs import Arm, _route_arms, _spec_arm
 from corpus_kb.contracts.model import DEFAULT_TENANT_ID as DEFAULT_TENANT
 
@@ -77,7 +78,9 @@ _HAND_ARMS: dict[str, Arm] = {
 # The lifecycle arms (F3b) join the hand arms: the models family, the
 # demo loader, and the file-backed upload, one arm per catalogue row.
 _CORE_ARMS: dict[str, Arm] = (
-    {name: _spec_arm(spec) for name, spec in _SPECS.items()} | _HAND_ARMS | LIFECYCLE_ARMS
+    {name: _spec_arm(spec) for name, spec in (_SPECS | CHUNK_SPECS).items()}
+    | _HAND_ARMS
+    | LIFECYCLE_ARMS
 )
 _ARM_TABLE: dict[str, Arm] = _route_arms() | _CORE_ARMS
 

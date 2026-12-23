@@ -15,7 +15,8 @@ from collections.abc import (
 )
 from typing import Any
 
-from _parity_legs import CV, RELEASE_ID, _mcp, _sock
+from _parity_legs import CV, RELEASE_ID
+from _parity_legs_specs import _mcp, _sock
 
 import corpus_kb.tools.release_tools as release_tools_module
 
