@@ -12,7 +12,8 @@
 -- old table with its rows stays. Rows copy to the temp table BEFORE the
 -- drop, so every row is preserved exactly.
 --
--- Column list is 046's verbatim; only the key moves to the table level.
+-- Column list mirrors 046; the rebuild keeps the (sha256, model) key. 046
+-- now declares that key directly, so a fresh install is a same-shape rebuild.
 -- Constraint-only: no rollback mirror (the 047 precedent; rollback =
 -- revert this migration).
 -- ============================================================================
