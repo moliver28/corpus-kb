@@ -37,8 +37,8 @@ from corpus_kb.socket_identity import (
 )
 from corpus_kb.socket_target import _probe_live, resolve_socket_target
 
-#: How long one identity request waits (typed timeout on expiry).
-IDENTITY_TIMEOUT_S = 5.0
+#: How long one identity request waits; a real server answers in milliseconds.
+IDENTITY_TIMEOUT_S = 2.0
 ROUTE_REQUEST_TIMEOUT_S = 900.0  # routed ops: the pipeline runs server-side
 
 _CONNECT_TIMEOUT_S = 3.0

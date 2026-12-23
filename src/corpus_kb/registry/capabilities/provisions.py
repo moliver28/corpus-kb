@@ -94,6 +94,9 @@ def pull_models_consents(consents: list[tuple[str, bool]]) -> int:
     if any(agreed for _model, agreed in consents):
         present = setup_common.ollama_present_models(setup_common.embedding_base_url())
         if present is None and _ollama_installed():
+            for model, agreed in consents:
+                if not agreed:
+                    print(f"  Skipped {model}.")
             _print_start_ollama_steps([model for model, agreed in consents if agreed])
             return 0
     for model, agreed in consents:

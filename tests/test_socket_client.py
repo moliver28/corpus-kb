@@ -15,6 +15,7 @@ import asyncio
 import contextlib
 import socket
 import sys
+import time
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import Any
@@ -239,6 +240,38 @@ async def test_random_listener_on_the_endpoint_answers_none() -> None:
     finally:
         server.close()
         await server.wait_closed()
+
+
+@pytest.mark.asyncio
+async def test_silent_listener_resolves_within_the_identity_cap() -> None:
+    """A listener that accepts but never answers costs only the short cap.
+
+    Issue #671 (F3a): the identity wait was 5 s, so every CLI command on
+    a port-squatted machine paused for it. The 2 s cap keeps the probe
+    cheap; the 4 s bound below fails on the old value and stays clear of
+    scheduling noise on a loaded machine.
+    """
+    cfg = _cfg(DSN)
+
+    async def _silent(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.readline()  # the probe or identity request line
+        await reader.read()  # hold the line until the client gives up and closes
+        writer.close()
+
+    endpoint = resolve_socket_target(cfg)
+    if isinstance(endpoint, int):
+        server = await asyncio.start_server(_silent, host="127.0.0.1", port=endpoint)
+    else:  # POSIX only (unreachable on Windows: the endpoint is an int).
+        server = await asyncio.start_unix_server(_silent, path=str(endpoint))
+    write_token(cfg)
+    try:
+        started = time.monotonic()
+        assert await resolve_route(cfg) is None
+        elapsed = time.monotonic() - started
+    finally:
+        server.close()
+        await server.wait_closed()
+    assert elapsed < 4.0  # the old 5 s wait fails here
 
 
 def test_typed_rebuild_restores_class_and_remediation() -> None:
