@@ -22,6 +22,7 @@ from typing import Any
 from uuid import UUID
 
 from corpus_kb.research.chunking import CHILD_QA, unit_kind
+from corpus_kb.research.lexical_arm import BASELINE_ARM
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,7 @@ class ResearchQuery:
     review_status: str | None = None
     include_exchange_children: bool = True
     rerank: bool = True
+    lexical_arm: str = BASELINE_ARM
 
 
 # Assignment-confidence floors (todo-18 notebook filter): --min-confidence X

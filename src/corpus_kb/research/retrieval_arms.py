@@ -24,6 +24,7 @@ from corpus_kb.dimensions import EMBEDDING_DIMENSIONS, RESEARCH_EMBEDDING_DIMENS
 from corpus_kb.projections.research._embed import _slice_normalize
 from corpus_kb.research.citations import _Child
 from corpus_kb.research.conn import SqlConn
+from corpus_kb.research.lexical_arm import tsquery_expression
 from corpus_kb.research.retrieval_filters import (
     _EXCHANGE_GRAIN,
     _UNIT_GRAIN,
@@ -154,16 +155,17 @@ async def _child_arms(
     fts_sql = _Sql(str(q.tenant_id), str(q.project_id))
     fts_filters = _row_filters(fts_sql, q, grain)
     tsq = fts_sql.p(q.query)
+    tsq_expr = tsquery_expression(q.lexical_arm, tsq)
     limit = fts_sql.p(depth)
     rows = await conn.fetch(
         f"""
         SELECT {grain.cols},
                ts_rank(to_tsvector('english', {grain.text_expr}),
-                       plainto_tsquery('english', {tsq})) AS score
+                       {tsq_expr}) AS score
         FROM {grain.table}
         {grain.joins}
         WHERE {grain.alias}.tenant_id = $1 AND d.project_id = $2{grain.fts_guard}{fts_filters}
-          AND to_tsvector('english', {grain.text_expr}) @@ plainto_tsquery('english', {tsq})
+          AND to_tsvector('english', {grain.text_expr}) @@ {tsq_expr}
         ORDER BY score DESC, {grain.alias}.{grain.row_id} ASC
         LIMIT {limit}
         """,
