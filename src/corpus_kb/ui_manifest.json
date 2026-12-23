@@ -204,6 +204,16 @@
     ]
   },
   {
+    "description": "List one chunk's stored signals (read-only).",
+    "id": "chunk-signals",
+    "longRunning": false,
+    "method": "GET",
+    "optional": [],
+    "paramsKnown": false,
+    "path": "/api/chunks/{chunk_id}/signals",
+    "required": []
+  },
+  {
     "description": "List the built chunk predictions, bounded by limit.",
     "id": "classification-list",
     "longRunning": false,

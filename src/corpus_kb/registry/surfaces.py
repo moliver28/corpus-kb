@@ -748,6 +748,14 @@ SURFACES: tuple[Surface, ...] = (
         description="Run one prompt template over sample units; summarize coder decisions.",
         http_route="/api/coding/prompt-test",
     ),
+    # -- chunk-signals read (issue #361): the stored analysis output ---
+    Surface(
+        name="chunk-signals",
+        cli_path="coding signals-for-chunk",
+        mcp_tool="signals_for_chunk",
+        description="List one chunk's stored signals (read-only).",
+        http_route="/api/chunks/{chunk_id}/signals",
+    ),
     # -- event-store health (issue #350): one op, four SQL queries replaced --
     Surface(
         name="events-summary",
@@ -795,141 +803,19 @@ SERVER_DESCRIPTION = (
 SERVER_COMMAND = "corpus-kb"
 SERVER_ARGS: tuple[str, ...] = ("--transport", "stdio")
 # autoApprove for the emitted editor templates (novice-UX W3c): ONE
-# registry-derived set. A tool is auto-approvable only when it performs
-# NO store write under ANY declared parameter; AUTO_APPROVE_WRITE_TOOLS
-# names the write side, and the lockstep test pins the set both ways.
-AUTO_APPROVE_WRITE_TOOLS: frozenset[str] = frozenset(
-    {
-        # ingest writes: documents, chunks, vectors, entities, relations
-        "ingest_text",
-        "ingest_file",
-        "ingest_directory",
-        "ingest_url",
-        "research_ingest",
-        "research_ingest_transcript",
-        "ingest_reembed",
-        "ingest_reingest",
-        "research_cycle",
-        "research_demo",
-        "demo_load",
-        # store writes: rows, tables, graph, queue, lifecycle decisions
-        "delete_document",
-        "add_entity",
-        "add_relation",
-        "extraction_tune",
-        "conflicts_scan",
-        "conflicts_resolve",
-        "beliefs_current",
-        "labeling_build",
-        "classification_build",
-        "topics_build",
-        "topics_trends",
-        "analysis_backfill_dates",
-        "analyze_run",
-        "analysis_embed_meta",
-        "project_provision",
-        "project_drop",
-        "project_claim",
-        "project_merge",
-        "project_route",
-        "queue_enqueue",
-        "queue_cancel",
-        "codebook_promote",
-        "coding_embed_codebook",
-        "coding_code_batch",
-        "coding_calibrate_floors",
-        "coding_run",
-        "inductive_run",
-        "review_execute",
-        "calibrate_apply",
-        "release_request",
-        "release_review",
-        "release_execute",
-        # dedup-retro backfill writes document_content_sha rows
-        "dedup_retro",
-        # models family (perf program W1-d): a pull downloads and a
-        # use flips the config — side effects, never auto-approved.
-        "models_pull",
-        "models_use",
-    }
+# registry-derived set. The policy lives in auto_approve.py (loaded by
+# path, like the wrappers and claudemd modules) and is re-exported here
+# for every consumer: a tool is auto-approvable only when it performs NO
+# store write under ANY declared parameter.
+_AUTO_APPROVE_SPEC = importlib.util.spec_from_file_location(
+    "corpus_surface_auto_approve", _Path(__file__).with_name("auto_approve.py")
 )
+assert _AUTO_APPROVE_SPEC is not None and _AUTO_APPROVE_SPEC.loader is not None
+_auto_approve_mod = importlib.util.module_from_spec(_AUTO_APPROVE_SPEC)
+_AUTO_APPROVE_SPEC.loader.exec_module(_auto_approve_mod)
 
-SERVER_AUTO_APPROVE: tuple[str, ...] = (
-    "active_learn_next",
-    "analysis_route",
-    "analysis_select_method",
-    "ask",
-    "beliefs_compare",
-    "beliefs_predict",
-    "beliefs_timeline",
-    "centroids_classify",
-    "classification_list",
-    "clusters_inspect",
-    "codebook_proposals",
-    "codebooks_list",
-    "coding_assignments",
-    "coding_export",
-    "coding_pool",
-    "coding_prompt_test",
-    "coding_reliability",
-    "coding_saturation",
-    "coding_status",
-    "conflicts_list",
-    "contradictions_screen",
-    "doctor",
-    "duplicates_screen",
-    "emotion_tag",
-    "events_summary",
-    "get_document_tags",
-    "get_entity_relations",
-    "get_metadata",
-    "graph_neighbors",
-    "graph_traverse",
-    "ingest_run_status",
-    "ingest_status",
-    "keyphrases_extract",
-    "labeling_gold_check",
-    "labeling_lfs",
-    "labeling_list",
-    "labeling_triage",
-    "lexical_classify",
-    "lexical_duplicates",
-    "lexical_similar",
-    "list_documents",
-    "models_list",
-    "neighbors_classify",
-    "nli_classify",
-    "notebook_ask",
-    "notebook_evidence",
-    "notebook_overlap",
-    "notebook_uncoded",
-    "outliers_rank",
-    "project_claim_list",
-    "project_list",
-    "project_reference",
-    "projects_list",
-    "prompt_render",
-    "query",
-    "queue_status",
-    "release_assess",
-    "release_compare",
-    "release_status",
-    "research_report",
-    "search",
-    "search_context",
-    "search_graph",
-    "search_similar",
-    "sentiment_screen",
-    "statements_list",
-    "statements_logic",
-    "statements_merge",
-    "statements_saturation",
-    "statements_timeline",
-    "survey_openend_codes",
-    "topics_list",
-    "usability_severity",
-    "verify_answer",
-)
+AUTO_APPROVE_WRITE_TOOLS = _auto_approve_mod.AUTO_APPROVE_WRITE_TOOLS
+SERVER_AUTO_APPROVE = _auto_approve_mod.SERVER_AUTO_APPROVE
 
 # Marker fences for the generated .claude/CLAUDE.md research-commands section.
 CLAUDEMD_START = _claudemd_mod.CLAUDEMD_START

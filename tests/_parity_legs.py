@@ -8,8 +8,6 @@ imports the names.
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -1101,58 +1099,6 @@ async def _shared_coding_prompt_test(ctx: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-def _post(path: str, body: dict[str, Any]) -> Any:
-    def spec(ctx: dict[str, Any]) -> dict[str, Any]:
-        return {"method": "post", "path": path, "json": dict(body)}
-
-    return spec
-
-
-def _get(path: str, params: dict[str, Any]) -> Any:
-    def spec(ctx: dict[str, Any]) -> dict[str, Any]:
-        return {"method": "get", "path": path, "params": dict(params)}
-
-    return spec
-
-
-def _post_multipart(path: str, filename: str, content: str) -> Any:
-    """One multipart-form POST leg (the upload route's shape)."""
-
-    def spec(ctx: dict[str, Any]) -> dict[str, Any]:
-        return {
-            "method": "post_multipart",
-            "path": path,
-            "files": {"file": (filename, content, "text/plain")},
-        }
-
-    return spec
-
-
-@dataclass(frozen=True)
-class _Leg:
-    """The invocation plan for one catalogue operation."""
-
-    shared: Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
-    http: Callable[[dict[str, Any]], dict[str, Any]]
-    socket: Callable[[dict[str, Any]], tuple[str, dict[str, Any]]] | None = None
-    # MCP args (catalogue MCP surfaces only; the server is row-generated).
-    mcp: Callable[[dict[str, Any]], dict[str, Any]] | None = None
-
-
-def _sock(method: str, params: dict[str, Any]) -> Any:
-    def spec(ctx: dict[str, Any]) -> tuple[str, dict[str, Any]]:
-        return method, dict(params)
-
-    return spec
-
-
-def _mcp(args: dict[str, Any]) -> Any:
-    def spec(ctx: dict[str, Any]) -> dict[str, Any]:
-        return dict(args)
-
-    return spec
-
-
 # TAO T1 prompt_render leg args (the leg specs copy, never mutate).
 _PR_VARS: dict[str, Any] = {"code": "C1", "definition": "d", "text": "t"}
 _PR_ARGS: dict[str, Any] = {"prompt_id": "resample", "variables": dict(_PR_VARS)}
@@ -1171,11 +1117,13 @@ _QUEUE_ID = "00000000-0000-0000-0000-0000000000e1"
 _PROJECT_SLUG = "parity-notes"
 
 # The release family (pure move; the partial-module import stays one-way).
+from _parity_legs_chunks import CHUNK_LEGS  # noqa: E402
 from _parity_legs_release import (  # noqa: E402
     _release_leg,
     _shared_release_compare,
     _shared_release_status,
 )
+from _parity_legs_specs import _get, _Leg, _mcp, _post, _post_multipart, _sock  # noqa: E402
 
 LEGS: dict[str, _Leg] = {
     "ingest_text": _Leg(
@@ -2037,7 +1985,7 @@ LEGS: dict[str, _Leg] = {
         _sock("coding_prompt_test", dict(_PT_ARGS)),
         _mcp(dict(_PT_ARGS)),
     ),
-}
+} | CHUNK_LEGS
 
 
 # -- Offline stubs (pool / pipeline store / eventsourcing app / handlers) --

@@ -15,6 +15,7 @@ the analysis method register program's twelve method ops),
 ``contracts.catalogue_search_reads`` (the issue #182 search read pair),
 ``contracts.catalogue_calibrate`` (the issue #200 calibrate apply op),
 ``contracts.catalogue_coding`` (the issue #350 chunk-coding family),
+``contracts.catalogue_chunks`` (the issue #361 chunk-signal read),
 ``contracts.catalogue_prompt_test`` (the prompt-templating lane's
 prompt-test op),
 ``contracts.catalogue_events`` (the issue #350 event-store health op),
@@ -33,6 +34,7 @@ from corpus_kb.contracts.catalogue_analysis import ANALYSIS_OPERATIONS
 from corpus_kb.contracts.catalogue_ask import ASK_OPERATIONS
 from corpus_kb.contracts.catalogue_beliefs import BELIEFS_OPERATIONS
 from corpus_kb.contracts.catalogue_calibrate import CALIBRATE_OPERATIONS
+from corpus_kb.contracts.catalogue_chunks import CHUNKS_OPERATIONS
 from corpus_kb.contracts.catalogue_classification import CLASSIFICATION_OPERATIONS
 from corpus_kb.contracts.catalogue_coding import CODING_OPERATIONS
 from corpus_kb.contracts.catalogue_conflicts import CONFLICTS_OPERATIONS
@@ -90,6 +92,7 @@ OPERATIONS: tuple[Operation, ...] = (
     *PROMPT_TEST_OPERATIONS,
     *CALIBRATE_OPERATIONS,
     *CODING_OPERATIONS,
+    *CHUNKS_OPERATIONS,
     *EVENTS_OPERATIONS,
     *DEMO_OPERATIONS,
     *UPLOAD_OPERATIONS,
