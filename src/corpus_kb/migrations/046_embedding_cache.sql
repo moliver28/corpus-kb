@@ -19,8 +19,9 @@
 -- Idempotent: CREATE TABLE IF NOT EXISTS.
 
 CREATE TABLE IF NOT EXISTS embedding_cache_2560 (
-    sha256 VARCHAR(64) PRIMARY KEY,
+    sha256 VARCHAR(64),
     model TEXT NOT NULL,
     vector halfvec(2560) NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (sha256, model)
 );
