@@ -277,6 +277,16 @@ and `attribution`, plus a built-in `statement` fallback. A new claim
 shape is a new YAML file — no code. The read operations (`statements-list`,
 `statements-timeline`) are on all four surfaces.
 
+The claim ops (`statements-saturation`, `statements-merge`,
+`statements-logic`) read the same atoms. Saturation clustering and
+merge Gate 1 use `statements.tau_dup` (default `0.91`), calibrated on
+the shipped embedder by the #636 gold-pair study
+([statements-tau-dup-study.md](research/statements-tau-dup-study.md)).
+The inductive promote-time gate keeps its own
+`research.inductive.tau_dup` (`0.85`) because it compares prototype
+geometry in a different space. Merge write mode stays refused until the
+#635 (AM-08) live-set policy lands.
+
 ## Conflicts
 
 The cascade (`conflicts-scan`) pairs live statements on shared anchors

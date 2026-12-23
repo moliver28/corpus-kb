@@ -593,6 +593,11 @@ statements:
   # Per-chunk cap on atoms (deterministic order; overflow is dropped and
   # reported in the stage note).
   max_per_chunk: 12
+  # Claim-identity cosine threshold for statements_saturation clustering and
+  # statements_merge Gate 1. Calibrated on the shipped embedder by the #636
+  # gold-pair study (docs/research/statements-tau-dup-study.md); distinct from
+  # the inductive promote-time gate research.inductive.tau_dup (0.85).
+  tau_dup: 0.91
 
 graph:
   backend: duckdb

@@ -49,6 +49,13 @@ def validate_statements_block(config: dict[str, Any]) -> list[str]:
     max_per_chunk = statements.get("max_per_chunk")
     if max_per_chunk is not None and (not isinstance(max_per_chunk, int) or max_per_chunk < 1):
         errors.append("statements.max_per_chunk: must be an integer >= 1")
+    tau_dup = statements.get("tau_dup")
+    if tau_dup is not None and (
+        isinstance(tau_dup, bool)
+        or not isinstance(tau_dup, (int, float))
+        or not 0.0 < float(tau_dup) < 1.0
+    ):
+        errors.append("statements.tau_dup: must be a number between 0 and 1")
     return errors
 
 

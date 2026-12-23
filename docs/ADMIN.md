@@ -212,7 +212,13 @@ revision tag are fixed in code — deliberately not configuration.
 | `entropy_threshold` | `0.85` | Normalized soft-entropy gate for the LLM meta-decision |
 | `recluster_every_batches` | `8` | Full re-cluster cadence (v5 §9.5: every 5-10 batches) |
 | `centroid_drift_threshold` | `0.15` | Mean cosine drift between snapshots triggering early refresh |
-| `tau_dup` | `0.85` | Promote-time duplicate gate (calibrated from gold when available) |
+| `tau_dup` | `0.85` | Promote-time duplicate gate (calibrated from gold when available). Statements claim ops use `statements.tau_dup` |
+
+#### `statements`
+
+| Key | Default | Description |
+|-----|---------|-------------|
+| `tau_dup` | `0.91` | Claim-identity cosine threshold for `statements_saturation` clustering and `statements_merge` Gate 1. Calibrated by the #636 gold-pair study. Separate from `research.inductive.tau_dup` |
 
 ### `installer`
 

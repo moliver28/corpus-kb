@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     import asyncpg
 
 from ..errors import ValidationError
+from ..statements.tau_dup_study import STATEMENTS_TAU_DUP_DEFAULT
 from ..utils.json_safe import json_safe
 from .ingest_common import DEFAULT_TENANT_ID
 
@@ -29,8 +30,7 @@ __all__ = [
 _EMPTY_LIMIT_REASON = "limit must be a positive integer."
 _EMPTY_LIMIT_REMEDY = "Pass a whole number of 1 or more, then retry."
 _WRITE_BLOCKED_REASON = (
-    "Merge write mode is not shipped. Blockers: the #635 (AM-08) "
-    "live-set policy and the #636 (AM-10) gold-pair tau_dup re-fit."
+    "Merge write mode is not shipped. Blocker: the #635 (AM-08) live-set policy."
 )
 _WRITE_BLOCKED_REMEDY = "Run the dry run (the default). Read the plan. Then decide with the owner."
 
@@ -41,15 +41,15 @@ def _check_limit(limit: int) -> None:
 
 
 def _tau_dup(config: dict[str, object] | None) -> float:
-    """The in-repo duplicate gate: ``research.inductive.tau_dup`` (existing
-    knob, unchanged). Junk answers the shipped 0.85 default."""
+    """The statements threshold: ``statements.tau_dup`` (#636 study); junk
+    answers the pinned 0.91 default."""
     from ..utils.config_sections import mapping_section
 
-    inductive = mapping_section(mapping_section(config, "research"), "inductive")
-    raw = inductive.get("tau_dup", 0.85)
-    if isinstance(raw, (int, float)) and 0.0 < float(raw) < 1.0:
+    statements = mapping_section(config, "statements")
+    raw = statements.get("tau_dup", STATEMENTS_TAU_DUP_DEFAULT)
+    if isinstance(raw, int | float) and not isinstance(raw, bool) and 0.0 < raw < 1.0:
         return float(raw)
-    return 0.85
+    return STATEMENTS_TAU_DUP_DEFAULT
 
 
 def _uncertainty(config: dict[str, object] | None) -> tuple[str, str]:

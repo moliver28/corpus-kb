@@ -118,3 +118,27 @@
 ---
 
 2026-11-27 — TAO T1 wave gate (run 5; briefs/t1-athena-gate.md, dispatch 5). Scope: binding gate on the graded coder wave; verification run, no sweep debt. Tool families: built-in WebFetch (2 license verifications: LaBSE apache-2.0, fasttext-wheel MIT 0.9.2), venv pytest/python probes, git. Beliefs: (1) [Fact] retire-then-INSERT-DO-NOTHING is not replace — PK-surviving keyword rows silently deactivate on version bump (AM-08, P1); partial-unique-index reasoning alone would have missed the PK half. (2) [Fact] rule-order scoping can silently narrow a conjunction bar: quote-gate U scoped to assigns lets rejects reach grade A (AM-09) — check grade bars against their own docstrings. (3) [Strong inference] shipped non-empty legacy defaults can render a new selector inert while every wiring test passes (AM-10) — conformance needs the branch actually taken, not the resolver merely called. (4) [Fact] determinism probe: same-seed bootstrap reproduces bit-for-bit. Verdict: FAIL (AM-08); AM-09..12 ride the fix round; 9a ruling HONORED-as-scoped with the T2 paradigm-resolution gate; 9b PASS. Next-sweep seeds: grade-aware routing semantics for the T2 plan (U/B/C no-accept); seed-count sizing for the ARI spread if any claim cites it; Wilson-vs-bootstrap registry row per metric kind.
+
+---
+
+## 2026-12-23 — Statements tau_dup gold-pair calibration (issue #636 / AM-10)
+
+**Scope:** Re-fit the statements claim-type identity threshold (`tau_dup`) on the shipped embedder, decide whether statements ops need their own knob, and record the study per the research program. Deliverable: `docs/research/statements-tau-dup-study.md`, fixture `tests/fixtures/statements/tau_dup_gold_pairs.jsonl` (144 labeled pairs), measured cosines `tests/fixtures/statements/tau_dup_gold_cosines.json`, live runner `scripts/statements_tau_dup_study.py`.
+
+**Tool families:** local Ollama (`qwen3-embedding:4b`, 2560d) + repo venv probes; no web sweep (cited sources are the issue references, recorded in P7 of the sources registry).
+
+**Beliefs formed:**
+1. **[Fact]** On 144 labeled pairs spread evenly over the eight shipped templates (72 duplicate / 72 not duplicate), `tau=0.85` gives P 0.7172, R 0.9861, F1 0.8304; `tau=0.91` gives P 0.9200, R 0.9583, F1 0.9388. The fine sweep over 0.70-0.95 steps at 0.91; the bootstrap 95% F1 interval at 0.91 is [0.897, 0.975] (seed 20261223, B=1000).
+2. **[Fact]** Raw cosine alone cannot separate near-templated swaps: at 0.91 the false positives are quantity (`20` vs `50 percent`, 0.9518), date (`March` vs `June 2027`, 0.9835), unit (`hours` vs `days`, 0.9147), currency (`euros` vs `dollars`, 0.9500), subject (`I` vs `They`, 0.9369), and source (`manual` vs `guide`, 0.9446). Merge Gate 2 catches numeric/entity swaps before NLI; saturation clustering has no such gate, so saturation counts are calibrated at the threshold with these confusions disclosed, never exact.
+3. **[Strong inference]** The statements use wants a different value from the inductive promote gate, not merely a slightly different number: the geometry differs (statement text vectors vs answer-view prototypes in deductive space), and raw cosine is encoder-specific (Tacheny, E13). The knob split is justified; `research.inductive.tau_dup` stays 0.85 and `statements.tau_dup = 0.91` lands with a config-backend-parity row.
+4. **[Fact]** Dry-run deltas on a 288-row snapshot from the gold pairs: raising 0.85 -> 0.91 moves saturation k 126 -> 150, q1 52 -> 79, coverage 0.81971 -> 0.72596, Chao2 s_hat 248.909 -> 433.682 (still_yielding both); merge unresolved 131 -> 87 (nli_unavailable 120 -> 82, structured_gate 11 -> 5) with identity groups unchanged at 60. The higher threshold is more conservative and less likely to overstate saturation maturity.
+5. **[Fact]** Chiu 2022 (E14) remains an adjacent caveat: Chao2 underestimates under heterogeneity, and threshold calibration does not remove that.
+
+**Verdicts:** AM-10 closed for the threshold re-fit. Merge write mode remains refused pending AM-08 (#635); the refusal message now names only AM-08.
+
+**Open questions:**
+- Do saturation counts need pairwise NLI or structured gates instead of relying on raw cosine alone for near-templated swaps?
+- Re-fit on a larger real-corpus gold set once statements tables hold enough template spread (the local DBs held mostly one or two templates).
+- Recalibrate on any embedder or `embedding.query_instruction` change; a nightly or CI drift check is not wired yet.
+
+**Process notes:** The gold pairs use journey statements-table rows for the `statement` template; other templates are authored to the shipped template shapes because local statements tables lacked template spread. Labels are agent-authored from claim meanings with per-row rationales, not independent human annotations; a human spot-check remains a follow-up. Study script re-embeds live and checks drift against committed cosines; tests run offline. Registry P7 gained E13, E14, and ST1.
