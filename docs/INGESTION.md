@@ -1051,7 +1051,7 @@ the same seam.
 | `extraction.backend` | `ml` | Extractor: `ml`, `pgml`, `langextract`, `gliner`, or `regex` (`graph.extractor` is the accepted legacy alias) |
 | `graph.extract_entities` | `true` | Enable entity extraction |
 | `graph.ontology_path` | `config/ontology.yaml` | Path to ontology YAML |
-| `graph.backend` | `duckdb` (follows `database.backend` when unchosen) | Graph store backend (`duckdb`, `postgres`, or `age`) |
+| `graph.backend` | `duckdb` (follows `database.backend` when unset) | Graph store backend (`duckdb`, `postgres`, or `age`) |
 | `graph.model_version` | `langextract-default` | Model version recorded in relation provenance |
 | `graph.prompt_version` | `v1` | Prompt version recorded in relation provenance |
 | `extraction.gliner.enabled` | `false` | Opt-in GLiNER mention-level NER backend (requires the `ml` extra) |
