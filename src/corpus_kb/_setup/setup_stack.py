@@ -23,7 +23,7 @@ from typing import Any
 
 from corpus_kb._setup import setup_assets
 from corpus_kb._setup.setup_common import install_surface
-from corpus_kb._setup.setup_steps import (
+from corpus_kb._setup.setup_specs import (
     EXTENSION_REMEDIATION,
     EXTENSIONS,
     ExtensionMap,
@@ -198,6 +198,4 @@ def setup_pull_weights(apply: bool, config: dict[str, Any] | None = None) -> int
         print("  then: corpus-kb models pull gliner (relex too for relations)")
         print("  Set installer.ml_pull: true to provision on first use instead.")
         return 0
-    from .setup_steps import install_extraction_weights
-
-    return install_extraction_weights(apply)
+    return install_surface().install_extraction_weights(apply)

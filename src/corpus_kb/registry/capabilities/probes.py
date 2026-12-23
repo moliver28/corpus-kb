@@ -46,7 +46,7 @@ async def _ollama_tags(base_url: str) -> set[str] | None:
 
 def _embedding_base_url(config: dict[str, object]) -> str:
     """The configured ``embedding.base_url``, or the shipped default."""
-    from corpus_kb._setup.install import DEFAULT_OLLAMA_URL
+    from corpus_kb._setup.setup_common import DEFAULT_OLLAMA_URL
 
     embedding = config.get("embedding")
     if isinstance(embedding, dict):

@@ -12,44 +12,11 @@ are informational and the machine ``--json`` report gains no key
 
 from __future__ import annotations
 
-import importlib
 import json
 import os
-from collections.abc import Awaitable
-from typing import Any, Protocol, cast
+from typing import Any
 
-
-class _InstallModule(Protocol):
-    """The install-module members the doctor resolves at call time.
-
-    The Protocol exists so the dynamic resolver keeps a real type: the
-    seams stay patchable on ``install.*`` and the import graph stays
-    free of a static ``doctor_run -> install`` edge.
-    """
-
-    DEFAULT_OLLAMA_URL: str
-
-    def check_extensions(
-        self, connection_string: str
-    ) -> Awaitable[dict[str, tuple[bool, str]] | None]:
-        """Probe the Postgres extensions migrations 004/005 need."""
-        ...
-
-    def check_ollama(self, base_url: str) -> Awaitable[tuple[bool, str]]:
-        """Probe the Ollama tags endpoint."""
-        ...
-
-    def check_postgres(self, connection_string: str) -> Awaitable[tuple[bool, str]]:
-        """Probe the Postgres DSN with a bounded wait."""
-        ...
-
-    def detect_profile(self) -> dict[str, Any]:
-        """Detect the machine profile (OS, Python, RAM, VRAM)."""
-        ...
-
-    def load_installer_profiles(self, config: dict[str, Any]) -> dict[str, Any]:
-        """Load the installer profile table for one config."""
-        ...
+from corpus_kb._setup.setup_common import install_surface
 
 
 def doctor_conn_str(config: dict[str, Any]) -> str:
@@ -79,10 +46,10 @@ def doctor_ollama_url(config: dict[str, Any]) -> str:
     ``embedding.base_url`` in production, so a deployment with a server
     at a configured URL is probed there. An empty or missing value
     falls back to the shipped default (resolved through the same
-    importlib install seam as the doctor's probes: the import graph
-    gains no static ``doctor_run -> install`` edge).
+    setup_common install seam as the doctor's probes: the import graph
+    gains no ``doctor_run -> install`` edge).
     """
-    install = cast(_InstallModule, importlib.import_module("corpus_kb._setup.install"))
+    install = install_surface()
     emb_cfg = config.get("embedding")
     configured = emb_cfg.get("base_url") if isinstance(emb_cfg, dict) else None
     if isinstance(configured, str) and configured:
@@ -111,10 +78,10 @@ async def doctor_cmd(config: dict[str, Any], json_output: bool = False) -> int:
     from corpus_kb._setup.doctor_engine import resolved_backend
 
     # The collaborators resolve through the install module at CALL time
-    # (importlib, the setup_common seam pattern): the test seams stay on
-    # install.* and the static import graph gains no install edge here
+    # (the setup_common seam pattern): the test seams stay on install.*
+    # and the import graph gains no install edge here
     # (tests/test_setup_import_cycles.py pins the cycle-free graph).
-    install = cast(_InstallModule, importlib.import_module("corpus_kb._setup.install"))
+    install = install_surface()
     check_extensions = install.check_extensions
     check_ollama = install.check_ollama
     check_postgres = install.check_postgres

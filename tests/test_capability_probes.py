@@ -437,7 +437,7 @@ def test_install_extraction_weights_declined(monkeypatch: Any, capsys: Any) -> N
     hub = types.ModuleType("huggingface_hub")
     hub.snapshot_download = lambda _repo: None  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
-    monkeypatch.setattr("corpus_kb._setup.setup_steps._confirm_fn", lambda: lambda _prompt: False)
+    monkeypatch.setattr("corpus_kb._setup.setup_stack._confirm_fn", lambda: lambda _prompt: False)
     assert provisions.install_extraction_weights(apply=True) == 0
     assert "Skipped." in capsys.readouterr().out
 
@@ -457,7 +457,7 @@ def test_install_extraction_weights_reports_download_failures(
 
     hub.snapshot_download = fake_download  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
-    monkeypatch.setattr("corpus_kb._setup.setup_steps._confirm_fn", lambda: lambda _prompt: True)
+    monkeypatch.setattr("corpus_kb._setup.setup_stack._confirm_fn", lambda: lambda _prompt: True)
     assert provisions.install_extraction_weights(apply=True) == 0
     out = capsys.readouterr().out
     assert len(calls) == 2
