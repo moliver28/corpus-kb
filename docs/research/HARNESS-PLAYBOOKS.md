@@ -81,9 +81,12 @@ Field reference:
 - `ingestion.strategies`: maps a source type to a strategy name.
 - `ingestion.default`: the strategy when nothing else decides.
 - `extraction.mode`: `zero_shot`, `few_shot`, or `customized`.
-- `validate`: `off`, `advisory`, `enforce`, or `calibrate`. Quote the
-  value. YAML reads a bare `off` as false. This is the default gate for
-  callers that pass no `validate` argument. A caller-passed mode wins.
+- `validate`: `off`, `advisory`, `enforce`, or `calibrate`, plus the
+  read-only advisory modes `transcript_meta` (speaker and sequence sanity)
+  and `self_retrieval` (each unit must answer its own question context,
+  checked with a cheap lexical embedder). Quote the value. YAML reads a
+  bare `off` as false. This is the default gate for callers that pass no
+  `validate` argument. A caller-passed mode wins.
 - `templates`: claim-template ids from `config/claim_templates/`.
 - `seeds_file`: a seeds file in the profiles directory (the
   `extraction-tune` op writes and points to it for you).

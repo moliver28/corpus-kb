@@ -48,9 +48,9 @@ _RESEARCH_VALIDATE_OPT = typer.Option(
 class ValidateMode(enum.StrEnum):
     """The four documented caller modes the CLI exposes for ``--validate``.
 
-    Other surfaces pass raw strings; ``resolve_mode`` also accepts
-    ``transcript_meta`` there. The CLI offers only these four
-    (docs/research/HARNESS-PLAYBOOKS.md).
+    Other surfaces pass raw strings; ``resolve_mode`` also accepts the
+    read-only ``transcript_meta`` and ``self_retrieval`` modes there. The
+    CLI offers only these four (docs/research/HARNESS-PLAYBOOKS.md).
     """
 
     OFF = "off"

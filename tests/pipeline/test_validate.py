@@ -156,6 +156,7 @@ class TestRunValidators:
         assert report["problem_count"] == 1
         assert [v["name"] for v in report["validators"]] == [
             "transcript_meta",
+            "self_retrieval",
             "offset_invariant",
             "coverage",
             "budget",

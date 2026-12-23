@@ -1,9 +1,10 @@
 """Wave 4 ingest validators: pure checks over the canonical document.
 
-Three core validators live here; the ``transcript_meta`` validator lives
-in ``transcript_meta.py`` beside them. The validators are pure functions
-over an :class:`~corpus_kb.tools.pipeline.document.IngestDocument`; they
-write nothing and never raise for a dirty document — they return findings.
+Three core validators live here; the ``transcript_meta`` and
+``self_retrieval`` validators live in their own modules beside them. The
+validators are pure functions over an
+:class:`~corpus_kb.tools.pipeline.document.IngestDocument`; they write
+nothing and never raise for a dirty document — they return findings.
 The mode wrapper decides what a finding means:
 
 * ``off``            — validators do not run (byte-identical envelope).
@@ -12,6 +13,8 @@ The mode wrapper decides what a finding means:
 * ``calibrate``      — the summary rides the ledger ``stages`` (Wave 7 feed).
 * ``transcript_meta``— the transcript metadata checks run alone; they ride
   the advisory channel and never raise.
+* ``self_retrieval`` — each unit must answer its own question context; it
+  rides the advisory channel and never raises.
 
 Output is deterministic: validators run in a fixed order and findings sort
 by validator, code, then chunk id.
@@ -26,12 +29,19 @@ from corpus_kb.errors import ValidationError
 
 from .document import IngestDocument
 
-MODES = ("off", "advisory", "enforce", "calibrate", "transcript_meta")
+MODES = ("off", "advisory", "enforce", "calibrate", "transcript_meta", "self_retrieval")
 
 # Validator order is part of the output contract (determinism, zero-drift
 # standard 9): callers sort findings by this rank first. Metadata checks
-# are the cheapest, so ``transcript_meta`` rides first.
-VALIDATOR_ORDER = ("transcript_meta", "offset_invariant", "coverage", "budget")
+# are the cheapest, so ``transcript_meta`` rides first; self-retrieval is
+# the next cheapest (a lexical embed, no model call).
+VALIDATOR_ORDER = (
+    "transcript_meta",
+    "self_retrieval",
+    "offset_invariant",
+    "coverage",
+    "budget",
+)
 
 _WHITESPACE = frozenset(" \t\r\n")
 
@@ -56,7 +66,9 @@ def resolve_mode(raw: object) -> str:
     allowed = ", ".join(MODES)
     raise ValidationError(
         f"Unknown validate mode '{raw}'. Allowed values: {allowed}.",
-        remediation="Set validate to off, advisory, enforce, calibrate, or transcript_meta.",
+        remediation=(
+            "Set validate to off, advisory, enforce, calibrate, transcript_meta, or self_retrieval."
+        ),
     )
 
 
@@ -205,12 +217,17 @@ def validate_document(doc: IngestDocument, mode: str) -> dict[str, Any]:
 
     Returns the summary dict for the advisory/calibrate callers. ``off``
     never reaches this function (the pipeline skips it entirely).
-    ``transcript_meta`` runs only the metadata checks and never raises.
+    ``transcript_meta`` and ``self_retrieval`` run only their own checks
+    and never raise.
     """
     if mode == "transcript_meta":
         from .transcript_meta import transcript_meta_findings
 
         return summarize(mode, transcript_meta_findings(doc))
+    if mode == "self_retrieval":
+        from .self_retrieval import self_retrieval_findings
+
+        return summarize(mode, self_retrieval_findings(doc))
     findings = run_validators(doc)
     if mode == "enforce" and findings:
         names = sorted({f.validator for f in findings})
