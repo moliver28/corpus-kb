@@ -60,7 +60,9 @@ def test_postgres_service_uses_prebuilt_image(compose_path: Path) -> None:
     assert "postgres" in services
     pg = services["postgres"]
     assert "build" not in pg, "default compose must use a pre-built image, not build"
-    assert pg["image"] == "ghcr.io/moliver28/corpus-kb-postgres:0.1.0-pg17"
+    image = str(pg["image"])
+    assert image.split("@", 1)[0] == "ghcr.io/moliver28/corpus-kb-postgres:0.1.0-pg17"
+    assert "@sha256:" in image, "the postgres image must stay digest-pinned"
     env = pg["environment"]
     assert env["POSTGRES_USER"] == "corpus_user"
     assert env["POSTGRES_PASSWORD"] == "corpus_pass"

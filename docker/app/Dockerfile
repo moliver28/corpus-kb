@@ -44,7 +44,7 @@
 #   - entrypoint waits for Postgres, runs migrations, then serves HTTP
 #     on 0.0.0.0:${CORPUS_KB_PORT:-8010}
 
-FROM python:3.11-slim-bookworm AS builder
+FROM python:3.11-slim-bookworm@sha256:239247b4474bd06f64928957080b8b3f0e6b889288c1d1c9cbe77ad489628254 AS builder
 
 WORKDIR /build
 
@@ -73,7 +73,7 @@ templates = [n for n in names if n.startswith('corpus_kb/config/claim_templates/
 missing = [p for p in required if p not in names] + ([] if migrations else ['corpus_kb/migrations/*.sql']) + ([] if templates else ['corpus_kb/config/claim_templates/*.yaml']); \
 sys.exit('wheel is missing: ' + ', '.join(missing)) if missing else print('wheel self-check ok: ui_dist + config + ontology + %d claim templates + schema.sql + %d migration files' % (len(templates), len(migrations)))"
 
-FROM python:3.11-slim-bookworm
+FROM python:3.11-slim-bookworm@sha256:239247b4474bd06f64928957080b8b3f0e6b889288c1d1c9cbe77ad489628254
 
 # No PIP_NO_CACHE_DIR here: the install below uses a BuildKit cache mount.
 # The mount keeps downloaded wheels between rebuilds and keeps them OUT of

@@ -31,7 +31,7 @@
 
 services:
   postgres:
-    image: ghcr.io/moliver28/corpus-kb-postgres:0.1.0-pg17
+    image: ghcr.io/moliver28/corpus-kb-postgres:0.1.0-pg17@sha256:1f37a1d5cdc2c8920bbdfe0fc54172a245784d894a6a83f43098c162b6211af4
     container_name: corpus-kb-postgres
     restart: unless-stopped
     environment:
@@ -99,7 +99,7 @@ services:
       start_period: 30s
 
   ollama:
-    image: ollama/ollama:0.40.16
+    image: ollama/ollama:0.40.16@sha256:910d0d8107b538fb0894e63163eb195de0cc7aefcbc666dc62d3b18f71124592
     container_name: corpus-kb-ollama
     profiles: ["ollama"]
     restart: unless-stopped
