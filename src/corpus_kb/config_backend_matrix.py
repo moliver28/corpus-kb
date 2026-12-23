@@ -217,13 +217,13 @@ _RAW.append(
 )
 
 
-# the profile rows live in config_backend_matrix_profiles; this module
-# imports _PROFILE_KEYS (data only, no cycle) and appends the row to its
-# own _RAW, so both the package import and the by-path loader used by the
-# PyYAML-only validate job see the same registry.
-from corpus_kb.config_backend_matrix_profiles import _PROFILE_KEYS  # noqa: E402
+# profile rows: sibling by path, stdlib only
+# (the validate job execs this file outside the installed package)
+import runpy as _rp  # noqa: E402
+from pathlib import Path  # noqa: E402
 
-_RAW.append(_PROFILE_KEYS + "|honored|research/release/profiles.py||alpha_reliable|")
+_prof = _rp.run_path(str(Path(__file__).parent / "config_backend_matrix_profiles.py"))
+_RAW.append(_prof["_PROFILE_KEYS"] + "|honored|research/release/profiles.py||alpha_reliable|")
 
 
 def _parse_rows() -> tuple[ConfigBackendRow, ...]:
