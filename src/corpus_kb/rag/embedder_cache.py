@@ -6,7 +6,8 @@ module adds a second tier: the ``embedding_cache_2560`` table (migration 046,
 halfvec(2560) width). The SHA256 key covers the exact text — including the
 query-side instruction prefix — so an instruction change invalidates every
 entry on its own. Lookup filters on the model name, so a model flip never
-serves a stale vector.
+serves a stale vector, and the key is the (sha256, model) pair, so the flip
+stores its own row instead of colliding with the old model one.
 
 Variant namespacing (W2-c): ``variant`` folds into the stored model value
 (``"model|variant"``) when it is not the default pooled form, so a
@@ -59,13 +60,13 @@ _LOOKUP_SQL_DUCK = (
 )
 _STORE_SQL_PG = (
     "INSERT INTO embedding_cache_2560 (sha256, model, vector) VALUES ($1, $2, $3::halfvec)"
-    " ON CONFLICT (sha256) DO NOTHING"
+    " ON CONFLICT (sha256, model) DO NOTHING"
 )
 # DuckDB twin column is FLOAT[2560]: the vector binds as a plain Python
 # list and the halfvec cast must not appear (see analysis/meta_store.py).
 _STORE_SQL_DUCK = (
     "INSERT INTO embedding_cache_2560 (sha256, model, vector) VALUES ($1, $2, $3)"
-    " ON CONFLICT (sha256) DO NOTHING"
+    " ON CONFLICT (sha256, model) DO NOTHING"
 )
 
 
@@ -208,7 +209,7 @@ class EmbeddingCache:
     async def store(
         self, keys: list[str], vectors: list[list[float]], *, gateway: SqlGateway | None = None
     ) -> None:
-        """Insert (sha256, model, vector) rows; existing keys stay as-is."""
+        """Insert (sha256, model, vector) rows; existing pairs stay as-is."""
         seam = gateway or self._gateway
         widths_ok = [len(vector) == SCHEMA_EMBEDDING_WIDTH for vector in vectors]
         if not all(widths_ok):

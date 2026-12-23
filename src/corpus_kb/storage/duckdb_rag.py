@@ -37,10 +37,10 @@ from typing import Any, Protocol
 
 from corpus_kb.dimensions import NOMIC_EMBEDDING_DIMENSIONS
 from corpus_kb.errors import InternalError, ValidationError
+from corpus_kb.storage.duckdb_fts import ensure_table_fts_index
 from corpus_kb.storage.duckdb_support import vector_literal
 from corpus_kb.storage.gateway import Row, SqlGateway
 from corpus_kb.storage.rag_backend import RetrievalResult
-from corpus_kb.storage.rag_fts_stamp import ensure_fts_index
 
 logger = logging.getLogger(__name__)
 
@@ -119,7 +119,8 @@ class DuckDbRagBackend:
         await self._gw.execute(
             f"CREATE INDEX IF NOT EXISTS idx_rag_source ON {self._table}(source_id)"
         )
-        await ensure_fts_index(self._gw, self._table, self._rebuild_fts)
+        await self._gw.execute("LOAD fts")
+        await ensure_table_fts_index(self._gw, self._table, self._rebuild_fts)
         self._ready = True
 
     async def ingest(self, source_id: str, chunks: list[dict]) -> None:
@@ -145,7 +146,7 @@ class DuckDbRagBackend:
                 vector_literal(list(embedding)),
                 json.dumps(dict(chunk.get("metadata") or {}), default=str),
             )
-        await ensure_fts_index(self._gw, self._table, self._rebuild_fts, force=True)
+        await ensure_table_fts_index(self._gw, self._table, self._rebuild_fts, force=True)
         logger.info("Indexed %d rag nodes for source %s", len(chunks), source_id)
 
     async def retrieve(

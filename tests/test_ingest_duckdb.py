@@ -532,3 +532,286 @@ async def test_command_handler_ingests_through_the_duckdb_gateway(
         str(target),
     )
     assert len(docs) == 1
+
+
+# ---------------------------------------------------------------------------
+# Opt-in gates ON the DuckDB file: shadow hierarchy + statement atoms
+# (the Postgres twins live in tests/test_shadow_migration.py and
+# tests/test_living_corpus_arc.py)
+# ---------------------------------------------------------------------------
+
+
+async def test_shadow_hierarchy_persists_on_duckdb_when_enabled(
+    duckdb_ingest_gateway: DuckDbGateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ingest.chunking.enabled: true writes the shadow tree on the file.
+
+    DuckDB ON e2e for the U48/P6 gate: envelope counts match the stored
+    rows, the two retrieval levels (child + chunk) land, every
+    retrieval-level row carries a 1024-dim sliced vector (the stub embedder
+    gives 2560 >= the migration-016 floor), and parents are reachable
+    through parent_id with no vector. The OFF run writes no shadow rows.
+    """
+    _stub_stages(monkeypatch)
+    gw = duckdb_ingest_gateway
+    # OFF first: a fresh file with the gate off keeps the pre-U48 envelope
+    # shape and writes no shadow rows (the doc row is reused across runs on
+    # DuckDB, so ON-after-OFF would confound the OFF assertions).
+    off_config = dict(_pipeline_config())
+    off_config["ingest"] = {"chunking": {"enabled": False}, "contextualize": {"enabled": False}}
+    off = await ingest_common.run_pipeline(
+        SHRUNKEN_TEXT,
+        "text",
+        DOC_PATH,
+        off_config,
+        gw,
+        TENANT,
+        strategy_name="web_structure",
+    )
+    assert off["status"] == "success"
+    assert "shadow_chunk_count" not in off
+    assert (
+        await gw.fetchval("SELECT count(*) FROM shadow_chunks WHERE tenant_id = $1", TENANT)
+    ) == 0
+
+    on_config = dict(_pipeline_config())
+    on_config["ingest"] = {"chunking": {"enabled": True}, "contextualize": {"enabled": False}}
+    on = await ingest_common.run_pipeline(
+        DOC_TEXT,
+        "text",
+        DOC_PATH,
+        on_config,
+        gw,
+        TENANT,
+        strategy_name="web_structure",
+    )
+    assert on["status"] == "success"
+    assert on["shadow_chunk_count"] > 0
+
+    levels = {
+        row["level"]: row["count"]
+        for row in await gw.fetch(
+            "SELECT level, count(*) AS count FROM shadow_chunks WHERE tenant_id = $1"
+            " AND doc_id = $2 GROUP BY level",
+            TENANT,
+            on["document_id"],
+        )
+    }
+    assert {"child", "chunk"} <= set(levels)
+    assert sum(levels.values()) == on["shadow_chunk_count"]
+
+    parents = await gw.fetch(
+        "SELECT shadow_chunk_id FROM shadow_chunks WHERE tenant_id = $1 AND doc_id = $2"
+        " AND level = 'parent'",
+        TENANT,
+        on["document_id"],
+    )
+    assert len(parents) > 0
+    # Every child anchors to a higher level (chunk or parent, small-to-big);
+    # no child is an orphan.
+    all_ids = {
+        row["shadow_chunk_id"]
+        for row in await gw.fetch(
+            "SELECT shadow_chunk_id FROM shadow_chunks WHERE tenant_id = $1 AND doc_id = $2",
+            TENANT,
+            on["document_id"],
+        )
+    }
+    child_rows = await gw.fetch(
+        "SELECT parent_id FROM shadow_chunks WHERE tenant_id = $1 AND doc_id = $2"
+        " AND level = 'child'",
+        TENANT,
+        on["document_id"],
+    )
+    assert all(row["parent_id"] in all_ids for row in child_rows)
+
+    vectors = await gw.fetch("SELECT dimensions FROM shadow_vectors WHERE tenant_id = $1", TENANT)
+    assert on["shadow_vector_count"] == len(vectors) == len(child_rows) + levels.get("chunk", 0)
+    assert all(row["dimensions"] == 1024 for row in vectors)
+
+    parent_vectors = await gw.fetch(
+        "SELECT count(*) AS count FROM shadow_vectors v JOIN shadow_chunks s"
+        " ON s.shadow_chunk_id = v.shadow_chunk_id"
+        " WHERE s.tenant_id = $1 AND s.level = 'parent'",
+        TENANT,
+    )
+    assert parent_vectors[0]["count"] == 0
+
+
+async def test_statements_gate_on_duckdb(
+    duckdb_ingest_gateway: DuckDbGateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """statements.enabled ON atomizes through the real DuckDB store; OFF
+    reports the disabled envelope and writes nothing (the OFF branch was
+    never exercised anywhere before this)."""
+    _stub_stages(monkeypatch)
+    gw = duckdb_ingest_gateway
+    # OFF first: on a fresh file with the gate explicitly off, nothing lands.
+    off_config = dict(_pipeline_config())
+    off_config["statements"] = {"enabled": False}
+    off = await ingest_common.run_pipeline(
+        SHRUNKEN_TEXT,
+        "text",
+        DOC_PATH,
+        off_config,
+        gw,
+        TENANT,
+        strategy_name="web_structure",
+    )
+    assert off["status"] == "success"
+    assert off["statements"] == {"status": "disabled", "stored": 0}
+    assert (await gw.fetchval("SELECT count(*) FROM statements WHERE tenant_id = $1", TENANT)) == 0
+
+    on_config = dict(_pipeline_config())
+    on_config["statements"] = {"enabled": True}
+    on = await ingest_common.run_pipeline(
+        DOC_TEXT,
+        "text",
+        DOC_PATH,
+        on_config,
+        gw,
+        TENANT,
+        strategy_name="web_structure",
+    )
+    assert on["status"] == "success"
+    assert on["statements"]["status"] == "success"
+    assert on["statements"]["stored"] > 0
+    rows = await gw.fetch(
+        "SELECT statement_id, template_id FROM statements WHERE tenant_id = $1", TENANT
+    )
+    assert len(rows) == on["statements"]["stored"]
+    assert all(row["template_id"] for row in rows)
+
+
+async def test_contextualize_enabled_persists_blurbs_on_duckdb(
+    duckdb_ingest_gateway: DuckDbGateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ingest.contextualize.enabled: true persists the blurb column.
+
+    The generator is stubbed at the ContextGenerator seam (hermetic); the
+    pipeline, the source-type allowlist, and the DuckDB chunk writes are
+    real. OFF (the shipped default, exercised by every other test here)
+    leaves the column NULL.
+    """
+    _stub_stages(monkeypatch)
+    gw = duckdb_ingest_gateway
+
+    class _StubGenerator:
+        def __init__(self, _config: object) -> None:
+            pass
+
+        def generate_blurbs(self, _document_text: str, chunks: list[str]) -> list[str]:
+            return [f"ctx blurb {i}: zzyzx contextual frame" for i, _ in enumerate(chunks)]
+
+    import corpus_kb.rag.contextualizer as contextualizer_module
+
+    monkeypatch.setattr(contextualizer_module, "ContextGenerator", _StubGenerator)
+
+    # OFF first: the shipped default leaves the column NULL (the doc row is
+    # reused across runs on DuckDB, so ON-after-OFF would confound it).
+    off = await ingest_common.run_pipeline(
+        SHRUNKEN_TEXT,
+        "text",
+        DOC_PATH,
+        _pipeline_config(),
+        gw,
+        TENANT,
+        strategy_name="web_structure",
+    )
+    off_blurbs = await gw.fetch(
+        "SELECT context_blurb FROM chunks WHERE tenant_id = $1 AND doc_id = $2",
+        TENANT,
+        off["document_id"],
+    )
+    assert len(off_blurbs) > 0
+    assert all(row["context_blurb"] is None for row in off_blurbs)
+
+    on_config = dict(_pipeline_config())
+    on_config["ingest"] = {
+        "chunking": {"enabled": False},
+        "contextualize": {"enabled": True, "enabled_source_types": ["text"]},
+    }
+    on = await ingest_common.run_pipeline(
+        DOC_TEXT,
+        "text",
+        DOC_PATH,
+        on_config,
+        gw,
+        TENANT,
+        strategy_name="web_structure",
+    )
+    assert on["status"] == "success"
+    blurbs = await gw.fetch(
+        "SELECT context_blurb FROM chunks WHERE tenant_id = $1 AND doc_id = $2"
+        " ORDER BY chunk_index",
+        TENANT,
+        on["document_id"],
+    )
+    assert len(blurbs) == on["chunk_count"] > 0
+    assert all("zzyzx contextual frame" in row["context_blurb"] for row in blurbs)
+
+
+async def test_graph_policy_semantic_only_filters_on_duckdb(
+    duckdb_ingest_gateway: DuckDbGateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """graph_policy.mode: semantic_only holds ineligible types back.
+
+    The stub extractor emits one REFERENCES relation; a custom ontology
+    marks that type graph-ineligible. semantic_only (run first, on the
+    fresh file) stores nothing; mode all stores it. The call-site fakes
+    live in tests/test_graph_policy_routing.py — this leg drives the real
+    DuckDB relation write path.
+    """
+    from corpus_kb.ontology import Ontology
+
+    _stub_stages(monkeypatch)
+    gw = duckdb_ingest_gateway
+
+    def _ontology(eligible: bool) -> Ontology:
+        return Ontology.model_validate(
+            {
+                "entity_types": ["CONCEPT"],
+                "relation_types": ["REFERENCES"],
+                "relation_graph_eligible": {"REFERENCES": eligible},
+            }
+        )
+
+    only_config = dict(_pipeline_config())
+    only_config["graph_policy"] = {"mode": "semantic_only"}
+    monkeypatch.setattr(ingest_common, "ontology", lambda _config: _ontology(False))
+    only = await ingest_common.run_pipeline(
+        DOC_TEXT,
+        "text",
+        DOC_PATH,
+        only_config,
+        gw,
+        TENANT,
+        strategy_name="web_structure",
+    )
+    assert only["status"] == "success"
+    # Extraction truth stays complete in the envelope (the pinned
+    # contract); the STORE holds nothing back-listed.
+    assert only["relation_count"] == 1
+    assert (await gw.fetchval("SELECT count(*) FROM relations WHERE tenant_id = $1", TENANT)) == 0
+
+    all_config = dict(_pipeline_config())
+    all_config["graph_policy"] = {"mode": "all"}
+    monkeypatch.setattr(ingest_common, "ontology", lambda _config: _ontology(True))
+    everything = await ingest_common.run_pipeline(
+        SHRUNKEN_TEXT,
+        "text",
+        DOC_PATH,
+        all_config,
+        gw,
+        TENANT,
+        strategy_name="web_structure",
+    )
+    assert everything["status"] == "success"
+    assert everything["relation_count"] == 1
+    types = [
+        row["relation_type"]
+        for row in await gw.fetch(
+            "SELECT relation_type FROM relations WHERE tenant_id = $1", TENANT
+        )
+    ]
+    assert types == ["REFERENCES"]

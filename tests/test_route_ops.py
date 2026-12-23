@@ -128,6 +128,23 @@ async def test_dedup_retro_unknown_scope_slug(gw: Any) -> None:
         await dedup_retro(gw, scope="no-such-project", tenant_id=TENANT)
 
 
+async def test_dedup_retro_scope_limits_the_scan_to_one_project(gw: Any) -> None:
+    from corpus_kb.tools.route_tools import dedup_retro
+
+    await _seed_route_world(gw)
+    await gw.execute(
+        "INSERT INTO project_claims (tenant_id, project_id, doc_id) VALUES ($1, $2, $3)",
+        TENANT,
+        PROJECT_ID,
+        DOC_A,
+    )
+    out = await dedup_retro(gw, scope=SLUG, tenant_id=TENANT)
+    assert out["status"] == "success"
+    assert out["scanned"] == 1
+    assert out["backfilled"] == 1
+    assert out["duplicate_groups"] == 0
+
+
 async def test_dedup_retro_counts_textless_documents(gw: Any) -> None:
     from corpus_kb.tools.route_tools import dedup_retro
 

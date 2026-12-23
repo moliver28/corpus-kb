@@ -62,6 +62,15 @@ def test_partition_missing_file() -> None:
         partition("nonexistent.md")
 
 
+def test_partition_without_the_parser_names_the_parse_extra(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A missing parser import fails with the install hint, not a raw error."""
+    monkeypatch.setitem(sys.modules, "unstructured.partition.auto", None)
+    with pytest.raises(ModuleNotFoundError, match=r"corpus-kb\[parse\]"):
+        partition("nonexistent.md")
+
+
 @pytest.mark.requires_hi_res
 def test_partition_pdf_hi_res() -> None:
     """Hi-res partitioning of a small PDF returns non-empty, valid chunks."""

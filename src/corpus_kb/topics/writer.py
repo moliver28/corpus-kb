@@ -53,8 +53,15 @@ async def write_build(
     the response envelope serializes.
     """
     id_by_index: dict[int, str] = {}
+    # DuckDB checks a parent delete against the transaction SNAPSHOT: a
+    # child delete in the same transaction does not clear it, and the
+    # mirror has no ON DELETE CASCADE (DuckDB rejects the clause). Clear
+    # the assignments in their own committed scope first; a read between
+    # the scopes shows old topics with no assignments, and the next
+    # build repairs any failure in the second scope.
     async with tenant_connection(pg_pool, tenant_id) as conn:
-        # CASCADE takes the old chunk_topics rows with the old topics.
+        await conn.execute("DELETE FROM chunk_topics WHERE tenant_id = $1", tenant_id)
+    async with tenant_connection(pg_pool, tenant_id) as conn:
         await conn.execute("DELETE FROM topics WHERE tenant_id = $1", tenant_id)
         for topic in topics:
             topic_id = await conn.fetchval(

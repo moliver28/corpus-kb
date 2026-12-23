@@ -254,7 +254,15 @@ def test_browser_tab_and_launchd_and_engine_probes(tmp_path: Path, monkeypatch: 
     (tmp_path / "engine").mkdir()
     assert _run(probes_system.probe_plugin_engine(_ctx())) == PRESENT
     monkeypatch.setenv("CORPUS_KB_STATE_DIR", str(tmp_path))
+    # The launchd probe reads Path.home()/Library/LaunchAgents. Redirect
+    # the home directory so a daemon installed on this host cannot answer.
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     assert _run(probes_system.probe_launchd_daemon(_ctx())) == MISSING
+    plist = tmp_path / "Library" / "LaunchAgents" / "com.corpuskb.server.plist"
+    plist.parent.mkdir(parents=True)
+    plist.write_text("", encoding="utf-8")
+    assert _run(probes_system.probe_launchd_daemon(_ctx())) == PRESENT
 
 
 # ---------------------------------------------------------------------------

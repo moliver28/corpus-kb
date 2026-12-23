@@ -25,6 +25,7 @@ from corpus_kb._setup.store_width import (
     record_applied_width_pg,
     substitute_dims,
 )
+from corpus_kb.errors import ConfigError
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -72,6 +73,23 @@ async def applied_migrations(conn: asyncpg.Connection) -> set[str]:
     """Return the set of migration filenames already applied."""
     rows = await conn.fetch("SELECT filename FROM corpus.schema_migrations ORDER BY filename")
     return {row["filename"] for row in rows}
+
+
+async def needs_base_schema(conn: asyncpg.Connection) -> bool:
+    """True when storage/schema.sql has not been applied to this database.
+
+    The numbered migrations build on the base schema, so an empty database
+    cannot run them alone. The file seeds the default tenant BEFORE
+    migration 011 forces RLS on the table, so a re-run as the
+    non-superuser app role would violate that policy. The file is atomic
+    (asyncpg runs one multi-statement string in a single implicit
+    transaction), so the documents table existing means the whole file
+    applied.
+    """
+    row = await conn.fetchval(
+        "SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'documents'"
+    )
+    return row is None
 
 
 async def _missing_gated_extensions(conn: asyncpg.Connection) -> set[str]:
@@ -143,6 +161,12 @@ async def run_postgres_migrations(
         conn = await asyncpg.connect(connection_string)
         try:
             await prepare_age_session(conn)
+            if await needs_base_schema(conn):
+                raise ConfigError(
+                    "This database has no corpus base schema. "
+                    "Run `corpus-kb quickstart` or `corpus-kb setup` first. "
+                    "Then run `corpus-kb migrate` again."
+                )
             await ensure_migrations_table(conn)
             done = await applied_migrations(conn)
             missing = await _missing_gated_extensions(conn)

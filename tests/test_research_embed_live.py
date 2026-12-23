@@ -33,9 +33,26 @@ def _ollama_up() -> bool:
         return False
 
 
+def _model_pulled(model: str) -> bool:
+    """True when Ollama lists ``model`` in /api/tags (localhost constant)."""
+    import json
+    from urllib.request import urlopen
+
+    try:
+        with urlopen(f"{OLLAMA_URL}/api/tags", timeout=2) as resp:
+            tags = json.load(resp)
+    except OSError:
+        return False
+    return any(str(m.get("name", "")).startswith(model) for m in tags.get("models", []))
+
+
 async def test_qwen3_slice_is_exactly_1024_and_cached(research_pool):
     if not _ollama_up():
         pytest.skip("Ollama not reachable")
+    if not _model_pulled("qwen3-embedding:8b-q8_0"):
+        pytest.skip(
+            "qwen3-embedding:8b-q8_0 is not pulled on this host (ollama pull to run this leg)"
+        )
 
     calls = {"n": 0}
 
@@ -81,6 +98,8 @@ async def test_qwen3_slice_is_exactly_1024_and_cached(research_pool):
 async def test_qwen3_default_emits_2560_and_cached(research_pool):
     if not _ollama_up():
         pytest.skip("Ollama not reachable")
+    if not _model_pulled("qwen3-embedding:4b"):
+        pytest.skip("qwen3-embedding:4b is not pulled on this host (ollama pull to run this leg)")
 
     calls = {"n": 0}
 

@@ -122,3 +122,88 @@ def _relation(source: str, target: str) -> Relation:
         confidence=0.7,
         extractor_id="member",
     )
+
+
+# ============================================================================
+# The config gate: extraction.ensemble.enabled decides the factory product
+# ============================================================================
+
+
+def _ensemble_config(enabled: bool, members: list[str]) -> dict[str, object]:
+    return {"extraction": {"backend": "ml", "ensemble": {"enabled": enabled, "members": members}}}
+
+
+def test_factory_off_returns_the_plain_ml_extractor() -> None:
+    """Gate OFF: the voting wrapper never builds, even with members named."""
+    from corpus_kb.extraction import create_extractor
+    from corpus_kb.extraction.ml_backend import MLExtractor
+
+    assert type(create_extractor(_ensemble_config(False, ["regex"]))) is MLExtractor
+
+
+def test_factory_on_puts_the_primary_first_and_members_after() -> None:
+    """Gate ON: the ml primary leads; the named member follows once."""
+    from corpus_kb.extraction import create_extractor
+
+    extractor = create_extractor(_ensemble_config(True, ["regex"]))
+    assert isinstance(extractor, EnsembleExtractor)
+    assert [member.extractor_id for member in extractor._members] == ["ml", "regex"]
+
+
+def test_factory_on_without_extra_members_stays_plain() -> None:
+    """Gate ON but nothing to vote with: no single-member ensemble is built."""
+    from corpus_kb.extraction import create_extractor
+    from corpus_kb.extraction.ml_backend import MLExtractor
+
+    assert type(create_extractor(_ensemble_config(True, ["ml"]))) is MLExtractor
+    assert type(create_extractor(_ensemble_config(True, []))) is MLExtractor
+
+
+def test_create_extractor_wraps_ml_in_the_ensemble_when_enabled() -> None:
+    """extraction.ensemble.enabled: true wraps the primary ml extractor.
+
+    Registry-level ON proof (issue #133): create_extractor with the ml
+    backend plus one extra member returns EnsembleExtractor with the ml
+    extractor first and the named member second. The OFF side (no
+    ensemble block, or enabled not true) returns the bare extractor —
+    pinned by test_extract_* legs that run the default backend.
+    """
+    from corpus_kb.extraction import create_extractor
+
+    config: dict[str, object] = {
+        "embedding": {"dimensions": 2560},
+        "extraction": {
+            "backend": "ml",
+            "mode": "zero_shot",
+            "ensemble": {"enabled": True, "members": ["regex"]},
+        },
+    }
+    extractor = create_extractor(dict(config))
+    assert extractor.extractor_id == "ensemble"
+    entities, _relations, stats = extractor.extract([_chunk()], _ontology(), "doc-1")
+    assert stats.backend == "ensemble"
+    assert isinstance(entities, list)
+    assert isinstance(_relations, list)
+
+    off_extractor = create_extractor({"extraction": {"backend": "ml", "mode": "zero_shot"}})
+    assert off_extractor.extractor_id == "ml"
+
+
+def test_create_extractor_ensemble_without_members_keeps_primary() -> None:
+    """Enabled with no usable extra members degrades to the bare primary.
+
+    members: ["ml"] is skipped (never duplicated), so nothing wraps the
+    primary and the build must not lose the extractor_id.
+    """
+    from corpus_kb.extraction import create_extractor
+
+    extractor = create_extractor(
+        {
+            "extraction": {
+                "backend": "ml",
+                "mode": "zero_shot",
+                "ensemble": {"enabled": True, "members": ["ml"]},
+            }
+        }
+    )
+    assert extractor.extractor_id == "ml"

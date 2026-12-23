@@ -456,7 +456,8 @@ returning arbitrary cosine orderings.
 Reranking happens after RRF fusion. Two selection mechanisms coexist:
 
 - `reranking.*` is the score-based pipeline block (canonical):
-  - `enabled: true` (the default) builds an `OllamaReranker`.
+  - `enabled: false` (the default) keeps search single-pass; `enabled:
+    true` builds an `OllamaReranker`.
   - `backend: fake` builds the deterministic `FakeReranker` for CI.
   - `model`, `base_url`, `over_retrieve_n`, `score_floor`, and
     `calibration` tune scoring and filtering.
@@ -614,7 +615,7 @@ Five backends exist; the standalone GLiNER backend is opt-in:
 5. **GLiNER** (`extraction.backend: gliner`, opt-in): schema-conditioned
    mention-level NER (`fastino/gliner2-large-v1`) for six types (person,
    organization, location, date, money, product). No relations. Requires
-   the `ner` extra and `extraction.gliner.enabled: true`; gate promotion on
+   the `ml` extra and `extraction.gliner.enabled: true`; gate promotion on
    the span-eval harness (see Stage 4 above).
 
 ## Ingestion Strategies
@@ -663,7 +664,7 @@ entry-point discovery for packaged plugins.
 | `pptx_structure` | One chunk per slide: title breadcrumbs, tables as GitHub markdown, and speaker notes as their own chunks. Core/extended-properties metadata (author, created/modified, company, subject, slide numbers) rides on every chunk. Oversized slides split at paragraph boundaries. |
 | `web_structure` | Heading-section chunks from fetched HTML (`corpus-kb ingest-url` does the fetching: robots.txt, size/content-type caps, optional same-domain crawl). Every chunk carries page metadata (OG/Twitter/JSON-LD/canonical, language) plus its heading breadcrumb; nav/header/footer chrome is excluded. |
 | `survey` | CSV question/answer exports (Wave 5). Each answer is one chunk. The question text rides in chunk metadata (`question`, `row`, `answer_column`), so a retrieved answer carries its question. Detection claims a `.csv` whose header has a question-like and an answer-like column; other CSVs keep the default strategy. |
-| `markdown_sections` | Raw markdown text segmented at ATX/setext heading boundaries (Wave 5). Every chunk is an exact char-span slice of the canonical text and carries the heading breadcrumb. Markdown FILES keep the default partition — detection never claims them — so only the degenerate raw-text path changes. |
+| `markdown_sections` | Raw markdown text segmented at ATX/setext heading boundaries (Wave 5). Every chunk is an exact char-span slice of the canonical text and carries the heading breadcrumb. A meeting attendee line ("Attendees:", "Present:", ...) also counts as a detection signal, so internal-meeting notes claim this strategy. Markdown FILES keep the default partition — detection never claims them — so only the degenerate raw-text path changes. |
 | `code` (optional) | Tree-sitter AST chunking for source files (Wave 5). Each top-level definition is one chunk. Adjacent small siblings pack up to the token budget. Spans are exact char offsets. Needs `pip install 'corpus-kb[code]'`. Without the extra, code files use the default plan and the result carries a warnings entry. |
 | `textbook` (optional) | Windowed parsing for large PDFs (textbook program). One Docling parse per page window, a disk cache, pypdf outline enrichment, and section titles that carry across window edges. Full parse needs the `[docling]` extra; see the section below. |
 
@@ -1050,10 +1051,10 @@ the same seam.
 | `extraction.backend` | `ml` | Extractor: `ml`, `pgml`, `langextract`, `gliner`, or `regex` (`graph.extractor` is the accepted legacy alias) |
 | `graph.extract_entities` | `true` | Enable entity extraction |
 | `graph.ontology_path` | `config/ontology.yaml` | Path to ontology YAML |
-| `graph.backend` | `age` | Graph store backend (`age` or `postgres`) |
+| `graph.backend` | `duckdb` (follows `database.backend` when unset) | Graph store backend (`duckdb`, `postgres`, or `age`) |
 | `graph.model_version` | `langextract-default` | Model version recorded in relation provenance |
 | `graph.prompt_version` | `v1` | Prompt version recorded in relation provenance |
-| `extraction.gliner.enabled` | `false` | Opt-in GLiNER mention-level NER backend (requires the `ner` extra) |
+| `extraction.gliner.enabled` | `false` | Opt-in GLiNER mention-level NER backend (requires the `ml` extra) |
 | `extraction.gliner.model` | `fastino/gliner2-large-v1` | GLiNER model id |
 | `extraction.gliner.revision` | `d7aa8a2850d175a9227ff80358ea380723d03ad2` | Model revision pin for reproducible GLiNER loads (HF commit sha; issue #86 item 4) |
 | `extraction.gliner.types` | 6 mention types | Mention types GLiNER extracts (person, organization, location, date, money, product) |

@@ -40,9 +40,12 @@ RETURNING statement_id
 LIST_SQL = """
 -- Live-set policy (#635): SHOW-WITH-STATE — superseded rows stay in the
 -- page and carry their supersede state; nothing is hidden or reordered.
-SELECT statement_id::text, chunk_id::text, document_id::text, statement_hash,
+SELECT statement_id::text AS statement_id,
+       chunk_id::text AS chunk_id,
+       document_id::text AS document_id, statement_hash,
        text, template_id, template_version, start_char, end_char, entities,
-       exchange_id, valid_at, observed_at, confidence, superseded_by::text, metadata
+       exchange_id, valid_at, observed_at, confidence,
+       superseded_by::text AS superseded_by, metadata
 FROM statements
 WHERE tenant_id = $1
   AND ($2::text IS NULL OR template_id = $2)
@@ -54,9 +57,12 @@ LIMIT $4
 TIMELINE_SQL = """
 -- Live-set policy (#635): SHOW-WITH-STATE — the history view keeps
 -- superseded rows and carries the supersede state on every row.
-SELECT statement_id::text, chunk_id::text, document_id::text, statement_hash,
+SELECT statement_id::text AS statement_id,
+       chunk_id::text AS chunk_id,
+       document_id::text AS document_id, statement_hash,
        text, template_id, template_version, entities,
-       exchange_id, valid_at, observed_at, confidence, superseded_by::text, metadata
+       exchange_id, valid_at, observed_at, confidence,
+       superseded_by::text AS superseded_by, metadata
 FROM statements
 WHERE tenant_id = $1
   AND ($2::text IS NULL OR strpos(lower(text), lower($2)) > 0)

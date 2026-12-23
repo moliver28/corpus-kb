@@ -140,9 +140,7 @@ async def flow(
         result = await emit_event(call, method_id=method_id_for_op(op_name, kwargs), config=cfg)
     except CorpusError as exc:
         print(f"ERROR: {exc}")
-        remediation = getattr(exc, "remediation", None)
-        if remediation:
-            print(f"  {remediation}")
+        print(f"Fix: {exc.remediation}")
         return EXIT_FAILED
     finally:
         await pool.close()

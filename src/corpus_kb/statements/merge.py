@@ -35,7 +35,8 @@ NliFn = Callable[[str, str], Awaitable[str]]
 # Deterministic scan: live atoms, hash-first order (the spec's input
 # pin), with the master-topology project lens for the handler filter.
 MERGE_SQL = """
-SELECT s.statement_id::text, s.document_id::text, s.statement_hash,
+SELECT s.statement_id::text AS statement_id,
+       s.document_id::text AS document_id, s.statement_hash,
        s.text, s.template_id, s.confidence, s.valid_at, s.observed_at,
        s.entities, d.project_id::text AS project_id
 FROM statements s

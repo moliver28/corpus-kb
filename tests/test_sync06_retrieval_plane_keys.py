@@ -362,3 +362,47 @@ async def test_code_batch_concurrent_one_bad_cell_does_not_abort(monkeypatch) ->
     result = await code_batch(None, **kwargs, concurrency=2)
     assert result["cells_rejected"] == 1
     assert result["cells_coded"] == 1
+
+
+async def test_research_search_passes_the_configured_debounce(
+    _fts_gateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The config-to-pipeline hop: research_search hands the reader's
+    ``fts_rebuild_debounce_s`` to ``ensure_research_fts`` (retrieval.py's
+    only debounce call site). OFF (0.0) and ON (nonzero) both ride through.
+    """
+    from uuid import UUID
+
+    from _research_duckdb_seeds import PROJECT, TENANT
+
+    from corpus_kb.projections.research._embed import ResearchEmbedder
+    from corpus_kb.rag.embedder import FakeEmbedder
+    from corpus_kb.research.retrieval import ResearchQuery, research_search
+    from corpus_kb.research.retrieval_settings import RetrievalSettings
+
+    gateway = _fts_gateway
+    seen: list[float] = []
+    real_ensure = fts_duckdb.ensure_research_fts
+
+    async def recording_ensure(conn: object, debounce_s: float) -> bool:
+        seen.append(float(debounce_s))
+        return await real_ensure(conn, debounce_s=debounce_s)
+
+    monkeypatch.setattr("corpus_kb.research.retrieval.ensure_research_fts", recording_ensure)
+
+    embedder = ResearchEmbedder(
+        None, FakeEmbedder({"embedding": {"dimensions": 1024}}), gateway=gateway
+    )
+    query = ResearchQuery(
+        query="grid investment plan",
+        tenant_id=UUID(TENANT),
+        project_id=UUID(PROJECT),
+        k=5,
+        rerank=False,
+    )
+    for debounce in (0.0, 30.0):
+        seen.clear()
+        settings = load_retrieval_settings({"retrieval": {"fts_rebuild_debounce_s": debounce}})
+        assert isinstance(settings, RetrievalSettings)
+        await research_search(gateway, embedder, query, retrieval_settings=settings)
+        assert seen == [debounce]

@@ -486,19 +486,19 @@ async def _bootstrap_pre_043(db_name: str) -> str:
     the superuser leg then only owns what IT creates (037+).
     """
     import asyncpg
+    import research_db
 
     from corpus_kb._setup.migrate_postgres import ensure_migrations_table
     from corpus_kb._setup.schema_apply import EXTENSION_GATED_MIGRATIONS, packaged_schema_path
-    from tests.research_db import BASE_DSN, drop_research_db, super_dsn_for
+    from tests.research_db import BASE_DSN, super_dsn_for
 
     # DDL identifiers cannot be bound. Guard the name first, then key the
     # statement, like tests/research_db.py does.
     if not re.fullmatch(r"[a-z_0-9]+", db_name):
         raise ValueError(f"scratch database name must be a bare identifier: {db_name!r}")
-    await drop_research_db()
     admin = await asyncpg.connect(super_dsn_for("postgres"))
     try:
-        statements = {"create": f'CREATE DATABASE "{db_name}" OWNER corpus_user'}
+        statements = {"create": f'CREATE DATABASE "{db_name}" OWNER {research_db._PG_USER}'}
         await admin.execute(statements["create"])
     finally:
         await admin.close()
@@ -548,9 +548,24 @@ async def _bootstrap_pre_043(db_name: str) -> str:
 @pytest.mark.requires_postgres
 async def test_pre043_scratch_applies_037_to_044_once() -> None:
     """The issue Check: 037..046 apply, a second run applies nothing."""
-    from tests.research_db import DB_NAME, drop_research_db
+    import os
 
-    app_dsn = await _bootstrap_pre_043(DB_NAME)
+    from tests.research_db import super_dsn_for
+
+    # A DEDICATED rehearsal name: research_db's DB_NAME is the session
+    # fixture's database, and a drop here would strand every later
+    # research_dsn consumer in the run.
+    db_name = f"corpus_kb_migr_{os.getpid() % 100000}_test"
+
+    async def _drop_rehearsal() -> None:
+        admin = await asyncpg.connect(super_dsn_for("postgres"))
+        try:
+            await admin.execute(f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)')
+        finally:
+            await admin.close()
+
+    await _drop_rehearsal()
+    app_dsn = await _bootstrap_pre_043(db_name)
     try:
         first = await run_migrations(app_dsn)
         assert first.backend == "postgres"
@@ -575,25 +590,40 @@ async def test_pre043_scratch_applies_037_to_044_once() -> None:
             "054_document_content_sha.sql",
             # SYNC-09: the parallel 2560 research plane joins the tail.
             "055_research_embeddings_2560.sql",
+            # Issue #548: the embedding cache key becomes (sha256, model).
+            "056_embedding_cache_composite_pk.sql",
         ]
         assert first.applied_now == first.pending
         second = await run_migrations(app_dsn)
         assert second.pending == []
         assert second.applied_now == []
     finally:
-        await drop_research_db()
+        await _drop_rehearsal()
 
 
 @pytest.mark.requires_postgres
 async def test_superuser_run_hands_ownership_to_app_role() -> None:
     """With --superuser-dsn the app role ends up owning every table."""
+    import os
+
     import asyncpg
+    import research_db
 
-    from tests.research_db import DB_NAME, drop_research_db, super_dsn_for
+    from tests.research_db import super_dsn_for
 
-    app_dsn = await _bootstrap_pre_043(DB_NAME)
+    db_name = f"corpus_kb_own_{os.getpid() % 100000}_test"
+
+    async def _drop_own() -> None:
+        admin = await asyncpg.connect(super_dsn_for("postgres"))
+        try:
+            await admin.execute(f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)')
+        finally:
+            await admin.close()
+
+    await _drop_own()
+    app_dsn = await _bootstrap_pre_043(db_name)
     try:
-        report = await run_migrations(app_dsn, superuser_dsn=super_dsn_for(DB_NAME))
+        report = await run_migrations(app_dsn, superuser_dsn=super_dsn_for(db_name))
         assert report.applied_now == report.pending
         conn = await asyncpg.connect(app_dsn)
         try:
@@ -601,30 +631,126 @@ async def test_superuser_run_hands_ownership_to_app_role() -> None:
                 "SELECT DISTINCT tableowner FROM pg_tables WHERE schemaname IN ('public', 'corpus')"
             )
             owners = {row["tableowner"] for row in rows}
-            assert owners == {"corpus_user"}
+            # The app role is the migration runner's connecting role
+            # (env-derived, program rule 20).
+            assert owners == {research_db._PG_USER}
         finally:
             await conn.close()
     finally:
-        await drop_research_db()
+        await _drop_own()
 
 
 @pytest.mark.requires_postgres
 async def test_session_settings_take_effect() -> None:
     """work_mem reaches the migration session (0.6.0 needed 1GB)."""
+    # A DEDICATED scratch name: research_db's DB_NAME is the session
+    # fixture's database, and a drop/create here would pull the floor out
+    # from under every later research_dsn consumer in the run.
+    import os
+
     import asyncpg
+    import research_db
 
     from corpus_kb._setup.migrate_admin import apply_session_settings
-    from tests.research_db import DSN, create_research_db, drop_research_db
+    from tests.research_db import super_dsn_for
 
-    await create_research_db()
+    db_name = f"corpus_kb_sess_{os.getpid() % 100000}_test"
+    dsn = f"{research_db.BASE_DSN}/{db_name}"
+
+    async def _create() -> None:
+        admin = await asyncpg.connect(super_dsn_for("postgres"))
+        try:
+            await admin.execute(f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)')
+            await admin.execute(f'CREATE DATABASE "{db_name}" OWNER {research_db._PG_USER}')
+        finally:
+            await admin.close()
+        su = await asyncpg.connect(super_dsn_for(db_name))
+        try:
+            await su.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        finally:
+            await su.close()
+        from corpus_kb._setup.schema_apply import apply_schema
+
+        await apply_schema(dsn)
+
+    async def _drop() -> None:
+        admin = await asyncpg.connect(super_dsn_for("postgres"))
+        try:
+            await admin.execute(f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)')
+        finally:
+            await admin.close()
+
+    await _create()
     try:
-        conn = await asyncpg.connect(DSN)
+        conn = await asyncpg.connect(dsn)
         try:
             await apply_session_settings(conn, {"work_mem": "64MB"})
             assert await conn.fetchval("SHOW work_mem") == "64MB"
         finally:
             await conn.close()
         with pytest.raises(ConfigError):
-            await run_migrations(DSN, session_settings={"work_mem": "nope drop"})
+            await run_migrations(dsn, session_settings={"work_mem": "nope drop"})
     finally:
-        await drop_research_db()
+        await _drop()
+
+
+@pytest.mark.requires_postgres
+async def test_migrate_refuses_an_empty_database_then_quickstart_bootstraps_it() -> None:
+    """An empty database gets one actionable refusal, then the normal path.
+
+    RCA: ``migrate`` applies only the numbered migrations, and they build
+    on storage/schema.sql. On a fresh database migration 007 died with
+    ``relation "chunks" does not exist`` after 001..006 had been recorded,
+    which left a half-migrated database behind. The guard refuses before
+    anything is written; the documented bootstrap (quickstart/setup, the
+    same ``apply_schema`` handler) then makes the normal run a clean no-op.
+    """
+    import os
+
+    import research_db
+
+    from corpus_kb._setup.schema_apply import apply_schema
+    from tests.research_db import super_dsn_for
+
+    db_name = f"corpus_kb_empty_{os.getpid() % 100000}_test"
+    dsn = f"{research_db.BASE_DSN}/{db_name}"
+
+    async def _drop() -> None:
+        admin = await asyncpg.connect(super_dsn_for("postgres"))
+        try:
+            await admin.execute(f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)')
+        finally:
+            await admin.close()
+
+    await _drop()
+    admin = await asyncpg.connect(super_dsn_for("postgres"))
+    try:
+        await admin.execute(f'CREATE DATABASE "{db_name}" OWNER {research_db._PG_USER}')
+    finally:
+        await admin.close()
+    su = await asyncpg.connect(super_dsn_for(db_name))
+    try:
+        await su.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        await su.execute('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"')
+    finally:
+        await su.close()
+    try:
+        with pytest.raises(ConfigError, match="corpus-kb quickstart"):
+            await run_migrations(dsn)
+        conn = await asyncpg.connect(dsn)
+        try:
+            # The refusal lands before any migration, so the ledger is absent.
+            assert await conn.fetchval("SELECT to_regclass('corpus.schema_migrations')") is None
+        finally:
+            await conn.close()
+        await apply_schema(dsn)
+        first = await run_migrations(dsn)
+        assert first.backend == "postgres"
+        # apply_schema always skips the extension-gated files, so on a host
+        # that ships AGE/pgml this run applies them. Either way the next run
+        # is the no-op that proves the normal path is healthy.
+        second = await run_migrations(dsn)
+        assert second.pending == []
+        assert second.applied_now == []
+    finally:
+        await _drop()

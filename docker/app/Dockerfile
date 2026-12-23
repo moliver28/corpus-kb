@@ -44,7 +44,7 @@
 #   - entrypoint waits for Postgres, runs migrations, then serves HTTP
 #     on 0.0.0.0:${CORPUS_KB_PORT:-8010}
 
-FROM python:3.11-slim-bookworm AS builder
+FROM python:3.11-slim-bookworm@sha256:239247b4474bd06f64928957080b8b3f0e6b889288c1d1c9cbe77ad489628254 AS builder
 
 WORKDIR /build
 
@@ -73,7 +73,7 @@ templates = [n for n in names if n.startswith('corpus_kb/config/claim_templates/
 missing = [p for p in required if p not in names] + ([] if migrations else ['corpus_kb/migrations/*.sql']) + ([] if templates else ['corpus_kb/config/claim_templates/*.yaml']); \
 sys.exit('wheel is missing: ' + ', '.join(missing)) if missing else print('wheel self-check ok: ui_dist + config + ontology + %d claim templates + schema.sql + %d migration files' % (len(templates), len(migrations)))"
 
-FROM python:3.11-slim-bookworm
+FROM python:3.11-slim-bookworm@sha256:239247b4474bd06f64928957080b8b3f0e6b889288c1d1c9cbe77ad489628254
 
 # No PIP_NO_CACHE_DIR here: the install below uses a BuildKit cache mount.
 # The mount keeps downloaded wheels between rebuilds and keeps them OUT of
@@ -97,15 +97,19 @@ COPY --from=builder /wheels /wheels
 # corpus-kb from PyPI. Only the extras' dependencies resolve from PyPI.
 # The glob keeps the build working across version bumps (the wheel
 # filename embeds the version).
+# torch<2.16 caps the floating resolution: torch 2.16 removed
+# torch.jit.script, and transformers' deberta_v2 module imports it at
+# module load through gliner. Without the cap the self-check below fails
+# with "module 'torch.jit' has no attribute 'script'" (run 51024323448).
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install /wheels/corpus_kb-*.whl "corpus-kb[ml,parse,topics,classify,otel,postgres]" \
+    pip install /wheels/corpus_kb-*.whl "corpus-kb[ml,parse,topics,classify,otel,postgres]" "torch<2.16" \
  && rm -rf /wheels
 
 # Extras self-check: every feature extra must import, or the build
 # fails. gliner and gliner2 cover `ml`; bertopic covers `topics`;
 # sklearn covers `classify`; the OpenTelemetry SDK, the OTLP HTTP
-# exporter, and the OpenInference conventions cover `otel`. The torch
-# import is slow but proves the whole runtime stack ships complete.
+# exporter, and the OpenInference conventions cover `otel`. gliner pulls
+# torch, so this check also proves the whole torch runtime stack imports.
 RUN python -c "import gliner, gliner2, bertopic, sklearn, \
 opentelemetry.sdk, opentelemetry.exporter.otlp.proto.http, \
 openinference.semconv; \

@@ -75,6 +75,37 @@ async def test_research_ingest_transcript_writes_events_on_duckdb(
 
 
 @pytest.mark.asyncio
+async def test_research_ingest_transcript_applies_a_roles_sidecar(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A roles sidecar is the role source; ingest still writes the document."""
+    from corpus_kb.domain.application import reset_app
+    from corpus_kb.handlers.research_handler import reset_research_handler
+    from corpus_kb.tools.research_tools import research_ingest_transcript
+
+    gateway, dsn = await _migrated_gateway(tmp_path, "ingest_sidecar.duckdb")
+    _bind_config(monkeypatch, dsn)
+    reset_app()
+    reset_research_handler()
+    transcript = tmp_path / "session.txt"
+    transcript.write_text(TRANSCRIPT, encoding="utf-8")
+    transcript.with_name("session.roles.csv").write_text(
+        """speaker,role
+Moderator,moderator
+Alice,participant
+""",
+        encoding="utf-8",
+    )
+    try:
+        result = await research_ingest_transcript(str(transcript), gateway)
+        assert result["status"] == "success"
+    finally:
+        reset_app()
+        reset_research_handler()
+        await gateway.close()
+
+
+@pytest.mark.asyncio
 async def test_research_ingest_path_writes_events_on_duckdb(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

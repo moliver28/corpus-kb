@@ -10,11 +10,14 @@ from __future__ import annotations
 
 import io
 import sys
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import pytest
+from packaging.requirements import Requirement
+from packaging.version import Version
 
 from corpus_kb.errors import DependencyMissingError, ValidationError
 from corpus_kb.ingestion.textbook_scan import (
@@ -183,6 +186,29 @@ def test_a_missing_pypdf_reads_typed(monkeypatch: pytest.MonkeyPatch, tmp_path: 
     monkeypatch.setitem(sys.modules, "pypdf", None)
     with pytest.raises(DependencyMissingError):
         scan_pdf(tmp_path / "book.pdf")
+
+
+def _pypdf_floor(requirements: list[str]) -> Version:
+    for raw in requirements:
+        requirement = Requirement(raw)
+        if requirement.name == "pypdf":
+            return min(
+                Version(spec.version) for spec in requirement.specifier if spec.operator == ">="
+            )
+    raise AssertionError("no pypdf floor declared")
+
+
+def test_the_pypdf_extras_floor_carries_the_cmap_memory_fix() -> None:
+    """CVE-2026-150312 (GHSA-vxwm-8m4v-3m2w): CMap entries can exhaust memory.
+
+    Both textbook paths call extract_text on untrusted PDFs, so every extra
+    that ships pypdf must declare a floor at or above the 7.2.0 fix.
+    """
+    root = Path(__file__).resolve().parents[1]
+    with (root / "pyproject.toml").open("rb") as handle:
+        extras = tomllib.load(handle)["project"]["optional-dependencies"]
+    for extra in ("docling", "scan"):
+        assert _pypdf_floor(extras[extra]) >= Version("7.2.0"), extra
 
 
 def test_a_missing_scan_path_raises_validation_error(tmp_path: Path) -> None:

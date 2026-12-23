@@ -171,6 +171,10 @@ jobs:
               - 'docker/**'
               - 'compose.yaml'
               - 'compose.build-local.yaml'
+              # The shipped mirrors of both compose files: a mirror-only edit
+              # still changes what a wheel-based install runs, so arm the smoke.
+              - 'src/corpus_kb/compose.yaml'
+              - 'src/corpus_kb/compose.build-local.yaml'
               - 'scripts/docker_smoke*'
               - '.github/workflows/ci.yml'
               - 'pyproject.toml'
@@ -586,7 +590,11 @@ jobs:
       # every file — a silent no-op gate).
       - name: Duplication gate
         run: |
-          poe dup-check > dup-check.log 2>&1; status=$?
+          # Actions runs this step under `bash -e`, which would abort on a
+          # failing gate before the report prints. Capture the exit instead
+          # of arming it, so the jscpd table always reaches the log.
+          status=0
+          poe dup-check > dup-check.log 2>&1 || status=$?
           cat dup-check.log
           if grep -q "analyzed no files" dup-check.log; then
             echo "::error::jscpd analyzed no files - the duplication gate measured nothing"
@@ -719,7 +727,11 @@ jobs:
     runs-on: ubuntu-latest
     needs: [changes]
     if: needs.changes.outputs.docker_code == 'true'
-    timeout-minutes: 30
+    # The smoke's worst-case step timeouts sum to ~66.5 min (six exec steps
+    # at 420 s + 900 s build + 480 s up + 90 s health poll; see
+    # scripts/docker_smoke.py). A 30 min cap killed the job before the
+    # script could print its diagnostics on a pathological runner.
+    timeout-minutes: 70
 
     steps:
       - uses: actions/checkout@v4
@@ -755,8 +767,17 @@ jobs:
       - name: No leftover smoke containers or volumes
         if: always()
         run: |
-          docker ps -a --filter name=corpus_kb_smoke --format '{{.Names}}'
-          docker volume ls --filter name=corpus_kb_smoke --format '{{.Name}}'
+          # The bare listings asserted nothing: both docker commands exit 0
+          # even when they print rows. Fail on any leftover row instead. The
+          # smoke's own teardown is checked, so a leftover here is a real leak.
+          leftovers="$(docker ps -a --filter name=corpus_kb_smoke --format '{{.Names}}'
+            docker volume ls --filter name=corpus_kb_smoke --format '{{.Name}}')"
+          if [ -n "${leftovers}" ]; then
+            echo "${leftovers}"
+            echo "::error::docker smoke left containers or volumes behind"
+            exit 1
+          fi
+          echo "no leftover smoke containers or volumes"
 
   # ─────────────────────────────────────────────────────────────────────
   # UI: the lifecycle SPA (ui_src/) — React 19 + Vite, Node build-time

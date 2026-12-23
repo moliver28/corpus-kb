@@ -235,6 +235,38 @@ class TestTargetHelpers:
         order = fk_insert_order(target_con, ["main.tenants"])
         assert order == ("main.tenants",)
 
+    def test_self_ref_copy_inserts_parents_before_children(self) -> None:
+        """A child row before its parent in source order still copies.
+
+        DuckDB checks the self-FK row by row with no deferred mode, so one
+        INSERT failed on the child-first source order (migrate-data PG to
+        DuckDB, shadow_chunks). The copy now runs parent-first passes.
+        """
+        from corpus_kb.handlers.migrate_self_ref import copy_self_ref_table
+
+        con = duckdb.connect()
+        con.execute("CREATE TABLE main.src (id VARCHAR, parent_id VARCHAR)")
+        con.execute(
+            "INSERT INTO main.src VALUES ('child', 'root'), ('root', NULL), ('grand', 'child')"
+        )
+        con.execute(
+            "CREATE TABLE main.tgt (id VARCHAR PRIMARY KEY,"
+            " parent_id VARCHAR REFERENCES main.tgt(id))"
+        )
+        copied = copy_self_ref_table(
+            con,
+            "main.src",
+            '"main"."tgt"',
+            '"id", "parent_id"',
+            '"id", "parent_id"',
+            ("parent_id",),
+            ("id",),
+        )
+        assert copied == 3
+        row = con.execute("SELECT parent_id FROM main.tgt WHERE id = 'grand'").fetchone()
+        assert row == ("child",)
+        con.close()
+
     def test_ensure_target_empty(self, target_con) -> None:
         from corpus_kb.handlers.migrate_attach import ensure_target_empty
 

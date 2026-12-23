@@ -226,3 +226,23 @@ async def test_store_writes_one_row_per_atom(catalogue: TemplateCatalogue) -> No
 async def test_store_zero_atoms_is_noop() -> None:
     store = StatementStore(_FakeGateway(), "tenant-1")
     assert await store.store_statements([]) == 0
+
+
+def test_read_sql_aliases_the_text_casts() -> None:
+    """DuckDB names an unaliased cast CAST(x AS VARCHAR); readers use x."""
+    import corpus_kb.statements.logic_reads as logic_reads
+    import corpus_kb.statements.merge as merge
+    import corpus_kb.statements.saturation as saturation
+    import corpus_kb.statements.store as store
+
+    for sql, names in (
+        (store.LIST_SQL, ("statement_id", "chunk_id", "document_id", "superseded_by")),
+        (store.TIMELINE_SQL, ("statement_id", "chunk_id", "document_id", "superseded_by")),
+        (logic_reads.STATEMENT_BY_ID_SQL, ("statement_id", "document_id")),
+        (logic_reads.EVIDENCE_SCAN_SQL, ("statement_id", "superseded_by")),
+        (logic_reads.SCOPE_ROWS_SQL, ("statement_id", "document_id")),
+        (saturation.SATURATION_SQL, ("statement_id", "document_id")),
+        (merge.MERGE_SQL, ("statement_id", "document_id")),
+    ):
+        for name in names:
+            assert f"{name}::text AS {name}" in sql

@@ -532,7 +532,11 @@ async def test_evidence_view_conformal_set_size_from_run(research_pool, seeded) 
 
 async def test_uncoded_view_surfaces_only_unassigned(research_pool, seeded) -> None:
     result = await uncoded_units(
-        research_pool, _embedder(research_pool), UUID(NOTEBOOK_TENANT), k=40
+        research_pool,
+        _embedder(research_pool),
+        UUID(NOTEBOOK_TENANT),
+        project_id=UUID(seeded["project"]),
+        k=40,
     )
     assert result["status"] == "ok"
     ids = [int(u["unit_id"]) for u in cast("list[dict[str, object]]", result["units"])]

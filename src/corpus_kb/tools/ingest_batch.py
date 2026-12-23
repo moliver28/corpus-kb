@@ -25,12 +25,13 @@ _CHUNK_SELECT_SQL = (
 _CHUNK_INSERT_SQL = """
     INSERT INTO chunks (chunk_id, tenant_id, doc_id, chunk_index, text,
         source_type, entity_name, heading_path, file_path, start_line,
-        end_line, metadata, chunk_hash, source_timestamp, context_blurb)
-    SELECT cids, $2, $3, idx, txt, st, en, hp, fp, sl, el, md, ch, ts, cb
+        end_line, metadata, chunk_hash, source_timestamp, context_blurb,
+        qa_context)
+    SELECT cids, $2, $3, idx, txt, st, en, hp, fp, sl, el, md, ch, ts, cb, qc
     FROM unnest($1::uuid[], $4::int[], $5::text[], $6::text[], $7::text[],
         $8::jsonb[], $9::text[], $10::int[], $11::int[], $12::jsonb[],
-        $13::text[], $14::timestamptz[], $15::text[])
-        AS t(cids, idx, txt, st, en, hp, fp, sl, el, md, ch, ts, cb)
+        $13::text[], $14::timestamptz[], $15::text[], $16::jsonb[])
+        AS t(cids, idx, txt, st, en, hp, fp, sl, el, md, ch, ts, cb, qc)
     ON CONFLICT (tenant_id, doc_id, chunk_index) DO NOTHING
     RETURNING chunk_id
 """
@@ -38,9 +39,10 @@ _CHUNK_INSERT_SQL = """
 _CHUNK_UPDATE_SQL = """
     UPDATE chunks AS c SET text = t.txt, chunk_hash = t.ch,
         source_timestamp = t.ts, context_blurb = t.cb, metadata = t.md,
+        qa_context = t.qc,
         superseded_at = NULL, tombstoned_at = NULL
     FROM unnest($1::uuid[], $2::text[], $3::text[], $4::timestamptz[],
-        $5::text[], $6::jsonb[]) AS t(cid, txt, ch, ts, cb, md)
+        $5::text[], $6::jsonb[], $7::jsonb[]) AS t(cid, txt, ch, ts, cb, md, qc)
     WHERE c.chunk_id = t.cid
 """
 
@@ -113,8 +115,23 @@ async def insert_chunks(
         [c.chunk_hash for c, _ in rows],
         [c.source_timestamp for c, _ in rows],
         [c.context_blurb for c, _ in rows],
+        [_qa_context_param(c) for c, _ in rows],
     )
     return {str(r["chunk_id"]) for r in result}
+
+
+def _qa_context_param(chunk: Chunk) -> str | None:
+    """The transcript strategy's qa_context lift (migration 023's column).
+
+    The metadata key is the strategy's provenance channel; the column is
+    the retrieval read model (retrieval.qa_context_in_fts reads
+    ``chunks.qa_context->>'question'``). One lift helper for the insert
+    and update bind rows, so a re-ingest keeps the column in lockstep.
+    """
+    if not chunk.metadata:
+        return None
+    qa = chunk.metadata.get("qa_context")
+    return json.dumps(qa) if qa is not None else None
 
 
 async def update_chunks(tx: SqlGateway, rows: list[tuple[Chunk, str]]) -> set[str]:
@@ -130,6 +147,7 @@ async def update_chunks(tx: SqlGateway, rows: list[tuple[Chunk, str]]) -> set[st
         [c.source_timestamp for c, _ in rows],
         [c.context_blurb for c, _ in rows],
         [json.dumps(c.metadata) for c, _ in rows],
+        [_qa_context_param(c) for c, _ in rows],
     )
     return set(cids)
 

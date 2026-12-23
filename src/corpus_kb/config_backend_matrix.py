@@ -1,7 +1,6 @@
-"""Config-leaf x backend declaration matrix (PR-9 rule 12): keys|behavior|reader|note|token|bind.
-
-``scripts/config_backend_parity_gate.py`` fails on set drift, a missing
-reader grep token, or an unbound refusal row. Data + stdlib only.
+"""Config-leaf x backend declaration matrix (PR-9 rule 12):
+keys|behavior|reader|note|token|bind. The parity gate fails on set drift, a
+missing reader grep token, or an unbound refusal row. Data + stdlib only.
 """
 
 from __future__ import annotations
@@ -49,11 +48,10 @@ _RAW: list[str] = [
     "Cloud rungs; consent gate (TD-05)|coding.cloud.|",
     "coding.quality.min_quality_cosine coding.quality.lid_weights_path|honored|"
     "coding/translation_quality.py|Quality floor; LID weights (TD-12)|coding.quality.|",
-    "coding.repair_retries|honored|coding/structured_output.py|Repair loop||",
-    "coding.require_structured_enforcement|honored|config_defaults_features.py||require_structured_enforcement|",
-    "database.backend database.connection_string routing.enabled retrieval.self_query.enabled "
-    "retrieval.self_query.model retrieval.self_query.base_url retrieval.self_query.timeout_seconds "
-    "server.host|honored|server_wiring.py|Engine (duckdb default), DSN, router|self_query|",
+    "database.backend database.connection_string retrieval.self_query.enabled "
+    "retrieval.self_query.model retrieval.self_query.timeout_seconds "
+    "retrieval.self_query.base_url server.host|honored|server_wiring.py|Engine, DSN|self_query|",
+    "routing.enabled|honored|handlers/router_handler.py|Adaptive routing gate|routing.enabled|",
     "embedding.base_url embedding.batch_size embedding.max_batch_texts embedding.query_instruction|"
     "honored|rag/embedder.py||base_url|",
     "embedding.dimensions embedding.late_chunking embedding.model|honored|"

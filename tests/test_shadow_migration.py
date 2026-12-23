@@ -20,8 +20,11 @@ import pytest
 if TYPE_CHECKING:
     import asyncpg
 
+import research_db
+
 from corpus_kb.domain.models import DEFAULT_TENANT_ID
 from corpus_kb.tools.ingest_common import ingest_text
+from tests.research_db import RLS_PROBE_ROLE, ensure_rls_probe, super_dsn_for
 
 REPO = Path(__file__).resolve().parent.parent
 MIGRATIONS = REPO / "src" / "corpus_kb" / "migrations"
@@ -29,10 +32,12 @@ MIGRATION_021 = MIGRATIONS / "021_shadow_vectors.sql"
 ROLLBACK_021 = MIGRATIONS / "rollback_021_shadow_vectors.sql"
 SCHEMA_SQL = REPO / "src" / "corpus_kb" / "storage" / "schema.sql"
 
-BASE_DSN = "postgresql://corpus_user:corpus_pass@localhost:5432"
+# Env-derived DSNs (program rule 20): locally the superuser/app roles differ
+# from the CI service image defaults.
+BASE_DSN = research_db.BASE_DSN
 DB_NAME = "corpus_kb_m021_test"
 DSN = f"{BASE_DSN}/{DB_NAME}"
-SUPER_DSN = f"{BASE_DSN}/postgres"
+SUPER_DSN = super_dsn_for("postgres")
 
 TENANT_A = "00000000-0000-0000-0000-00000000000a"
 TENANT_B = "00000000-0000-0000-0000-00000000000b"
@@ -62,18 +67,18 @@ pytestmark = pytest.mark.requires_postgres
 async def _create_db() -> str:
     import asyncpg
 
-    admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
+    admin = await asyncpg.connect(SUPER_DSN)
     try:
         statements = {
             "drop": f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)',
-            "create": f'CREATE DATABASE "{DB_NAME}" OWNER corpus_user',
+            "create": f'CREATE DATABASE "{DB_NAME}" OWNER {research_db._PG_USER}',
         }
         await admin.execute(statements["drop"])
         await admin.execute(statements["create"])
     finally:
         await admin.close()
 
-    superconn = await asyncpg.connect(DSN, user="postgres", password="postgres")
+    superconn = await asyncpg.connect(DSN)
     try:
         await superconn.execute("CREATE EXTENSION IF NOT EXISTS vector")
         await superconn.execute('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"')
@@ -82,9 +87,12 @@ async def _create_db() -> str:
 
     conn = await asyncpg.connect(DSN)
     try:
-        # The halfvec(2560) schema (migration 025 regime) carries only
-        # LEGAL indexes — the old >2000-dim strip is gone; verbatim apply.
-        await conn.execute(SCHEMA_SQL.read_text(encoding="utf-8"))
+        # The halfvec(2560) schema carries only LEGAL indexes — verbatim
+        # apply MINUS the __EMBEDDING_DIMS__ placeholder, which the issue-#559
+        # width substitution replaces exactly like the shared bootstrap does.
+        from corpus_kb._setup.store_width import substitute_dims
+
+        await conn.execute(substitute_dims(SCHEMA_SQL.read_text(encoding="utf-8"), 2560))
         # Full numeric chain (minus extension-gated 004/005) so the v1 tables
         # carry the columns the ingest pipeline writes (chunk_hash from 007,
         # the 010 vector layout, ...) — the research_db.py harness pattern.
@@ -96,7 +104,7 @@ async def _create_db() -> str:
                 continue
             if path.name in _EXTENSION_GATED:
                 continue
-            await conn.execute(path.read_text(encoding="utf-8"))
+            await conn.execute(substitute_dims(path.read_text(encoding="utf-8"), 2560))
             await conn.execute(
                 "INSERT INTO corpus.schema_migrations (filename) VALUES ($1)"
                 " ON CONFLICT DO NOTHING",
@@ -107,6 +115,16 @@ async def _create_db() -> str:
         # conditions documented above (the ledger tables stay FORCEd).
         await conn.execute("ALTER TABLE chunks NO FORCE ROW LEVEL SECURITY")
         await conn.execute("ALTER TABLE chunks_vectors NO FORCE ROW LEVEL SECURITY")
+        # The cross-tenant negative assertions run through the shared
+        # non-superuser probe role: a superuser (the app role in the CI
+        # service image and on a Homebrew-style local server) bypasses row
+        # level security entirely and would lie about the FORCE contract.
+        su = await asyncpg.connect(SUPER_DSN)
+        try:
+            await ensure_rls_probe(su)
+        finally:
+            await su.close()
+        await conn.execute(f"GRANT SELECT, INSERT ON shadow_chunks TO {RLS_PROBE_ROLE}")
     finally:
         await conn.close()
     return DSN
@@ -115,7 +133,7 @@ async def _create_db() -> str:
 async def _drop_db() -> None:
     import asyncpg
 
-    admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
+    admin = await asyncpg.connect(SUPER_DSN)
     try:
         statements = {"drop": f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)'}
         await admin.execute(statements["drop"])
@@ -314,31 +332,37 @@ async def test_cross_tenant_select_sees_zero_rows(m021_dsn: str) -> None:
         await _insert_three_levels(conn, TENANT_A, doc_id)
         # Scope counts to THIS test's document: earlier tests in the module
         # legitimately leave their own TENANT_A rows behind.
-        await conn.execute("SELECT set_config('app.current_tenant_id', $1, false)", TENANT_B)
-        assert (
-            await conn.fetchval(
-                "SELECT count(*) FROM shadow_chunks WHERE doc_id = $1::uuid", doc_id
+        # Negative reads and the WITH CHECK insert go through the
+        # non-superuser probe role: a superuser bypasses RLS entirely.
+        await conn.execute(f"SET ROLE {RLS_PROBE_ROLE}")
+        try:
+            await conn.execute("SELECT set_config('app.current_tenant_id', $1, false)", TENANT_B)
+            assert (
+                await conn.fetchval(
+                    "SELECT count(*) FROM shadow_chunks WHERE doc_id = $1::uuid", doc_id
+                )
+                == 0
             )
-            == 0
-        )
-        await conn.execute("SELECT set_config('app.current_tenant_id', $1, false)", TENANT_A)
-        assert (
-            await conn.fetchval(
-                "SELECT count(*) FROM shadow_chunks WHERE doc_id = $1::uuid", doc_id
+            await conn.execute("SELECT set_config('app.current_tenant_id', $1, false)", TENANT_A)
+            assert (
+                await conn.fetchval(
+                    "SELECT count(*) FROM shadow_chunks WHERE doc_id = $1::uuid", doc_id
+                )
+                == 3
             )
-            == 3
-        )
-        # WITH CHECK under FORCE: a row tagged with ANOTHER tenant than the
-        # GUC context must raise (SQLSTATE 42501).
-        with pytest.raises(asyncpg.InsufficientPrivilegeError):
-            await conn.execute(
-                """
-                INSERT INTO shadow_chunks (tenant_id, doc_id, level, seq, text, token_count)
-                VALUES ($1, $2::uuid, 'child', 99, 'x', 1)
-                """,
-                TENANT_B,
-                doc_id,
-            )
+            # WITH CHECK under FORCE: a row tagged with ANOTHER tenant than the
+            # GUC context must raise (SQLSTATE 42501).
+            with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                await conn.execute(
+                    """
+                    INSERT INTO shadow_chunks (tenant_id, doc_id, level, seq, text, token_count)
+                    VALUES ($1, $2::uuid, 'child', 99, 'x', 1)
+                    """,
+                    TENANT_B,
+                    doc_id,
+                )
+        finally:
+            await conn.execute("RESET ROLE")
     finally:
         await conn.close()
 

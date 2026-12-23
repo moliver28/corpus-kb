@@ -55,6 +55,12 @@ class _FileUploadSource:
             self._handle = self._path.open("rb")
         return self._handle.read(size)
 
+    def close(self) -> None:
+        """Close the open handle; the arm calls this on every path."""
+        if self._handle is not None:
+            self._handle.close()
+            self._handle = None
+
 
 async def _models_pull(params: dict[str, Any], tenant_id: str) -> dict[str, Any]:
     from corpus_kb.api.research_http import research_pool
@@ -99,12 +105,16 @@ async def _ingest_upload(params: dict[str, Any], tenant_id: str) -> dict[str, An
     path = Path(str(raw)) if raw else None
     if path is None or not path.is_file():
         raise ValidationError(f"The upload file does not exist: {path}")
-    return await ingest_upload(
-        _FileUploadSource(path),
-        await research_pool(),
-        tenant_id=tenant_id,
-        source_type=params.get("source_type"),
-    )
+    source = _FileUploadSource(path)
+    try:
+        return await ingest_upload(
+            source,
+            await research_pool(),
+            tenant_id=tenant_id,
+            source_type=params.get("source_type"),
+        )
+    finally:
+        source.close()
 
 
 LIFECYCLE_ARMS: dict[str, Arm] = {

@@ -466,3 +466,158 @@ async def test_degraded_probe_missing_table_counts_zero(search_gw: DuckDbGateway
     assert healthy == 3  # live candidates only: the tombstoned row stays invisible
     await search_gw.execute("DROP TABLE chunks_vectors")
     assert await backend._degraded_probe(search_gw, request, TENANT1, []) == 0
+
+
+# ---------------------------------------------------------------------------
+# retrieval.self_query: predicate runs through the DuckDB engine (PG twin:
+# tests/test_query_handler_filters.py)
+# ---------------------------------------------------------------------------
+
+
+async def _add_markdown_doc(gateway: DuckDbGateway) -> None:
+    """One tenant-1 chunk under source_type 'markdown' (DOC3/C_MD)."""
+    doc = "d0000000-0000-0000-0000-000000000003"
+    chunk = "c0000000-0000-0000-0000-000000000007"
+    await gateway.execute(
+        "INSERT INTO documents (doc_id, tenant_id, source, source_type, file_hash)"
+        " VALUES (?, ?, ?, ?, ?)",
+        doc,
+        TENANT1,
+        "seed-notes.md",
+        "markdown",
+        "hash-md",
+    )
+    await gateway.execute(
+        "INSERT INTO chunks (chunk_id, tenant_id, doc_id, chunk_index, text)"
+        " VALUES (?, ?, ?, ?, ?)",
+        chunk,
+        TENANT1,
+        doc,
+        0,
+        "quick notes",
+    )
+    await gateway.execute(
+        "INSERT INTO chunks_vectors (chunk_id, tenant_id, embedding_model, embedding,"
+        " degraded) VALUES (?, ?, ?, CAST(? AS FLOAT[2560]), ?)",
+        chunk,
+        TENANT1,
+        "stub",
+        vector_literal(_one_hot("quick")),
+        False,
+    )
+
+
+async def test_self_query_predicate_narrows_results_on_duckdb(
+    search_gw: DuckDbGateway,
+) -> None:
+    """A self-query source_type predicate narrows the DuckDB arms too.
+
+    The shared query pipeline builds the predicates and the DuckDB
+    backend binds them into BOTH arms (vector + lexical); the markdown
+    sibling is excluded while the text chunk survives.
+    """
+    from corpus_kb.rag.self_query import ParsedQuery, Predicate
+
+    await _add_markdown_doc(search_gw)
+
+    class _StubParser:
+        def parse(self, query: str) -> ParsedQuery:
+            return ParsedQuery(
+                semantic_query=query,
+                predicates=[Predicate(target="documents.source_type", op="=", value="text")],
+            )
+
+    on_config = dict(_HANDLER_CONFIG)
+    on_config["retrieval"] = {"exclude_degraded": True, "self_query": {"enabled": True}}
+    handler = QueryHandler(
+        search_gw, embedder=StubEmbedder(), self_query_parser=_StubParser(), config=on_config
+    )
+    results = await handler.handle_search(SearchQuery(query="quick", k=10, tenant_id=UUID(TENANT1)))
+    ids = [str(r.chunk_id) for r in results]
+    assert "c0000000-0000-0000-0000-000000000007" not in ids
+    assert C_BOTH in ids
+
+    # Gate OFF (the shipped default): the same parser config never
+    # applies, so the markdown sibling is back in the result set.
+    off_config = dict(_HANDLER_CONFIG)
+    off_config["retrieval"] = {"exclude_degraded": True, "self_query": {"enabled": False}}
+    off_handler = QueryHandler(
+        search_gw, embedder=StubEmbedder(), self_query_parser=_StubParser(), config=off_config
+    )
+    off_results = await off_handler.handle_search(
+        SearchQuery(query="quick", k=10, tenant_id=UUID(TENANT1))
+    )
+    assert "c0000000-0000-0000-0000-000000000007" in [str(r.chunk_id) for r in off_results]
+
+
+# ---------------------------------------------------------------------------
+# retrieval.multi_query: fan-out through the real DuckDB backend (issue #136;
+# the pipeline fakes live in tests/test_multi_query.py)
+# ---------------------------------------------------------------------------
+
+
+async def test_multi_query_fanout_runs_on_the_duckdb_store(
+    search_gw: DuckDbGateway,
+) -> None:
+    """ON: the rewriter's extra legs run against the real DuckDB backend.
+
+    The stub chat server stands in for Ollama; the rewriter client, the
+    leg execution on the store, and the RRF fusion are real. The OFF
+    side (the shipped default) answers single-query with no receipt key.
+    """
+    import json as _json
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    rewrites = {"rewrites": ["quick"]}
+
+    class _RewriteHandler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers.get("content-length", 0)))
+            body = _json.dumps(
+                {"message": {"role": "assistant", "content": _json.dumps(rewrites)}}
+            ).encode()
+            self.send_response(200)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _RewriteHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        on_config = dict(_HANDLER_CONFIG)
+        on_config["retrieval"] = {
+            "exclude_degraded": True,
+            "multi_query": {
+                "enabled": True,
+                "model": "stub-rewriter",
+                "base_url": f"http://127.0.0.1:{server.server_port}",
+                "timeout_seconds": 5.0,
+                "variants": 2,
+            },
+        }
+        handler = QueryHandler(search_gw, embedder=StubEmbedder(), config=on_config)
+        payload = envelope_to_payload(
+            await handler.handle_search_with_meta(
+                SearchQuery(query="quick walrus", k=10, tenant_id=UUID(TENANT1))
+            )
+        )
+        assert payload["query_rewrites"] == ["quick"]
+        ids = [str(r["chunk_id"]) for r in payload["result"]]
+        assert C_BOTH in ids and C_LEX in ids
+
+        off_handler = _handler(search_gw)
+        off_payload = envelope_to_payload(
+            await off_handler.handle_search_with_meta(
+                SearchQuery(query="quick walrus", k=10, tenant_id=UUID(TENANT1))
+            )
+        )
+        assert "query_rewrites" not in off_payload
+        assert [str(r["chunk_id"]) for r in off_payload["result"]] == [C_BOTH, C_LEX, C_ZERO]
+    finally:
+        server.shutdown()
+        server.server_close()

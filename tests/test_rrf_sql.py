@@ -32,7 +32,16 @@ from tests.mock_pg import transaction_cm
 if TYPE_CHECKING:
     import asyncpg
 
-DSN = "postgresql://corpus_user:corpus_pass@localhost:5432/corpus_kb"
+# Env-derived base DSN (program rule 20) with a per-process scratch database:
+# the module only needs a bare database (migration 006 requires no
+# extensions), and the pid suffix keeps concurrent pytest sessions from
+# dropping each other's database (issue #327).
+import os
+
+import research_db
+
+DB_NAME = f"corpus_kb_rrf_{os.getpid() % 100000}_test"
+DSN = f"{research_db.BASE_DSN}/{DB_NAME}"
 CONNECT_TIMEOUT = 3
 MIGRATION = (
     Path(__file__).resolve().parent.parent
@@ -136,8 +145,47 @@ def _assert_identical(
         assert abs(sql_row[4] - py_row[4]) < SCORE_TOLERANCE
 
 
+@pytest.fixture(scope="module")
+def rrf_scratch_db() -> None:
+    """Create the module's bare throwaway database; drop it after.
+
+    Mirrors tests/research_db.py's bootstrap minus the extensions: migration
+    006 defines corpus.rrf_fusion with no extension dependencies, so a bare
+    database owned by the app role is the whole contract.
+    """
+    import asyncio
+
+    import asyncpg
+
+    async def _create() -> None:
+        admin = await asyncpg.connect(research_db.super_dsn_for("postgres"))
+        try:
+            await admin.execute(f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)')
+            await admin.execute(f'CREATE DATABASE "{DB_NAME}" OWNER {research_db._PG_USER}')
+        finally:
+            await admin.close()
+        # Migration 006 creates corpus.rrf_fusion: the bare database needs the
+        # corpus schema (the base schema.sql normally creates it).
+        conn = await asyncpg.connect(DSN)
+        try:
+            await conn.execute("CREATE SCHEMA IF NOT EXISTS corpus")
+        finally:
+            await conn.close()
+
+    async def _drop() -> None:
+        admin = await asyncpg.connect(research_db.super_dsn_for("postgres"))
+        try:
+            await admin.execute(f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)')
+        finally:
+            await admin.close()
+
+    asyncio.run(_create())
+    yield
+    asyncio.run(_drop())
+
+
 @pytest.fixture
-async def live_conn():
+async def live_conn(rrf_scratch_db):
     """Explicit-DSN PG16 connection with migration 006 applied (idempotent).
 
     Reachability is the requires_postgres marker's job (conftest TCP probe);
@@ -152,7 +200,7 @@ async def live_conn():
 
 
 @pytest.fixture
-async def live_conn_024():
+async def live_conn_024(rrf_scratch_db):
     """Same server with migration 024's body applied (idempotent).
 
     The 006-fixture tests re-apply 006 on setup, so each test always sees
@@ -175,7 +223,7 @@ async def live_conn_024():
 
 @pytest.mark.asyncio
 @pytest.mark.requires_postgres
-async def test_migration_006_double_apply_is_noop() -> None:
+async def test_migration_006_double_apply_is_noop(rrf_scratch_db) -> None:
     """CREATE OR REPLACE makes re-applying 006 clean on a live server."""
     import asyncpg
 

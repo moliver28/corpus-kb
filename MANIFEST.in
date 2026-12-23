@@ -1,0 +1,6 @@
+# The sdist carries the package tree only. setuptools' sdist defaults add
+# tests/test*.py and tests/*.txt, so tests is the one checkout directory that
+# must be pruned. Every other rule this file used to carry was a no-op: the
+# default file list never includes those paths (verified by diffing the
+# generated SOURCES.txt with and without each rule).
+prune tests

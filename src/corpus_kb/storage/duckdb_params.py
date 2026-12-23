@@ -6,7 +6,7 @@ ONE place (program rule 1 — no per-call-site copies):
 
 - :func:`map_pg_casts` rewrites the three cast spellings DuckDB spells
   differently (``::uuid`` -> ``::VARCHAR``, ``::uuid[]`` -> ``::VARCHAR[]``,
-  ``::jsonb`` -> ``::JSON``). Text inside string literals is never touched.
+  ``::jsonb`` -> ``::JSON``). Literals and comments are never touched.
 - :func:`bind_params` binds every ``uuid.UUID`` (also inside a list) as its
   canonical text — DuckDB VARCHAR columns store uuid text, and a UUID object
   would fail the ``VARCHAR[]`` array binds.
@@ -25,6 +25,8 @@ from functools import lru_cache
 from typing import Any
 from uuid import UUID
 
+from corpus_kb.storage.sql_scan import code_mask
+
 # Longest match first: ::uuid[] must fold before ::uuid.
 _CAST_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"::uuid\[\]", re.IGNORECASE), "::VARCHAR[]"),
@@ -33,36 +35,11 @@ _CAST_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
-def _mask_literals(sql: str) -> list[bool]:
-    """Per-character keep-mask: False inside single/double-quoted regions.
-
-    A doubled quote is an escape inside the region, never its end. An
-    unterminated literal consumes the tail (the cast rewrite is best-effort
-    on broken SQL — the driver reports the parse error either way).
-    """
-    keep = [True] * len(sql)
-    quote = ""
-    i = 0
-    while i < len(sql):
-        ch = sql[i]
-        if quote:
-            keep[i] = False
-            if ch == quote:
-                if i + 1 < len(sql) and sql[i + 1] == quote:
-                    keep[i + 1] = False
-                    i += 2
-                    continue
-                quote = ""
-        elif ch in ("'", '"'):
-            quote = ch
-            keep[i] = False
-        i += 1
-    return keep
-
-
 @lru_cache(maxsize=512)
 def _map_cached(sql: str) -> str:
-    keep = _mask_literals(sql)
+    # Only real SQL code is rewritten: literals (quotes, E-strings, dollar
+    # quotes) and comments are opaque. One scanner decides where code is.
+    keep = code_mask(sql)
     edits: list[tuple[int, int, str]] = []
     for pattern, repl in _CAST_RULES:
         for match in pattern.finditer(sql):

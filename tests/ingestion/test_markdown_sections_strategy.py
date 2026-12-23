@@ -67,6 +67,26 @@ def test_detect_setext_headings_adopt() -> None:
     assert result.confidence >= DETECT_ADOPT_CONFIDENCE
 
 
+def test_detect_attendee_lines_with_headings_adopt() -> None:
+    head = "# Weekly sync\n\nAttendees: Ana, Ben\n\nBody text.\n"
+    result = MarkdownSectionsStrategy().detect("text", "raw_text", head)
+    assert result.confidence >= DETECT_ADOPT_CONFIDENCE
+    assert "attendee-lines" in result.reason
+
+
+def test_detect_attendee_lines_alone_with_meeting_hint_adopt() -> None:
+    head = "Attendees: Ana, Ben\nPresent: Cy\n"
+    result = MarkdownSectionsStrategy().detect("internal-meeting", "notes.txt", head)
+    assert result.confidence >= DETECT_ADOPT_CONFIDENCE
+    assert result.reason == "attendee-lines"
+
+
+def test_detect_attendee_lines_alone_without_hint_stays_default() -> None:
+    head = "Attendees: Ana, Ben\n"
+    result = MarkdownSectionsStrategy().detect("text", "raw_text", head)
+    assert result.confidence < DETECT_ADOPT_CONFIDENCE
+
+
 def test_resolution_adopts_for_raw_markdown_text() -> None:
     resolution = resolve_strategy("text", "raw_text", MARKDOWN, CFG_EMPTY)
     assert resolution.strategy.name == MARKDOWN_SECTIONS_STRATEGY_NAME

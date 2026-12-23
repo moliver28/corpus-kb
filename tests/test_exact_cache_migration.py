@@ -21,17 +21,23 @@ import pytest
 if TYPE_CHECKING:
     import asyncpg
 
+import research_db
+
+from tests.research_db import RLS_PROBE_ROLE, ensure_rls_probe, super_dsn_for
+
 REPO = Path(__file__).resolve().parent.parent
 MIGRATIONS = REPO / "src" / "corpus_kb" / "migrations"
 MIGRATION_020 = MIGRATIONS / "020_exact_result_cache.sql"
 ROLLBACK_020 = MIGRATIONS / "rollback_020_exact_result_cache.sql"
 
-BASE_DSN = "postgresql://corpus_user:corpus_pass@localhost:5432"
+# Env-derived DSNs (program rule 20): locally the superuser/app roles differ
+# from the CI service image defaults.
+BASE_DSN = research_db.BASE_DSN
 # Per-process name: two live sessions sharing one fixed name force-drop
 # each other's database mid-run (issue #327, the research_db.py precedent).
 DB_NAME = f"corpus_kb_m020_{os.getpid() % 100000}_test"
 DSN = f"{BASE_DSN}/{DB_NAME}"
-SUPER_DSN = f"{BASE_DSN}/postgres"
+SUPER_DSN = super_dsn_for("postgres")
 
 TENANT_A = "00000000-0000-0000-0000-00000000000a"
 TENANT_B = "00000000-0000-0000-0000-00000000000b"
@@ -49,11 +55,11 @@ VALUES ($1, $2, $3::jsonb, $4::jsonb, $5, $6)
 async def _create_db() -> str:
     import asyncpg
 
-    admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
+    admin = await asyncpg.connect(SUPER_DSN)
     try:
         admin_statements = {
             "drop": f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)',
-            "create": f'CREATE DATABASE "{DB_NAME}" OWNER corpus_user',
+            "create": f'CREATE DATABASE "{DB_NAME}" OWNER {research_db._PG_USER}',
         }
         await admin.execute(admin_statements["drop"])
         await admin.execute(admin_statements["create"])
@@ -66,6 +72,16 @@ async def _create_db() -> str:
         # needs it to host the trigger function.
         await conn.execute("CREATE SCHEMA IF NOT EXISTS corpus")
         await conn.execute(MIGRATION_020.read_text(encoding="utf-8"))
+        # The cross-tenant negative read must run through a NON-superuser
+        # role: a superuser bypasses row level security entirely, so the
+        # app-role connection would lie about the FORCE RLS contract (the
+        # research_db RLS_PROBE_ROLE pattern).
+        su = await asyncpg.connect(SUPER_DSN)
+        try:
+            await ensure_rls_probe(su)
+        finally:
+            await su.close()
+        await conn.execute(f"GRANT SELECT ON research_exact_cache TO {RLS_PROBE_ROLE}")
     finally:
         await conn.close()
     return DSN
@@ -74,7 +90,7 @@ async def _create_db() -> str:
 async def _drop_db() -> None:
     import asyncpg
 
-    admin = await asyncpg.connect(SUPER_DSN, user="postgres", password="postgres")
+    admin = await asyncpg.connect(SUPER_DSN)
     try:
         statements = {"drop": f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)'}
         await admin.execute(statements["drop"])
@@ -155,17 +171,25 @@ async def test_cross_tenant_select_sees_zero_rows(m020_dsn: str) -> None:
     conn = await _tenant_conn(TENANT_A)
     try:
         await conn.execute(_INSERT_SQL, *_insert_args(TENANT_A, key))
-        await conn.execute("SELECT set_config('app.current_tenant_id', $1, false)", TENANT_B)
-        count = await conn.fetchval(
-            "SELECT count(*) FROM research_exact_cache WHERE cache_key = $1", key
-        )
-        assert count == 0
-        # The row is visible again in its own tenant on the same connection.
-        await conn.execute("SELECT set_config('app.current_tenant_id', $1, false)", TENANT_A)
-        count = await conn.fetchval(
-            "SELECT count(*) FROM research_exact_cache WHERE cache_key = $1", key
-        )
-        assert count == 1
+        # Read through the non-superuser probe role: a superuser (the app
+        # role in the CI service image and on a Homebrew-style local server)
+        # bypasses RLS and would see the foreign row.
+        await conn.execute(f"SET ROLE {RLS_PROBE_ROLE}")
+        try:
+            await conn.execute("SELECT set_config('app.current_tenant_id', $1, false)", TENANT_B)
+            count = await conn.fetchval(
+                "SELECT count(*) FROM research_exact_cache WHERE cache_key = $1", key
+            )
+            assert count == 0
+            # The row is visible to the probe in its own tenant on the same
+            # connection.
+            await conn.execute("SELECT set_config('app.current_tenant_id', $1, false)", TENANT_A)
+            count = await conn.fetchval(
+                "SELECT count(*) FROM research_exact_cache WHERE cache_key = $1", key
+            )
+            assert count == 1
+        finally:
+            await conn.execute("RESET ROLE")
     finally:
         await conn.close()
 

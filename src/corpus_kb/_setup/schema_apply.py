@@ -19,12 +19,12 @@ import importlib.resources as resources
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    import asyncpg
-
-from corpus_kb._setup.migrate_postgres import applied_migrations, ensure_migrations_table
+from corpus_kb._setup.migrate_postgres import (
+    applied_migrations,
+    ensure_migrations_table,
+    needs_base_schema,
+)
 
 # EXTENSION_GATED_MIGRATIONS is re-exported for existing readers (issue #508);
 # its owning definition lives in migrate_report.
@@ -67,21 +67,6 @@ def _numbered_sql(directory: Path) -> list[Path]:
     )
 
 
-async def _needs_base_schema(conn: asyncpg.Connection) -> bool:
-    """True when storage/schema.sql has not been applied to this database.
-
-    The file seeds the default tenant BEFORE migration 011 forces RLS on
-    the table, so a re-run as the non-superuser app role would violate
-    that policy. The file is atomic (asyncpg runs one multi-statement
-    string in a single implicit transaction), so the documents table
-    existing means the whole file applied.
-    """
-    row = await conn.fetchval(
-        "SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'documents'"
-    )
-    return row is None
-
-
 async def apply_schema(
     connection_string: str,
     *,
@@ -91,7 +76,7 @@ async def apply_schema(
 ) -> SchemaApplyResult:
     """Apply storage/schema.sql, then every unapplied numbered migration.
 
-    The base schema file runs once (see :func:`_needs_base_schema`);
+    The base schema file runs once (see :func:`needs_base_schema`);
     extension-gated migrations are skipped with a loud warning (they
     need the AGE/pgml server extensions). Migration names already
     recorded in ``corpus.schema_migrations`` are skipped, so a re-run
@@ -111,7 +96,7 @@ async def apply_schema(
     result = SchemaApplyResult()
     conn = await asyncpg.connect(connection_string)
     try:
-        base_applied = await _needs_base_schema(conn)
+        base_applied = await needs_base_schema(conn)
         if base_applied:
             await conn.execute(substitute_dims(schema.read_text(encoding="utf-8"), dims))
         await ensure_migrations_table(conn)

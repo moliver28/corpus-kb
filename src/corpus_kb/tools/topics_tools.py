@@ -37,9 +37,9 @@ __all__ = ["topics_build", "topics_list", "topics_trends"]
 DEFAULT_LIST_LIMIT = 50
 MAX_LIST_LIMIT = 500
 
-# BERTopic cannot fit on a single document; below this the build is an
-# honest empty result, never a crash.
-MIN_BUILD_DOCUMENTS = 2
+# BERTopic needs 3+ docs (umap spectral: n_components + 1 < n); below this
+# the build is an honest empty result, never a crash.
+MIN_BUILD_DOCUMENTS = 3
 
 
 def _disabled() -> dict[str, object]:

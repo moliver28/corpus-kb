@@ -200,7 +200,9 @@ async def test_envelope_reports_unassigned_count(
 async def test_guided_note_names_the_bias_rule(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _patch_build(monkeypatch, _fit_result([0, 0]))
+    # Three docs: the build floor (a 2-doc fit cannot clear umap's spectral
+    # edge, so the op answers insufficient_data below MIN_BUILD_DOCUMENTS).
+    _patch_build(monkeypatch, _fit_result([0, 0, 1]))
     result = await topics_tools.topics_build(
         _ProbePool(), config=ENABLED, tenant_id=TENANT, seed_terms=["signal", "noise"]
     )
@@ -212,7 +214,7 @@ async def test_guided_note_names_the_bias_rule(
 async def test_zeroshot_note_names_the_fallback_rule(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _patch_build(monkeypatch, _fit_result([0, 0]))
+    _patch_build(monkeypatch, _fit_result([0, 0, 1]))
     result = await topics_tools.topics_build(
         _ProbePool(),
         config=ENABLED,
@@ -227,7 +229,7 @@ async def test_zeroshot_note_names_the_fallback_rule(
 async def test_empty_lists_behave_like_absent(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _patch_build(monkeypatch, _fit_result([0, 0]))
+    _patch_build(monkeypatch, _fit_result([0, 0, 1]))
     result = await topics_tools.topics_build(
         _ProbePool(), config=ENABLED, tenant_id=TENANT, seed_terms=[], topic_descriptions=[]
     )

@@ -250,15 +250,17 @@ The research-suite throwaway database gets a per-process name by default. Two py
 
 ### Local test database
 
-The Postgres test legs use two roles. The app role connects with `CORPUS_KB_DATABASE_URL`. The admin role creates the throwaway databases and extensions; it defaults to `postgres`/`postgres` (the CI service image settings). On a local server with different roles, export the three variables before the run:
+The Postgres test legs use two roles. The app role connects with `CORPUS_KB_DATABASE_URL`. The admin role creates the throwaway databases and extensions; it defaults to `postgres`/`postgres` (the CI service image settings). On a local server with different roles, export these variables before the run:
 
 ```bash
 export POSTGRES_SUPERUSER="$(whoami)"
 export POSTGRES_SUPERUSER_PASSWORD=""
+export POSTGRES_USER="$(whoami)"
+export POSTGRES_PASSWORD=""
 export CORPUS_KB_DATABASE_URL="postgresql://$(whoami)@localhost:5432/corpus_kb_test"
 ```
 
-Homebrew Postgres makes your OS user the superuser and has no `postgres` role. Use the export above on it. When the admin role cannot log in, the gated tests now skip with a reason that names these variables. As an alternative, run the CI Postgres image locally; it needs no environment variables.
+`tests/research_db.py` reads `POSTGRES_USER` and `POSTGRES_PASSWORD` when it creates each throwaway database. Homebrew Postgres makes your OS user the superuser and has no `postgres` role. Use the exports above on it. The test schema needs the `halfvec` type, so install pgvector 0.7 or newer. When the admin role cannot log in, the gated tests now skip with a reason that names these variables. As an alternative, run the CI Postgres image locally; it needs no environment variables.
 
 ## Conventions
 

@@ -58,11 +58,29 @@ def _dsn() -> str:
     )
 
 
+#: Skip reason when the target database does not exist (3D000). These tests
+#: rehearse the migration runner against a PERSISTENT live database — the
+#: opposite of the throwaway harness — so an absent database is a
+#: provisioning condition, not a product bug.
+_LIVE_DB_REASON = (
+    "the live migration-rehearsal database does not exist ({dsn}): {exc}. "
+    "Create it (createdb) or point CORPUS_KB_DATABASE_URL at a provisioned database."
+)
+
+
+def _skip_when_db_absent(exc: Exception) -> None:
+    pytest.skip(_LIVE_DB_REASON.format(dsn=_dsn(), exc=exc))
+
+
 async def _connect() -> asyncpg.Connection:
     """Open the live connection; the requires_postgres marker gates reachability."""
     asyncpg = pytest.importorskip("asyncpg")
 
-    conn = await asyncpg.connect(_dsn())
+    try:
+        conn = await asyncpg.connect(_dsn())
+    except asyncpg.InvalidCatalogNameError as exc:
+        _skip_when_db_absent(exc)
+        raise  # unreachable: pytest.skip raises
     # The AGE session ritual (apache/age#2504): direct 004 execution calls
     # create_graph, which resolves graphid_ops through the search_path.
     await prepare_age_session(conn)
@@ -136,6 +154,8 @@ async def test_migration_idempotency() -> None:
         # 004/005 require AGE/pgml server packages; absent here => service-gated.
         # Any other error class (syntax, duplicate graph) must fail the test.
         pytest.skip(f"server extension unavailable: {exc}")
+    except asyncpg.InvalidCatalogNameError as exc:
+        _skip_when_db_absent(exc)
 
 
 def test_age_pgml_migrations_exist_and_match_runner_convention() -> None:
@@ -377,3 +397,23 @@ async def test_prepare_age_session_tolerates_absent_and_denied_library() -> None
     ready = _StubConn(None)
     assert await prepare_age_session(ready) is True
     assert ready.executed == ["LOAD 'age'", 'SET search_path = "$user", public, ag_catalog']
+
+
+def test_absent_live_db_skip_names_the_provisioning_condition() -> None:
+    """The absent-database skip names the DSN and the provisioning fix.
+
+    A persistent live-rehearsal database is environment, not product: the
+    skip reason must guide, or a green-with-skips run hides why the
+    rehearsal never ran (issue #358 convention).
+    """
+    import asyncpg
+
+    with pytest.raises(pytest.skip.Exception) as excinfo:
+        _skip_when_db_absent(
+            asyncpg.InvalidCatalogNameError(f'database "{_dsn().rsplit("/", 1)[1]}" does not exist')
+        )
+    message = str(excinfo.value)
+    assert "live migration-rehearsal database" in message
+    assert "does not exist" in message
+    assert "createdb" in message
+    assert "CORPUS_KB_DATABASE_URL" in message

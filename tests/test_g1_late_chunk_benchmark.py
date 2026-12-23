@@ -88,6 +88,19 @@ def _ollama_up() -> bool:
         return False
 
 
+def _model_present(model: str) -> bool:
+    import json
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen("http://localhost:11434/api/tags", timeout=5) as resp:
+            tags = json.loads(resp.read().decode("utf-8"))
+    except OSError:
+        return False
+    names = {str(tag.get("name", "")) for tag in tags.get("models", [])}
+    return model in names or f"{model}:latest" in names
+
+
 def _cosine(a: list[float], b: list[float]) -> float:
     dot = sum(x * y for x, y in zip(a, b, strict=True))
     na = math.sqrt(sum(x * x for x in a))
@@ -313,39 +326,53 @@ async def test_g1_late_vs_naive_prefix_with_ablation_and_mrl_delta(research_pool
 
     # MRL 256-vs-1024 delta (r11): SQL-side against the 016-maintained
     # embedding_256 column, using the stored qwen3-8b fixture vectors.
+    # The arm needs the 8b model pulled (AGENTS.md: the 8b width also
+    # needs its schema migration); without it the delta arm degrades to a
+    # recorded skip instead of a garbage zero-recall number.
+    mrl_skipped: str | None = None
+    if not _model_present("qwen3-embedding:8b-q8_0"):
+        mrl_skipped = (
+            "qwen3-embedding:8b-q8_0 is not pulled; the MRL delta arm needs the "
+            "8b fixture rows (and their schema width) — skipped, not measured"
+        )
     raw8b = OllamaEmbedder(QWEN3_8B_CONFIG)
     ranks_1024: list[int] = []
     ranks_256: list[int] = []
-    async with tenant_connection(research_pool, TENANT) as conn:
-        for pair in pairs:
-            qv = raw8b.embed_matryoshka(raw8b.instruct(pair["query"]), 1024)
-            for target, ranks in (("1024", ranks_1024), ("256", ranks_256)):
-                if target == "1024":
-                    order = "e.embedding::halfvec(1024) <=> $3::halfvec(1024)"
-                else:
-                    order = "e.embedding_256 <=> l2_normalize(subvector($3::vector, 1, 256))"
-                rows = await conn.fetch(
-                    f"""
-                    SELECT e.seq FROM research_exchanges e
-                    JOIN documents d ON d.doc_id = e.doc_id
-                    WHERE e.tenant_id = $1 AND d.project_id = $2
-                      AND e.embedding IS NOT NULL
-                    ORDER BY {order}
-                    LIMIT 10
-                    """,
-                    str(TENANT),
-                    str(project),
-                    str(qv),
-                )
-                found = 0
-                for position, row in enumerate(rows, start=1):
-                    if int(row["seq"]) == int(pair["expected_exchange_seq"]):
-                        found = position
-                        break
-                ranks.append(found)
+    if mrl_skipped is None:
+        async with tenant_connection(research_pool, TENANT) as conn:
+            for pair in pairs:
+                qv = raw8b.embed_matryoshka(raw8b.instruct(pair["query"]), 1024)
+                for target, ranks in (("1024", ranks_1024), ("256", ranks_256)):
+                    if target == "1024":
+                        order = "e.embedding::halfvec(1024) <=> $3::halfvec(1024)"
+                    else:
+                        order = "e.embedding_256 <=> l2_normalize(subvector($3::vector, 1, 256))"
+                    rows = await conn.fetch(
+                        f"""
+                        SELECT e.seq FROM research_exchanges e
+                        JOIN documents d ON d.doc_id = e.doc_id
+                        WHERE e.tenant_id = $1 AND d.project_id = $2
+                          AND e.embedding IS NOT NULL
+                        ORDER BY {order}
+                        LIMIT 10
+                        """,
+                        str(TENANT),
+                        str(project),
+                        str(qv),
+                    )
+                    found = 0
+                    for position, row in enumerate(rows, start=1):
+                        if int(row["seq"]) == int(pair["expected_exchange_seq"]):
+                            found = position
+                            break
+                    ranks.append(found)
 
-    recall_1024 = _metrics(ranks_1024)[0]
-    recall_256 = _metrics(ranks_256)[0]
+    if mrl_skipped is None:
+        recall_1024 = _metrics(ranks_1024)[0]
+        recall_256 = _metrics(ranks_256)[0]
+    else:
+        recall_1024 = 0.0
+        recall_256 = 0.0
 
     winner_name, winner_arm = max(
         (("late_chunk", arms["late_chunk"]), ("naive_prefix", arms["naive_prefix"])),
@@ -383,6 +410,7 @@ async def test_g1_late_vs_naive_prefix_with_ablation_and_mrl_delta(research_pool
             "recall_at_10_256": recall_256,
             "delta_256_minus_1024": recall_256 - recall_1024,
             "path": "SQL-side embedding_256 (016) vs embedding::halfvec(1024), qwen3-8b rows",
+            "skipped_reason": mrl_skipped,
         },
         "winner": {
             "arm": winner_name,
@@ -398,6 +426,9 @@ async def test_g1_late_vs_naive_prefix_with_ablation_and_mrl_delta(research_pool
     print(f"report: {out}")
 
     assert not halted, "G1 winner must be 1024-promotable on this fixture"
-    assert recall_1024 >= 0.5, "MRL delta needs a sane 1024-d reference arm"
+    if mrl_skipped is not None:
+        assert ranks_1024 == [] and ranks_256 == [], "a skipped MRL arm must run no queries"
+    else:
+        assert recall_1024 >= 0.5, "MRL delta needs a sane 1024-d reference arm"
     delta = arms["naive_prefix"]["recall_at_10"] - arms["naive_prefix_bare_queries"]["recall_at_10"]
     assert delta > -0.05, "instruction prefix must not catastrophically hurt retrieval (r10)"

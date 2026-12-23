@@ -494,7 +494,7 @@ class TestGraphWiringLiveFallback:
     @pytest.mark.asyncio
     @pytest.mark.requires_postgres
     async def test_age_backend_on_pg16_without_age_falls_back(
-        self, caplog: pytest.LogCaptureFixture
+        self, research_dsn: str, caplog: pytest.LogCaptureFixture
     ) -> None:
         """Given backend="age" on a PG16 server without AGE, fall back gracefully."""
         import asyncpg
@@ -502,8 +502,11 @@ class TestGraphWiringLiveFallback:
         from corpus_kb.server_wiring import create_graph_store
         from corpus_kb.storage.graph_store import PostgresGraphStore
 
-        dsn = "postgresql://corpus_user:corpus_pass@localhost:5432/corpus_kb"
-        pool = await asyncpg.create_pool(dsn, min_size=1, max_size=1, timeout=3, command_timeout=3)
+        # The live probe rides the session throwaway database (env-derived,
+        # rule 20); it only needs a reachable Postgres to check for AGE.
+        pool = await asyncpg.create_pool(
+            research_dsn, min_size=1, max_size=1, timeout=3, command_timeout=3
+        )
         try:
             # The premise is "this server has no AGE". The bundled CI image
             # ships the extension (and the bootstrap creates the graph), so

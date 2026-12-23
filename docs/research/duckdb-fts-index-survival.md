@@ -11,12 +11,13 @@ DuckDB 1.5.6, and how long does a rebuild take at 10 thousand and at
 The index SURVIVES a close and a reopen on DuckDB 1.5.6. The
 `fts_main_<table>` schema and its `match_bm25` macro live in the
 database file; a reopened connection answers bm25 queries without
-recreating anything. The rebuild therefore moves behind a stamp:
-`initialize` skips it while the stored row count matches the live count
-(`storage/rag_fts_stamp.py`, `ensure_fts_index`), and rebuilds plus
-restamps whenever the count changed (a start after a `delete_source`).
-`ingest` skips the stamp check: it rebuilds and restamps on every call,
-so a same-count replacement cannot keep stale index terms.
+recreating anything. The rebuild therefore moves behind a watermark:
+`initialize` skips it while the index's own `docs` count matches the
+live table count (`storage/duckdb_fts.py`, `ensure_table_fts_index`),
+and rebuilds whenever the count changed (a start after a
+`delete_source`) or the index is missing. `ingest` skips the watermark
+check: it rebuilds on every call, so a same-count replacement cannot
+keep stale index terms.
 
 ## Numbers
 
@@ -40,18 +41,21 @@ scratch file per size, synthetic keyword rows:
 
 ## Caveats
 
-- The macro needs `LOAD fts` per connection. `ensure_fts_index` runs it
-  on both the skip and the rebuild path; a no-op when loaded.
-- The stamp is one runtime table (`rag_fts_stamp`), created lazily, one
-  row per rag table (row count + rebuilt_at). The rag table is
+- The macro needs `LOAD fts` per connection. `DuckDbRagBackend.initialize`
+  runs it before the watermark read; a no-op when loaded.
+- The watermark is the index's own `docs` count against the table's row
+  count, in the one lifecycle module (`storage/duckdb_fts.py`) shared by
+  the chunks and rag tables. A missing index raises `CatalogException` on
+  that read, so a dropped index always rebuilds. The rag table is
   backend-private and the store is single-writer, so a count match means
   unchanged at start. A delete changes the row count, so the next start
-  rebuilds. `ingest` skips the stamp check: it rebuilds and restamps on
-  every call, so a same-count replacement rewrites the index terms.
+  rebuilds. `ingest` forces the rebuild on every call, so a same-count
+  replacement rewrites the index terms. The retired `rag_fts_stamp`
+  runtime table stays untouched in existing files and is no longer read.
 - Start-path savings at the shipped default (0.14 s at 10k) are real
   but small; the win grows with corpus size (1.13 s at 100k) and with
   every unnecessary overwrite rebuild removed from the user's start.
 
 Test pins: `tests/test_duckdb_rag.py` (skip-when-unchanged,
 rebuild-when-changed, same-count-reingest-rebuilds,
-reopen-skips-and-lexical-works).
+reopen-skips-and-lexical-works, missing-index-rebuilds).

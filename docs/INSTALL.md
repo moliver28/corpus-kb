@@ -224,12 +224,6 @@ This installs the plain package without dev tools. Contributors who want editabl
 pip install -e ".[dev]"
 ```
 
-If you want the optional GraphQLite graph backend, add `graphqlite`:
-
-```bash
-pip install ".[graphqlite]"
-```
-
 The browser pages and the notebooks console are separate extras:
 
 ```bash
@@ -449,7 +443,9 @@ http://localhost:8010/app/
 The server binds `0.0.0.0:8010` inside the container. The API has no
 login. Anyone who can reach the port can read and delete data. Compose
 publishes port 8010 on the host loopback address only. Keep the port off
-the public internet.
+the public internet. Keep the container port at 8010: the compose health
+check probes `127.0.0.1:8010`, so a different port leaves the container
+permanently unhealthy.
 
 ### Serve the app on your LAN (opt-in)
 
@@ -487,6 +483,42 @@ volume keeps the model across restarts. On Synology, set
 `CORPUS_KB_OLLAMA_HOST` in the Container Manager project environment
 instead of `export`. The app reads it as `embedding.base_url`.
 
+`CORPUS_KB_OLLAMA_HOST` rewires the embedder only. Reranking reads
+`reranking.base_url` from `config.yaml` (default
+`http://localhost:11434`). If you enable reranking in this stack, set
+`reranking.base_url` to the same Ollama URL. Otherwise the stage
+degrades to the un-reranked order.
+
+### Project name and existing volumes
+
+The compose files pin the project name to `corpus-kb`. Docker otherwise derives the name from the directory of the first `-f` file. A clone and a pipx install then produced two different volume prefixes (`corpus-kb_postgres_data` and `corpus_kb_postgres_data`).
+
+The pin does not move data. After an upgrade, the stack starts with an empty volume unless you copy the old one. Volume names are `<project>_postgres_data` and `<project>_ollama_data`. Run `docker volume ls` to see the old names. A clone used the checkout directory name, for example `corpus-debug_postgres_data`. A pipx install used `corpus_kb_postgres_data`.
+
+Stop the old stack first. Pass the OLD project name, because the new file pins the new one:
+
+```bash
+docker compose -p corpus_kb down
+```
+
+Copy the old data into the pinned-name volume. Replace the source with your old volume:
+
+```bash
+docker volume create corpus-kb_postgres_data
+docker run --rm \
+  -v corpus_kb_postgres_data:/from \
+  -v corpus-kb_postgres_data:/to \
+  alpine sh -c 'cp -a /from/. /to/'
+```
+
+Repeat the copy for `ollama_data` (target `corpus-kb_ollama_data`) if you keep the pulled model. Start the stack again and check the data. Then remove the old volumes:
+
+```bash
+docker volume rm corpus_kb_postgres_data
+```
+
+If the stack has no data worth keeping, skip the copy. Start the stack, then remove the old volumes.
+
 ### Stop and delete data
 
 ```bash
@@ -515,7 +547,9 @@ applies the store migrations and prints the restart guidance.
 - **pipx.** `pipx upgrade corpus-kb` upgrades from PyPI once the release
   exists.
 - **Compose.** The plan reports the pinned images. You edit the image
-  pins in `compose.yaml` yourself, then run the compose commands.
+  pins in `compose.yaml` yourself, then run the compose commands. The
+  pinned project name can orphan old volumes; copy them once (see
+  [Project name and existing volumes](#project-name-and-existing-volumes)).
 
 The server refuses to start when the store is newer than the code. The
 error names the extra store migrations. Update the app first, or restore

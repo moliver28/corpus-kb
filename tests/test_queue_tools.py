@@ -129,6 +129,26 @@ class _QueuePool:
 # ---------------------------------------------------------------------------
 
 
+def test_claim_sql_stamps_started_at_at_or_after_the_watermark() -> None:
+    """One attempt per pass: the claim stamp must never undercut the watermark.
+
+    The FakeQueuePool mirrors this contract in-memory; the real statement
+    must GREATEST the old started_at with the pass watermark so a row the
+    same pass just released (a mid-pass failure) cannot be claimed again
+    until the next pass. A plain COALESCE stamp lets a row that has ever
+    been claimed burn all its remaining retries in one drain pass.
+    """
+    from corpus_kb.queue.sql import CLAIM_SQL, CLAIM_SQL_DUCKDB
+
+    for sql in (CLAIM_SQL, CLAIM_SQL_DUCKDB):
+        assert "started_at = GREATEST(COALESCE(q.started_at, now()), $3::timestamptz)" in sql, sql
+        assert "started_at < $3::timestamptz" in sql, sql
+    # The DuckDB twin is derived from the Postgres statement: every line
+    # except the FOR UPDATE clause must be shared.
+    assert "FOR UPDATE SKIP LOCKED" in CLAIM_SQL
+    assert "FOR UPDATE SKIP LOCKED" not in CLAIM_SQL_DUCKDB
+
+
 def test_migration_037_pins_the_queue_table_and_indexes() -> None:
     pg = MIGRATION_PG.read_text(encoding="utf-8").lower()
     assert "create table if not exists ingest_queue" in pg

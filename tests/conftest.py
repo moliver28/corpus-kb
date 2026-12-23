@@ -156,7 +156,10 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
 async def pg_pool():
     """Provide an asyncpg connection pool for tests.
 
-    Skips tests if Postgres is not available.
+    Skips tests if Postgres is not available, naming the condition: a
+    reachable server whose target database does not exist is a
+    provisioning condition (createdb or point CORPUS_KB_DATABASE_URL at a
+    provisioned database), not a product fault.
     """
     import asyncpg
 
@@ -170,6 +173,11 @@ async def pg_pool():
             min_size=1,
             max_size=2,
             timeout=5,
+        )
+    except asyncpg.InvalidCatalogNameError as exc:
+        pytest.skip(
+            f"the database named by CORPUS_KB_DATABASE_URL does not exist ({dsn}): {exc}. "
+            "Create it (createdb) or point CORPUS_KB_DATABASE_URL at a provisioned database."
         )
     except Exception:
         pytest.skip("Postgres not available")

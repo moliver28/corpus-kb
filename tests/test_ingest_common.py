@@ -1006,6 +1006,7 @@ def _off_switches() -> dict[str, Any]:
         "ingestion": {"title": "A Book Title"},
         "graph": {"extract_entities": False},
         "ingest": {"chunking": {"enabled": False}},
+        "statements": {"enabled": False},
     }
 
 

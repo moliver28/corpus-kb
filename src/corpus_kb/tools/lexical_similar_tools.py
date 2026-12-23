@@ -12,10 +12,11 @@ rows are ``{chunk_id, score, source}`` with ``k`` defaulting to 10.
 Both ops return ONE declared key-set
 (``{status, result, reason, remedy, window_truncated}``): reason and
 remedy are ``None`` on success, and ``window_truncated`` is True when
-the corpus filled the working-set window, so the ranking saw a prefix
-only. Honest outcomes: a ``lexical_similar`` seed chunk that is absent
-from the corpus returns the abstain envelope (status ``unavailable``,
-reason + remedy named) — never an empty success.
+the corpus has more rows than the working-set window, so the ranking
+saw a prefix only. Honest outcomes: a ``lexical_similar`` seed chunk
+that is absent from the corpus returns the abstain envelope (status
+``unavailable``, reason + remedy named) — never an empty success; a
+seed the window cut off names the window instead of the corpus.
 ``lexical_duplicates`` answers an empty corpus with the empty success
 it is (nothing duplicated).
 """
@@ -23,8 +24,6 @@ it is (nothing duplicated).
 from __future__ import annotations
 
 import asyncio
-import hashlib
-from itertools import pairwise
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -32,10 +31,20 @@ if TYPE_CHECKING:
 
 from corpus_kb.tools._uuid_input import uuid_arg
 from corpus_kb.tools.ingest_common import DEFAULT_TENANT_ID
+from corpus_kb.tools.lexical_minhash import (
+    SIGNATURE_LENGTH,
+    Row,
+    _candidate_pairs,
+    _hash,
+    _rank_key,
+    _shingles,
+)
 
 __all__ = [
     "LEXICAL_SEED_REASON",
     "LEXICAL_SEED_REMEDY",
+    "LEXICAL_WINDOW_REASON",
+    "LEXICAL_WINDOW_REMEDY",
     "lexical_duplicates",
     "lexical_similar",
 ]
@@ -44,32 +53,20 @@ __all__ = [
 # search_similar's seed-vector abstain).
 LEXICAL_SEED_REASON = "the seed chunk was not found in the corpus"
 LEXICAL_SEED_REMEDY = "Ingest the document that holds this chunk, then run it again."
+# The window-miss abstain: the seed exists, but the bounded working set
+# (chunk_id ascending) cut it before the scan saw it.
+LEXICAL_WINDOW_REASON = "the seed chunk is outside the working-set window"
+LEXICAL_WINDOW_REMEDY = (
+    "The corpus is larger than the chunk window; narrow the corpus, then run it again."
+)
 
 # The working-set bound (the lexical_classify window convention).
 MAX_CHUNK_WINDOW = 50_000
 
-# MinHash + LSH parameters: fixed, in-tree, stdlib only.
-SIGNATURE_LENGTH = 64
-BAND_ROWS = 4
+# MinHash parameters: fixed, in-tree, stdlib only.
 _ROUND = 6
 
 _UNAVAILABLE = "unavailable"
-
-Row = dict[str, object]
-
-
-def _shingles(text: str) -> list[str]:
-    """Lowercased word bigrams; a one-word chunk falls back to unigrams."""
-    words = text.lower().split()
-    if len(words) < 2:
-        return words
-    return [f"{first} {second}" for first, second in pairwise(words)]
-
-
-def _hash(row: int, shingle: str) -> int:
-    """One fixed permutation: keyed BLAKE2b, 8 bytes, big-endian."""
-    payload = f"mh|{row}|{shingle}".encode()
-    return int.from_bytes(hashlib.blake2b(payload, digest_size=8).digest(), "big")
 
 
 def signature(text: str) -> tuple[int, ...]:
@@ -90,13 +87,18 @@ def similarity(first: tuple[int, ...], second: tuple[int, ...]) -> float:
     return agree / len(first)
 
 
-def _abstain(truncated: bool) -> dict[str, object]:
+def _abstain(
+    truncated: bool,
+    *,
+    reason: str = LEXICAL_SEED_REASON,
+    remedy: str = LEXICAL_SEED_REMEDY,
+) -> dict[str, object]:
     """The honest no-op envelope: one key-set, reason + remedy named."""
     return {
         "status": _UNAVAILABLE,
         "result": [],
-        "reason": LEXICAL_SEED_REASON,
-        "remedy": LEXICAL_SEED_REMEDY,
+        "reason": reason,
+        "remedy": remedy,
         "window_truncated": truncated,
     }
 
@@ -162,16 +164,17 @@ async def lexical_similar(
 
     Deterministic: Jaccard descending, chunk_id ascending on ties. Rows
     carry ``{chunk_id, score, source}``; a seed chunk absent from the
-    corpus gets the honest abstain envelope, not an empty success.
-    ``window_truncated`` is True when the corpus filled the working-set
-    window (MAX_CHUNK_WINDOW), so the ranking saw a prefix only.
+    corpus gets the honest abstain envelope, not an empty success, and
+    one the window cut off gets the window abstain. ``window_truncated``
+    is True when the corpus has more rows than the working-set window
+    (MAX_CHUNK_WINDOW), so the ranking saw a prefix only.
     """
-    from corpus_kb.handlers.query_lexical_reads import chunk_text_rows
+    from corpus_kb.handlers.query_lexical_reads import chunk_exists, chunk_text_rows
 
-    rows = await chunk_text_rows(
-        pg_pool, tenant_id=str(uuid_arg(tenant_id, "tenant_id")), limit=MAX_CHUNK_WINDOW
-    )
-    truncated = len(rows) >= MAX_CHUNK_WINDOW
+    tenant = str(uuid_arg(tenant_id, "tenant_id"))
+    rows = await chunk_text_rows(pg_pool, tenant_id=tenant, limit=MAX_CHUNK_WINDOW + 1)
+    truncated = len(rows) > MAX_CHUNK_WINDOW
+    rows = rows[:MAX_CHUNK_WINDOW]
     texts: dict[str, str] = {}
     sources: dict[str, str] = {}
     for row in rows:
@@ -181,6 +184,10 @@ async def lexical_similar(
     seed_id = str(uuid_arg(chunk_id, "chunk_id"))
     seed_text = texts.pop(seed_id, None)
     if seed_text is None:
+        # A cut window can hide a seed that exists: ask chunks directly so
+        # the abstain reason stays factual.
+        if truncated and await chunk_exists(pg_pool, tenant_id=tenant, chunk_id=seed_id):
+            return _abstain(truncated, reason=LEXICAL_WINDOW_REASON, remedy=LEXICAL_WINDOW_REMEDY)
         return _abstain(truncated)
     ranked = await asyncio.to_thread(_rank_similar, seed_text, texts, sources)
     return _success(ranked[:k], truncated)
@@ -196,14 +203,16 @@ async def lexical_duplicates(
     Candidate pairs come from MinHash LSH banding (deterministic), and
     each row keeps one chunk's best overlap score. An empty corpus is
     the empty success it is. ``window_truncated`` is True when the
-    corpus filled the working-set window, so the scan saw a prefix.
+    corpus has more rows than the working-set window, so the scan saw
+    a prefix.
     """
     from corpus_kb.handlers.query_lexical_reads import chunk_text_rows
 
     rows = await chunk_text_rows(
-        pg_pool, tenant_id=str(uuid_arg(tenant_id, "tenant_id")), limit=MAX_CHUNK_WINDOW
+        pg_pool, tenant_id=str(uuid_arg(tenant_id, "tenant_id")), limit=MAX_CHUNK_WINDOW + 1
     )
-    truncated = len(rows) >= MAX_CHUNK_WINDOW
+    truncated = len(rows) > MAX_CHUNK_WINDOW
+    rows = rows[:MAX_CHUNK_WINDOW]
     texts: dict[str, str] = {}
     sources: dict[str, str] = {}
     for row in rows:
@@ -212,39 +221,3 @@ async def lexical_duplicates(
         sources[chunk_id_value] = str(row.get("source", ""))
     ranked = await asyncio.to_thread(_rank_duplicates, texts, sources)
     return _success(ranked[:k], truncated)
-
-
-def _rank_key(row: Row) -> tuple[float, str]:
-    """Jaccard descending, then chunk_id ascending (the pinned tiebreak)."""
-    raw = row.get("score")
-    score = float(raw) if isinstance(raw, (int, float)) else 0.0
-    return (-score, str(row.get("chunk_id", "")))
-
-
-def _candidate_pairs(
-    signatures: dict[str, tuple[int, ...]],
-) -> list[tuple[str, str]]:
-    """Deterministic LSH candidate pairs over MinHash band buckets."""
-    bands = SIGNATURE_LENGTH // BAND_ROWS
-    buckets: dict[tuple[int, bytes], list[str]] = {}
-    for chunk_id_value in sorted(signatures):
-        sig = signatures[chunk_id_value]
-        if not sig:
-            continue
-        for band in range(bands):
-            window = sig[band * BAND_ROWS : (band + 1) * BAND_ROWS]
-            key = (band, _band_key(",".join(map(str, window))))
-            buckets.setdefault(key, []).append(chunk_id_value)
-    pairs: set[tuple[str, str]] = set()
-    for members in buckets.values():
-        if len(members) < 2:
-            continue
-        for index, first in enumerate(members):
-            for second in members[index + 1 :]:
-                pairs.add((min(first, second), max(first, second)))
-    return sorted(pairs)
-
-
-def _band_key(value: str) -> bytes:
-    """One stable band-bucket key (same keyed rule as the signatures)."""
-    return hashlib.blake2b(value.encode("utf-8"), digest_size=16).digest()

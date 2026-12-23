@@ -82,7 +82,7 @@ async def _bootstrap() -> None:
     await _drop_db()
     admin = await asyncpg.connect(research_db.super_dsn_for("postgres"))
     try:
-        statements = {"create": f'CREATE DATABASE "{DB_NAME}" OWNER corpus_user'}
+        statements = {"create": f'CREATE DATABASE "{DB_NAME}" OWNER {research_db._PG_USER}'}
         await admin.execute(statements["create"])
     finally:
         await admin.close()
@@ -96,7 +96,11 @@ async def _bootstrap() -> None:
 
     conn = await asyncpg.connect(DSN)
     try:
-        await conn.execute(SCHEMA_SQL.read_text(encoding="utf-8"))
+        # Issue #559: substitute the __EMBEDDING_DIMS__ placeholder exactly
+        # like the shared bootstrap does.
+        from corpus_kb._setup.store_width import substitute_dims
+
+        await conn.execute(substitute_dims(SCHEMA_SQL.read_text(encoding="utf-8"), 2560))
         from corpus_kb._setup.migrate_postgres import ensure_migrations_table
 
         await ensure_migrations_table(conn)
@@ -105,7 +109,7 @@ async def _bootstrap() -> None:
                 continue
             if path.name in _SKIP_AT_BOOTSTRAP:
                 continue
-            await conn.execute(path.read_text(encoding="utf-8"))
+            await conn.execute(substitute_dims(path.read_text(encoding="utf-8"), 2560))
             await conn.execute(
                 "INSERT INTO corpus.schema_migrations (filename) VALUES ($1)"
                 " ON CONFLICT DO NOTHING",

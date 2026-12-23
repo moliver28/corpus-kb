@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -66,6 +67,21 @@ def test_main_write_prints_all_seven_keys(monkeypatch: Any, capsys: Any) -> None
     parsed = json.loads(line)
     for key in SEVEN_KEYS:
         assert key in parsed
+
+
+def test_main_does_not_leak_the_dead_ollama_host(monkeypatch: Any, capsys: Any) -> None:
+    """The in-process main() must not mutate the process env permanently.
+
+    bench-ops measures with a dead Ollama host when none is configured, but
+    the probes must read that through the measured call only: a permanent
+    ``CORPUS_KB_OLLAMA_HOST`` leak poisons the conftest requires_ollama
+    probe for every LATER test in the session (the probe is cached once),
+    silently skipping every live-model leg.
+    """
+    monkeypatch.setattr(bench, "measure", _fake_measure)
+    monkeypatch.delenv("CORPUS_KB_OLLAMA_HOST", raising=False)
+    assert bench.main(["--write"]) == 0
+    assert "CORPUS_KB_OLLAMA_HOST" not in os.environ
 
 
 def test_main_check_fails_over_ceiling_and_passes_at_it(

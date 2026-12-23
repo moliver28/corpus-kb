@@ -404,6 +404,11 @@ corpus-kb migrate --json
 
 Re-running is safe — already-applied migrations are skipped.
 
+`migrate` applies only the numbered migrations. They build on the base schema
+from `storage/schema.sql`. On an empty database it stops with a message and
+writes nothing. Run `corpus-kb quickstart` or `corpus-kb setup` first. Both
+apply the base schema.
+
 On the DuckDB backend the same runner applies `src/corpus_kb/migrations_duckdb/`. It tracks them in the database file's own `schema_migrations` table. `corpus-kb setup --backend duckdb` runs it for you.
 
 #### Migrate flags for large or locked-down studies
@@ -615,7 +620,7 @@ Manual drill: `tag-release.yml` also runs by hand. A manual run prints the relea
 
 One-time setups, both done on 2026-11-24:
 
-1. The `RELEASE_PAT` secret exists. Releases made with the workflow token do not start the downstream workflows. If the token expires, a release fails loudly at the creation step. Store a new token with `gh secret set RELEASE_PAT --repo moliver28/corpus-kb`.
+1. The `RELEASE_PAT` secret exists. Releases made with the workflow token do not start the downstream workflows. If the token expires, a release fails loudly at the creation step. Store a new token with `gh secret set RELEASE_PAT --repo moliver28/corpus-kb`. The token needs `contents: write`, `pull-requests: write`, and `issues: write` on this repository. Without the pull-request scope, `changelog.yml` pushes its branch but cannot open the PR (issue #766).
 2. The TestPyPI publisher for `publish.yml` is registered on the project. Issue #570 documents the proof.
 
 Failure signatures (symptom -> cause -> fix):

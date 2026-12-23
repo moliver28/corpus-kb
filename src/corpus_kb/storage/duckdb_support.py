@@ -24,6 +24,7 @@ from corpus_kb.errors import (
     DatabaseUnavailableError,
     ValidationError,
 )
+from corpus_kb.storage.sql_scan import mask_comments, mask_non_code
 
 if TYPE_CHECKING:  # function-local at runtime (program rule 9: deptry-visible)
     import asyncpg
@@ -196,34 +197,6 @@ def map_connect_error(exc: Exception) -> Exception:
     return exc
 
 
-def _mask_literals(sql: str) -> str:
-    """Blank single-quoted strings and double-quoted identifiers.
-
-    Both regions are opaque; a doubled quote is an escape inside the
-    region, never its end. An unterminated literal just consumes the tail.
-    """
-    out: list[str] = []
-    i = 0
-    quote = ""
-    length = len(sql)
-    while i < length:
-        ch = sql[i]
-        if quote:
-            if ch == quote:
-                if i + 1 < length and sql[i + 1] == quote:
-                    i += 2  # escaped quote stays inside the literal
-                    continue
-                quote = ""
-            out.append(" ")
-        elif ch in ("'", '"'):
-            quote = ch
-            out.append(" ")
-        else:
-            out.append(ch)
-        i += 1
-    return "".join(out)
-
-
 def _reject_corpus_qualified(sql: str) -> None:
     """Reject ``corpus.``-qualified SQL on the DuckDB path — typed, no rewrite.
 
@@ -234,7 +207,7 @@ def _reject_corpus_qualified(sql: str) -> None:
     names. Text rewriting is forbidden: it would corrupt literal data
     (program decision 2026-10-20). Postgres SQL keeps ``corpus.``.
     """
-    if _CORPUS_QUALIFIED_RE.search(_mask_literals(sql)):
+    if _CORPUS_QUALIFIED_RE.search(mask_non_code(sql)):
         raise ValidationError(
             _CORPUS_QUALIFIED_MESSAGE,
             remediation="Remove the corpus. prefix from the SQL. Then run it again.",
@@ -273,13 +246,12 @@ def _two_word_tag(sql: str, verb: str) -> str:
     return f"{verb} {second.upper()}" if second else verb
 
 
+_WRITE_RE = re.compile(r"\s*(?:UPDATE|DELETE)\s+(?:ONLY\s+)?(?:FROM\s+)?([A-Za-z_]\w*)", re.I)
+
+
 def _check_append_only(sql: str) -> None:
-    match = re.match(
-        r"\s*(?:--[^\n]*\n)*\s*(?:UPDATE|DELETE)\s+(?:ONLY\s+)?(?:FROM\s+)?"
-        r"([A-Za-z_][A-Za-z_0-9]*)",
-        sql,
-        re.IGNORECASE,
-    )
+    # The only append-only guard on DuckDB: masked comments never hide a write.
+    match = _WRITE_RE.match(mask_comments(sql))
     if match and match.group(1).lower() in APPEND_ONLY_TABLES:
         table = match.group(1).lower()
         raise ConflictError(

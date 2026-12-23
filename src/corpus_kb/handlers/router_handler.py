@@ -45,6 +45,7 @@ class RouterHandler:
         self._versioning = versioning_handler
         self._embedder = embedder
         routing_cfg = cast(dict[str, Any], config.get("routing", {}) or {})
+        self._routing_enabled = bool(routing_cfg.get("enabled", True))
         self._threshold = float(routing_cfg.get("confidence_threshold", 0.35))
         prototypes = cast(dict[str, list[str]], routing_cfg.get("prototypes", {}) or {})
         self._prototypes: dict[str, list[str]] = {}
@@ -84,6 +85,16 @@ class RouterHandler:
         return RouteDecision(route=best_route, confidence=best_score, fallback=False)
 
     async def handle_routed_query(self, query: RoutedQuery) -> RoutedResult:
+        if not self._routing_enabled:
+            # routing.enabled: false — no classification, straight semantic
+            # search. The envelope shape stays identical (RoutedResult).
+            hits = await self._query.handle_search(
+                SearchQuery(tenant_id=query.tenant_id, query=query.query, k=query.k)
+            )
+            return RoutedResult(
+                decision=RouteDecision(route="semantic", confidence=0.0, fallback=True),
+                results=[h.model_dump(mode="json") for h in hits],
+            )
         with span(SPAN_ROUTE_DECIDE) as current:
             decision = await self._classify(query.query)
             current.set_attribute(ATTR_ROUTE, decision.route)

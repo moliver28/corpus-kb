@@ -14,7 +14,7 @@ is trusted until it validates.
     ``structured_output: enforced|not_enforced|unknown`` (never guessed from
     HTTP 200).
   * :func:`structured_call` — validate every response; on failure retry at
-    most ``coding.repair_retries`` (default 1) with the validation error
+    most ``max_retries`` (default 1) with the validation error
     appended; then mark ``invalid_output`` — never coerce.
   * :class:`StructuredOutputStats` — per-model first-attempt-valid and
     repair-recovery rates for the release packet.

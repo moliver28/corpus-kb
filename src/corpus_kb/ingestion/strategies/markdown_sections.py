@@ -37,9 +37,16 @@ _KEEP_DEFAULT_SUFFIXES = (".md", ".markdown", ".mkd", ".mdown", ".rst")
 _ATX_HEADING = re.compile(r"^(#{1,6})\s+(.*?\S)\s*$")
 _SETEXT_UNDERLINE = re.compile(r"^(=+|-+)\s*$")
 _FENCE = re.compile(r"^(```|~~~)")
+# A meeting-notes attendee line: a labelled list opener at line start.
+_ATTENDEE_LINE = re.compile(
+    r"^\s*(?:attendees?|present|participants?|in attendance|absent|apologies)\s*[:\-]",
+    re.IGNORECASE,
+)
 _ATX_SCORE = 0.55
 _SETEXT_SCORE = 0.5
+_ATTENDEE_SCORE = 0.3
 _HINT_SCORE = 0.2
+_MEETING_SOURCE_TYPE = "internal-meeting"
 
 
 def _exact_slices(text: str, budget: int) -> list[str]:
@@ -126,21 +133,29 @@ class MarkdownSectionsStrategy:
     name = MARKDOWN_SECTIONS_STRATEGY_NAME
 
     def detect(self, source_type_hint: str | None, filename: str, head: str) -> DetectResult:
-        """Claim only raw text with real heading structure (never .md files)."""
+        """Claim raw text with heading structure or meeting attendee lines.
+
+        Headings are the strongest signal. An attendee line ("Attendees: ...",
+        "Present: ...") marks meeting notes, so a raw head with no headings
+        still claims when the caller declares the internal-meeting type.
+        """
         name = (filename or "").lower()
         if name.endswith(_KEEP_DEFAULT_SUFFIXES) or name.endswith(tuple(sorted(CODE_SUFFIXES))):
             return DetectResult(0.0, "no markdown signal")
+        scores: list[tuple[float, str]] = []
         if any(_ATX_HEADING.match(line) for line in head.splitlines()):
-            confidence = _ATX_SCORE
-            reason = "atx-headings"
+            scores.append((_ATX_SCORE, "atx-headings"))
         elif _has_setext(head):
-            confidence = _SETEXT_SCORE
-            reason = "setext-headings"
-        else:
+            scores.append((_SETEXT_SCORE, "setext-headings"))
+        if any(_ATTENDEE_LINE.match(line) for line in head.splitlines()):
+            scores.append((_ATTENDEE_SCORE, "attendee-lines"))
+        if not scores:
             return DetectResult(0.0, "no markdown signal")
-        if source_type_hint == "markdown":
+        confidence = sum(score for score, _ in scores)
+        hint = (source_type_hint or "").replace("_", "-")
+        if hint in ("markdown", _MEETING_SOURCE_TYPE):
             confidence += _HINT_SCORE
-        return DetectResult(min(confidence, 1.0), reason)
+        return DetectResult(min(confidence, 1.0), "+".join(reason for _, reason in scores))
 
     def build_chunks(self, raw: str, filename: str, profile: SourceProfile) -> ChunkPlan:
         """One budget-bounded chunk per heading section, spans exact."""

@@ -90,7 +90,7 @@ Four stages tune recall and precision. Each stage fails open: retrieval keeps wo
 - **Parent expansion** (`retrieval.expand_to_parent`, default on): after fusion, each hit can pull in its parent chunk for context.
 - **Self-query filters** (`retrieval.self_query.*`): a local LLM parses filters out of the question. Every predicate is validated against a fixed whitelist and bound as a parameter. No LLM text reaches the SQL.
 - **RRF fusion** (`corpus.rrf_fusion`): deterministic rank merging; tied scores keep a stable order.
-- **Reranking** (`reranking.*`, on by default): a local judgment scorer reorders the fused results. Set `reranking.backend: llamacpp` for true cross-encoder scores from a llama.cpp reranker server. A reranker failure falls back to the fused order.
+- **Reranking** (`reranking.*`, off by default): a local judgment scorer reorders the fused results. Set `reranking.enabled: true` and `reranking.backend: llamacpp` for true cross-encoder scores from a llama.cpp reranker server. A reranker failure falls back to the fused order.
 
 ### Answer routing and verification
 
@@ -119,7 +119,7 @@ Five extraction backends ship. The default is `ml`, the composite engine:
 | Regex | `regex` | Zero-dependency fallback. Fast, deterministic, no LLM calls. |
 | LangExtract | `langextract` | LLM-based extraction with recorded fixtures for deterministic CI. |
 | PostgresML | `pgml` | In-database ONNX NER with regex fallback. Requires `pgml` extension. |
-| GLiNER | `gliner` | Opt-in mention-level NER (`fastino/gliner2-large-v1`); entities only, no relations. Needs the `ner` extra and `extraction.gliner.enabled: true`. |
+| GLiNER | `gliner` | Opt-in mention-level NER (`fastino/gliner2-large-v1`); entities only, no relations. Needs the `ml` extra and `extraction.gliner.enabled: true`. |
 
 You can:
 

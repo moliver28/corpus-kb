@@ -31,7 +31,8 @@ Row = dict[str, Any]
 # rows are excluded at SQL), observed order, bounded like the beliefs scan
 # (2000). The LEFT JOIN carries the project lens.
 SATURATION_SQL = """
-SELECT s.statement_id::text, s.document_id::text, s.text,
+SELECT s.statement_id::text AS statement_id,
+       s.document_id::text AS document_id, s.text,
        s.template_id, s.observed_at,
        d.project_id::text AS project_id
 FROM statements s

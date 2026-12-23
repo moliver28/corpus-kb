@@ -31,6 +31,11 @@ from corpus_kb.handlers.migrate_data import (
     _columns,
     _select_parts,
 )
+from corpus_kb.handlers.migrate_self_ref import (
+    copy_self_ref_table,
+    self_fk_columns,
+    target_pks,
+)
 from corpus_kb.storage.sql_ident import (
     quoted_identifier,
     sql_identifier,
@@ -128,22 +133,6 @@ def drop_superseded_hnsw(con: StreamConn) -> list[str]:
     return dropped
 
 
-def target_pks(con: StreamConn, ref: str) -> tuple[str, ...]:
-    """PK columns of one target table (mirror parity keeps them true on
-    the source); empty when the table has no PK."""
-    schema, bare = ref.rsplit(".", 1)
-    rows = con.execute(
-        "SELECT constraint_column_names FROM duckdb_constraints()"
-        " WHERE database_name = current_database() AND schema_name = ?"
-        " AND table_name = ? AND constraint_type = 'PRIMARY KEY'"
-        " ORDER BY constraint_index LIMIT 1",
-        [schema, bare],
-    ).fetchall()
-    if not rows or not isinstance(rows[0][0], (list, tuple)):
-        return ()
-    return tuple(str(name) for name in rows[0][0])
-
-
 def json_columns(con: StreamConn, ref: str) -> tuple[str, ...]:
     """JSON-typed columns of one target table (the jsonb mirror set)."""
     schema, bare = ref.rsplit(".", 1)
@@ -234,10 +223,15 @@ def attach_copy(
         columns = _columns(con, entry.name)
         transforms = {t.column: t for t in entry.transforms}
         names = ", ".join(quoted_identifier(c) for c in columns)
+        self_fks = self_fk_columns(con, bare)
         parts = ", ".join(_select_parts(columns, transforms, True))
         target_ref = sql_qualified(f"main.{bare}")
-        statements = {
-            "copy": (
+        if self_fks:
+            rows_written = copy_self_ref_table(
+                con, entry.name, target_ref, names, parts, self_fks, target_pks(con, f"main.{bare}")
+            )
+        else:
+            con.execute(
                 "INSERT INTO "
                 + target_ref
                 + " ("
@@ -246,12 +240,9 @@ def attach_copy(
                 + parts
                 + " FROM "
                 + sql_qualified(entry.name)
-            ),
-            "count": "SELECT count(*) FROM " + target_ref,
-        }
-        con.execute(statements["copy"])
-        count = con.execute(statements["count"]).fetchone()
-        rows_written = cast("int", count[0]) if count else 0
+            )
+            count = con.execute("SELECT count(*) FROM " + target_ref).fetchone()
+            rows_written = cast("int", count[0]) if count else 0
         report.append({"name": bare, "rows": rows_written})
     return report
 

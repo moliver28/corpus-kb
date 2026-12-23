@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pytest
 
 from corpus_kb.analysis.meta_build import MetaRow, _centroid, _group_centroids
 from corpus_kb.tools.meta_embed_tools import _parse_kinds, analysis_embed_meta
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+TENANT = "00000000-0000-0000-0000-000000000001"
+DIM = 2560
 
 
 def test_centroid_normalizes() -> None:
@@ -129,3 +135,41 @@ async def test_analysis_embed_meta_unknown_kind_fails() -> None:
         await analysis_embed_meta(
             _FakePool(), {}, "00000000-0000-0000-0000-000000000001", kinds="tarot"
         )
+
+
+@pytest.fixture()
+async def migrated_gateway(duckdb_path: Path) -> Any:
+    """A real migrated DuckDB file behind the gateway."""
+    from corpus_kb._setup.migrate import run_duckdb_migrations
+    from corpus_kb.storage.gateway import DuckDbGateway
+
+    dsn = f"duckdb:///{duckdb_path.as_posix()}"
+    run_duckdb_migrations(dsn)
+    gateway = await DuckDbGateway.connect(dsn)
+    yield gateway
+    await gateway.close()
+
+
+async def test_meta_upsert_updates_existing_rows_on_duckdb(migrated_gateway: Any) -> None:
+    """A second build updates label, embedding, and count in place."""
+    from corpus_kb.analysis.meta_store import upsert_meta_rows
+
+    def row(key: str, label: str, value: float, count: int) -> MetaRow:
+        return MetaRow("document", key, label, [value] * DIM, count)
+
+    first = [row("doc-a", "old-a", 0.1, 1), row("doc-b", "old-b", 0.2, 2)]
+    second = [row("doc-a", "new-a", 0.3, 7), row("doc-b", "new-b", 0.4, 9)]
+
+    assert await upsert_meta_rows(migrated_gateway, TENANT, first, is_duckdb=True) == 2
+    assert await upsert_meta_rows(migrated_gateway, TENANT, second, is_duckdb=True) == 2
+
+    rows = await migrated_gateway.fetch(
+        "SELECT meta_key, label, source_count, embedding FROM meta_embeddings"
+        " WHERE tenant_id = $1 ORDER BY meta_key",
+        TENANT,
+    )
+    assert [(r["meta_key"], r["label"], r["source_count"]) for r in rows] == [
+        ("doc-a", "new-a", 7),
+        ("doc-b", "new-b", 9),
+    ]
+    assert [float(r["embedding"][0]) for r in rows] == pytest.approx([0.3, 0.4])

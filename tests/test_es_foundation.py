@@ -335,12 +335,41 @@ async def test_snapshot_replay_identical(pool, reader_and_app):
         await conn.close()
 
 
+def _pgvector_version_tuple(version: str) -> tuple[int, ...]:
+    """Parse a pgvector extversion string into a comparable tuple.
+
+    pgvector left the 0.x series: 1.0.0 and later carry halfvec (added in
+    0.7), so a numeric tuple compare must replace the old second-component
+    check that read 1.0.0 as major "0".
+    """
+    parts: list[int] = []
+    for chunk in version.split("."):
+        digits = ""
+        for char in chunk:
+            if char.isdigit():
+                digits += char
+            else:
+                break
+        if not digits:
+            break
+        parts.append(int(digits))
+    return tuple(parts)
+
+
 async def test_halfvec_supported(superuser):
     distance = await superuser.fetchval("SELECT '[1,2,3]'::halfvec <=> '[4,5,6]'::halfvec")
     assert distance is not None
     version = await superuser.fetchval("SELECT extversion FROM pg_extension WHERE extname='vector'")
-    major = int(version.split(".")[1])
-    assert major >= 7, f"pgvector {version} lacks halfvec (>=0.7 required)"
+    assert _pgvector_version_tuple(version) >= (0, 7), (
+        f"pgvector {version} lacks halfvec (>=0.7 required)"
+    )
+
+
+def test_pgvector_version_tuple_handles_the_one_point_zero_series() -> None:
+    """1.0.0 satisfies the halfvec floor; the old parse read it as 0."""
+    assert _pgvector_version_tuple("1.0.0") >= (0, 7)
+    assert _pgvector_version_tuple("0.8.1") >= (0, 7)
+    assert _pgvector_version_tuple("0.6.2") < (0, 7)
 
 
 async def test_tenant_contract_on_all_document_events(pool, reader_and_app):
@@ -443,6 +472,13 @@ async def test_migration_016_rollback_and_reapply(research_pool, research_dsn):
         await conn.execute(
             (migrations / "052_coding_grade_columns.sql").read_text(encoding="utf-8")
         )
+        # 055 adds the parallel 2560-dim dense plane to the 016-owned unit and
+        # exchange tables (ADD COLUMN IF NOT EXISTS: idempotent replay). The
+        # ask dense arm selects u.embedding_2560, so a stale replay fails every
+        # later Postgres ask in the session.
+        await conn.execute(
+            (migrations / "055_research_embeddings_2560.sql").read_text(encoding="utf-8")
+        )
     finally:
         await conn.close()
 
@@ -472,6 +508,15 @@ async def test_migration_016_rollback_and_reapply(research_pool, research_dsn):
         )
         assert len(span_columns) == 2, (
             "re-apply did not restore the research unit char spans (migration 035)"
+        )
+        dense_2560 = await conn.fetch(
+            "SELECT table_name FROM information_schema.columns "
+            "WHERE table_name IN ('research_units','research_exchanges') "
+            "AND column_name='embedding_2560'"
+        )
+        assert {r[0] for r in dense_2560} == {"research_units", "research_exchanges"}, (
+            "re-apply did not restore the parallel 2560-dim dense plane (migration 055); "
+            "the Postgres ask dense arm selects u.embedding_2560 and would fail"
         )
     finally:
         await conn.close()

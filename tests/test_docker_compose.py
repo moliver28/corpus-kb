@@ -14,6 +14,11 @@ from pathlib import Path
 import pytest
 import yaml
 
+#: Issue #462: one fixed project name, independent of the install layout.
+#: Docker otherwise derives it from the directory of the first -f file,
+#: so a clone and a pipx install created different volume prefixes.
+PROJECT_NAME = "corpus-kb"
+
 
 @pytest.fixture
 def compose_path() -> Path:
@@ -53,6 +58,34 @@ def test_compose_file_parses(compose_path: Path) -> None:
     assert "volumes" in data
 
 
+def test_compose_project_name_is_pinned(compose_path: Path) -> None:
+    """The project name is fixed, so volumes keep one name across layouts (#462)."""
+    data = yaml.safe_load(compose_path.read_text(encoding="utf-8"))
+    assert data.get("name") == PROJECT_NAME
+
+
+def test_build_local_override_keeps_the_project_name(build_local_path: Path) -> None:
+    """The override repeats the pinned name; merge order cannot change it."""
+    data = yaml.safe_load(build_local_path.read_text(encoding="utf-8"))
+    assert data.get("name") == PROJECT_NAME
+
+
+def test_service_volume_references_resolve(compose_path: Path) -> None:
+    """Every named volume a service mounts is declared in the top-level block.
+
+    The pinned project name only prefixes these logical names; it must not
+    orphan a reference.
+    """
+    data = yaml.safe_load(compose_path.read_text(encoding="utf-8"))
+    declared = set(data.get("volumes") or {})
+    for service_name, service in data["services"].items():
+        for mount in service.get("volumes") or []:
+            source = str(mount).split(":", 1)[0]
+            if source.startswith((".", "/", "~")):
+                continue
+            assert source in declared, f"service {service_name} mounts undeclared volume {source}"
+
+
 def test_postgres_service_uses_prebuilt_image(compose_path: Path) -> None:
     """Postgres service uses the pinned pre-built image by default."""
     data = yaml.safe_load(compose_path.read_text(encoding="utf-8"))
@@ -60,7 +93,9 @@ def test_postgres_service_uses_prebuilt_image(compose_path: Path) -> None:
     assert "postgres" in services
     pg = services["postgres"]
     assert "build" not in pg, "default compose must use a pre-built image, not build"
-    assert pg["image"] == "ghcr.io/moliver28/corpus-kb-postgres:0.1.0-pg17"
+    image = str(pg["image"])
+    assert image.split("@", 1)[0] == "ghcr.io/moliver28/corpus-kb-postgres:0.1.0-pg17"
+    assert "@sha256:" in image, "the postgres image must stay digest-pinned"
     env = pg["environment"]
     assert env["POSTGRES_USER"] == "corpus_user"
     assert env["POSTGRES_PASSWORD"] == "corpus_pass"

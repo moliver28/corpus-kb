@@ -119,7 +119,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          BRANCH="chore/changelog-${NEW_TAG}"
+          # branch-validate.yml allows only [-a-zA-Z0-9] in the slug.
+          # Package tags are semver (v0.12.6), so dots are the only
+          # banned character.
+          SAFE_TAG="${NEW_TAG//./-}"
+          BRANCH="chore/changelog-${SAFE_TAG}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "${BRANCH}"
@@ -167,8 +171,25 @@ jobs:
           The rendered section:
 
           ISSUE
+            # GitHub rejects issue bodies over 65536 characters. Reserve
+            # room for the header and the fence, then cut at a line
+            # boundary. The budget counts bytes, which is never less
+            # than characters, so the cap always holds.
+            ISSUE_BODY_CAP=65536
+            SECTION_BUDGET=$(( ISSUE_BODY_CAP - 6000 ))
+            if [[ "$(wc -c < /tmp/release-section.md)" -gt "${SECTION_BUDGET}" ]]; then
+              awk -v budget="${SECTION_BUDGET}" '
+                { line = length($0) + 1
+                  if (used + line > budget) { exit }
+                  used += line
+                  print
+                }' /tmp/release-section.md > /tmp/changelog-pr/section-issue.md
+              printf '\n... section truncated at the %s-character issue body cap ...\n' "${ISSUE_BODY_CAP}" >> /tmp/changelog-pr/section-issue.md
+            else
+              cp /tmp/release-section.md /tmp/changelog-pr/section-issue.md
+            fi
             printf '```markdown\n' >> /tmp/changelog-pr/issue.md
-            cat /tmp/release-section.md >> /tmp/changelog-pr/issue.md
+            cat /tmp/changelog-pr/section-issue.md >> /tmp/changelog-pr/issue.md
             printf '```\n' >> /tmp/changelog-pr/issue.md
             ISSUE_URL="$(gh issue create --title "Changelog update needed for ${NEW_TAG}" --body-file /tmp/changelog-pr/issue.md)"
             echo "Hand-off issue opened: ${ISSUE_URL}"

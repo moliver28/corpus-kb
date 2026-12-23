@@ -205,9 +205,13 @@ def test_pull_models_consents_probe_fail_skips_and_prints_two_steps(
     assert probed == ["http://localhost:11434"]
     assert commands == []  # E9: the pull never starts the app.
     out = capsys.readouterr().out
-    assert "  Start Ollama." in out
-    for model in SETUP_REQUIRED_MODELS:
-        assert f"  Then run: corpus-kb models pull {model}" in out
+    steps = "\n".join(
+        [
+            "  Start Ollama.",
+            *(f"  Then run: corpus-kb models pull {model}" for model in SETUP_REQUIRED_MODELS),
+        ]
+    )
+    assert steps in out
 
 
 def test_pull_models_consents_probe_fail_declined_models_print_nothing(
@@ -229,6 +233,32 @@ def test_pull_models_consents_probe_fail_declined_models_print_nothing(
     assert commands == []
     out = capsys.readouterr().out
     assert "Start Ollama." not in out
+
+
+def test_pull_models_consents_probe_fail_mixed_consent_prints_declined_then_steps(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Mixed consent with the probe down: declined lines, then the two steps.
+
+    E9 residue (issue #671): the probe-fail return skipped the loop that
+    prints a declined model's line. The declined line prints first, in
+    consent order, and no pull runs.
+    """
+    commands = _record_runs(monkeypatch)
+    _patch_tags_probe(monkeypatch, None)
+    monkeypatch.setattr(setup_pulls_module, "_ollama_installed", lambda: True)
+    declined, agreed = SETUP_REQUIRED_MODELS[0], SETUP_REQUIRED_MODELS[1]
+
+    exit_code = pull_models_consents([(declined, False), (agreed, True)])
+
+    assert exit_code == 0
+    assert commands == []
+    out = capsys.readouterr().out
+    assert out.splitlines() == [
+        f"  Skipped {declined}.",
+        "  Start Ollama.",
+        f"  Then run: corpus-kb models pull {agreed}",
+    ]
 
 
 def test_pull_models_consents_probe_fail_absent_ollama_pulls_as_before(
@@ -398,8 +428,10 @@ def test_install_ollama_model_probe_fail_skips_and_prints_two_steps(
     assert exit_code == 0
     assert fake_subprocess.calls == []  # E9: the pull never starts the app.
     out = capsys.readouterr().out
-    assert "  Start Ollama." in out
-    assert "  Then run: corpus-kb models pull model-x" in out
+    assert out.splitlines()[-2:] == [
+        "  Start Ollama.",
+        "  Then run: corpus-kb models pull model-x",
+    ]
 
 
 def test_install_ollama_model_probe_fail_absent_ollama_still_pulls(

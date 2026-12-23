@@ -198,9 +198,21 @@ def main(argv: list[str] | None = None) -> int:
         help=f"Samples per write-path probe (default {DEFAULT_ITERATIONS}; floor 1).",
     )
     args = parser.parse_args(argv)
-    os.environ.setdefault("CORPUS_KB_OLLAMA_HOST", DEAD_OLLAMA_HOST)
-    iterations = max(1, args.iterations)
-    measured = asyncio.run(measure(iterations))
+    # The probes must see a dead Ollama host only INSIDE the measurement: a
+    # permanent setdefault leaks the env var to the rest of the process, and
+    # an in-process caller (the tests) would poison the cached conftest
+    # requires_ollama probe for every later test in the session.
+    saved_ollama_host = os.environ.get("CORPUS_KB_OLLAMA_HOST")
+    if saved_ollama_host is None:
+        os.environ["CORPUS_KB_OLLAMA_HOST"] = DEAD_OLLAMA_HOST
+    try:
+        iterations = max(1, args.iterations)
+        measured = asyncio.run(measure(iterations))
+    finally:
+        if saved_ollama_host is None:
+            os.environ.pop("CORPUS_KB_OLLAMA_HOST", None)
+        else:
+            os.environ["CORPUS_KB_OLLAMA_HOST"] = saved_ollama_host
     print(json.dumps(measured, sort_keys=True))
     if not args.check:
         return 0
