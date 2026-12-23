@@ -52,8 +52,8 @@ Three rules protect the subscription billing path:
 
 `chat.backend: anthropic-api` calls the Anthropic Messages API with your
 key. Here an explicit `ANTHROPIC_API_KEY` is the point, so the
-subscription precedence refusal does not apply: the rung reads the key
-and never refuses it.
+subscription precedence refusal does not apply. The rung reads the key
+without ever refusing it.
 
 | Variable | Meaning |
 |---|---|
