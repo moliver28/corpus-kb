@@ -222,6 +222,18 @@ async def test_reopen_skips_the_rebuild_and_lexical_still_works(tmp_path: Path) 
         await gw2.close()
 
 
+async def test_initialize_rebuilds_when_the_index_is_missing(
+    backend: DuckDbRagBackend,
+) -> None:
+    """A dropped index must not be masked by a matching watermark."""
+    await _seed(backend)
+    await backend._gw.execute("PRAGMA drop_fts_index('rag_nodes')")
+    calls = _count_rebuilds(backend)
+    await backend.initialize()
+    assert len(calls) == 1, "a missing index always rebuilds"
+    assert await backend.retrieve_lexical("alpha", top_k=5)
+
+
 async def test_uninitialized_backend_fails_honest(tmp_path: Path) -> None:
     gw = await DuckDbGateway.connect(duckdb_path_to_conn_string(str(tmp_path / "fresh.duckdb")))
     try:

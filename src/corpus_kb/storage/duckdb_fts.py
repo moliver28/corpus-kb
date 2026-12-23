@@ -1,17 +1,18 @@
-"""DuckDB FTS index lifecycle (storage portability program §13, sp-duckdb-search).
+"""DuckDB FTS index lifecycle: one home for every table's fts index.
 
 The DuckDB fts index never auto-updates: rows written after
 ``create_fts_index`` stay invisible to ``match_bm25`` (W0 spike 6,
-findings/search-fts.md). This manager enforces a COUNT watermark at search
-time: the ``chunks`` row count must equal the index's ``docs`` row count,
-else the index is dropped and rebuilt (drop is free; rebuild is roughly
-0.5 s per 5000 short chunks). The watermark catches inserts, deletes and
-supersede waves — the pipeline supersedes rather than edits, so an
-in-place text change with a stable count is not a shape it produces.
+findings/search-fts.md). ``ensure_table_fts_index`` enforces a COUNT
+watermark: the table's row count must equal the index's ``docs`` row
+count, else the index is dropped and rebuilt (drop is free; rebuild is
+roughly 0.5 s per 5000 short chunks). The watermark catches inserts,
+deletes, supersede waves, and a dropped index (a missing catalog entry
+reads as stale). It cannot catch an in-place text change with a stable
+count, so a write path that replaces text passes ``force=True``.
 
 DuckDB 1.4 decisions recorded here:
 
-- ``match_bm25`` is a scalar macro in schema ``fts_main_chunks``; the index
+- ``match_bm25`` is a scalar macro in schema ``fts_main_<table>``; the index
   tables persist in the file, so queries work after reopen without a LOAD.
 - CONJUNCTIVE MODE STAYS OFF. duckdb-fts issue #15 is present in 1.4.5: a
   conjunctive query that contains a stopword always returns zero rows,
@@ -23,32 +24,53 @@ DuckDB 1.4 decisions recorded here:
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from typing import Any
 
-#: The schema the fts extension builds for the chunks index
-#: (``fts_main_`` + table name, W0 spike 1/6).
-FTS_SCHEMA = "fts_main_chunks"
+from corpus_kb.storage.sql_ident import check_identifier
+
+
+def fts_schema(table: str) -> str:
+    """The schema the fts extension builds for one table."""
+    return "fts_main_" + check_identifier(table)
 
 
 async def ensure_fts_index(gateway: Any) -> bool:
-    """Rebuild the fts index when it is missing or stale. True when rebuilt.
+    """Rebuild the chunks fts index when it is missing or stale. True when rebuilt."""
+    return await ensure_table_fts_index(
+        gateway, "chunks", rebuild=lambda: rebuild_fts_index(gateway)
+    )
 
-    The watermark is the row count of ``chunks`` against the index's
-    ``docs`` table. A missing index reads as zero rows. Only a missing
-    catalog entry triggers the rebuild path silently; every other read
-    error propagates (a locked file must fail loudly, not rebuild).
+
+async def ensure_table_fts_index(
+    gateway: Any,
+    table: str,
+    rebuild: Callable[[], Awaitable[None]],
+    *,
+    force: bool = False,
+) -> bool:
+    """Rebuild one table's fts index when it is missing or stale. True when rebuilt.
+
+    The watermark is the table's row count against the index's ``docs``
+    count. A missing index raises ``CatalogException`` on that read, so a
+    dropped index always rebuilds. Only a missing catalog entry takes the
+    rebuild path silently; every other read error propagates (a locked
+    file must fail loudly, not rebuild). ``force=True`` skips the
+    watermark: the index is static, so a same-count text replacement must
+    still rebuild or the old terms survive.
     """
     import duckdb
 
-    total = await gateway.fetchval("SELECT count(*) FROM chunks")
-    try:
-        indexed = await gateway.fetchval(f"SELECT count(*) FROM {FTS_SCHEMA}.docs")
-    except duckdb.CatalogException:
-        indexed = None
-    if indexed is not None and int(indexed) == int(total or 0):
-        return False
-    await rebuild_fts_index(gateway)
+    if not force:
+        total = await gateway.fetchval(f"SELECT count(*) FROM {check_identifier(table)}")
+        try:
+            indexed = await gateway.fetchval(f"SELECT count(*) FROM {fts_schema(table)}.docs")
+        except duckdb.CatalogException:
+            indexed = None
+        if indexed is not None and int(indexed) == int(total or 0):
+            return False
+    await rebuild()
     return True
 
 
