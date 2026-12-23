@@ -37,6 +37,10 @@ _RAW: list[str] = [
     "cache.deductive_enabled cache.enabled|honored|research/deductive_run.py|Cache gates||",
     "cache.inductive_enabled|honored|research/exact_cache.py|Inductive exact-cache gate|"
     "inductive_enabled|",
+    "chat.enabled chat.backend chat.single_owner chat.max_sessions chat.session_ttl_s "
+    "chat.claude.config_dir chat.claude.cli_path chat.claude.model chat.claude.max_turns "
+    "chat.claude.allowed_tools chat.claude.disallowed_tools chat.claude.oauth_token "
+    "chat.ollama.history_turns|honored|chat/settings.py|Chat rungs|chat|",
     "coding.coder coding.model coding.tier|honored|coding/model_tiers.py|Tier pick|coding.model|",
     "coding.export_dir|honored|coding/export_tables.py|Codebook CSV table dir||",
     'llm.base_url|honored|handlers/llm_handler.py||_str_or_default(llm, "base_url"|',
@@ -213,9 +217,13 @@ _RAW.append(
 )
 
 
-# the profile rows land in _RAW through this import; it stays last so the
-# module attribute it needs already exists when the profiles module appends
-from corpus_kb import config_backend_matrix_profiles  # noqa: E402,F401
+# the profile rows live in config_backend_matrix_profiles; this module
+# imports _PROFILE_KEYS (data only, no cycle) and appends the row to its
+# own _RAW, so both the package import and the by-path loader used by the
+# PyYAML-only validate job see the same registry.
+from corpus_kb.config_backend_matrix_profiles import _PROFILE_KEYS  # noqa: E402
+
+_RAW.append(_PROFILE_KEYS + "|honored|research/release/profiles.py||alpha_reliable|")
 
 
 def _parse_rows() -> tuple[ConfigBackendRow, ...]:
