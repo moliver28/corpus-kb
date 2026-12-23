@@ -121,6 +121,7 @@ class TestModeSemantics:
         report = validate_document(_doc([_unit("ok", 0, "M", "c1")]), "transcript_meta")
         assert [v["name"] for v in report["validators"]] == [
             "transcript_meta",
+            "self_retrieval",
             "offset_invariant",
             "coverage",
             "budget",

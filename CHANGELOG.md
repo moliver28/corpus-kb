@@ -1,3 +1,13 @@
+## Unreleased — self_retrieval validation mode (issue #197)
+
+A sixth validation mode, `self_retrieval`, rides beside `transcript_meta`.
+For every unit that carries a question context (the transcript strategy's
+`qa_context.question`, the survey strategy's `question`, or the open
+question of a research transcript), it ranks the document's units with a
+cheap lexical embedder (hashed token counts; no model call, no network)
+and reports when another context's unit answers the question first.
+Advisory only: it never raises, and `validate: off` stays byte-identical.
+
 ## Unreleased — the shipped storage default flips to DuckDB (perf program W1-c)
 
 The `database.backend` default is now `duckdb` with
