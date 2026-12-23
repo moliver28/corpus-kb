@@ -49,6 +49,9 @@ MARKER_TEXT = (
 
 APP_URL = "http://127.0.0.1:8010/app/"
 
+# Worst case: six exec steps at EXEC_TIMEOUT_S + build + up + the health
+# poll ≈ 66.5 min. The docker job cap in ci.yml (70 min) stays above this
+# sum so a pathological run still reaches the script's diagnostics.
 BUILD_TIMEOUT_S = 900.0
 UP_TIMEOUT_S = 480.0
 # The first exec in a fresh container provisions the pinned spaCy model
