@@ -1163,6 +1163,12 @@ corpus-kb = "corpus_kb.cli:app"
 # source types under this group; a broken plugin is logged and skipped.
 [project.entry-points."corpus_kb.source_types"]
 
+# Third-party method-register plugin group (issue #449). Intentionally
+# EMPTY here: the repo rows 01-33 register in config/analysis_methods.yaml.
+# A downstream package declares namespaced rows (for example acme:01)
+# under this group; a broken plugin is logged and skipped.
+[project.entry-points."corpus_kb.method_register"]
+
 [tool.commitizen]
 # Customized Conventional Commits driver. The `cz_customize` plugin reads
 # the schema pattern and change type map from the `[tool.commitizen.customize]`

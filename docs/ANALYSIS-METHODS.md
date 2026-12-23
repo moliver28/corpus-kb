@@ -56,9 +56,15 @@ footnotes. They have no register rows and no ops.
 1. Add one row to `config/analysis_methods.yaml` (and its packaged
    mirror, byte-identical). The loader validates every axis, the id
    ledger 01-33, and the status/op consistency.
-2. Give it an `op` name only when it is implemented. `human_led` and
+2. A third-party package can add rows through the
+   `corpus_kb.method_register` entry-point group. Plugin ids are
+   namespaced and zero-padded, such as `acme:01`. Repo ids 01-33 stay
+   reserved. Plugin rows join the dataflow graph, the ladder, the
+   journey view, the UI manifest, and this generated table. A plugin
+   row that names an op uses a catalogue op. A new op needs step 4.
+3. Give it an `op` name only when it is implemented. `human_led` and
    `not_planned` rows carry `op: null`.
-3. To implement an op, add the handler under `src/corpus_kb/tools/`.
+4. To implement an op, add the handler under `src/corpus_kb/tools/`.
    Use the house shape: pool, config, tenant, typed errors, honest
    envelopes. Then add the catalogue row in
    `src/corpus_kb/contracts/catalogue_analysis.py`. Add the parity leg
@@ -66,7 +72,7 @@ footnotes. They have no register rows and no ops.
    card in `src/corpus_kb/registry/surfaces.py`. Finish with the thin
    CLI, HTTP, and socket adapters. Run `poe gen`. The gates refuse a
    partial wiring.
-4. Run `poe gen` again; this page's table updates from the YAML.
+5. Run `poe gen` again; this page's table updates from the register.
 
 <!-- amr-register:generated:start -->
 Register version: 3.3.0. Source: the research document named in `config/analysis_methods.yaml`.

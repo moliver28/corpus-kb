@@ -29,8 +29,6 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from corpus_kb.analysis.method_register_dataflow import ladder_next, ladder_prerequisites
 from corpus_kb.analysis.method_register_difficulty import difficulty_mismatches
 from corpus_kb.analysis.method_register_loader import load_method_register
@@ -44,11 +42,11 @@ DOCS_REL = Path("docs") / "ANALYSIS-METHODS.md"
 
 
 def load_register(project_root: Path) -> dict[str, Any]:
-    """Parse the register YAML (the packaged mirror mirrors it byte-for-byte)."""
-    raw: Any = yaml.safe_load((project_root / REGISTER_REL).read_text(encoding="utf-8"))
-    if not isinstance(raw, dict) or "methods" not in raw:
-        raise SystemExit(f"register YAML has no methods block: {project_root / REGISTER_REL}")
-    return raw
+    """The validated register (repo rows plus plugin rows) as a mapping."""
+    register = load_method_register(
+        {"analysis": {"method_register_path": str(project_root / REGISTER_REL)}}
+    )
+    return register.model_dump(mode="json")
 
 
 def ladder_views(
