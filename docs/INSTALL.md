@@ -486,7 +486,7 @@ instead of `export`. The app reads it as `embedding.base_url`.
 `CORPUS_KB_OLLAMA_HOST` rewires the embedder only. Reranking reads
 `reranking.base_url` from `config.yaml` (default
 `http://localhost:11434`). If you enable reranking in this stack, set
-`reranking.base_url` to the same Ollama URL, otherwise the stage
+`reranking.base_url` to the same Ollama URL. Otherwise the stage
 degrades to the un-reranked order.
 
 ### Project name and existing volumes
