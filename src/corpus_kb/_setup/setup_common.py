@@ -4,7 +4,8 @@ The setup leaves resolve their collaborators (the confirmation prompt,
 the pull steps, the extension check) through the install module at call
 time. This keeps the ``install.<name>`` test patches working. A static
 import of the install module would rebuild the old import cycle, so the
-resolver below loads the module dynamically.
+resolver below reads the module from ``sys.modules`` instead of
+importing it (issue #458): no import edge points back at ``install``.
 
 The model-pull probes at the bottom (``embedding_base_url`` and
 ``ollama_present_models``, issue #634) live here so every pull site —
@@ -17,11 +18,17 @@ module may import from it without a cycle.
 
 from __future__ import annotations
 
-import importlib
+import sys
 from collections.abc import Awaitable
 from typing import Any, Protocol, cast
 
 import httpx
+
+#: The shipped local Ollama endpoint (the config-first installer default).
+DEFAULT_OLLAMA_URL = "http://localhost:11434"
+
+#: The module the call-time seams resolve through.
+_INSTALL_MODULE = "corpus_kb._setup.install"
 
 #: The tags probe keeps the doctor's 3-second probe budget.
 OLLAMA_PROBE_TIMEOUT = 3.0
@@ -42,6 +49,22 @@ class InstallSurface(Protocol):
         """Probe the Postgres extensions that migrations 004/005 need."""
         ...
 
+    def check_ollama(self, base_url: str) -> Awaitable[tuple[bool, str]]:
+        """Probe the Ollama tags endpoint."""
+        ...
+
+    def check_postgres(self, connection_string: str) -> Awaitable[tuple[bool, str]]:
+        """Probe the Postgres DSN with a bounded wait."""
+        ...
+
+    def detect_profile(self) -> dict[str, Any]:
+        """Detect the machine profile (OS, Python, RAM, VRAM)."""
+        ...
+
+    def load_installer_profiles(self, config: dict[str, Any]) -> dict[str, Any]:
+        """Load the installer profile table for one config."""
+        ...
+
     def load_config(self) -> dict[str, Any]:
         """Load the installer config (config-first; see ``install.load_config``)."""
         ...
@@ -58,14 +81,31 @@ class InstallSurface(Protocol):
         """Pull the Ollama models when confirmed."""
         ...
 
+    def install_extraction_weights(self, apply: bool) -> int:
+        """Pre-pull the GLiNER2 + Relex weights when confirmed."""
+        ...
+
     def _verify_postgres_image(self, image: str, skip_verify: bool) -> None:
         """Verify the Postgres image signature unless skipped."""
         ...
 
 
 def install_surface() -> InstallSurface:
-    """Return the install module for the call-time patch seams."""
-    return cast(InstallSurface, importlib.import_module("corpus_kb._setup.install"))
+    """Return the install module for the call-time patch seams.
+
+    ``install`` is the entry point for every setup and doctor command,
+    and a test that patches ``install.<name>`` imports it first, so the
+    module is already in ``sys.modules`` when a seam runs. Looking it up
+    there keeps the ``install.<name>`` patch surface working without an
+    import edge back to ``install`` (the edge CodeQL reports as a cycle,
+    issue #458).
+    """
+    module = sys.modules.get(_INSTALL_MODULE)
+    if module is None:
+        raise RuntimeError(
+            f"{_INSTALL_MODULE} is not imported; import it before using a setup seam"
+        )
+    return cast(InstallSurface, module)
 
 
 def embedding_base_url() -> str:
