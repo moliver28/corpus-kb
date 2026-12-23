@@ -64,6 +64,11 @@ def register(app: typer.Typer) -> None:
     @app.command(name="update")
     def update(
         dry_run: bool = typer.Option(False, "--dry-run", help="Print the plan. Change nothing."),
+        upgrade: bool = typer.Option(
+            False,
+            "--upgrade",
+            help="Run the upgrade steps. Then run update again for the store.",
+        ),
         json_output: bool = typer.Option(
             False, "--json", help="Print the machine-readable report."
         ),
@@ -73,15 +78,18 @@ def register(app: typer.Typer) -> None:
         Detects how this install was put on the machine, prints the
         upgrade steps for that flavor, then applies pending migrations
         and verifies the store against the code. With --dry-run it only
-        prints the plan and the pending migration facts.
+        prints the plan and the pending migration facts. With --upgrade
+        it runs the upgrade steps and stops, because they can replace
+        the running install; run the command again for the store half.
         """
         from corpus_kb._setup.update_flavor import detect_flavor
         from corpus_kb._setup.update_run import run_update
 
         flavor = detect_flavor()
+        upgrade_only = upgrade and not dry_run
         try:
-            conn_str = _resolve_conn_str()
-            if not conn_str:
+            conn_str = "" if upgrade_only else _resolve_conn_str()
+            if not upgrade_only and not conn_str:
                 raise ConfigError(
                     "No database found. Set database.connection_string in "
                     "config.yaml, or CORPUS_KB_DATABASE_URL."
@@ -91,6 +99,7 @@ def register(app: typer.Typer) -> None:
                     conn_str,
                     flavor,
                     dry_run=dry_run,
+                    execute_upgrade=upgrade,
                     compose_images=_compose_images() if flavor is InstallFlavor.COMPOSE else (),
                 )
             )
@@ -111,6 +120,10 @@ def _print_report(result: UpdateResult, dry_run: bool) -> None:
         typer.echo(f"  {index}. {step.label}: {step.command}")
     for note in result.plan.notes:
         typer.echo(f"Note: {note}")
+    if result.upgrade_report is not None:
+        for outcome in result.upgrade_report.outcomes:
+            typer.echo(f"Ran: {outcome.label}: {outcome.command} (exit {outcome.returncode})")
+        typer.echo("The install may hold new code. Run corpus-kb update again for the store.")
     report = result.migration_report
     if report is not None:
         if report.pending:
@@ -119,11 +132,12 @@ def _print_report(result: UpdateResult, dry_run: bool) -> None:
             typer.echo("Migrations: the store has every migration.")
         if report.applied_now:
             typer.echo(f"Applied now: {', '.join(report.applied_now)}")
-    typer.echo(
-        "Store schema: current."
-        if result.schema_current
-        else "Store schema: behind the code. Run the update to apply migrations."
-    )
+    if result.schema_current is not None:
+        typer.echo(
+            "Store schema: current."
+            if result.schema_current
+            else "Store schema: behind the code. Run the update to apply migrations."
+        )
     typer.echo(f"Restart: {result.plan.restart}")
     if dry_run:
         typer.echo("Dry run. Nothing was applied.")

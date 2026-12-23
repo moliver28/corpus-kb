@@ -545,12 +545,22 @@ The plan names the upgrade steps for the flavor it detects. Run those
 steps, then run `corpus-kb update` again without `--dry-run`. That run
 applies the store migrations and prints the restart guidance.
 
-- **Editable (git clone).** Pull the source, reinstall, then update.
+`corpus-kb update --upgrade` runs the upgrade steps for you. That run
+stops after the steps and prints the restart guidance. Run
+`corpus-kb update` again to apply the migrations under the new code. The
+command never continues in a process whose install it just replaced.
+
+`--upgrade` has guards:
+
+- **Editable (git clone).** The command refuses when the checkout has
+  uncommitted changes. It pulls the source and reinstalls the package.
 - **pipx.** `pipx upgrade corpus-kb` upgrades from PyPI once the release
   exists.
-- **Compose.** The plan reports the pinned images. You edit the image
-  pins in `compose.yaml` yourself, then run the compose commands. The
-  pinned project name can orphan old volumes; copy them once (see
+- **Compose.** The command refuses. Its steps would recreate the
+  container that runs the command. Run the compose steps on the host.
+  The plan reports the pinned images. You edit the image pins in
+  `compose.yaml` yourself. The pinned project name can orphan old
+  volumes; copy them once (see
   [Project name and existing volumes](#project-name-and-existing-volumes)).
 
 The server refuses to start when the store is newer than the code. The

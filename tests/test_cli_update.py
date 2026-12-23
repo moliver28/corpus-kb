@@ -133,6 +133,59 @@ def test_unpublished_package_maps_to_exit_three(
     assert "PyPI" in result.output
 
 
+def test_upgrade_flag_runs_the_steps_and_reports_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CORPUS_KB_DATABASE_URL", _duckdb_dsn(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    _stub_flavor(monkeypatch, InstallFlavor.PIPX)
+    _stub_probe(monkeypatch, True)
+    import corpus_kb._setup.update_run as run_mod
+    from corpus_kb._setup.update_exec import StepOutcome, UpgradeReport
+
+    monkeypatch.setattr(
+        run_mod,
+        "execute_upgrade_steps",
+        lambda _plan: UpgradeReport(
+            (StepOutcome("Upgrade the package", "pipx upgrade corpus-kb", 0),)
+        ),
+    )
+    result = runner.invoke(app, ["update", "--upgrade"])
+    assert result.exit_code == 0, result.output
+    assert "pipx upgrade corpus-kb" in result.output
+    assert "Run corpus-kb update again" in result.output
+
+
+def test_upgrade_mode_needs_no_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The steps act on the install, not the store, so no DSN is required."""
+    monkeypatch.delenv("CORPUS_KB_DATABASE_URL", raising=False)
+    monkeypatch.chdir(tmp_path)
+    _stub_flavor(monkeypatch, InstallFlavor.PIPX)
+    _stub_probe(monkeypatch, True)
+    import corpus_kb._setup.update_run as run_mod
+    from corpus_kb._setup.update_exec import UpgradeReport
+
+    monkeypatch.setattr(run_mod, "execute_upgrade_steps", lambda _plan: UpgradeReport(()))
+    result = runner.invoke(app, ["update", "--upgrade"])
+    assert result.exit_code == 0, result.output
+
+
+def test_upgrade_flag_with_dry_run_runs_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CORPUS_KB_DATABASE_URL", _duckdb_dsn(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    _stub_flavor(monkeypatch, InstallFlavor.EDITABLE)
+    import corpus_kb._setup.update_run as run_mod
+
+    calls: list[Any] = []
+    monkeypatch.setattr(run_mod, "execute_upgrade_steps", lambda plan: calls.append(plan))
+    result = runner.invoke(app, ["update", "--upgrade", "--dry-run"])
+    assert result.exit_code == 0, result.output
+    assert calls == []
+    assert "Dry run." in result.output
+
+
 def test_without_any_database_exits_three(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CORPUS_KB_DATABASE_URL", raising=False)
     monkeypatch.chdir(tmp_path)
