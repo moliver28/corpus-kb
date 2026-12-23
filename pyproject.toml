@@ -269,8 +269,10 @@ calibrate = ["ranx>=0.3,<0.4"]
 # numba/llvmlite chain (139 MB). The lazy partition import raises one
 # error that names both install routes. CI test legs and the docker
 # image install this extra; the plugin exposes it through
-# `corpus-rag engine extra parse`.
-parse = ["unstructured[md]>=0.13"]
+# `corpus-rag engine extra parse`. unstructured ships pypdf through
+# unstructured-client, so the extra carries the same 7.2 CMap floor as
+# [docling] and [scan].
+parse = ["unstructured[md]>=0.13", "pypdf>=7.2"]
 # Tree-sitter AST code chunking (unified-ingestion Wave 5): the [code]
 # extra restores grammar-aware chunking for source files
 # (ingestion/strategies/code.py). MIT. The import is lazy behind the

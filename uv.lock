@@ -1206,6 +1206,7 @@ otel = [
     { name = "opentelemetry-sdk" },
 ]
 parse = [
+    { name = "pypdf" },
     { name = "unstructured", extra = ["md"] },
 ]
 postgres = [
@@ -1295,6 +1296,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.0" },
     { name = "pynvml", marker = "extra == 'pynvml'" },
     { name = "pypdf", marker = "extra == 'docling'", specifier = ">=7.2" },
+    { name = "pypdf", marker = "extra == 'parse'", specifier = ">=7.2" },
     { name = "pypdf", marker = "extra == 'scan'", specifier = ">=7.2" },
     { name = "pypdfium2", marker = "extra == 'ocr-vl'", specifier = ">=5" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
