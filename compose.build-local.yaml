@@ -8,6 +8,12 @@
 #
 # The Corpus-KB installer applies this override automatically when invoked with
 # ``corpus-kb setup --build-local``.
+#
+# The project name repeats compose.yaml's pin (issue #462). Both files are
+# always merged, and a repeated name keeps the project stable even when this
+# override is the last -f argument.
+
+name: corpus-kb
 
 services:
   postgres:

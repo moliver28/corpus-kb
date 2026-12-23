@@ -28,6 +28,13 @@
 #   corpus-kb setup --build-local
 #   # or manually:
 #   docker compose -f compose.yaml -f compose.build-local.yaml up -d --build
+#
+# The project name is pinned below (issue #462). Docker otherwise derives it
+# from the directory of the first -f file, so a clone and a pipx install used
+# different volume prefixes. Existing volumes under the old names need a
+# one-time copy: see docs/INSTALL.md, "Project name and existing volumes".
+
+name: corpus-kb
 
 services:
   postgres:
