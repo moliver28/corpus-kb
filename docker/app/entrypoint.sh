@@ -55,10 +55,13 @@ echo "corpus-kb entrypoint: Postgres is up. Applying the schema bootstrap."
 # non-gated migrations, the quickstart path), then corpus-kb migrate for
 # the extension-gated remainder (004/005 create the AGE graph; the image
 # ships the extensions, so they apply here). Early attempts can land
-# while the image's first-boot init finishes — retry with a deadline;
-# give up with the database-unavailable exit code.
+# while the image's first-boot init finishes — retry with a deadline.
+# Give up with exit 4 (bootstrap failure: bad migration SQL, missing
+# extension) so supervisors can tell it from exit 3 (database unavailable).
 bootstrap() {
+    BOOTSTRAP_STEP="schema bootstrap (apply_schema)"
     python -c "import asyncio, os; from corpus_kb._setup.schema_apply import apply_schema; r = asyncio.run(apply_schema(os.environ['CORPUS_KB_DATABASE_URL'])); print('schema bootstrap: applied %d, skipped %d' % (len(r.applied), len(r.skipped)))" || return 1
+    BOOTSTRAP_STEP="corpus-kb migrate"
     corpus-kb migrate || return 1
 }
 ATTEMPT=1
@@ -69,8 +72,9 @@ while true; do
         break
     fi
     if [ "$ATTEMPT" -ge "$MAX_ATTEMPTS" ]; then
-        echo "corpus-kb entrypoint: schema bootstrap failed after ${MAX_ATTEMPTS} attempts." >&2
-        exit 3
+        echo "corpus-kb entrypoint: ${BOOTSTRAP_STEP} failed after ${MAX_ATTEMPTS} attempts." >&2
+        echo "corpus-kb entrypoint: exiting 4 (bootstrap failure, not a database outage)." >&2
+        exit 4
     fi
     echo "corpus-kb entrypoint: bootstrap attempt ${ATTEMPT} failed. Retrying in 5 s."
     ATTEMPT=$((ATTEMPT + 1))
