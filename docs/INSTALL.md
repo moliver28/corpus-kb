@@ -443,7 +443,9 @@ http://localhost:8010/app/
 The server binds `0.0.0.0:8010` inside the container. The API has no
 login. Anyone who can reach the port can read and delete data. Compose
 publishes port 8010 on the host loopback address only. Keep the port off
-the public internet.
+the public internet. Keep the container port at 8010: the compose health
+check probes `127.0.0.1:8010`, so a different port leaves the container
+permanently unhealthy.
 
 ### Serve the app on your LAN (opt-in)
 
@@ -480,6 +482,12 @@ The model pull is large (over 2 GB). It runs once; the `ollama_data`
 volume keeps the model across restarts. On Synology, set
 `CORPUS_KB_OLLAMA_HOST` in the Container Manager project environment
 instead of `export`. The app reads it as `embedding.base_url`.
+
+`CORPUS_KB_OLLAMA_HOST` rewires the embedder only. Reranking reads
+`reranking.base_url` from `config.yaml` (default
+`http://localhost:11434`). If you enable reranking in this stack, set
+`reranking.base_url` to the same Ollama URL, or the stage degrades to the
+un-reranked order inside the container.
 
 ### Stop and delete data
 
