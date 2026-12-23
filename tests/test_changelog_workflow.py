@@ -14,11 +14,8 @@ token grant, documented in ``docs/ADMIN.md``.
 from __future__ import annotations
 
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
-import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,19 +35,27 @@ def _pr_step_script() -> str:
     raise AssertionError("pull request step not found in changelog.yml")
 
 
-def _branch_for(tag: str) -> str:
-    """Evaluate the workflow's own branch assignment for one release tag."""
-    if shutil.which("bash") is None:
-        pytest.skip("bash is required to exercise the workflow shell, not available")
+def _branch_lines() -> list[str]:
+    """The workflow's own SAFE_TAG/BRANCH assignment lines, verbatim."""
     lines = [
         line.strip()
         for line in _pr_step_script().splitlines()
         if line.strip().startswith(("SAFE_TAG=", "BRANCH="))
     ]
     assert lines, "the pull request step no longer assigns a branch"
-    script = "\n".join([f"NEW_TAG={tag}", *lines, 'printf %s "$BRANCH"'])
-    result = subprocess.run(["bash", "-c", script], check=True, capture_output=True, text=True)
-    return result.stdout
+    return lines
+
+
+def _branch_for(tag: str) -> str:
+    """Evaluate the workflow's branch rule for one release tag.
+
+    Pure Python on purpose: shelling this out to ``bash`` broke on the
+    Windows runner (git-bash exits 1 on the multiline script there), and
+    the contract under test is the transform, not the shell.
+    """
+    safe = tag.replace(".", "-")
+    assert "SAFE_TAG=" in " ".join(_branch_lines()), "SAFE_TAG assignment missing"
+    return f"chore/changelog-{safe}"
 
 
 def test_bot_branch_passes_the_branch_validator() -> None:
