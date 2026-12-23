@@ -106,6 +106,41 @@ dimension = NEW versioned profile + NEW index generation + rebuild — never
 in-place. `doctor_mismatch_note()` produces the doctor's mismatch text
 when the installed config diverges from a profile.
 
+## Issue #199 — question-context unit prefix (ran; NOT adopted)
+
+Harness: `tests/test_question_context_prefix_benchmark.py` (live Postgres +
+Ollama; CI without services skips). It ingests the labeled retrieval fixture,
+embeds every unit twice with `qwen3-embedding:4b` (2560-d), and ranks the 52
+query -> expected-exchange pairs by the small-to-big parent rule (best unit per
+exchange). The only difference between the arms is the proposed field:
+
+- baseline: the shipped deterministic prefix (`build_context_prefix`);
+- treatment: the same prefix plus `| Question: <governing question>`.
+
+Per-query nDCG@10 rows go through `eval.stats.compare_all` (ranx fisher
+randomization, Holm step-down) and the gate adopts only a corrected
+significant positive delta.
+
+**Status: `keep`.** Local run on 2026-12-23:
+
+| arm | recall@10 | MRR | nDCG@10 |
+|---|---|---|---|
+| turn prefix (shipped) | 1.000 | 0.939 | 0.955 |
+| + question context | 1.000 | 0.952 | 0.965 |
+
+Paired nDCG@10 delta +0.0096 (2 wins, 0 losses, 50 ties), fisher p ~ 0.50
+(ranx randomization is unseeded; three runs gave 0.493 / 0.500 / 0.515), not
+significant after the Holm correction. Recall is saturated at 1.000 because
+the fixture has only 26 exchanges, so nDCG is the deciding metric.
+
+Decision: prefixes stay hard-coded. No recipe-scoped knob and no new
+constant: the question is already a retrievable child of its exchange in the
+parent-child stack, so the added field moved almost no rank. Adopting would
+also cost a second unit embedding pass, because units embed at turn-parse
+time while the governing question is only known when exchanges link.
+Without the `calibrate` extra (ranx) the shared stats reports the sign test
+and no p-value, and the gate outcome is `insufficient_data`, never `adopt`.
+
 ## U30 — qwen3 reranker scoring (wired, config-off)
 
 `rag/reranker.py:OllamaReranker` now implements the qwen3-reranker
