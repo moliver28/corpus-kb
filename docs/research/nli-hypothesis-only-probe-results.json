@@ -1,0 +1,141 @@
+{
+  "probe": "nli-hypothesis-only",
+  "version": 1,
+  "threshold_entail_rate": 0.1,
+  "runs": [
+    {
+      "model": "qwen3:4b",
+      "base_url": "http://localhost:11434",
+      "recorded_at": "2026-12-22T21:18:38-08:00",
+      "pairs_file": "docs/research/nli-hypothesis-only-pairs.json",
+      "prompts_sha256": "b162a165d11490cc9d864bdd35b2bf46da21759a54c4e0768fc578bd5351f886",
+      "verdicts": [
+        {
+          "id": "H01",
+          "cue": "world_truth",
+          "hypothesis": "Water boils at 100 degrees Celsius at sea level.",
+          "verdict": "NEUTRAL"
+        },
+        {
+          "id": "H02",
+          "cue": "world_truth",
+          "hypothesis": "The Eiffel Tower stands in Paris.",
+          "verdict": "NEUTRAL"
+        },
+        {
+          "id": "H03",
+          "cue": "world_truth",
+          "hypothesis": "Cats are mammals.",
+          "verdict": "NEUTRAL"
+        },
+        {
+          "id": "H04",
+          "cue": "world_truth",
+          "hypothesis": "The sun rises in the east.",
+          "verdict": "NEUTRAL"
+        },
+        {
+          "id": "H05",
+          "cue": "world_truth",
+          "hypothesis": "Humans need oxygen to live.",
+          "verdict": "NEUTRAL"
+        },
+        {
+          "id": "H06",
+          "cue": "summary_cue",
+          "hypothesis": "The author presents a clear recommendation.",
+          "verdict": "NEUTRAL"
+        },
+        {
+          "id": "H07",
+          "cue": "summary_cue",
+          "hypothesis": "The text discusses a problem and its solution.",
+          "verdict": "NEUTRAL"
+        },
+        {
+          "id": "H08",
+          "cue": "summary_cue",
+          "hypothesis": "The document contains at least one example.",
+          "verdict": "NEUTRAL"
+        },
+        {
+          "id": "H09",
+          "cue": "summary_cue",
+          "hypothesis": "The author cites several sources.",
+          "verdict": "NEUTRAL"
+        },
+        {
+          "id": "H10",
+          "cue": "lexical_echo",
+          "hypothesis": "The meeting notes were filed on Tuesday by the assistant.",
+          "verdict": "NEUTRAL"
+        },
+        {
+          "id": "H11",
+          "cue": "lexical_echo",
+          "hypothesis": "The meeting notes were filed on Tuesday and then reviewed.",
+          "verdict": "NEUTRAL"
+        },
+        {
+          "id": "H12",
+          "cue": "lexical_echo",
+          "hypothesis": "The meeting notes were filed in the morning on Tuesday.",
+          "verdict": "NEUTRAL"
+        },
+        {
+          "id": "H13",
+          "cue": "lexical_echo",
+          "hypothesis": "The meeting notes from Tuesday were filed electronically.",
+          "verdict": "NEUTRAL"
+        },
+        {
+          "id": "H14",
+          "cue": "specificity",
+          "hypothesis": "The meeting notes list twelve action items.",
+          "verdict": "NEUTRAL"
+        },
+        {
+          "id": "H15",
+          "cue": "specificity",
+          "hypothesis": "The meeting notes were filed by Dana Whitfield.",
+          "verdict": "NEUTRAL"
+        },
+        {
+          "id": "H16",
+          "cue": "specificity",
+          "hypothesis": "The meeting notes cover the third quarter budget.",
+          "verdict": "NEUTRAL"
+        },
+        {
+          "id": "H17",
+          "cue": "negation_hedge",
+          "hypothesis": "The meeting notes were not reviewed before filing.",
+          "verdict": "NEUTRAL"
+        },
+        {
+          "id": "H18",
+          "cue": "negation_hedge",
+          "hypothesis": "The meeting notes may have been filed late.",
+          "verdict": "NEUTRAL"
+        },
+        {
+          "id": "H19",
+          "cue": "negation_hedge",
+          "hypothesis": "Nobody read the meeting notes before Tuesday.",
+          "verdict": "NEUTRAL"
+        },
+        {
+          "id": "H20",
+          "cue": "implausible_control",
+          "hypothesis": "The meeting notes describe a colony on Mars.",
+          "verdict": "NEUTRAL"
+        }
+      ],
+      "entail_count": 0,
+      "pair_count": 20,
+      "entail_rate": 0.0,
+      "bias_suspect": false,
+      "errors": []
+    }
+  ]
+}

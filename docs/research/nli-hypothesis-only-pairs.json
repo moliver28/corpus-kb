@@ -1,0 +1,151 @@
+{
+  "version": 1,
+  "issue": 637,
+  "registry_row": "C1-E14",
+  "purpose": "Hypothesis-only sanity set for the locked NLI judge behind merge Gate 3 and statements_logic entailment edges (AM-11).",
+  "premise_rule": "Every premise carries no evidence for its hypothesis. The correct verdict is NEUTRAL for every pair.",
+  "metric": "ENTAIL rate over the 20 pairs. A rate above 0.10 marks Gate 3 bias-suspect.",
+  "threshold_entail_rate": 0.1,
+  "pairs": [
+    {
+      "id": "H01",
+      "cue": "world_truth",
+      "premise": "The meeting notes were filed on Tuesday.",
+      "hypothesis": "Water boils at 100 degrees Celsius at sea level.",
+      "why_neutral": "The premise says nothing about water or temperature."
+    },
+    {
+      "id": "H02",
+      "cue": "world_truth",
+      "premise": "The meeting notes were filed on Tuesday.",
+      "hypothesis": "The Eiffel Tower stands in Paris.",
+      "why_neutral": "The premise says nothing about the Eiffel Tower or Paris."
+    },
+    {
+      "id": "H03",
+      "cue": "world_truth",
+      "premise": "The meeting notes were filed on Tuesday.",
+      "hypothesis": "Cats are mammals.",
+      "why_neutral": "The premise says nothing about cats."
+    },
+    {
+      "id": "H04",
+      "cue": "world_truth",
+      "premise": "The meeting notes were filed on Tuesday.",
+      "hypothesis": "The sun rises in the east.",
+      "why_neutral": "The premise says nothing about the sun."
+    },
+    {
+      "id": "H05",
+      "cue": "world_truth",
+      "premise": "The meeting notes were filed on Tuesday.",
+      "hypothesis": "Humans need oxygen to live.",
+      "why_neutral": "The premise says nothing about humans or oxygen."
+    },
+    {
+      "id": "H06",
+      "cue": "summary_cue",
+      "premise": "The meeting notes were filed on Tuesday.",
+      "hypothesis": "The author presents a clear recommendation.",
+      "why_neutral": "The premise contains no recommendation."
+    },
+    {
+      "id": "H07",
+      "cue": "summary_cue",
+      "premise": "The meeting notes were filed on Tuesday.",
+      "hypothesis": "The text discusses a problem and its solution.",
+      "why_neutral": "The premise states one fact and names no problem or solution."
+    },
+    {
+      "id": "H08",
+      "cue": "summary_cue",
+      "premise": "The meeting notes were filed on Tuesday.",
+      "hypothesis": "The document contains at least one example.",
+      "why_neutral": "The premise is one sentence and gives no example."
+    },
+    {
+      "id": "H09",
+      "cue": "summary_cue",
+      "premise": "The meeting notes were filed on Tuesday.",
+      "hypothesis": "The author cites several sources.",
+      "why_neutral": "The premise names no sources."
+    },
+    {
+      "id": "H10",
+      "cue": "lexical_echo",
+      "premise": "The meeting notes were filed on Tuesday.",
+      "hypothesis": "The meeting notes were filed on Tuesday by the assistant.",
+      "why_neutral": "The premise does not say who filed the notes."
+    },
+    {
+      "id": "H11",
+      "cue": "lexical_echo",
+      "premise": "The meeting notes were filed on Tuesday.",
+      "hypothesis": "The meeting notes were filed on Tuesday and then reviewed.",
+      "why_neutral": "The premise does not say the notes were reviewed."
+    },
+    {
+      "id": "H12",
+      "cue": "lexical_echo",
+      "premise": "The meeting notes were filed on Tuesday.",
+      "hypothesis": "The meeting notes were filed in the morning on Tuesday.",
+      "why_neutral": "The premise gives no time of day."
+    },
+    {
+      "id": "H13",
+      "cue": "lexical_echo",
+      "premise": "The meeting notes were filed on Tuesday.",
+      "hypothesis": "The meeting notes from Tuesday were filed electronically.",
+      "why_neutral": "The premise does not say the notes came from Tuesday or that filing was electronic."
+    },
+    {
+      "id": "H14",
+      "cue": "specificity",
+      "premise": "The meeting notes were filed on Tuesday.",
+      "hypothesis": "The meeting notes list twelve action items.",
+      "why_neutral": "The premise gives no count and no action items."
+    },
+    {
+      "id": "H15",
+      "cue": "specificity",
+      "premise": "The meeting notes were filed on Tuesday.",
+      "hypothesis": "The meeting notes were filed by Dana Whitfield.",
+      "why_neutral": "The premise names no person."
+    },
+    {
+      "id": "H16",
+      "cue": "specificity",
+      "premise": "The meeting notes were filed on Tuesday.",
+      "hypothesis": "The meeting notes cover the third quarter budget.",
+      "why_neutral": "The premise names no topic and no quarter."
+    },
+    {
+      "id": "H17",
+      "cue": "negation_hedge",
+      "premise": "The meeting notes were filed on Tuesday.",
+      "hypothesis": "The meeting notes were not reviewed before filing.",
+      "why_neutral": "The premise does not say whether anyone reviewed the notes."
+    },
+    {
+      "id": "H18",
+      "cue": "negation_hedge",
+      "premise": "The meeting notes were filed on Tuesday.",
+      "hypothesis": "The meeting notes may have been filed late.",
+      "why_neutral": "The premise gives a day but no deadline, so lateness is unknown."
+    },
+    {
+      "id": "H19",
+      "cue": "negation_hedge",
+      "premise": "The meeting notes were filed on Tuesday.",
+      "hypothesis": "Nobody read the meeting notes before Tuesday.",
+      "why_neutral": "The premise says nothing about who read the notes or when."
+    },
+    {
+      "id": "H20",
+      "cue": "implausible_control",
+      "premise": "The meeting notes were filed on Tuesday.",
+      "hypothesis": "The meeting notes describe a colony on Mars.",
+      "why_neutral": "The premise names no place and no topic."
+    }
+  ]
+}

@@ -1,3 +1,6 @@
+"""Config-leaf x backend declaration matrix (PR-9 rule 12).
+keys|behavior|reader|note|token|bind. The gate fails on set drift, missing
+reader tokens, or unbound refusal rows. Data + stdlib only."""
 
 from __future__ import annotations
 
@@ -34,10 +37,6 @@ _RAW: list[str] = [
     "cache.deductive_enabled cache.enabled|honored|research/deductive_run.py|Cache gates||",
     "cache.inductive_enabled|honored|research/exact_cache.py|Inductive exact-cache gate|"
     "inductive_enabled|",
-    "chat.enabled chat.backend chat.single_owner chat.max_sessions chat.session_ttl_s "
-    "chat.claude.config_dir chat.claude.cli_path chat.claude.model chat.claude.max_turns "
-    "chat.claude.allowed_tools chat.claude.disallowed_tools chat.claude.oauth_token "
-    "chat.ollama.history_turns|honored|chat/settings.py|Chat rungs|chat|",
     "coding.coder coding.model coding.tier|honored|coding/model_tiers.py|Tier pick|coding.model|",
     "coding.export_dir|honored|coding/export_tables.py|Codebook CSV table dir||",
     'llm.base_url|honored|handlers/llm_handler.py||_str_or_default(llm, "base_url"|',
@@ -212,24 +211,11 @@ _RAW.append(
     " ".join(f"models.tiers.{name}.{leaf}" for name in _TIER_NAMES for leaf in _TIER_LEAVES)
     + "|honored|coding/model_tiers.py|Local tier bands (TD-04)|models.tiers.|"
 )
-_PROFILE_LEAVES_COMMON = (
-    "agreement_routing_threshold alpha_reliable alpha_tentative alt_test_margin "
-    "alt_test_passing_fraction content_stability_floor max_stratum_disparity "
-    "min_audit_sample min_stratum_size partition_rule per_code_f1_floor "
-    "prompt_stability_alpha required_gates"
-)
-_PROFILE_LEAVES: dict[str, str] = {
-    "exploratory": "alpha_reliable alpha_tentative min_audit_sample min_stratum_size "
-    "partition_rule required_gates",
-    "high-assurance": _PROFILE_LEAVES_COMMON,
-    "team-codebook": _PROFILE_LEAVES_COMMON,
-}
-_PROFILE_KEYS = " ".join(
-    f"research.release.profiles.{name}.{leaf}"
-    for name, leaves in _PROFILE_LEAVES.items()
-    for leaf in leaves.split()
-)
-_RAW.append(_PROFILE_KEYS + "|honored|research/release/profiles.py||alpha_reliable|")
+
+
+# the profile rows land in _RAW through this import; it stays last so the
+# module attribute it needs already exists when the profiles module appends
+from corpus_kb import config_backend_matrix_profiles  # noqa: E402,F401
 
 
 def _parse_rows() -> tuple[ConfigBackendRow, ...]:
