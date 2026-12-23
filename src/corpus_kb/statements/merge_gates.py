@@ -13,7 +13,10 @@ Four gates, cheapest first, mirroring the W3 cascade's own shape:
     numeric_claim pairs only with numeric_claim AND equal quantities.
     A high-cosine numeric pair with different quantities must never
     merge (cosine is blind to "20 percent" vs "50 percent").
-  * Gate 3 — the locked NLI judge (caller-owned; never here).
+  * Gate 3 — the locked NLI judge (caller-owned; never here). The
+    one-time hypothesis-only bias probe (scripts/nli_hypothesis_bias_probe.py,
+    issue #637) records the judge's ENTAIL rate on premise-free inputs; a
+    rate of 10 percent or more marks this gate bias-suspect.
 
 Contradictions are excluded a priori: pairs carrying an unresolved
 ``statement_conflicts`` flag are dropped before Gate 3. The cascade is

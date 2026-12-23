@@ -143,6 +143,17 @@ The two model artifacts the T1 quality layer scores with, per AM-05. Both load o
 
 **Pillar caveat:** neither model runs unless the site opts in; LaBSE is a BERT-class model (~0.5b class) and stays outside the default ≤8b posture through the extras gate.
 
+## P7 — NLI JUDGE VALIDITY (athena claim-ops AM-11; added 2026-12-23)
+
+Gate 3 and the `statements_logic` entailment edges trust a zero-shot NLI judge. These two rows ground the one-time hypothesis-only bias check (issue #637).
+
+| # | Source | Link | Grade | Tags | Use for |
+|---|--------|------|-------|------|---------|
+| E13 | Sadat et al., "NLI4CT: Multi-Evidence Natural Language Inference for Clinical Trial Reports" (EMNLP 2023, arXiv 2305.03598) | arxiv.org/abs/2305.03598 | A (peer-reviewed, EMNLP 2023) | nli, claim-pairs, benchmark | Claim-level NLI over evidence passages: the prior-art shape for judging claim pairs in Gate 3. |
+| E14 | Poliak et al., "Hypothesis Only Baselines in Natural Language Inference" (*SEM 2018, arXiv 1805.01042) | arxiv.org/abs/1805.01042 | A (peer-reviewed, *SEM 2018) | nli, hypothesis-only, bias | Hypothesis-only baselines show a judge can score ENTAIL from the hypothesis alone. Issue #637 runs the one-time 20-pair sanity set on this basis: an ENTAIL rate of 10 percent or more marks Gate 3 bias-suspect. |
+
+**Pillar caveat:** a hypothesis-only probe measures one bias channel, not general judge accuracy. A cleared run does not certify the judge; it only clears this specific failure mode.
+
 ## Honest gaps / UNKNOWN
 - No canonical NLP source exists for the Chao/iNEXT + Heaps saturation adaptation; the piece citations above are the strongest defensible base. Owner assumption statement required in any spec that cites it.
 - No paper pins a downstream delta-F1 compression gate; R3's pinned value is our convention with stated rationale.
