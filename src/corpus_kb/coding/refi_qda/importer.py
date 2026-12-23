@@ -23,9 +23,6 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from typing import Any
 
-from defusedxml import DefusedXmlException
-from defusedxml.ElementTree import fromstring as parse_untrusted_xml
-
 from corpus_kb.coding.codebook import validate_codebook
 from corpus_kb.coding.refi_qda._codec import (
     REFI_QDA_NAMESPACE,
@@ -35,6 +32,7 @@ from corpus_kb.coding.refi_qda._codec import (
     valid_guid,
 )
 from corpus_kb.coding.refi_qda._sidecar import verify_sidecar
+from corpus_kb.errors import DependencyMissingError
 
 _ALLOWED_SECTIONS = frozenset(
     f"{{{REFI_QDA_NAMESPACE}}}{tag}" for tag in ("CodeBook", "Sets", "Description")
@@ -168,6 +166,14 @@ def import_project(
             guid/boolean violations, or a sidecar failing canonical-form,
             hash, or binding verification.
     """
+    try:
+        from defusedxml import DefusedXmlException
+        from defusedxml.ElementTree import fromstring as parse_untrusted_xml
+    except ModuleNotFoundError as exc:
+        raise DependencyMissingError(
+            "REFI-QDA import needs the refi-qda extra: pip install 'corpus-kb[refi-qda]'.",
+            remediation="Install the [refi-qda] extra: pip install '.[refi-qda]'. Then retry.",
+        ) from exc
     try:
         root = parse_untrusted_xml(project_xml)
     except ET.ParseError as exc:

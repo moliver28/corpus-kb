@@ -21,25 +21,20 @@ chunking can engage for decks when the activation contract holds.
 
 from __future__ import annotations
 
-from pptx import Presentation
-from pptx.slide import Slide
+from typing import TYPE_CHECKING
 
+from ...errors import DependencyMissingError
 from ..base import (
     ChunkPlan,
     DetectResult,
     PlannedChunk,
     SourceProfile,
 )
-from ._pptx_parts import (
-    DeckMeta,
-    deck_metadata,
-    layout_name,
-    pack_paragraphs,
-    slide_hidden,
-    slide_notes,
-    slide_paragraphs,
-    slide_title,
-)
+
+if TYPE_CHECKING:
+    from pptx.slide import Slide
+
+    from ._pptx_parts import DeckMeta
 
 PPTX_STRATEGY_NAME = "pptx_structure"
 
@@ -66,6 +61,15 @@ class PptxStructureStrategy:
                 empty_reason="pptx parsing requires a file source",
             )
         try:
+            from pptx import Presentation
+
+            from . import _pptx_parts
+        except ModuleNotFoundError as exc:
+            raise DependencyMissingError(
+                "PPTX parsing needs the pptx extra: pip install 'corpus-kb[pptx]'.",
+                remediation="Install the [pptx] extra: pip install '.[pptx]'. Then retry.",
+            ) from exc
+        try:
             deck = Presentation(profile.path)
         except Exception as exc:
             return ChunkPlan(
@@ -73,12 +77,12 @@ class PptxStructureStrategy:
                 empty_reason=f"pptx could not be opened: {exc}",
             )
         warnings: list[str] = []
-        meta = deck_metadata(deck)
+        meta = _pptx_parts.deck_metadata(deck)
         chunks: list[PlannedChunk] = []
         slide_texts: list[str] = []
         for slide_number, slide in enumerate(deck.slides, start=1):
-            paragraphs = slide_paragraphs(slide, slide_number, warnings)
-            notes = slide_notes(slide, slide_number, warnings)
+            paragraphs = _pptx_parts.slide_paragraphs(slide, slide_number, warnings)
+            notes = _pptx_parts.slide_notes(slide, slide_number, warnings)
             note_lines = _note_lines(notes)
             chunks.extend(
                 self._slide_chunks(slide, slide_number, paragraphs, notes, note_lines, meta)
@@ -109,19 +113,21 @@ class PptxStructureStrategy:
         meta: DeckMeta,
     ) -> list[PlannedChunk]:
         """One slide's chunks: body parts first, then the notes parts."""
-        title = slide_title(slide)
+        from . import _pptx_parts
+
+        title = _pptx_parts.slide_title(slide)
         shared: dict[str, object] = {
             **meta.to_metadata(),
             "slide_number": slide_number,
             "slide_title": title,
-            "layout": layout_name(slide),
-            "hidden": slide_hidden(slide),
+            "layout": _pptx_parts.layout_name(slide),
+            "hidden": _pptx_parts.slide_hidden(slide),
             "has_notes": bool(notes),
         }
         heading = [value for value in (meta.deck_title, title) if value]
         heading_path: list[str] | None = heading or None
         chunks: list[PlannedChunk] = []
-        bodies = pack_paragraphs(paragraphs)
+        bodies = _pptx_parts.pack_paragraphs(paragraphs)
         part_count = len(bodies)
         for part_index, body in enumerate(bodies):
             chunks.append(
@@ -134,7 +140,7 @@ class PptxStructureStrategy:
                 )
             )
         if self.include_notes and note_lines:
-            note_parts = pack_paragraphs(note_lines)
+            note_parts = _pptx_parts.pack_paragraphs(note_lines)
             for part_index, note_text in enumerate(note_parts):
                 chunks.append(
                     self._chunk(

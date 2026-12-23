@@ -13,11 +13,14 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import TYPE_CHECKING
+from urllib.parse import urlparse
 
 import httpx
 
 if TYPE_CHECKING:
     import asyncpg
+
+    from ..web.google_slides import GoogleSlidesSettings
 
 from corpus_kb.contracts.model import DEFAULT_TENANT_ID
 
@@ -25,16 +28,28 @@ from ..ingestion.registry import strategy_names
 from ..ingestion.source_types import VISIBILITY_VALUES
 from ..web.fetch import WebFetchError, fetch_page
 from ..web.fetch import crawl as crawl_pages
-from ..web.google_slides import (
-    fetch_slides_pptx,
-    is_google_slides_url,
-    slides_settings,
-)
 from ..web.settings import config_from_mapping as web_config_from_mapping
 from .ingest_common import load_config_or_pass, run_pipeline
 from .ingest_runs import maybe_async_run
 
 __all__ = ["ingest_url"]
+
+
+async def fetch_slides_pptx(
+    url: str,
+    settings: GoogleSlidesSettings,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> str:
+    """Lazy seam over ``web.google_slides.fetch_slides_pptx`` (extra loaded on use)."""
+    from ..web.google_slides import fetch_slides_pptx as _fetch_slides_pptx
+
+    return await _fetch_slides_pptx(url, settings, transport=transport)
+
+
+def _is_google_slides_url(url: str) -> bool:
+    """True when the URL names a docs.google.com presentation deck."""
+    parts = urlparse(url)
+    return parts.scheme in ("http", "https") and parts.netloc == "docs.google.com"
 
 
 async def _ingest_slides_deck(
@@ -53,6 +68,8 @@ async def _ingest_slides_deck(
     missing service account raises the typed ConfigError (taxonomy law 4);
     fetch-layer failures ride the existing WebFetchError error envelope.
     """
+    from ..web.google_slides import slides_settings
+
     settings = slides_settings(config)
     deck_path = await fetch_slides_pptx(url, settings, transport=transport)
     try:
@@ -168,7 +185,7 @@ async def _ingest_url_body(
     pages and never crawls. ``visibility`` is stamped here so the
     background run path stamps identically (issue #716).
     """
-    if is_google_slides_url(url):
+    if _is_google_slides_url(url):
         if crawl:
             return {
                 "status": "error",

@@ -1090,10 +1090,8 @@ version = "0.13.0"
 source = { editable = "." }
 dependencies = [
     { name = "cymem" },
-    { name = "defusedxml" },
     { name = "eventsourcing" },
     { name = "fastapi" },
-    { name = "google-auth" },
     { name = "httpx" },
     { name = "jinja2" },
     { name = "mcp", extra = ["cli"] },
@@ -1106,7 +1104,6 @@ dependencies = [
     { name = "preshed" },
     { name = "psutil" },
     { name = "pydantic" },
-    { name = "python-pptx" },
     { name = "pyyaml" },
     { name = "rich" },
     { name = "starlette" },
@@ -1215,12 +1212,19 @@ postgres = [
     { name = "pgvector" },
     { name = "psycopg", extra = ["binary"] },
 ]
+pptx = [
+    { name = "defusedxml" },
+    { name = "python-pptx" },
+]
 pynvml = [
     { name = "pynvml" },
 ]
 quality = [
     { name = "fasttext-wheel" },
     { name = "sentence-transformers" },
+]
+refi-qda = [
+    { name = "defusedxml" },
 ]
 scan = [
     { name = "pypdf" },
@@ -1230,6 +1234,11 @@ semchunk = [
 ]
 setfit = [
     { name = "setfit" },
+]
+slides = [
+    { name = "defusedxml" },
+    { name = "google-auth" },
+    { name = "python-pptx" },
 ]
 topics = [
     { name = "bertopic" },
@@ -1250,7 +1259,9 @@ requires-dist = [
     { name = "cymem", specifier = "<2.0.14" },
     { name = "datasketch", marker = "extra == 'dedup'", specifier = ">=2.0,<3" },
     { name = "deepeval", marker = "extra == 'eval'", specifier = ">=4.3" },
-    { name = "defusedxml", specifier = ">=0.7.1" },
+    { name = "defusedxml", marker = "extra == 'pptx'", specifier = ">=0.7.1" },
+    { name = "defusedxml", marker = "extra == 'refi-qda'", specifier = ">=0.7.1" },
+    { name = "defusedxml", marker = "extra == 'slides'", specifier = ">=0.7.1" },
     { name = "deptry", marker = "extra == 'dev'", specifier = ">=0.20" },
     { name = "diff-cover", marker = "extra == 'dev'", specifier = ">=9.0" },
     { name = "docling", marker = "extra == 'docling'", specifier = ">=2.144" },
@@ -1262,7 +1273,7 @@ requires-dist = [
     { name = "gliner", marker = "extra == 'ml'", specifier = ">=0.2.13" },
     { name = "gliner", extras = ["training"], marker = "extra == 'tune'", specifier = ">=0.2.13" },
     { name = "gliner2", marker = "extra == 'ml'", specifier = ">=2.1.0" },
-    { name = "google-auth", specifier = ">=2.0" },
+    { name = "google-auth", marker = "extra == 'slides'", specifier = ">=2.0" },
     { name = "graphqlite", marker = "extra == 'graphqlite'", specifier = ">=0.4" },
     { name = "hdbscan", marker = "extra == 'inductive'", specifier = ">=0.8.36" },
     { name = "httpx", specifier = ">=0.27" },
@@ -1305,7 +1316,8 @@ requires-dist = [
     { name = "python-magic-bin", marker = "sys_platform == 'win32' and extra == 'dev'", specifier = ">=0.4.14" },
     { name = "python-multipart", marker = "extra == 'dev'", specifier = ">=0.0.20" },
     { name = "python-multipart", marker = "extra == 'ui'", specifier = ">=0.0.20" },
-    { name = "python-pptx", specifier = ">=1.0" },
+    { name = "python-pptx", marker = "extra == 'pptx'", specifier = ">=1.0" },
+    { name = "python-pptx", marker = "extra == 'slides'", specifier = ">=1.0" },
     { name = "pytz", marker = "extra == 'duckdb'" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "ranx", marker = "extra == 'calibrate'", specifier = ">=0.3,<0.4" },
@@ -1341,7 +1353,7 @@ requires-dist = [
     { name = "vulture", marker = "extra == 'dev'", specifier = ">=2.10" },
     { name = "xenon", marker = "extra == 'dev'", specifier = ">=0.9" },
 ]
-provides-extras = ["graphqlite", "langextract", "pynvml", "duckdb", "postgres", "latechunk", "quality", "inductive", "ml", "tune", "topics", "ui", "otel", "eval", "semchunk", "dedup", "calibrate", "parse", "code", "docling", "scan", "ocr-vl", "notebook", "classify", "setfit", "llamaindex", "dev"]
+provides-extras = ["graphqlite", "langextract", "pynvml", "duckdb", "postgres", "latechunk", "quality", "inductive", "ml", "tune", "topics", "ui", "otel", "eval", "semchunk", "dedup", "calibrate", "parse", "pptx", "slides", "refi-qda", "code", "docling", "scan", "ocr-vl", "notebook", "classify", "setfit", "llamaindex", "dev"]
 
 [[package]]
 name = "coverage"

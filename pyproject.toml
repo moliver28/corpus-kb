@@ -31,11 +31,6 @@ dependencies = [
     # Floor matches ollama's own httpx requirement so one shared resolver
     # range covers both (previously transitive-only; zero-drift Wave 4B).
     "httpx>=0.27",
-    # google-auth: signs the service-account JWT for the Google Slides
-    # Drive export (#336). Minimal client (httpx carries the HTTP legs);
-    # no heavy Google client library. Already in the lock graph via the
-    # [ml] extra, so the resolution adds no new package.
-    "google-auth>=2.0",
     "ollama>=0.4",
     "pyyaml>=6.0",
     # jinja2: sandboxed renderer for authorable coder prompt templates
@@ -54,12 +49,6 @@ dependencies = [
     # unstructured until the [parse] extra move (GAP-01 row 5); a base
     # listing keeps the default locked env self-sufficient.
     "packaging>=24.0",
-    # python-pptx: pure-Python MIT, first-class PPTX structure.
-    "python-pptx>=1.0",
-    # defusedxml: XXE/billion-laughs-safe parsing of untrusted XML
-    # (REFI-QDA project imports, pptx part XML). The Python-docs
-    # recommendation; declared directly because both importers use it.
-    "defusedxml>=0.7.1",
     # asyncpg/pgvector/psycopg/eventsourcing[postgres] moved to the
     # [postgres] extra (perf program W1-b): the shipped default path is the
     # DuckDB file, and a base install no longer pulls the Postgres stack.
@@ -273,6 +262,20 @@ calibrate = ["ranx>=0.3,<0.4"]
 # unstructured-client, so the extra carries the same 7.2 CMap floor as
 # [docling] and [scan].
 parse = ["unstructured[md]>=0.13", "pypdf>=7.2"]
+# PPTX decks (issue #784): python-pptx opens the deck for the
+# pptx_structure strategy and defusedxml parses the untrusted app.xml
+# part. Both import lazily, so a base install pulls neither. Pure-Python
+# MIT; defusedxml is the Python-docs XML hardening recommendation.
+pptx = ["python-pptx>=1.0", "defusedxml>=0.7.1"]
+# Google Slides ingest (issue #336, issue #784): google-auth signs the
+# service-account JWT for the Drive export. The exported deck then runs
+# pptx_structure, so this extra carries the same python-pptx and
+# defusedxml pins for one end-to-end install.
+slides = ["google-auth>=2.0", "python-pptx>=1.0", "defusedxml>=0.7.1"]
+# REFI-QDA project import (issue #784): defusedxml rejects XXE and
+# billion-laughs XML in untrusted project files. Export is stdlib-only;
+# import needs this extra.
+refi-qda = ["defusedxml>=0.7.1"]
 # Tree-sitter AST code chunking (unified-ingestion Wave 5): the [code]
 # extra restores grammar-aware chunking for source files
 # (ingestion/strategies/code.py). MIT. The import is lazy behind the
@@ -635,6 +638,13 @@ DEP002 = [
     "llama-index-vector-stores-postgres",
     "llama-index-llms-ollama",
     "llama-index-embeddings-ollama",
+    # The [pptx]/[slides]/[refi-qda] extras (issue #784): every import
+    # is function-local (strategies/pptx.py, web/google_slides.py,
+    # coding/refi_qda/importer.py), so deptry sees no module-level edge.
+    # CI test legs install these extras for the feature suites.
+    "python-pptx",
+    "google-auth",
+    "defusedxml",
 ]
 # httpx is imported directly in ten modules but arrives transitively (via
 # mcp[cli]/ollama). Ratchet follow-up: declare httpx explicitly and
