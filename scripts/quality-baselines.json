@@ -118,7 +118,8 @@
     "tests/test_surface_parity_deep.py": 1311,
     "src/corpus_kb/api/socket.py": 251,
     "src/corpus_kb/domain/models.py": 252,
-    "src/corpus_kb/projections/documents_projection.py": 267
+    "src/corpus_kb/projections/documents_projection.py": 267,
+    "src/corpus_kb/config_defaults_features.py": 251
   },
   "persona_meter": {
     "report_path": "tests/fixtures/persona_meter/report.v1.json",
