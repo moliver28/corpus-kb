@@ -418,56 +418,56 @@ def _phase_mocks(
             patch.object(
                 install_module,
                 "setup_compose_pull",
-                side_effect=lambda *_args, **_kw: (_record(calls, "pull"), pull_rc)[1],
+                side_effect=lambda *_args, **_kw: _record(calls, "pull", pull_rc),
             )
         )
         stack.enter_context(
             patch.object(
                 install_module,
                 "setup_start_compose",
-                side_effect=lambda *_args, **_kw: (_record(calls, "compose"), 0)[1],
+                side_effect=lambda *_args, **_kw: _record(calls, "compose"),
             )
         )
         stack.enter_context(
             patch.object(
                 install_module,
                 "install_python_deps",
-                side_effect=lambda *_args, **_kw: (_record(calls, "python"), 0)[1],
+                side_effect=lambda *_args, **_kw: _record(calls, "python"),
             )
         )
         stack.enter_context(
             patch.object(
                 install_module,
                 "install_database",
-                side_effect=lambda *_args, **_kw: (_record(calls, "database"), 0)[1],
+                side_effect=lambda *_args, **_kw: _record(calls, "database"),
             )
         )
         stack.enter_context(
             patch.object(
                 install_module,
                 "setup_verify_extensions",
-                side_effect=lambda *_args, **_kw: (_record(calls, "extensions"), 0)[1],
+                side_effect=lambda *_args, **_kw: _record(calls, "extensions"),
             )
         )
         stack.enter_context(
             patch.object(
                 install_module,
                 "setup_pull_models",
-                side_effect=lambda *_args, **_kw: (_record(calls, "models"), 0)[1],
+                side_effect=lambda *_args, **_kw: _record(calls, "models"),
             )
         )
         stack.enter_context(
             patch.object(
                 install_module,
                 "setup_pull_weights",
-                side_effect=lambda *_args, **_kw: (_record(calls, "weights"), 0)[1],
+                side_effect=lambda *_args, **_kw: _record(calls, "weights"),
             )
         )
         stack.enter_context(
             patch.object(
                 install_module,
                 "setup_update_config",
-                side_effect=lambda *_args, **_kw: (_record(calls, "config"), 0)[1],
+                side_effect=lambda *_args, **_kw: _record(calls, "config"),
             )
         )
         stack.enter_context(patch.object(install_module, "confirm", return_value=True))
@@ -475,9 +475,10 @@ def _phase_mocks(
         yield
 
 
-def _record(calls: list[str], phase: str) -> None:
-    """Record that a phase was executed."""
+def _record(calls: list[str], phase: str, rc: int = 0) -> int:
+    """Record that a phase ran, then return its exit code."""
     calls.append(phase)
+    return rc
 
 
 @pytest.mark.asyncio
