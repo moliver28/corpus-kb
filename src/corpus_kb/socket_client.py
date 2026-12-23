@@ -196,7 +196,7 @@ async def send_request(
         ) from exc
     try:
         line = json.dumps(request).encode("utf-8")
-        if len(line) >= SOCKET_LINE_LIMIT:
+        if len(line) > SOCKET_LINE_LIMIT:
             raise PayloadTooLargeError(
                 "The request is over the socket cap before it is sent. "
                 "Send the content as a file path instead.",

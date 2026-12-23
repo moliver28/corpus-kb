@@ -82,10 +82,11 @@ async def _live_roundtrip(
         await live.stop()
 
 
-# Ops the differential leg observed answering OVER the pinned 64 KiB
-# socket cap (the client reader refuses first — the designed over-cap
-# behavior, not a parity failure). The pin below holds this set.
-_LIVE_OVER_CAP_ANSWER_OPS: set[str] = set()
+# Ops whose live answer honestly outgrows the pinned 64 KiB socket cap
+# (the client reader refuses first — the designed over-cap behavior, not
+# a parity failure). The pin is static and checked per op, so a -k or
+# pytest-xdist selection still enforces it.
+_PINNED_OVER_CAP_ANSWER_OPS: frozenset[str] = frozenset({"analysis_select_method"})
 
 
 @pytest.mark.parametrize("op", OPERATIONS, ids=lambda op: op.name)
@@ -109,27 +110,22 @@ async def test_live_server_envelope_parity(op: Operation, parity_env: dict[str, 
 
     # The differential leg: the same request over a real socket. An
     # answer over the pinned cap answers the designed typed over-cap
-    # refusal instead; the pin below lists exactly those ops.
+    # refusal instead; the pin lists exactly those ops, and the per-op
+    # check keeps it honest under -k and pytest-xdist selections.
     try:
         answer = await _live_roundtrip(ctx, method, params)
     except PayloadTooLargeError:
-        _LIVE_OVER_CAP_ANSWER_OPS.add(op.name)
+        assert op.name in _PINNED_OVER_CAP_ANSWER_OPS, (
+            f"{op.name}: the live answer is over the 64 KiB cap but the op is not pinned."
+        )
     else:
+        assert op.name not in _PINNED_OVER_CAP_ANSWER_OPS, (
+            f"{op.name}: pinned over the cap, but the live answer now fits; update the pin."
+        )
         keys["live_socket"] = set(answer)
         allowed["live_socket"] = set(op.socket_extra)
 
     _assert_parity(op.name, keys, allowed)
-
-
-def test_pinned_live_answers_over_the_socket_cap() -> None:
-    """The ops whose LIVE answer exceeds the pinned 64 KiB cap: exactly these.
-
-    The refusal is the designed transport behavior (the 64 KiB reader
-    cap on both ends, conformed 2026-12-04); the list may only change
-    when a register or envelope honestly outgrows the cap — reviewed,
-    never silent.
-    """
-    assert {"analysis_select_method"} == _LIVE_OVER_CAP_ANSWER_OPS
 
 
 def test_pinned_zero_operations_without_a_socket_arm() -> None:

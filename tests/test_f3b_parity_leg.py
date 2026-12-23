@@ -35,7 +35,12 @@ import yaml
 
 from corpus_kb import socket_identity
 from corpus_kb.api.socket import JSONRPCServer
-from corpus_kb.errors import ConflictError, CorpusError, DatabaseUnavailableError
+from corpus_kb.errors import (
+    ConflictError,
+    CorpusError,
+    DatabaseUnavailableError,
+    PayloadTooLargeError,
+)
 from corpus_kb.mcp_server import build_mcp_server
 from corpus_kb.socket_client import RouteTarget, resolve_route, send_request
 from corpus_kb.socket_identity import SOCKET_LINE_LIMIT, identity_of, write_token
@@ -275,6 +280,82 @@ async def test_flow_command_with_no_server_stays_in_process(
     )
     assert code == 0
     assert opens == [1]
+
+
+@pytest.mark.asyncio
+async def test_flow_failure_shape_is_the_same_routed_or_in_process(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """One typed failure prints the same ERROR/Fix pair with or without a server."""
+    from corpus_kb.cli import _plumbing, cli_ingest
+    from corpus_kb.cli._plumbing import flow
+    from corpus_kb.errors import ConfigError
+
+    failure = ConfigError(
+        "Embedding width 2560 does not fit the embedding column (4 dimensions stored).",
+        remediation="Set embedding.dimensions to 4, then run again.",
+    )
+
+    class _Pool:
+        async def close(self) -> None:
+            return None
+
+    async def _open(_cfg: dict[str, object]) -> _Pool:
+        return _Pool()
+
+    async def _fail(_pool: object, _cfg: dict[str, object], **_kwargs: object) -> dict[str, object]:
+        raise failure
+
+    monkeypatch.setattr(cli_ingest, "_load_config", lambda: {})
+    monkeypatch.setattr(cli_ingest, "_open_pool", _open)
+    monkeypatch.setattr("corpus_kb.tools.statements_tools.statements_list", _fail)
+
+    async def _no_route(_cfg: dict[str, object], _op: str, _kwargs: dict[str, object]) -> None:
+        return None
+
+    monkeypatch.setattr(_plumbing, "_routed_result", _no_route)
+    await flow("statements_tools", "statements_list", {}, True, lambda _r, _j: None)
+    in_process = capsys.readouterr().out
+
+    async def _raise_route(_cfg: dict[str, object], _op: str, _kwargs: dict[str, object]) -> None:
+        raise failure
+
+    monkeypatch.setattr(_plumbing, "_routed_result", _raise_route)
+    await flow("statements_tools", "statements_list", {}, True, lambda _r, _j: None)
+    routed = capsys.readouterr().out
+
+    assert in_process == routed
+
+
+@pytest.mark.asyncio
+async def test_socket_upload_arm_closes_its_file_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The socket upload arm closes the file source it opened, even on failure."""
+    from corpus_kb.api import _socket_lifecycle_arms as arms
+    from corpus_kb.tools import ingest_upload_tools
+
+    payload = tmp_path / "upload.txt"
+    payload.write_text("hello", encoding="utf-8")
+    opened: list[object] = []
+
+    async def _fail(
+        source: ingest_upload_tools.UploadSource, _pool: object, **_kwargs: object
+    ) -> dict[str, object]:
+        assert await source.read(4) == b"hell"
+        opened.append(source._handle)
+        raise RuntimeError("boom")
+
+    async def _pool() -> object:
+        return object()
+
+    monkeypatch.setattr(ingest_upload_tools, "ingest_upload", _fail)
+    monkeypatch.setattr("corpus_kb.api.research_http.research_pool", _pool)
+
+    with pytest.raises(RuntimeError):
+        await arms._ingest_upload({"file_path": str(payload)}, "tenant")
+
+    assert opened[0] is not None and opened[0].closed
 
 
 @pytest.mark.asyncio
@@ -522,6 +603,31 @@ async def test_client_refuses_over_cap_request_before_sending() -> None:
             await send_request(RouteTarget(target, ""), "ingest_text", big, timeout_s=10)
         assert "over the socket cap" in str(excinfo.value)
         assert "file path" in str(excinfo.value.remediation)
+
+
+@pytest.mark.asyncio
+async def test_client_sends_a_request_line_at_the_cap_boundary() -> None:
+    """A request line of exactly SOCKET_LINE_LIMIT bytes is sent, not refused.
+
+    The server parses an exactly-limit line (the boundary test above), so
+    the client's pre-send check is a ``>`` cap, not a ``>=`` one: the
+    boundary payload is legal on both ends.
+    """
+    async with _bare_server() as target:
+        base: dict[str, Any] = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "no_such_method",
+            "params": {"pad": ""},
+        }
+        pad = SOCKET_LINE_LIMIT - len(json.dumps(base).encode("utf-8"))
+        assert pad >= 1
+        params = {"pad": "x" * pad}
+        line = json.dumps(dict(base, params=params)).encode("utf-8")
+        assert len(line) == SOCKET_LINE_LIMIT
+        with pytest.raises(CorpusError) as excinfo:
+            await send_request(RouteTarget(target, ""), "no_such_method", params, timeout_s=10)
+        assert not isinstance(excinfo.value, PayloadTooLargeError)
 
 
 # ---------------------------------------------------------------------------
