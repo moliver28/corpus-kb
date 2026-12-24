@@ -1,0 +1,7 @@
+<SAMI>
+<HEAD><TITLE>Sample Interview</TITLE></HEAD>
+<BODY>
+<SYNC Start=1000><P Class=ENCC>Moderator: Welcome to the study.
+<SYNC Start=4000><P Class=ENCC>Participant: Yes. The onboarding flow changed last month.
+</BODY>
+</SAMI>

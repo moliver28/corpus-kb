@@ -1,0 +1,22 @@
+{
+  "title": "Customer Interview",
+  "date": "2026-12-16",
+  "speakers": [
+    {"speaker_name": "Moderator", "speaker_id": "0"},
+    {"speaker_name": "Participant", "speaker_id": "1"}
+  ],
+  "segments": [
+    {
+      "speaker_id": "0",
+      "start": 0.0,
+      "end": 2.0,
+      "text": "What changed?"
+    },
+    {
+      "speaker_id": "1",
+      "start": 2.1,
+      "end": 5.0,
+      "text": "The rollout slipped."
+    }
+  ]
+}

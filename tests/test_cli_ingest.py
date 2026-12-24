@@ -346,9 +346,9 @@ def test_cli_ingest_exit_2_total_failure(tmp_path: Path, monkeypatch: pytest.Mon
 def test_cli_ingest_reports_skipped_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A file no strategy supports is named in the output, with its reason."""
     good = tmp_path / "note.md"
-    data = tmp_path / "run.json"
+    data = tmp_path / "run.yaml"
     good.write_text("ok", encoding="utf-8")
-    data.write_text("{}", encoding="utf-8")
+    data.write_text("value: 1\n", encoding="utf-8")
     _patch_pool(monkeypatch)
     _patch_ingest_file(monkeypatch, {str(good): _result("success", str(good))})
     result = runner.invoke(app, ["ingest", str(tmp_path)])
@@ -361,9 +361,9 @@ def test_cli_ingest_json_carries_skipped_files(
 ) -> None:
     """The --json output carries the skipped list with the same strings."""
     good = tmp_path / "note.md"
-    data = tmp_path / "run.json"
+    data = tmp_path / "run.yaml"
     good.write_text("ok", encoding="utf-8")
-    data.write_text("{}", encoding="utf-8")
+    data.write_text("value: 1\n", encoding="utf-8")
     _patch_pool(monkeypatch)
     _patch_ingest_file(monkeypatch, {str(good): _result("success", str(good))})
     result = runner.invoke(app, ["ingest", str(tmp_path), "--json"])

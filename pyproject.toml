@@ -33,6 +33,14 @@ dependencies = [
     "httpx>=0.27",
     "ollama>=0.4",
     "pyyaml>=6.0",
+    # Subtitle parsing (issue #791): pysubs2 is MIT and pure Python (no
+    # transitive deps). It parses WebVTT, SRT, TTML, ASS, SAMI, and Whisper
+    # JAX subtitles on the bare install path.
+    "pysubs2>=1.7",
+    # Lightweight DOCX text extraction (issue #791): python-docx (MIT) reads
+    # paragraph text without the [parse] extra. The fallback to unstructured
+    # stays for installs without it.
+    "python-docx>=1.1",
     # jinja2: sandboxed renderer for authorable coder prompt templates
     # (profile-authored variables + conditionals). Already in the lock
     # graph as a transitive dep, so the resolution adds no new package.

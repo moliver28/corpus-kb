@@ -3,7 +3,9 @@
 Pure functions: no strategy state, no model calls. Groups speaker turns into
 Q+A exchange chunks (each carrying ``qa_context``) and meeting-window chunks
 for facilitator-less leftovers (no invented questions), all split at the
-0.8x2048-token budget on turn boundaries.
+0.8x2048-token budget on turn boundaries. Every chunk carries the parser
+lineage (parser id/version, source hash, and char span) plus optional ASR
+metadata in its JSON metadata only.
 """
 
 from __future__ import annotations
@@ -11,10 +13,12 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from ...domain.transcript import TurnSpec
-from ...research.chunking import meeting_windows
 from ...research.linking import ExchangeSpec
-from ..base import QA_CONTEXT_KEY, TOKEN_BUDGET_CHARS, TRANSCRIPT_STRATEGY_NAME, PlannedChunk
-from ..tokenizer import hard_split_text
+from ..base import QA_CONTEXT_KEY, TRANSCRIPT_STRATEGY_NAME, PlannedChunk
+from .transcript_budget import split_to_budget
+from .transcript_lineage import ChunkLineage, attach_asr_metadata
+from .transcript_options import TranscriptOptions
+from .transcript_windows import pack_window_ranges
 
 
 def positioned_chunks(
@@ -23,12 +27,35 @@ def positioned_chunks(
     starts: list[int],
     warnings: list[str],
     config: Mapping[str, object] | None = None,
+    *,
+    lineage: ChunkLineage | None = None,
+    turn_metadata: Mapping[int, Mapping[str, object]] | None = None,
+    options: TranscriptOptions | None = None,
+    header: str = "",
 ) -> list[tuple[int, list[PlannedChunk]]]:
     """Chunk groups keyed by their first turn's position (document order)."""
+    spans = _char_spans(turns)
+    meta = turn_metadata or {}
+    opts = options or TranscriptOptions()
     groups, order = _exchange_groups(turns, exchanges)
-    out = _qa_chunk_groups(groups, order, exchanges, starts, warnings, config)
-    out.extend(_window_chunk_groups(turns, groups, starts, warnings, config))
+    out = _qa_chunk_groups(groups, order, exchanges, starts, warnings, config, spans, lineage, meta)
+    out.extend(
+        _window_chunk_groups(
+            turns, groups, starts, warnings, config, spans, lineage, meta, opts, header
+        )
+    )
     return out
+
+
+def _char_spans(turns: list[TurnSpec]) -> dict[int, tuple[int, int]]:
+    """Per-turn char spans matching reconstruct_turns' canonical text."""
+    spans: dict[int, tuple[int, int]] = {}
+    offset = 0
+    for turn in turns:
+        line = f"{turn.speaker}: {turn.text}"
+        spans[turn.seq] = (offset, offset + len(line))
+        offset += len(line) + 1
+    return spans
 
 
 def _exchange_groups(
@@ -63,7 +90,10 @@ def _qa_chunk_groups(
     exchanges: list[ExchangeSpec],
     starts: list[int],
     warnings: list[str],
-    config: Mapping[str, object] | None = None,
+    config: Mapping[str, object] | None,
+    spans: dict[int, tuple[int, int]],
+    lineage: ChunkLineage | None,
+    turn_metadata: Mapping[int, Mapping[str, object]],
 ) -> list[tuple[int, list[PlannedChunk]]]:
     """One budget-bounded chunk group per exchange, each part carrying qa_context."""
     by_seq = {exchange.seq: exchange for exchange in exchanges}
@@ -79,7 +109,7 @@ def _qa_chunk_groups(
             if k:
                 exchange_id = f"{exchange_id}-part{k + 1}"
             metadata = _qa_metadata(exchange, part, question, exchange_id)
-            chunks.append(_planned(part, starts, metadata))
+            chunks.append(_planned(part, starts, metadata, spans, lineage, turn_metadata))
         out.append((subset[0].seq, chunks))
     return out
 
@@ -104,21 +134,46 @@ def _window_chunk_groups(
     groups: dict[int, list[TurnSpec]],
     starts: list[int],
     warnings: list[str],
-    config: Mapping[str, object] | None = None,
+    config: Mapping[str, object] | None,
+    spans: dict[int, tuple[int, int]],
+    lineage: ChunkLineage | None,
+    turn_metadata: Mapping[int, Mapping[str, object]],
+    options: TranscriptOptions,
+    header: str,
 ) -> list[tuple[int, list[PlannedChunk]]]:
-    """Facilitator-less leftovers -> meeting windows WITHOUT qa_context."""
+    """Facilitator-less leftovers -> word-band windows WITHOUT qa_context."""
     claimed = {turn.seq for subset in groups.values() for turn in subset}
-    leftover = [turn.seq for turn in turns if turn.seq not in claimed]
+    leftover = [turn for turn in turns if turn.seq not in claimed]
+    if not leftover:
+        return []
+    header_words = len(header.split()) if header else 0
+    ranges = pack_window_ranges(leftover, options, header_words=header_words)
     out: list[tuple[int, list[PlannedChunk]]] = []
-    for window in meeting_windows(leftover):
-        subset = [turn for turn in turns if turn.seq in set(window.seqs)]
+    for start_idx, end_idx in ranges:
+        subset = leftover[start_idx:end_idx]
         metadata: dict[str, object] = {
             "strategy": TRANSCRIPT_STRATEGY_NAME,
             "grouping": "turns",
-            "turn_seqs": list(window.seqs),
+            "turn_seqs": [turn.seq for turn in subset],
         }
         parts = split_to_budget(subset, warnings, config)
-        out.append((window.start_seq, [_planned(part, starts, dict(metadata)) for part in parts]))
+        out.append(
+            (
+                subset[0].seq,
+                [
+                    _planned(
+                        part,
+                        starts,
+                        dict(metadata),
+                        spans,
+                        lineage,
+                        turn_metadata,
+                        header=header,
+                    )
+                    for part in parts
+                ],
+            )
+        )
     return out
 
 
@@ -132,58 +187,41 @@ def reconstruct_turns(turns: list[TurnSpec]) -> tuple[str, list[int]]:
     return "\n".join(lines), starts
 
 
-def _planned(part: list[TurnSpec], starts: list[int], metadata: dict[str, object]) -> PlannedChunk:
+def _planned(
+    part: list[TurnSpec],
+    starts: list[int],
+    metadata: dict[str, object],
+    spans: dict[int, tuple[int, int]],
+    lineage: ChunkLineage | None,
+    turn_metadata: Mapping[int, Mapping[str, object]],
+    header: str = "",
+) -> PlannedChunk:
     first, last = part[0], part[-1]
+    body = "\n".join(f"{turn.speaker}: {turn.text}" for turn in part)
+    text = f"{header}\n{body}" if header else body
+    start, end = spans.get(first.seq, (None, None))[0], spans.get(last.seq, (None, None))[1]
+    if header:
+        metadata["context_header"] = header
+    if lineage is not None:
+        metadata.update(
+            {
+                "parser_id": lineage.parser_id,
+                "parser_name": lineage.parser_id,
+                "parser_version": lineage.parser_version,
+                "source_hash": lineage.source_hash,
+                "parser_format": lineage.format_name,
+                "source_start_char": start,
+                "source_end_char": end,
+            }
+        )
+    attach_asr_metadata(part, turn_metadata, metadata)
     return PlannedChunk(
-        text="\n".join(f"{turn.speaker}: {turn.text}" for turn in part),
+        text=text,
         index=0,  # re-indexed by the strategy in document order
         metadata=metadata,
         source_type="text",
         start_line=starts[first.seq] + 1,
         end_line=starts[last.seq] + 1 + last.text.count("\n"),
+        source_start_char=start,
+        source_end_char=end,
     )
-
-
-def split_to_budget(
-    subset: list[TurnSpec],
-    warnings: list[str],
-    config: Mapping[str, object] | None = None,
-) -> list[list[TurnSpec]]:
-    """Greedy turn-boundary split at the token budget; oversized turns hard-split."""
-    parts: list[list[TurnSpec]] = []
-    current: list[TurnSpec] = []
-    current_len = 0
-    for turn in subset:
-        turn_len = len(turn.speaker) + len(turn.text) + 2
-        if turn_len > TOKEN_BUDGET_CHARS:
-            if current:
-                parts.append(current)
-                current, current_len = [], 0
-            warnings.append(f"turn seq={turn.seq} exceeds token budget; hard-split")
-            parts.extend([piece] for piece in _hard_split_turn(turn, config, warnings))
-            continue
-        if current and current_len + turn_len > TOKEN_BUDGET_CHARS:
-            parts.append(current)
-            current, current_len = [], 0
-        current.append(turn)
-        current_len += turn_len
-    if current:
-        parts.append(current)
-    return parts or [[]]
-
-
-def _hard_split_turn(
-    turn: TurnSpec,
-    config: Mapping[str, object] | None = None,
-    warnings: list[str] | None = None,
-) -> list[TurnSpec]:
-    # Budget accounts for the render overhead ("Speaker: " + newline) so each
-    # piece's rendered line stays within the token budget. With
-    # ``ingestion.tokenizer: semchunk`` the split lands on sentence or word
-    # boundaries with native offsets (tokenizer.hard_split_text); the
-    # default stays the historical fixed char slices, byte for byte.
-    budget = max(TOKEN_BUDGET_CHARS - len(turn.speaker) - 2, 1)
-    pieces = hard_split_text(turn.text, budget_chars=budget, config=config, warnings=warnings)
-    return [
-        TurnSpec(seq=turn.seq, speaker=turn.speaker, text=piece, role=turn.role) for piece in pieces
-    ]
