@@ -1,16 +1,14 @@
 """Adversarial stress on the ingest pipeline seams (Wave-3 Lane S, TEST-ONLY).
 
-Hermetic: a tmp ``.duckdb`` file backend, the embed/extract stages stubbed,
-no Ollama, no Postgres, no network. The boundary inputs are the ones the
-pipeline docs never promise: empty text, whitespace-only text, NUL bytes,
-a bounded 5MB document, a 10k-line markdown file, deeply nested headings,
-and sections whose body holds zero body tokens. The integrity legs cover
+Hermetic: a tmp ``.duckdb`` file backend, the embed stage stubbed, no
+Ollama, no Postgres, no network. Boundary inputs: empty text, whitespace
+only, NUL bytes, a bounded 5MB document, a 10k-line markdown file, deeply
+nested headings, and sections with zero body tokens. Integrity legs: an
 idempotent re-ingest and ingests interleaved through ``asyncio.gather``
 (same content races the advisory lock; different content must all land).
 
-Pins are honest-behavior pins: whatever the pipeline reports at a boundary,
-it must report without crashing, without partial rows left behind, and with
-the ledger closed.
+Pins are honest-behavior pins: at every boundary the pipeline reports
+without crashing, leaves no partial rows, and closes the ledger.
 """
 
 from __future__ import annotations
@@ -81,11 +79,6 @@ async def _run(gateway: Any, text: str, path: str, **kwargs: Any) -> dict[str, A
     )
 
 
-# ---------------------------------------------------------------------------
-# Boundary inputs
-# ---------------------------------------------------------------------------
-
-
 async def test_empty_text_reports_partial_and_fails_the_ledger(
     gateway: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -113,7 +106,7 @@ async def test_whitespace_only_text_makes_one_chunk(
     assert result["status"] == "success"
     assert result["chunk_count"] == 1
     rows = await gateway.fetch("SELECT text FROM chunks")
-    assert rows[0]["text"].strip() == "" or rows[0]["text"].strip()
+    assert rows[0]["text"].strip() == ""  # the chunk is the whitespace itself
 
 
 async def test_nul_bytes_survive_ingest_and_roundtrip(
@@ -203,11 +196,6 @@ async def test_no_heading_structure_is_an_honest_partial(
 
     assert result["status"] == "partial"
     assert any("EmptyPlanError" in str(err) for err in result["errors"])
-
-
-# ---------------------------------------------------------------------------
-# Integrity: idempotency and interleaving
-# ---------------------------------------------------------------------------
 
 
 async def test_same_content_twice_is_idempotent(
