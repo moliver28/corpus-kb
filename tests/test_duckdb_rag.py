@@ -234,6 +234,29 @@ async def test_initialize_rebuilds_when_the_index_is_missing(
     assert await backend.retrieve_lexical("alpha", top_k=5)
 
 
+async def test_lifecycle_writes_no_second_state_table(
+    backend: DuckDbRagBackend,
+) -> None:
+    """Issue #695 guard: the docs-count watermark needs no stamp table.
+
+    The retired ``rag_fts_stamp`` module kept a second state table whose
+    row count could not see a dropped index. The shared watermark reads
+    the index's own docs count, so the backend must never create that
+    table again.
+    """
+    await _seed(backend)
+    await backend.initialize()
+    stamps = await backend._gw.fetch(
+        "SELECT table_name FROM information_schema.tables WHERE lower(table_name) = 'rag_fts_stamp'"
+    )
+    assert stamps == [], "the FTS lifecycle must not write a second state table"
+    nodes = await backend._gw.fetchval(
+        "SELECT count(*) FROM information_schema.tables"
+        " WHERE table_schema = 'main' AND table_name = 'rag_nodes'"
+    )
+    assert nodes == 1
+
+
 async def test_uninitialized_backend_fails_honest(tmp_path: Path) -> None:
     gw = await DuckDbGateway.connect(duckdb_path_to_conn_string(str(tmp_path / "fresh.duckdb")))
     try:
