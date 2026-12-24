@@ -12,15 +12,19 @@ Execution honesty is the contract under test:
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import pytest
 
 from corpus_kb._setup.migrate_report import MigrateReport
+from corpus_kb._setup.update_exec import StepOutcome, UpgradeReport
 from corpus_kb._setup.update_flavor import InstallFlavor
+from corpus_kb._setup.update_plan import UpdatePlan
 from corpus_kb._setup.update_run import UpdateResult, run_update
 from corpus_kb._setup.version_guard import StoreVersionReport
 from corpus_kb.errors import (
+    ConflictError,
     DatabaseUnavailableError,
     PackageNotPublishedError,
     StoreNewerError,
@@ -171,6 +175,66 @@ async def test_unpublished_probe_raises_the_typed_error(
             "postgresql://stub",
             InstallFlavor.PIP,
             dry_run=True,
+            migration_runner=_RecordingRunner(),
+            store_checker=_RecordingGuard(),
+        )
+
+
+def _one_step_executor(seen: list[UpdatePlan]) -> Callable[[UpdatePlan], UpgradeReport]:
+    """The step-executor double: records the plan, reports one ran step."""
+
+    def executor(plan: UpdatePlan) -> UpgradeReport:
+        seen.append(plan)
+        return UpgradeReport((StepOutcome("Pull the source", "git pull --ff-only", 0),))
+
+    return executor
+
+
+async def test_upgrade_mode_runs_the_steps_then_stops_before_migrations() -> None:
+    """Mid-process replace guard: the DB half waits for a fresh process."""
+    runner = _RecordingRunner()
+    guard = _RecordingGuard()
+    seen: list[UpdatePlan] = []
+    result = await run_update(
+        "postgresql://stub",
+        InstallFlavor.EDITABLE,
+        execute_upgrade=True,
+        step_executor=_one_step_executor(seen),
+        migration_runner=runner,
+        store_checker=guard,
+    )
+    assert [plan.flavor for plan in seen] == [InstallFlavor.EDITABLE]
+    assert runner.calls == [], "no migration may run on a half-replaced install"
+    assert guard.calls == []
+    assert result.upgrade_report is not None
+    assert result.migration_report is None
+    assert result.schema_current is None
+
+
+async def test_upgrade_mode_does_not_execute_on_a_dry_run() -> None:
+    seen: list[UpdatePlan] = []
+    await run_update(
+        "postgresql://stub",
+        InstallFlavor.EDITABLE,
+        dry_run=True,
+        execute_upgrade=True,
+        step_executor=_one_step_executor(seen),
+        migration_runner=_RecordingRunner(),
+        store_checker=_RecordingGuard(),
+    )
+    assert seen == [], "a dry run never spawns an upgrade command"
+
+
+async def test_upgrade_refusal_propagates_typed() -> None:
+    def refuse(_plan: UpdatePlan) -> UpgradeReport:
+        raise ConflictError("The checkout has uncommitted changes.")
+
+    with pytest.raises(ConflictError):
+        await run_update(
+            "postgresql://stub",
+            InstallFlavor.EDITABLE,
+            execute_upgrade=True,
+            step_executor=refuse,
             migration_runner=_RecordingRunner(),
             store_checker=_RecordingGuard(),
         )

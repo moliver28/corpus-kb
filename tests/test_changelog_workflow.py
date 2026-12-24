@@ -46,16 +46,43 @@ def _branch_lines() -> list[str]:
     return lines
 
 
+_ASSIGNMENT = re.compile(r'^([A-Z_][A-Z0-9_]*)="(.*)"$')
+_EXPANSION = re.compile(r"\$\{([A-Z_][A-Z0-9_]*)(?://([^/}]*)/([^}]*))?\}")
+
+
+def _expand(raw: str, env: dict[str, str], line: str) -> str:
+    """Expand one workflow assignment value (literal + bash replacement)."""
+
+    def _replace(match: re.Match[str]) -> str:
+        name, pattern, replacement = match.groups()
+        assert name in env, f"undefined variable {name} in {line!r}"
+        value = env[name]
+        if pattern is None:
+            return value
+        assert not set(pattern) & set("*?[]"), f"unsupported glob pattern in {line!r}"
+        return value.replace(pattern, replacement)
+
+    expanded = _EXPANSION.sub(_replace, raw)
+    assert "${" not in expanded, f"unexpanded variable in {line!r}"
+    return expanded
+
+
 def _branch_for(tag: str) -> str:
     """Evaluate the workflow's branch rule for one release tag.
 
     Pure Python on purpose: shelling this out to ``bash`` broke on the
     Windows runner (git-bash exits 1 on the multiline script there), and
-    the contract under test is the transform, not the shell.
+    the contract under test is the transform, not the shell. The input is
+    the workflow's own assignment lines, so a changed rule fails here.
     """
-    safe = tag.replace(".", "-")
-    assert "SAFE_TAG=" in " ".join(_branch_lines()), "SAFE_TAG assignment missing"
-    return f"chore/changelog-{safe}"
+    env = {"NEW_TAG": tag}
+    for line in _branch_lines():
+        match = _ASSIGNMENT.fullmatch(line)
+        assert match is not None, f"unsupported branch assignment: {line!r}"
+        name, raw = match.groups()
+        env[name] = _expand(raw, env, line)
+    assert "BRANCH" in env, "BRANCH assignment missing from changelog.yml"
+    return env["BRANCH"]
 
 
 def test_bot_branch_passes_the_branch_validator() -> None:

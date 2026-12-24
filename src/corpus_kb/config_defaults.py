@@ -9,7 +9,15 @@ packaged ``config.yaml`` to these leaves one for one.
 
 from __future__ import annotations
 
+from typing import cast
+
 from corpus_kb.config_defaults_core import _CORE_CONFIG
 from corpus_kb.config_defaults_features import _FEATURE_CONFIG
+from corpus_kb.research.role_config import ROLE_CONFIG_DEFAULTS
 
-DEFAULT_CONFIG: dict[str, object] = {**_CORE_CONFIG, **_FEATURE_CONFIG}
+_RESEARCH_DEFAULTS = cast(dict[str, object], _FEATURE_CONFIG["research"])
+DEFAULT_CONFIG: dict[str, object] = {
+    **_CORE_CONFIG,
+    **_FEATURE_CONFIG,
+    "research": {**ROLE_CONFIG_DEFAULTS, **_RESEARCH_DEFAULTS},
+}

@@ -358,8 +358,9 @@ The hooks, one per event:
 | FileChanged | Queues the changed file; ignores `unlink`. |
 | Stop | Logs a turn that read a transcript before any corpus call. Prints nothing. |
 
-A transcript is a `.vtt` or `.srt` file. Or it is a file with
-"transcript" in the name and a `.md`, `.txt`, or `.docx` suffix. Or it
+A transcript is a `.vtt`, `.srt`, `.ass`, `.ttml`, `.sami`, or `.json` file.
+It can also be a file with "transcript" in the name and a `.md`, `.txt`, or
+`.docx` suffix. Or it
 is one of those files whose first 4096 bytes hold 3 or more speaker
 labels with one repeated. Bold labels
 (`**P1:** text`) parse like plain labels; the engine reads both, so no

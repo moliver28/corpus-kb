@@ -31,13 +31,16 @@ dependencies = [
     # Floor matches ollama's own httpx requirement so one shared resolver
     # range covers both (previously transitive-only; zero-drift Wave 4B).
     "httpx>=0.27",
-    # google-auth: signs the service-account JWT for the Google Slides
-    # Drive export (#336). Minimal client (httpx carries the HTTP legs);
-    # no heavy Google client library. Already in the lock graph via the
-    # [ml] extra, so the resolution adds no new package.
-    "google-auth>=2.0",
     "ollama>=0.4",
     "pyyaml>=6.0",
+    # Subtitle parsing (issue #791): pysubs2 is MIT and pure Python (no
+    # transitive deps). It parses WebVTT, SRT, TTML, ASS, SAMI, and Whisper
+    # JAX subtitles on the bare install path.
+    "pysubs2>=1.7",
+    # Lightweight DOCX text extraction (issue #791): python-docx (MIT) reads
+    # paragraph text without the [parse] extra. The fallback to unstructured
+    # stays for installs without it.
+    "python-docx>=1.1",
     # jinja2: sandboxed renderer for authorable coder prompt templates
     # (profile-authored variables + conditionals). Already in the lock
     # graph as a transitive dep, so the resolution adds no new package.
@@ -54,12 +57,6 @@ dependencies = [
     # unstructured until the [parse] extra move (GAP-01 row 5); a base
     # listing keeps the default locked env self-sufficient.
     "packaging>=24.0",
-    # python-pptx: pure-Python MIT, first-class PPTX structure.
-    "python-pptx>=1.0",
-    # defusedxml: XXE/billion-laughs-safe parsing of untrusted XML
-    # (REFI-QDA project imports, pptx part XML). The Python-docs
-    # recommendation; declared directly because both importers use it.
-    "defusedxml>=0.7.1",
     # asyncpg/pgvector/psycopg/eventsourcing[postgres] moved to the
     # [postgres] extra (perf program W1-b): the shipped default path is the
     # DuckDB file, and a base install no longer pulls the Postgres stack.
@@ -85,6 +82,11 @@ dependencies = [
     # the multipart hardening this upload route wants landed by 0.40.0.
     "starlette>=0.40.0",
     "typer>=0.15",
+    # Role engine (issue #792): icalendar parses sibling <stem>.ics invites
+    # (BSD-2-Clause); rapidfuzz links speaker labels to invite names and
+    # email local parts (MIT).
+    "icalendar>=6.0",
+    "rapidfuzz>=3.0",
     "uvicorn>=0.24",
     # fastapi: the HTTP composition root returns FastAPI (a Starlette
     # subclass) and its router/TestClient surface serves every route.
@@ -142,6 +144,11 @@ pynvml = ["pynvml"]
 # pytz: DuckDB TIMESTAMPTZ fetches and binds need it at runtime (three
 # independent WPs hit the missing wheel on the phase C/D ports).
 duckdb = ["duckdb>=1.5,<2.0", "pytz"]
+# Chat rungs (Phase-2 Wave 7): the claude-agent-sdk rung. The floor is
+# the verified 0.2.181 (ToolAnnotations arrive there); the <0.3 cap
+# holds the 0.x churn down. CI NEVER installs this extra; the base
+# install never imports it (lazy imports in the chat modules).
+chat = ["claude-agent-sdk>=0.2.181,<0.3"]
 # The Postgres stack (perf program W1-b, owner decision 2026-11-27: the
 # shipped default becomes the DuckDB file in W1-c and Postgres turns
 # opt-in). One extra installs everything the postgres path needs:
@@ -269,8 +276,24 @@ calibrate = ["ranx>=0.3,<0.4"]
 # numba/llvmlite chain (139 MB). The lazy partition import raises one
 # error that names both install routes. CI test legs and the docker
 # image install this extra; the plugin exposes it through
-# `corpus-rag engine extra parse`.
-parse = ["unstructured[md]>=0.13"]
+# `corpus-rag engine extra parse`. unstructured ships pypdf through
+# unstructured-client, so the extra carries the same 7.2 CMap floor as
+# [docling] and [scan].
+parse = ["unstructured[md]>=0.13", "pypdf>=7.2"]
+# PPTX decks (issue #784): python-pptx opens the deck for the
+# pptx_structure strategy and defusedxml parses the untrusted app.xml
+# part. Both import lazily, so a base install pulls neither. Pure-Python
+# MIT; defusedxml is the Python-docs XML hardening recommendation.
+pptx = ["python-pptx>=1.0", "defusedxml>=0.7.1"]
+# Google Slides ingest (issue #336, issue #784): google-auth signs the
+# service-account JWT for the Drive export. The exported deck then runs
+# pptx_structure, so this extra carries the same python-pptx and
+# defusedxml pins for one end-to-end install.
+slides = ["google-auth>=2.0", "python-pptx>=1.0", "defusedxml>=0.7.1"]
+# REFI-QDA project import (issue #784): defusedxml rejects XXE and
+# billion-laughs XML in untrusted project files. Export is stdlib-only;
+# import needs this extra.
+refi-qda = ["defusedxml>=0.7.1"]
 # Tree-sitter AST code chunking (unified-ingestion Wave 5): the [code]
 # extra restores grammar-aware chunking for source files
 # (ingestion/strategies/code.py). MIT. The import is lazy behind the
@@ -497,11 +520,30 @@ select = [
 [tool.deptry]
 known_first_party = ["corpus_kb"]
 
+[tool.deptry.package_module_name_map]
+# the 791 DOCX path imports `docx`; python-docx names its module without the
+# python- prefix, so bare-install scans need the explicit mapping.
+python-docx = ["docx"]
+# the trace facade is `opentelemetry`; api/sdk/exporter carry it between them.
+opentelemetry-api = ["opentelemetry"]
+
 [tool.deptry.per_rule_ignores]
 # Opt-in extras (latechunk/inductive/ner/graphqlite/langextract): their
 # modules are imported lazily behind runtime gates and CI never installs
 # them, so deptry cannot see the import edge. Same contract as the extras'
 # comments above.
+# The lazy-extras cut (784) plus classification/transitive imports: these
+# modules import packages that live in named extras or ride in transitively
+# through a base dep (mapie -> scikit-learn), so a bare-install scan reports
+# DEP001. The import edges are deliberate; the extras tests own typed errors.
+DEP001 = [
+    "pptx",
+    "google",
+    "defusedxml",
+    "sklearn",
+    "opentelemetry",
+]
+
 DEP002 = [
     "graphqlite",
     "langextract",
@@ -633,6 +675,13 @@ DEP002 = [
     "llama-index-vector-stores-postgres",
     "llama-index-llms-ollama",
     "llama-index-embeddings-ollama",
+    # The [pptx]/[slides]/[refi-qda] extras (issue #784): every import
+    # is function-local (strategies/pptx.py, web/google_slides.py,
+    # coding/refi_qda/importer.py), so deptry sees no module-level edge.
+    # CI test legs install these extras for the feature suites.
+    "python-pptx",
+    "google-auth",
+    "defusedxml",
 ]
 # httpx is imported directly in ten modules but arrives transitively (via
 # mcp[cli]/ollama). Ratchet follow-up: declare httpx explicitly and
@@ -701,6 +750,13 @@ filterwarnings = [
     # sklearn HDBSCAN copy ignores came out when the call sites passed
     # n_jobs=1 / copy=False explicitly.
     'ignore:The pynvml package is deprecated:FutureWarning',
+    # 792/784 era: three third-party import-time deprecations. None are
+    # call-site warnings; the owning packages (torch jit in gliner,
+    # huggingface_hub snapshot_download in sentence-transformers, the
+    # google api_core 3.11 banner under google-auth) own the fixes.
+    'ignore:.*torch.jit.script. is deprecated.*:FutureWarning',
+    'ignore:The `resume_download` argument is deprecated.*:UserWarning',
+    'ignore:You are using a Python version.*:FutureWarning',
 ]
 
 # ---------------------------------------------------------------------------
@@ -1086,6 +1142,16 @@ help = "UI production-license allowlist gate (writes ui_licenses.lock.json)"
 cmd = "python scripts/ui_licenses.py"
 help = "Rewrite ui_licenses.lock.json after a dependency change"
 
+[tool.poe.tasks.ux-lock]
+# UX contract lock (issue #663, zero-drift rule 10): one snapshot set
+# over every user-visible surface (CLI help tree, HTTP routes/OpenAPI/
+# error bodies, socket/MCP tables + envelopes, both config.yaml
+# defaults, SPA DOM/state snapshots). Needs project deps and the SPA
+# node_modules (poe ui-install). Bless an intentional change in the same
+# PR with `python -m scripts.ux_lock --write`; the diff stays visible.
+cmd = "python -m scripts.ux_lock"
+help = "UX contract lock: snapshot drift fails over CLI/HTTP/socket/MCP/config/UI surfaces"
+
 # ---------------------------------------------------------------------------
 # Import layering (Wave 2, program standard 5). The ASPIRATIONAL ladder is
 # api -> tools -> handlers -> storage, but the live graph also runs
@@ -1150,6 +1216,12 @@ corpus-kb = "corpus_kb.cli:app"
 # (corpus_kb.ingestion.source_types). A downstream package declares its
 # source types under this group; a broken plugin is logged and skipped.
 [project.entry-points."corpus_kb.source_types"]
+
+# Third-party method-register plugin group (issue #449). Intentionally
+# EMPTY here: the repo rows 01-33 register in config/analysis_methods.yaml.
+# A downstream package declares namespaced rows (for example acme:01)
+# under this group; a broken plugin is logged and skipped.
+[project.entry-points."corpus_kb.method_register"]
 
 [tool.commitizen]
 # Customized Conventional Commits driver. The `cz_customize` plugin reads

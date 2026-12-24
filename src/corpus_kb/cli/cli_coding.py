@@ -43,6 +43,12 @@ from corpus_kb.cli.cli_prompt_test import register as register_prompt_test  # no
 
 register_prompt_test(coding_app)
 
+# Issue #361: the stored chunk-signals read (its own module: this file
+# stays under the 250-line rule).
+from corpus_kb.cli.cli_chunk_signals import register as register_chunk_signals  # noqa: E402
+
+register_chunk_signals(coding_app)
+
 
 @coding_app.command("run")
 def coding_run(

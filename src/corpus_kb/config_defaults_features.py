@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from corpus_kb.chat.config_defaults import CHAT_CONFIG_DEFAULTS
 from corpus_kb.coding.cloud_client import CLOUD_CONFIG_DEFAULTS
 from corpus_kb.coding.model_tiers import MODEL_TIERS_DEFAULTS
 from corpus_kb.coding.translation_quality import QUALITY_CONFIG_DEFAULTS
@@ -145,6 +146,8 @@ _FEATURE_CONFIG: dict[str, object] = {
         "templates_dir": "config/claim_templates",
         # Per-chunk cap on atoms; overflow is dropped and reported.
         "max_per_chunk": 12,
+        # Claim-identity cosine threshold; #636 gold-pair study (#636 / AM-10).
+        "tau_dup": 0.91,
     },
     # Website (URL) ingestion; ingest_url builds WebFetchConfig from
     # this section (web/settings.py). Values mirror the WebFetchConfig
@@ -204,6 +207,7 @@ _FEATURE_CONFIG: dict[str, object] = {
             },
         },
     },
+    "chat": CHAT_CONFIG_DEFAULTS,
     # Lifecycle SPA (UI SPA program Task 3; ui/spa.py mounts it at
     # /app). The spa block is runtime-tunable and travels over the
     # wire in /app/runtime-config.json. VERIFY_FULL_GROUNDEDNESS is

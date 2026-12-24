@@ -291,7 +291,7 @@ jobs:
         # sees an unresolvable import.
         run: |
           pip install pyright
-          pip install -e ".[dev,duckdb,parse,postgres]"
+          pip install -e ".[dev,duckdb,parse,postgres,pptx,slides,refi-qda]"
 
       - name: Pyright type check
         # pyrightconfig.json in the repo root downgrades pre-existing type
@@ -848,6 +848,56 @@ jobs:
           path: src/corpus_kb/ui_dist
 
   # ─────────────────────────────────────────────────────────────────────
+  # ux-lock: UX contract snapshot gate (issue #663, zero-drift rule 10).
+  # One snapshot set over CLI help, HTTP routes/OpenAPI/error bodies,
+  # socket/MCP tables + envelopes, both config.yaml defaults, and the
+  # SPA DOM/state snapshot. Any unblessed surface change fails with a
+  # diff. Boots no server and needs no database or Ollama; Node/pnpm
+  # are installed for the jsdom UI snapshot. No skip semantics.
+  # ─────────────────────────────────────────────────────────────────────
+  ux-lock:
+    name: "ux-lock (UX contract snapshots)"
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install poethepoet and project
+        # The gate measures the LOCKED surface: uv sync installs exactly the
+        # committed uv.lock (click/typer/pydantic pin the CLI help and MCP
+        # schema renderings). A plain `pip install -e .` floats those and
+        # fails the snapshot gate on rendering drift instead of real drift.
+        run: |
+          pip install uv
+          uv sync --locked --extra dev
+          echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ui_src/.nvmrc
+          cache: pnpm
+          cache-dependency-path: ui_src/pnpm-lock.yaml
+
+      - name: UI install (frozen lockfile)
+        run: poe ui-install
+
+      - name: UX contract lock gate
+        run: poe ux-lock
+
+  # ─────────────────────────────────────────────────────────────────────
   # Test: Postgres service leg (ubuntu) + cross-OS matrix (windows, macos)
   #
   # Split into two jobs because GitHub service containers are Linux-only
@@ -945,7 +995,7 @@ jobs:
         # [postgres] extra is part of this install. The demo corpus load
         # needs the [parse] extra: the sample markdown ingests on the
         # default strategy (unstructured), which left base deps (row 5).
-        run: pip install -e '.[postgres,parse]'
+        run: pip install -e '.[postgres,parse,pptx,slides,refi-qda]'
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
@@ -1109,7 +1159,7 @@ jobs:
         # The venv goes on GITHUB_PATH so later steps keep the plain
         # python/poe commands; both bin layouts are harmless to append.
         run: |
-          uv sync --locked --extra dev --extra duckdb --extra parse --extra postgres
+          uv sync --locked --extra dev --extra duckdb --extra parse --extra postgres --extra pptx --extra slides --extra refi-qda
           echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/.venv/Scripts" >> "$GITHUB_PATH"
 
@@ -1293,7 +1343,7 @@ jobs:
         # Without it, Python crashes with "Windows fatal exception:
         # access violation" in magic.compat.py.
         run: |
-          uv sync --locked --extra dev --extra duckdb --extra parse --extra postgres
+          uv sync --locked --extra dev --extra duckdb --extra parse --extra postgres --extra pptx --extra slides --extra refi-qda
           echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/.venv/Scripts" >> "$GITHUB_PATH"
           if [ "$RUNNER_OS" = "Windows" ]; then uv pip install --force-reinstall --no-deps python-magic-bin==0.4.14; fi
@@ -1563,7 +1613,7 @@ jobs:
         # measured environment is reproducible instead of floating.
         if: needs.changes.outputs.ollama_live == 'true'
         run: |
-          uv sync --locked --extra dev --extra duckdb --extra parse --extra postgres --extra inductive
+          uv sync --locked --extra dev --extra duckdb --extra parse --extra postgres --extra pptx --extra slides --extra refi-qda --extra inductive
           echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/.venv/Scripts" >> "$GITHUB_PATH"
 

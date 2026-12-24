@@ -1,0 +1,4218 @@
+{
+  "schema": "ux-lock.ui.v1",
+  "stages": [
+    {
+      "dom": {
+        "children": [
+          {
+            "children": [
+              {
+                "tag": "strong",
+                "text": "Corpus-KB"
+              },
+              {
+                "attrs": {
+                  "role": "menu"
+                },
+                "children": [
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Setup"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Ingest"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Review"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Scale"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Ask"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Analyze"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Codebook"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Release"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "none"
+                    },
+                    "children": [
+                      {
+                        "attrs": {
+                          "aria-expanded": "false",
+                          "role": "menuitem"
+                        },
+                        "children": [
+                          {
+                            "attrs": {
+                              "aria-label": "ellipsis",
+                              "role": "img"
+                            },
+                            "tag": "span"
+                          },
+                          {
+                            "tag": "i"
+                          }
+                        ],
+                        "tag": "div"
+                      }
+                    ],
+                    "tag": "li"
+                  }
+                ],
+                "tag": "ul"
+              },
+              {
+                "tag": "div"
+              }
+            ],
+            "tag": "header"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Set up your system"
+                  },
+                  {
+                    "tag": "p",
+                    "text": "This page checks the server, then loads data from files or the web."
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "tag": "div",
+                        "text": "System status"
+                      },
+                      {
+                        "attrs": {
+                          "type": "button"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Check again"
+                          }
+                        ],
+                        "tag": "button"
+                      }
+                    ],
+                    "tag": "div"
+                  },
+                  {
+                    "children": [
+                      {
+                        "attrs": {
+                          "role": "status"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Warning:"
+                          },
+                          {
+                            "tag": "span",
+                            "text": "Not available right now"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "tag": "p",
+                        "text": "The server cannot run this yet. You can retry in a moment."
+                      },
+                      {
+                        "tag": "p",
+                        "text": "ux-lock probe"
+                      },
+                      {
+                        "attrs": {
+                          "type": "button"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Try again"
+                          }
+                        ],
+                        "tag": "button"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Sample knowledge"
+                  },
+                  {
+                    "children": [
+                      {
+                        "tag": "div",
+                        "text": "Load five short sample files through the standard pipeline. This fills the library for a first try."
+                      },
+                      {
+                        "attrs": {
+                          "type": "button"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Load sample knowledge"
+                          }
+                        ],
+                        "tag": "button"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              }
+            ],
+            "tag": "div"
+          }
+        ],
+        "tag": "div"
+      },
+      "key": "setup",
+      "path": "#/setup"
+    },
+    {
+      "dom": {
+        "children": [
+          {
+            "children": [
+              {
+                "tag": "strong",
+                "text": "Corpus-KB"
+              },
+              {
+                "attrs": {
+                  "role": "menu"
+                },
+                "children": [
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Setup"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Ingest"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Review"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Scale"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Ask"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Analyze"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Codebook"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Release"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "none"
+                    },
+                    "children": [
+                      {
+                        "attrs": {
+                          "aria-expanded": "false",
+                          "role": "menuitem"
+                        },
+                        "children": [
+                          {
+                            "attrs": {
+                              "aria-label": "ellipsis",
+                              "role": "img"
+                            },
+                            "tag": "span"
+                          },
+                          {
+                            "tag": "i"
+                          }
+                        ],
+                        "tag": "div"
+                      }
+                    ],
+                    "tag": "li"
+                  }
+                ],
+                "tag": "ul"
+              },
+              {
+                "tag": "div"
+              }
+            ],
+            "tag": "header"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Load data into the corpus"
+                  },
+                  {
+                    "tag": "p",
+                    "text": "Pick a tab. Every tab runs the standard ingest pipeline."
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "attrs": {
+                      "aria-pressed": "true",
+                      "type": "button"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Files"
+                      }
+                    ],
+                    "tag": "button"
+                  },
+                  {
+                    "attrs": {
+                      "aria-pressed": "false",
+                      "type": "button"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Website"
+                      }
+                    ],
+                    "tag": "button"
+                  },
+                  {
+                    "attrs": {
+                      "aria-pressed": "false",
+                      "type": "button"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Paste text"
+                      }
+                    ],
+                    "tag": "button"
+                  },
+                  {
+                    "attrs": {
+                      "aria-pressed": "false",
+                      "type": "button"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Server path"
+                      }
+                    ],
+                    "tag": "button"
+                  },
+                  {
+                    "attrs": {
+                      "aria-pressed": "false",
+                      "type": "button"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Transcripts"
+                      }
+                    ],
+                    "tag": "button"
+                  },
+                  {
+                    "attrs": {
+                      "aria-pressed": "false",
+                      "type": "button"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Queue"
+                      }
+                    ],
+                    "tag": "button"
+                  },
+                  {
+                    "attrs": {
+                      "aria-pressed": "false",
+                      "type": "button"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Sample data"
+                      }
+                    ],
+                    "tag": "button"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Upload files"
+                  },
+                  {
+                    "children": [
+                      {
+                        "tag": "div",
+                        "text": "Pick files from this machine. They go through the standard ingest pipeline."
+                      },
+                      {
+                        "tag": "div",
+                        "text": "Each file can be up to 50 MB."
+                      },
+                      {
+                        "children": [
+                          {
+                            "children": [
+                              {
+                                "children": [
+                                  {
+                                    "attrs": {
+                                      "type": "file"
+                                    },
+                                    "tag": "input"
+                                  },
+                                  {
+                                    "attrs": {
+                                      "type": "button"
+                                    },
+                                    "children": [
+                                      {
+                                        "tag": "span",
+                                        "text": "Pick files"
+                                      }
+                                    ],
+                                    "tag": "button"
+                                  }
+                                ],
+                                "tag": "span"
+                              },
+                              {
+                                "tag": "div"
+                              }
+                            ],
+                            "tag": "span"
+                          },
+                          {
+                            "attrs": {
+                              "disabled": "",
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "Upload"
+                              }
+                            ],
+                            "tag": "button"
+                          }
+                        ],
+                        "tag": "div"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              }
+            ],
+            "tag": "div"
+          }
+        ],
+        "tag": "div"
+      },
+      "key": "ingest",
+      "path": "#/ingest"
+    },
+    {
+      "dom": {
+        "children": [
+          {
+            "children": [
+              {
+                "tag": "strong",
+                "text": "Corpus-KB"
+              },
+              {
+                "attrs": {
+                  "role": "menu"
+                },
+                "children": [
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Setup"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Ingest"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Review"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Scale"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Ask"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Analyze"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Codebook"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Release"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "none"
+                    },
+                    "children": [
+                      {
+                        "attrs": {
+                          "aria-expanded": "false",
+                          "role": "menuitem"
+                        },
+                        "children": [
+                          {
+                            "attrs": {
+                              "aria-label": "ellipsis",
+                              "role": "img"
+                            },
+                            "tag": "span"
+                          },
+                          {
+                            "tag": "i"
+                          }
+                        ],
+                        "tag": "div"
+                      }
+                    ],
+                    "tag": "li"
+                  }
+                ],
+                "tag": "ul"
+              },
+              {
+                "tag": "div"
+              }
+            ],
+            "tag": "header"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Review your library"
+                  },
+                  {
+                    "tag": "p",
+                    "text": "Check the corpus health, review coded units, and browse the discovered topics."
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "tag": "div",
+                "text": "Documents"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Degraded chunks"
+                  },
+                  {
+                    "children": [
+                      {
+                        "attrs": {
+                          "role": "status"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Warning:"
+                          },
+                          {
+                            "tag": "span",
+                            "text": "Not available right now"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "tag": "p",
+                        "text": "The server cannot run this yet. You can retry in a moment."
+                      },
+                      {
+                        "tag": "p",
+                        "text": "ux-lock probe"
+                      },
+                      {
+                        "attrs": {
+                          "type": "button"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Try again"
+                          }
+                        ],
+                        "tag": "button"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Coding review queue"
+                  },
+                  {
+                    "children": [
+                      {
+                        "tag": "div",
+                        "text": "Confirm or overrule the model assignments, one row at a time."
+                      },
+                      {
+                        "children": [
+                          {
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "Reviewer name:"
+                              },
+                              {
+                                "attrs": {
+                                  "placeholder": "Reviewer name",
+                                  "type": "text"
+                                },
+                                "tag": "input"
+                              },
+                              {
+                                "tag": "div",
+                                "text": "Your name is saved in this browser and sent with each decision."
+                              }
+                            ],
+                            "tag": "div"
+                          },
+                          {
+                            "children": [
+                              {
+                                "attrs": {
+                                  "role": "status"
+                                },
+                                "children": [
+                                  {
+                                    "tag": "span",
+                                    "text": "Warning:"
+                                  },
+                                  {
+                                    "tag": "span",
+                                    "text": "Not available right now"
+                                  }
+                                ],
+                                "tag": "div"
+                              },
+                              {
+                                "tag": "p",
+                                "text": "The server cannot run this yet. You can retry in a moment."
+                              },
+                              {
+                                "tag": "p",
+                                "text": "ux-lock probe"
+                              },
+                              {
+                                "attrs": {
+                                  "type": "button"
+                                },
+                                "children": [
+                                  {
+                                    "tag": "span",
+                                    "text": "Try again"
+                                  }
+                                ],
+                                "tag": "button"
+                              }
+                            ],
+                            "tag": "div"
+                          }
+                        ],
+                        "tag": "div"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Topics"
+                  },
+                  {
+                    "children": [
+                      {
+                        "attrs": {
+                          "role": "status"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Warning:"
+                          },
+                          {
+                            "tag": "span",
+                            "text": "Not available right now"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "tag": "p",
+                        "text": "The server cannot run this yet. You can retry in a moment."
+                      },
+                      {
+                        "tag": "p",
+                        "text": "ux-lock probe"
+                      },
+                      {
+                        "attrs": {
+                          "type": "button"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Try again"
+                          }
+                        ],
+                        "tag": "button"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              }
+            ],
+            "tag": "div"
+          }
+        ],
+        "tag": "div"
+      },
+      "key": "review",
+      "path": "#/review"
+    },
+    {
+      "dom": {
+        "children": [
+          {
+            "children": [
+              {
+                "tag": "strong",
+                "text": "Corpus-KB"
+              },
+              {
+                "attrs": {
+                  "role": "menu"
+                },
+                "children": [
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Setup"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Ingest"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Review"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Scale"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Ask"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Analyze"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Codebook"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Release"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "none"
+                    },
+                    "children": [
+                      {
+                        "attrs": {
+                          "aria-expanded": "false",
+                          "role": "menuitem"
+                        },
+                        "children": [
+                          {
+                            "attrs": {
+                              "aria-label": "ellipsis",
+                              "role": "img"
+                            },
+                            "tag": "span"
+                          },
+                          {
+                            "tag": "i"
+                          }
+                        ],
+                        "tag": "div"
+                      }
+                    ],
+                    "tag": "li"
+                  }
+                ],
+                "tag": "ul"
+              },
+              {
+                "tag": "div"
+              }
+            ],
+            "tag": "header"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Scale up the ingest"
+                  },
+                  {
+                    "tag": "p",
+                    "text": "Watch the run ledger, bulk-load folders, and re-embed degraded chunks."
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Run ledger"
+                  },
+                  {
+                    "children": [
+                      {
+                        "tag": "div",
+                        "text": "The ledger checks on its own while this browser tab is open."
+                      },
+                      {
+                        "children": [
+                          {
+                            "attrs": {
+                              "role": "status"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "Warning:"
+                              },
+                              {
+                                "tag": "span",
+                                "text": "The server did not answer. Retrying every 10 seconds."
+                              }
+                            ],
+                            "tag": "div"
+                          },
+                          {
+                            "attrs": {
+                              "role": "status"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "Info:"
+                              },
+                              {
+                                "tag": "span",
+                                "text": "ux-lock probe"
+                              }
+                            ],
+                            "tag": "div"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "children": [
+                          {
+                            "tag": "summary",
+                            "text": "Show the raw answer"
+                          },
+                          {
+                            "tag": "pre",
+                            "text": "{ \"status\": \"error\", \"error\": \"ux-lock probe\", \"error_type\": \"database_unavailable\" }"
+                          }
+                        ],
+                        "tag": "details"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Bulk folder ingest"
+                  },
+                  {
+                    "children": [
+                      {
+                        "tag": "div",
+                        "text": "Ingest every supported file under one folder. The folder must exist on the machine that runs corpus-kb."
+                      },
+                      {
+                        "children": [
+                          {
+                            "attrs": {
+                              "placeholder": "Folder path on the server",
+                              "type": "text"
+                            },
+                            "tag": "input"
+                          },
+                          {
+                            "attrs": {
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "Run"
+                              }
+                            ],
+                            "tag": "button"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "attrs": {
+                          "aria-pressed": "true",
+                          "type": "button"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Include subfolders"
+                          }
+                        ],
+                        "tag": "button"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Research ingest"
+                  },
+                  {
+                    "children": [
+                      {
+                        "tag": "div",
+                        "text": "Ingest one file, folder, or glob. The ledger skips files it already has."
+                      },
+                      {
+                        "children": [
+                          {
+                            "attrs": {
+                              "placeholder": "Path (file, folder, or glob)",
+                              "type": "text"
+                            },
+                            "tag": "input"
+                          },
+                          {
+                            "attrs": {
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "Run"
+                              }
+                            ],
+                            "tag": "button"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "attrs": {
+                          "aria-pressed": "false",
+                          "type": "button"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Reprocess unchanged files"
+                          }
+                        ],
+                        "tag": "button"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Degraded chunks"
+                  },
+                  {
+                    "children": [
+                      {
+                        "attrs": {
+                          "role": "status"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Warning:"
+                          },
+                          {
+                            "tag": "span",
+                            "text": "Not available right now"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "tag": "p",
+                        "text": "The server cannot run this yet. You can retry in a moment."
+                      },
+                      {
+                        "tag": "p",
+                        "text": "ux-lock probe"
+                      },
+                      {
+                        "attrs": {
+                          "type": "button"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Try again"
+                          }
+                        ],
+                        "tag": "button"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              }
+            ],
+            "tag": "div"
+          }
+        ],
+        "tag": "div"
+      },
+      "key": "scale",
+      "path": "#/scale"
+    },
+    {
+      "dom": {
+        "children": [
+          {
+            "children": [
+              {
+                "tag": "strong",
+                "text": "Corpus-KB"
+              },
+              {
+                "attrs": {
+                  "role": "menu"
+                },
+                "children": [
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Setup"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Ingest"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Review"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Scale"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Ask"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Analyze"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Codebook"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Release"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "none"
+                    },
+                    "children": [
+                      {
+                        "attrs": {
+                          "aria-expanded": "false",
+                          "role": "menuitem"
+                        },
+                        "children": [
+                          {
+                            "attrs": {
+                              "aria-label": "ellipsis",
+                              "role": "img"
+                            },
+                            "tag": "span"
+                          },
+                          {
+                            "tag": "i"
+                          }
+                        ],
+                        "tag": "div"
+                      }
+                    ],
+                    "tag": "li"
+                  }
+                ],
+                "tag": "ul"
+              },
+              {
+                "tag": "div"
+              }
+            ],
+            "tag": "header"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Ask your corpus"
+                  },
+                  {
+                    "tag": "p",
+                    "text": "One question in, a cited answer out. Every sentence points at its source."
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Ask your corpus"
+                  },
+                  {
+                    "children": [
+                      {
+                        "tag": "div",
+                        "text": "One question in, a cited answer out. Every sentence points at its source."
+                      },
+                      {
+                        "children": [
+                          {
+                            "attrs": {
+                              "placeholder": "Question",
+                              "type": "text"
+                            },
+                            "tag": "input"
+                          },
+                          {
+                            "attrs": {
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "Ask"
+                              }
+                            ],
+                            "tag": "button"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "tag": "h5",
+                        "text": "Recent questions"
+                      },
+                      {
+                        "tag": "span",
+                        "text": "No questions yet in this session."
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "attrs": {
+                      "aria-pressed": "true",
+                      "type": "button"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Search"
+                      }
+                    ],
+                    "tag": "button"
+                  },
+                  {
+                    "attrs": {
+                      "aria-pressed": "false",
+                      "type": "button"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Verify"
+                      }
+                    ],
+                    "tag": "button"
+                  },
+                  {
+                    "attrs": {
+                      "aria-pressed": "false",
+                      "type": "button"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Notebook ask"
+                      }
+                    ],
+                    "tag": "button"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Search"
+                  },
+                  {
+                    "children": [
+                      {
+                        "tag": "div",
+                        "text": "Search text:"
+                      },
+                      {
+                        "children": [
+                          {
+                            "attrs": {
+                              "placeholder": "Search text",
+                              "type": "text"
+                            },
+                            "tag": "input"
+                          },
+                          {
+                            "attrs": {
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "Search"
+                              }
+                            ],
+                            "tag": "button"
+                          }
+                        ],
+                        "tag": "div"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              }
+            ],
+            "tag": "div"
+          }
+        ],
+        "tag": "div"
+      },
+      "key": "ask",
+      "path": "#/ask"
+    },
+    {
+      "dom": {
+        "children": [
+          {
+            "children": [
+              {
+                "tag": "strong",
+                "text": "Corpus-KB"
+              },
+              {
+                "attrs": {
+                  "role": "menu"
+                },
+                "children": [
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Setup"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Ingest"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Review"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Scale"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Ask"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Analyze"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Codebook"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Release"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "none"
+                    },
+                    "children": [
+                      {
+                        "attrs": {
+                          "aria-expanded": "false",
+                          "role": "menuitem"
+                        },
+                        "children": [
+                          {
+                            "attrs": {
+                              "aria-label": "ellipsis",
+                              "role": "img"
+                            },
+                            "tag": "span"
+                          },
+                          {
+                            "tag": "i"
+                          }
+                        ],
+                        "tag": "div"
+                      }
+                    ],
+                    "tag": "li"
+                  }
+                ],
+                "tag": "ul"
+              },
+              {
+                "tag": "div"
+              }
+            ],
+            "tag": "header"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Analyze your corpus"
+                  },
+                  {
+                    "tag": "p",
+                    "text": "Run the guided analysis methods, or pick one from the advisor's ranking."
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Method advisor"
+                  },
+                  {
+                    "children": [
+                      {
+                        "tag": "div",
+                        "text": "State the task in one sentence. The advisor ranks the register's methods for it."
+                      },
+                      {
+                        "children": [
+                          {
+                            "attrs": {
+                              "aria-pressed": "true",
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "Task form"
+                              }
+                            ],
+                            "tag": "button"
+                          },
+                          {
+                            "attrs": {
+                              "aria-pressed": "false",
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "Ask a question"
+                              }
+                            ],
+                            "tag": "button"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "children": [
+                          {
+                            "attrs": {
+                              "placeholder": "Research task",
+                              "type": "text"
+                            },
+                            "tag": "input"
+                          },
+                          {
+                            "attrs": {
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "Rank methods"
+                              }
+                            ],
+                            "tag": "button"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "children": [
+                          {
+                            "tag": "div",
+                            "text": "Ask in plain words. The router picks the method and shows why."
+                          },
+                          {
+                            "children": [
+                              {
+                                "attrs": {
+                                  "aria-label": "Your question",
+                                  "placeholder": "Ask in plain words. Example: How do I find duplicate records?"
+                                },
+                                "tag": "textarea"
+                              },
+                              {
+                                "attrs": {
+                                  "type": "button"
+                                },
+                                "children": [
+                                  {
+                                    "tag": "span",
+                                    "text": "Route"
+                                  }
+                                ],
+                                "tag": "button"
+                              }
+                            ],
+                            "tag": "div"
+                          }
+                        ],
+                        "tag": "div"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Your method ladder"
+                  },
+                  {
+                    "children": [
+                      {
+                        "tag": "div",
+                        "text": "Methods sit on three rungs by difficulty. Open a rung to see what each method teaches and what builds on it."
+                      },
+                      {
+                        "children": [
+                          {
+                            "attrs": {
+                              "aria-expanded": "false",
+                              "role": "button"
+                            },
+                            "children": [
+                              {
+                                "attrs": {
+                                  "aria-label": "right",
+                                  "role": "img"
+                                },
+                                "tag": "span"
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "tag": "span",
+                                    "text": "12 methods"
+                                  }
+                                ],
+                                "tag": "span",
+                                "text": "Novice"
+                              }
+                            ],
+                            "tag": "div"
+                          },
+                          {
+                            "attrs": {
+                              "aria-expanded": "false",
+                              "role": "button"
+                            },
+                            "children": [
+                              {
+                                "attrs": {
+                                  "aria-label": "right",
+                                  "role": "img"
+                                },
+                                "tag": "span"
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "tag": "span",
+                                    "text": "14 methods"
+                                  }
+                                ],
+                                "tag": "span",
+                                "text": "Intermediate"
+                              }
+                            ],
+                            "tag": "div"
+                          },
+                          {
+                            "attrs": {
+                              "aria-expanded": "false",
+                              "role": "button"
+                            },
+                            "children": [
+                              {
+                                "attrs": {
+                                  "aria-label": "right",
+                                  "role": "img"
+                                },
+                                "tag": "span"
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "tag": "span",
+                                    "text": "7 methods"
+                                  }
+                                ],
+                                "tag": "span",
+                                "text": "Advanced"
+                              }
+                            ],
+                            "tag": "div"
+                          }
+                        ],
+                        "tag": "div"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Run an analysis method"
+                  },
+                  {
+                    "children": [
+                      {
+                        "tag": "div",
+                        "text": "Pick a method, check its request fields, then run it."
+                      },
+                      {
+                        "children": [
+                          {
+                            "attrs": {
+                              "aria-pressed": "false",
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "active-learn-next"
+                              }
+                            ],
+                            "tag": "button"
+                          },
+                          {
+                            "attrs": {
+                              "aria-pressed": "false",
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "analysis-backfill-dates"
+                              }
+                            ],
+                            "tag": "button"
+                          },
+                          {
+                            "attrs": {
+                              "aria-pressed": "false",
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "analysis-route"
+                              }
+                            ],
+                            "tag": "button"
+                          },
+                          {
+                            "attrs": {
+                              "aria-pressed": "false",
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "centroids-classify"
+                              }
+                            ],
+                            "tag": "button"
+                          },
+                          {
+                            "attrs": {
+                              "aria-pressed": "false",
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "clusters-inspect"
+                              }
+                            ],
+                            "tag": "button"
+                          },
+                          {
+                            "attrs": {
+                              "aria-pressed": "false",
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "contradictions-screen"
+                              }
+                            ],
+                            "tag": "button"
+                          },
+                          {
+                            "attrs": {
+                              "aria-pressed": "false",
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "duplicates-screen"
+                              }
+                            ],
+                            "tag": "button"
+                          },
+                          {
+                            "attrs": {
+                              "aria-pressed": "false",
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "emotion-tag"
+                              }
+                            ],
+                            "tag": "button"
+                          },
+                          {
+                            "attrs": {
+                              "aria-pressed": "true",
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "keyphrases-extract"
+                              }
+                            ],
+                            "tag": "button"
+                          },
+                          {
+                            "attrs": {
+                              "aria-pressed": "false",
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "lexical-classify"
+                              }
+                            ],
+                            "tag": "button"
+                          },
+                          {
+                            "attrs": {
+                              "aria-pressed": "false",
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "neighbors-classify"
+                              }
+                            ],
+                            "tag": "button"
+                          },
+                          {
+                            "attrs": {
+                              "aria-pressed": "false",
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "nli-classify"
+                              }
+                            ],
+                            "tag": "button"
+                          },
+                          {
+                            "attrs": {
+                              "aria-pressed": "false",
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "outliers-rank"
+                              }
+                            ],
+                            "tag": "button"
+                          },
+                          {
+                            "attrs": {
+                              "aria-pressed": "false",
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "sentiment-screen"
+                              }
+                            ],
+                            "tag": "button"
+                          },
+                          {
+                            "attrs": {
+                              "aria-pressed": "false",
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "survey-openend-codes"
+                              }
+                            ],
+                            "tag": "button"
+                          },
+                          {
+                            "attrs": {
+                              "aria-pressed": "false",
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "usability-severity"
+                              }
+                            ],
+                            "tag": "button"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "children": [
+                          {
+                            "tag": "div",
+                            "text": "The request fields go here as JSON."
+                          },
+                          {
+                            "attrs": {
+                              "aria-label": "The request fields go here as JSON."
+                            },
+                            "tag": "textarea",
+                            "text": "{}"
+                          },
+                          {
+                            "attrs": {
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "Run"
+                              }
+                            ],
+                            "tag": "button"
+                          }
+                        ],
+                        "tag": "div"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Build topics"
+                  },
+                  {
+                    "children": [
+                      {
+                        "tag": "div",
+                        "text": "Cluster the stored chunk embeddings into topics. This can take a minute."
+                      },
+                      {
+                        "attrs": {
+                          "type": "button"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Run"
+                          }
+                        ],
+                        "tag": "button"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Topic trends"
+                  },
+                  {
+                    "children": [
+                      {
+                        "tag": "div",
+                        "text": "Per-topic frequency series over binned document dates."
+                      },
+                      {
+                        "attrs": {
+                          "type": "button"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Run"
+                          }
+                        ],
+                        "tag": "button"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Build labels"
+                  },
+                  {
+                    "children": [
+                      {
+                        "tag": "div",
+                        "text": "Score the labeling functions and write the aggregated chunk labels. This can take a minute."
+                      },
+                      {
+                        "attrs": {
+                          "type": "button"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Run"
+                          }
+                        ],
+                        "tag": "button"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Build classifications"
+                  },
+                  {
+                    "children": [
+                      {
+                        "tag": "div",
+                        "text": "Fit the classifier against the stored weak labels. This can take a minute."
+                      },
+                      {
+                        "attrs": {
+                          "type": "button"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Run"
+                          }
+                        ],
+                        "tag": "button"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Run the composed analysis"
+                  },
+                  {
+                    "children": [
+                      {
+                        "tag": "div",
+                        "text": "Compose the corpus analysis and write the report. This can take a minute."
+                      },
+                      {
+                        "attrs": {
+                          "type": "button"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Run"
+                          }
+                        ],
+                        "tag": "button"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Backfill document dates"
+                  },
+                  {
+                    "children": [
+                      {
+                        "tag": "div",
+                        "text": "Fill missing document dates from chunk metadata. This is safe to run again."
+                      },
+                      {
+                        "attrs": {
+                          "type": "button"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Run"
+                          }
+                        ],
+                        "tag": "button"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "More analysis tools"
+                  },
+                  {
+                    "children": [
+                      {
+                        "attrs": {
+                          "role": "status"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Warning:"
+                          },
+                          {
+                            "tag": "span",
+                            "text": "Statements are not wired yet. The server manifest has no statement operations."
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "attrs": {
+                          "role": "status"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Warning:"
+                          },
+                          {
+                            "tag": "span",
+                            "text": "Conflict scan and resolve are not wired yet. The server manifest has no conflict operations."
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "attrs": {
+                          "role": "status"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Warning:"
+                          },
+                          {
+                            "tag": "span",
+                            "text": "Belief timelines and predictions are not wired yet. The server manifest has no belief operations."
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "attrs": {
+                          "role": "status"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Warning:"
+                          },
+                          {
+                            "tag": "span",
+                            "text": "Embed metadata is not wired yet. The server manifest has no embed-meta operation."
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "attrs": {
+                          "role": "status"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Warning:"
+                          },
+                          {
+                            "tag": "span",
+                            "text": "Extraction tuning is not wired yet. The server manifest has no extraction-tune operation."
+                          }
+                        ],
+                        "tag": "div"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              }
+            ],
+            "tag": "div"
+          }
+        ],
+        "tag": "div"
+      },
+      "key": "analyze",
+      "path": "#/analyze"
+    },
+    {
+      "dom": {
+        "children": [
+          {
+            "children": [
+              {
+                "tag": "strong",
+                "text": "Corpus-KB"
+              },
+              {
+                "attrs": {
+                  "role": "menu"
+                },
+                "children": [
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Setup"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Ingest"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Review"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Scale"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Ask"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Analyze"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Codebook"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Release"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "none"
+                    },
+                    "children": [
+                      {
+                        "attrs": {
+                          "aria-expanded": "false",
+                          "role": "menuitem"
+                        },
+                        "children": [
+                          {
+                            "attrs": {
+                              "aria-label": "ellipsis",
+                              "role": "img"
+                            },
+                            "tag": "span"
+                          },
+                          {
+                            "tag": "i"
+                          }
+                        ],
+                        "tag": "div"
+                      }
+                    ],
+                    "tag": "li"
+                  }
+                ],
+                "tag": "ul"
+              },
+              {
+                "tag": "div"
+              }
+            ],
+            "tag": "header"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Prepare the codebook"
+                  },
+                  {
+                    "tag": "p",
+                    "text": "Check the pre-flight, run the coding steps, promote proposed codes, and read the notebook views."
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Pre-flight"
+                  },
+                  {
+                    "children": [
+                      {
+                        "tag": "div",
+                        "text": "The research projects, the codebook versions, and the embedding check from the system status."
+                      },
+                      {
+                        "children": [
+                          {
+                            "attrs": {
+                              "role": "status"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "Info:"
+                              },
+                              {
+                                "tag": "span",
+                                "text": "0 research projects."
+                              }
+                            ],
+                            "tag": "div"
+                          },
+                          {
+                            "children": [
+                              {
+                                "attrs": {
+                                  "role": "status"
+                                },
+                                "children": [
+                                  {
+                                    "tag": "span",
+                                    "text": "Warning:"
+                                  },
+                                  {
+                                    "tag": "span",
+                                    "text": "Not available right now"
+                                  }
+                                ],
+                                "tag": "div"
+                              },
+                              {
+                                "tag": "p",
+                                "text": "The server cannot run this yet. You can retry in a moment."
+                              },
+                              {
+                                "tag": "p",
+                                "text": "ux-lock probe"
+                              },
+                              {
+                                "attrs": {
+                                  "type": "button"
+                                },
+                                "children": [
+                                  {
+                                    "tag": "span",
+                                    "text": "Try again"
+                                  }
+                                ],
+                                "tag": "button"
+                              }
+                            ],
+                            "tag": "div"
+                          },
+                          {
+                            "tag": "h5",
+                            "text": "Codebook versions"
+                          },
+                          {
+                            "children": [
+                              {
+                                "attrs": {
+                                  "role": "status"
+                                },
+                                "children": [
+                                  {
+                                    "tag": "span",
+                                    "text": "Warning:"
+                                  },
+                                  {
+                                    "tag": "span",
+                                    "text": "Not available right now"
+                                  }
+                                ],
+                                "tag": "div"
+                              },
+                              {
+                                "tag": "p",
+                                "text": "The server cannot run this yet. You can retry in a moment."
+                              },
+                              {
+                                "tag": "p",
+                                "text": "ux-lock probe"
+                              },
+                              {
+                                "attrs": {
+                                  "type": "button"
+                                },
+                                "children": [
+                                  {
+                                    "tag": "span",
+                                    "text": "Try again"
+                                  }
+                                ],
+                                "tag": "button"
+                              }
+                            ],
+                            "tag": "div"
+                          },
+                          {
+                            "tag": "h5",
+                            "text": "Embedding check"
+                          },
+                          {
+                            "attrs": {
+                              "role": "status"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "Info:"
+                              },
+                              {
+                                "tag": "span",
+                                "text": "The embedding rows did not run. Check the system status page."
+                              }
+                            ],
+                            "tag": "div"
+                          }
+                        ],
+                        "tag": "div"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Coding steps"
+                  },
+                  {
+                    "children": [
+                      {
+                        "children": [
+                          {
+                            "tag": "div",
+                            "text": "Inductive pass"
+                          },
+                          {
+                            "children": [
+                              {
+                                "tag": "div",
+                                "text": "Summaries, clusters, and proposed codes from the corpus. This can take a minute."
+                              },
+                              {
+                                "attrs": {
+                                  "type": "button"
+                                },
+                                "children": [
+                                  {
+                                    "tag": "span",
+                                    "text": "Run"
+                                  }
+                                ],
+                                "tag": "button"
+                              }
+                            ],
+                            "tag": "div"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "children": [
+                          {
+                            "tag": "div",
+                            "text": "Deductive run"
+                          },
+                          {
+                            "children": [
+                              {
+                                "tag": "div",
+                                "text": "Score the codebook against the units with calibrated thresholds. This can take a minute."
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "attrs": {
+                                      "placeholder": "Codebook version id",
+                                      "type": "text"
+                                    },
+                                    "tag": "input"
+                                  },
+                                  {
+                                    "attrs": {
+                                      "type": "button"
+                                    },
+                                    "children": [
+                                      {
+                                        "tag": "span",
+                                        "text": "Run"
+                                      }
+                                    ],
+                                    "tag": "button"
+                                  }
+                                ],
+                                "tag": "div"
+                              }
+                            ],
+                            "tag": "div"
+                          }
+                        ],
+                        "tag": "div"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Promote proposed codes"
+                  },
+                  {
+                    "children": [
+                      {
+                        "tag": "div",
+                        "text": "One proposal becomes a new codebook version. Only a person promotes."
+                      },
+                      {
+                        "children": [
+                          {
+                            "attrs": {
+                              "role": "status"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "Warning:"
+                              },
+                              {
+                                "tag": "span",
+                                "text": "Not available right now"
+                              }
+                            ],
+                            "tag": "div"
+                          },
+                          {
+                            "tag": "p",
+                            "text": "The server cannot run this yet. You can retry in a moment."
+                          },
+                          {
+                            "tag": "p",
+                            "text": "ux-lock probe"
+                          },
+                          {
+                            "attrs": {
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "Try again"
+                              }
+                            ],
+                            "tag": "button"
+                          }
+                        ],
+                        "tag": "div"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Notebook views"
+                  },
+                  {
+                    "children": [
+                      {
+                        "children": [
+                          {
+                            "tag": "div",
+                            "text": "Evidence for one code"
+                          },
+                          {
+                            "children": [
+                              {
+                                "attrs": {
+                                  "placeholder": "Code name",
+                                  "type": "text"
+                                },
+                                "tag": "input"
+                              },
+                              {
+                                "attrs": {
+                                  "type": "button"
+                                },
+                                "children": [
+                                  {
+                                    "tag": "span",
+                                    "text": "Run"
+                                  }
+                                ],
+                                "tag": "button"
+                              }
+                            ],
+                            "tag": "div"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "children": [
+                          {
+                            "tag": "div",
+                            "text": "Uncoded units"
+                          },
+                          {
+                            "children": [
+                              {
+                                "tag": "div",
+                                "text": "Rank the units that no code covers."
+                              },
+                              {
+                                "attrs": {
+                                  "type": "button"
+                                },
+                                "children": [
+                                  {
+                                    "tag": "span",
+                                    "text": "Run"
+                                  }
+                                ],
+                                "tag": "button"
+                              }
+                            ],
+                            "tag": "div"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "children": [
+                          {
+                            "tag": "div",
+                            "text": "Code overlap"
+                          },
+                          {
+                            "children": [
+                              {
+                                "tag": "div",
+                                "text": "Flagged pairs, confusion, and borderline-margin units."
+                              },
+                              {
+                                "attrs": {
+                                  "type": "button"
+                                },
+                                "children": [
+                                  {
+                                    "tag": "span",
+                                    "text": "Run"
+                                  }
+                                ],
+                                "tag": "button"
+                              }
+                            ],
+                            "tag": "div"
+                          }
+                        ],
+                        "tag": "div"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Governance report"
+                  },
+                  {
+                    "children": [
+                      {
+                        "tag": "div",
+                        "text": "One schema-pinned report over the current evidence."
+                      },
+                      {
+                        "children": [
+                          {
+                            "attrs": {
+                              "aria-pressed": "true",
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "Novice"
+                              }
+                            ],
+                            "tag": "button"
+                          },
+                          {
+                            "attrs": {
+                              "aria-pressed": "false",
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "Expert"
+                              }
+                            ],
+                            "tag": "button"
+                          },
+                          {
+                            "attrs": {
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "Run"
+                              }
+                            ],
+                            "tag": "button"
+                          }
+                        ],
+                        "tag": "div"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Research cycle"
+                  },
+                  {
+                    "children": [
+                      {
+                        "tag": "div",
+                        "text": "One stage per click. The cycle never approves for you."
+                      },
+                      {
+                        "attrs": {
+                          "type": "button"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Run next stage"
+                          }
+                        ],
+                        "tag": "button"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "More coding steps"
+                  },
+                  {
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              }
+            ],
+            "tag": "div"
+          }
+        ],
+        "tag": "div"
+      },
+      "key": "codebook",
+      "path": "#/codebook"
+    },
+    {
+      "dom": {
+        "children": [
+          {
+            "children": [
+              {
+                "tag": "strong",
+                "text": "Corpus-KB"
+              },
+              {
+                "attrs": {
+                  "role": "menu"
+                },
+                "children": [
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Setup"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Ingest"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Review"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Scale"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Ask"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Analyze"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Codebook"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "menuitem"
+                    },
+                    "children": [
+                      {
+                        "tag": "span",
+                        "text": "Release"
+                      }
+                    ],
+                    "tag": "li"
+                  },
+                  {
+                    "attrs": {
+                      "role": "none"
+                    },
+                    "children": [
+                      {
+                        "attrs": {
+                          "aria-expanded": "false",
+                          "role": "menuitem"
+                        },
+                        "children": [
+                          {
+                            "attrs": {
+                              "aria-label": "ellipsis",
+                              "role": "img"
+                            },
+                            "tag": "span"
+                          },
+                          {
+                            "tag": "i"
+                          }
+                        ],
+                        "tag": "div"
+                      }
+                    ],
+                    "tag": "li"
+                  }
+                ],
+                "tag": "ul"
+              },
+              {
+                "tag": "div"
+              }
+            ],
+            "tag": "header"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Release a codebook"
+                  },
+                  {
+                    "tag": "p",
+                    "text": "Assess the gates, open the draft, review the packet, and execute with an approver."
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Assess gates"
+                  },
+                  {
+                    "children": [
+                      {
+                        "tag": "div",
+                        "text": "Compose every gate over the current evidence. Nothing is written."
+                      },
+                      {
+                        "children": [
+                          {
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "Codebook version id *:"
+                              },
+                              {
+                                "attrs": {
+                                  "placeholder": "Codebook version id",
+                                  "type": "text"
+                                },
+                                "tag": "input"
+                              }
+                            ],
+                            "tag": "div"
+                          },
+                          {
+                            "attrs": {
+                              "type": "button"
+                            },
+                            "children": [
+                              {
+                                "tag": "span",
+                                "text": "Run"
+                              }
+                            ],
+                            "tag": "button"
+                          }
+                        ],
+                        "tag": "div"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Open a draft release"
+                  },
+                  {
+                    "children": [
+                      {
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Codebook version id *:"
+                          },
+                          {
+                            "attrs": {
+                              "placeholder": "Codebook version id",
+                              "type": "text"
+                            },
+                            "tag": "input"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Creator *:"
+                          },
+                          {
+                            "attrs": {
+                              "placeholder": "Creator",
+                              "type": "text"
+                            },
+                            "tag": "input"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "attrs": {
+                          "type": "button"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Run"
+                          }
+                        ],
+                        "tag": "button"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Review packet"
+                  },
+                  {
+                    "children": [
+                      {
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Codebook version id *:"
+                          },
+                          {
+                            "attrs": {
+                              "placeholder": "Codebook version id",
+                              "type": "text"
+                            },
+                            "tag": "input"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Release id *:"
+                          },
+                          {
+                            "attrs": {
+                              "placeholder": "Release id",
+                              "type": "text"
+                            },
+                            "tag": "input"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "attrs": {
+                          "type": "button"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Run"
+                          }
+                        ],
+                        "tag": "button"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Release status"
+                  },
+                  {
+                    "children": [
+                      {
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Codebook version id *:"
+                          },
+                          {
+                            "attrs": {
+                              "placeholder": "Codebook version id",
+                              "type": "text"
+                            },
+                            "tag": "input"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "attrs": {
+                          "type": "button"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Run"
+                          }
+                        ],
+                        "tag": "button"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Execute the release"
+                  },
+                  {
+                    "children": [
+                      {
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Codebook version id *:"
+                          },
+                          {
+                            "attrs": {
+                              "placeholder": "Codebook version id",
+                              "type": "text"
+                            },
+                            "tag": "input"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Release id *:"
+                          },
+                          {
+                            "attrs": {
+                              "placeholder": "Release id",
+                              "type": "text"
+                            },
+                            "tag": "input"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Approver *:"
+                          },
+                          {
+                            "attrs": {
+                              "placeholder": "Approver",
+                              "type": "text"
+                            },
+                            "tag": "input"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Waivers (JSON pairs, optional):"
+                          },
+                          {
+                            "attrs": {
+                              "placeholder": "Waivers (JSON pairs, optional)",
+                              "type": "text"
+                            },
+                            "tag": "input"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "attrs": {
+                          "type": "button"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Run"
+                          }
+                        ],
+                        "tag": "button"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              },
+              {
+                "children": [
+                  {
+                    "tag": "div",
+                    "text": "Compare releases"
+                  },
+                  {
+                    "children": [
+                      {
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Codebook version id *:"
+                          },
+                          {
+                            "attrs": {
+                              "placeholder": "Codebook version id",
+                              "type": "text"
+                            },
+                            "tag": "input"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Old release id *:"
+                          },
+                          {
+                            "attrs": {
+                              "placeholder": "Old release id",
+                              "type": "text"
+                            },
+                            "tag": "input"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "New release id *:"
+                          },
+                          {
+                            "attrs": {
+                              "placeholder": "New release id",
+                              "type": "text"
+                            },
+                            "tag": "input"
+                          }
+                        ],
+                        "tag": "div"
+                      },
+                      {
+                        "attrs": {
+                          "type": "button"
+                        },
+                        "children": [
+                          {
+                            "tag": "span",
+                            "text": "Run"
+                          }
+                        ],
+                        "tag": "button"
+                      }
+                    ],
+                    "tag": "div"
+                  }
+                ],
+                "tag": "div"
+              }
+            ],
+            "tag": "div"
+          }
+        ],
+        "tag": "div"
+      },
+      "key": "release",
+      "path": "#/release"
+    }
+  ],
+  "strings": {
+    "analyzeAdvisorAction": "Rank methods",
+    "analyzeAdvisorBody": "State the task in one sentence. The advisor ranks the register's methods for it.",
+    "analyzeAdvisorEmpty": "The advisor returned no methods.",
+    "analyzeAdvisorTaskLabel": "Research task",
+    "analyzeAdvisorTaskRequired": "State the research task first.",
+    "analyzeAdvisorTitle": "Method advisor",
+    "analyzeAnalyzeBody": "Compose the corpus analysis and write the report. This can take a minute.",
+    "analyzeAnalyzeTitle": "Run the composed analysis",
+    "analyzeBeliefsNotWired": "Belief timelines and predictions are not wired yet. The server manifest has no belief operations.",
+    "analyzeBody": "Run the guided analysis methods, or pick one from the advisor's ranking.",
+    "analyzeClaimsLabel": "It supports",
+    "analyzeClassificationBody": "Fit the classifier against the stored weak labels. This can take a minute.",
+    "analyzeClassificationTitle": "Build classifications",
+    "analyzeConflictsNotWired": "Conflict scan and resolve are not wired yet. The server manifest has no conflict operations.",
+    "analyzeCopyYaml": "Copy YAML",
+    "analyzeDatesBody": "Fill missing document dates from chunk metadata. This is safe to run again.",
+    "analyzeDatesTitle": "Backfill document dates",
+    "analyzeDoNotClaimLabel": "It does not support",
+    "analyzeDormant": "This feature is off in the loaded config.",
+    "analyzeDormantConfigKey": "Config key",
+    "analyzeEmbedMetaNotWired": "Embed metadata is not wired yet. The server manifest has no embed-meta operation.",
+    "analyzeExtractionTuneNotWired": "Extraction tuning is not wired yet. The server manifest has no extraction-tune operation.",
+    "analyzeHumanOnly": "This method runs with people, outside the app.",
+    "analyzeLabelingBody": "Score the labeling functions and write the aggregated chunk labels. This can take a minute.",
+    "analyzeLabelingTitle": "Build labels",
+    "analyzeMethodColumn": "Method",
+    "analyzeMethodNotWired": "This method's app operation is not wired yet.",
+    "analyzeNotWiredTitle": "More analysis tools",
+    "analyzeRankColumn": "Rank",
+    "analyzeRunMethod": "Run this method",
+    "analyzeRunnerBody": "Pick a method, check its request fields, then run it.",
+    "analyzeRunnerTitle": "Run an analysis method",
+    "analyzeStatementsNotWired": "Statements are not wired yet. The server manifest has no statement operations.",
+    "analyzeTitle": "Analyze your corpus",
+    "analyzeTopicsBuildBody": "Cluster the stored chunk embeddings into topics. This can take a minute.",
+    "analyzeTopicsBuildTitle": "Build topics",
+    "analyzeTrendsBody": "Per-topic frequency series over binned document dates.",
+    "analyzeTrendsTitle": "Topic trends",
+    "analyzeValidationLabel": "Check before use",
+    "analyzeWhyColumn": "Why it ranks here",
+    "analyzeYamlCopied": "Copied.",
+    "appTitle": "Corpus-KB",
+    "askAction": "Ask",
+    "askAnswerModeExtractive": "The answer is exact source text, picked from the evidence.",
+    "askAnswerModeNone": "No answer text exists. The evidence list is the whole receipt.",
+    "askBody": "One question in, a cited answer out. Every sentence points at its source.",
+    "askColumnScore": "Score",
+    "askColumnSource": "Source",
+    "askColumnText": "Text",
+    "askDegradedExcluded": "{count} chunks were left out of the search because an index is impaired.",
+    "askDegradedState": "Answer generation is unavailable. Showing the source text without an answer.",
+    "askEmptyState": "No evidence matched this question. Try other words, or add documents first.",
+    "askEvidenceAt": "at {sec}s",
+    "askEvidenceHeading": "Evidence",
+    "askEvidenceUntitled": "Untitled",
+    "askHistoryEmpty": "No questions yet in this session.",
+    "askHistoryTitle": "Recent questions",
+    "askNoteLabel": "Note",
+    "askNotebookAction": "Ask the notebook",
+    "askNotebookProjectLabel": "Project id",
+    "askNotebookProjectRequired": "Enter a project id first.",
+    "askNotebookRetrievalOnly": "Retrieval only (no LLM)",
+    "askQueryLabel": "Question",
+    "askQueryRequired": "Type a question first.",
+    "askReasonFilterActive": "The degraded filter held back chunks with weak vectors.",
+    "askReasonLabel": "Reason: ",
+    "askReasonMultiQuery": "The query rewrite step did not run.",
+    "askReasonNoEmbedder": "The model server is down. The vector part did not run.",
+    "askReasonOther": "Other reason: {reason}",
+    "askReasonRerankBinary": "Reranking used a yes or no grader. The order is less exact.",
+    "askReasonResearchAbstains": "The embedding setup is not usable, so the file embeddings did not run.",
+    "askReasonVectorArmError": "The vector part of the search hit an error.",
+    "askReasonZeroEmbedFallback": "File similarity used a weaker method because the vectors were unusable.",
+    "askReasonZeroQuery": "The question made no text vectors. The vector part did not run.",
+    "askSearchAction": "Search",
+    "askSearchContextNotWired": "Context search is not wired yet. The server manifest has no context-search operation.",
+    "askSearchEmpty": "Nothing matched the search.",
+    "askSearchQueryLabel": "Search text",
+    "askSearchSimilarNotWired": "Find-similar is not wired yet. The server manifest has no similar-search operation.",
+    "askStreamingNote": "The answer streams while the model writes it. Sources and checks land at the end.",
+    "askTabNotebook": "Notebook ask",
+    "askTabSearch": "Search",
+    "askTabVerify": "Verify",
+    "askTitle": "Ask your corpus",
+    "askVerifyNotWired": "The verify check is not wired yet. The server manifest has no verify operation.",
+    "badgeDegradeNote": "Thresholds were missing, so the answer is not verified.",
+    "bannerKindError": "Error",
+    "bannerKindInfo": "Info",
+    "bannerKindOk": "Done",
+    "bannerKindWarn": "Warning",
+    "blockedTitle": "Not allowed",
+    "citationsHeading": "Cited sentences",
+    "citedAnswerTitle": "Answer",
+    "claimSupportLabel": "Claim support: {pct}%",
+    "codebookBatchNotWired": "The code batch is not wired yet. The manifest has no batch operation.",
+    "codebookBody": "Check the pre-flight, run the coding steps, promote proposed codes, and read the notebook views.",
+    "codebookCalibrateNotWired": "Floor calibration is not wired yet. The manifest has no calibrate operation.",
+    "codebookColumnLabel": "Proposal",
+    "codebookColumnUnits": "Units",
+    "codebookCycleAction": "Run next stage",
+    "codebookCycleAwaiting": "The run waits for a person to approve it.",
+    "codebookCycleBody": "One stage per click. The cycle never approves for you.",
+    "codebookCycleCompleted": "The stage completed.",
+    "codebookCycleDenied": "Approval was denied. The run stopped.",
+    "codebookCycleGate": "Gate",
+    "codebookCycleHalted": "A gate stopped the run. Do the gate's work yourself, then run the next stage.",
+    "codebookCycleStopped": "The run stopped.",
+    "codebookCycleTitle": "Research cycle",
+    "codebookCycleUnavailable": "Embeddings are unavailable. Check the model server, then run the next stage.",
+    "codebookDimsHeading": "Embedding check",
+    "codebookDimsNone": "The embedding rows did not run. Check the system status page.",
+    "codebookEmbedNotWired": "Codebook embedding is not wired yet. The manifest has no embed-codebook operation.",
+    "codebookEvidenceCodeLabel": "Code name",
+    "codebookEvidenceRequired": "Enter a code name first.",
+    "codebookEvidenceTitle": "Evidence for one code",
+    "codebookGovernanceActions": "Next actions:",
+    "codebookGovernanceBody": "One schema-pinned report over the current evidence.",
+    "codebookGovernanceTitle": "Governance report",
+    "codebookInductiveBody": "Summaries, clusters, and proposed codes from the corpus. This can take a minute.",
+    "codebookInductiveTitle": "Inductive pass",
+    "codebookLevelExpert": "Expert",
+    "codebookLevelNovice": "Novice",
+    "codebookNotWiredTitle": "More coding steps",
+    "codebookNotebookTitle": "Notebook views",
+    "codebookOverlapBody": "Flagged pairs, confusion, and borderline-margin units.",
+    "codebookOverlapTitle": "Code overlap",
+    "codebookPoolNotWired": "Prototype pooling is not wired yet. The manifest has no pool operation.",
+    "codebookPreFlightBody": "The research projects, the codebook versions, and the embedding check from the system status.",
+    "codebookPreFlightTitle": "Pre-flight",
+    "codebookProjectsLine": "{count} research projects.",
+    "codebookPromoteAction": "Promote",
+    "codebookPromoteBody": "One proposal becomes a new codebook version. Only a person promotes.",
+    "codebookPromoteDefinitionLabel": "Definition",
+    "codebookPromoteDefinitionRequired": "Enter the definition.",
+    "codebookPromoteDone": "Promoted into a new codebook version.",
+    "codebookPromoteDuplicate": "The duplicate gate blocked this proposal. Merge suggestion:",
+    "codebookPromoteModalTitle": "Promote this proposal?",
+    "codebookPromoteNameLabel": "Code name",
+    "codebookPromoteNameRequired": "Enter the code name.",
+    "codebookPromoteTitle": "Promote proposed codes",
+    "codebookProposalsNone": "No proposed codes yet. Run the inductive pass first.",
+    "codebookReliabilityNotWired": "Reliability is not wired yet. The manifest has no reliability operation.",
+    "codebookRunBody": "Score the codebook against the units with calibrated thresholds. This can take a minute.",
+    "codebookRunTitle": "Deductive run",
+    "codebookSaturationNotWired": "Saturation is not wired yet. The manifest has no saturation operation.",
+    "codebookStepsTitle": "Coding steps",
+    "codebookTitle": "Prepare the codebook",
+    "codebookUncodedBody": "Rank the units that no code covers.",
+    "codebookUncodedTitle": "Uncoded units",
+    "codebookVersionLabel": "Codebook version id",
+    "codebookVersionRequired": "Enter a codebook version id first.",
+    "codebookVersionsHeading": "Codebook versions",
+    "codebookVersionsNone": "No codebook versions yet. Run a coding step first.",
+    "confirmCancel": "Cancel",
+    "confirmConfirm": "Run it",
+    "confirmLongBody": "This can take minutes. You can stop waiting at any time.",
+    "confirmLongTitle": "Run this operation?",
+    "docsColumnAdded": "Added",
+    "docsColumnStatus": "Status",
+    "docsColumnTitle": "Title",
+    "docsEmpty": "No documents yet.",
+    "errorCopied": "Copied.",
+    "errorCopyDiagnostic": "Copy diagnostic",
+    "errorTitle": "That did not work",
+    "formRequired": "Fill the required fields first.",
+    "ingestBody": "Pick a tab. Every tab runs the standard ingest pipeline.",
+    "ingestCrawlToggle": "Crawl the whole site",
+    "ingestDirLabel": "Folder path on the server",
+    "ingestDirRequired": "Enter a folder path first.",
+    "ingestPasteNotWired": "Paste text is not wired yet. The server manifest has no text-ingest operation.",
+    "ingestRecursiveToggle": "Include subfolders",
+    "ingestTabFiles": "Files",
+    "ingestTabPaste": "Paste text",
+    "ingestTabQueue": "Queue",
+    "ingestTabSample": "Sample data",
+    "ingestTabServerPath": "Server path",
+    "ingestTabTranscripts": "Transcripts",
+    "ingestTabWebsite": "Website",
+    "ingestTitle": "Load data into the corpus",
+    "ingestTranscriptPathLabel": "Transcript file path on the server",
+    "ingestTranscriptPathRequired": "Enter the transcript's server path first.",
+    "ingestUrlLabel": "Web address",
+    "ingestUrlRequired": "Enter a web address first.",
+    "queueAttemptsLine": "{done} of {max}",
+    "queueBackoff": "The server did not answer. Retrying every 10 seconds.",
+    "queueCancel": "Cancel entry",
+    "queueCancelConfirmBody": "The entry is held back from the next attempt. A running book finishes in the background.",
+    "queueCancelConfirmDismiss": "Keep it",
+    "queueCancelConfirmOk": "Cancel entry",
+    "queueCancelConfirmTitle": "Cancel this queue entry?",
+    "queueCancelDone": "The queue entry is cancelled.",
+    "queueChunksLine": "{chunks} chunks",
+    "queueColumnActions": "Actions",
+    "queueColumnAttempts": "Attempts",
+    "queueColumnElapsed": "Elapsed",
+    "queueColumnError": "Last error",
+    "queueColumnFile": "File",
+    "queueColumnProgress": "Progress",
+    "queueColumnStatus": "Status",
+    "queueConfigInvalid": "Strategy config must be one JSON object.",
+    "queueConfigLabel": "Strategy config JSON (optional)",
+    "queueDeduplicated": "The queue already had this file with these settings. It kept the first entry.",
+    "queueElapsedLine": "{sec} s",
+    "queueEmpty": "No pending or running entries.",
+    "queueEnqueueAction": "Queue file",
+    "queueEnqueued": "The file is in the queue.",
+    "queueFormBody": "Queue files now. A worker ingests them in the background. A repeat enqueue of the same file and settings joins the first entry.",
+    "queueFormTitle": "Queue a book",
+    "queuePagesLine": "{done} of {total} pages",
+    "queuePathLabel": "File path on the server",
+    "queuePathRequired": "Enter a file path first.",
+    "queuePaused": "The refresh pauses while this browser tab is hidden.",
+    "queuePolling": "Checking every {sec} seconds.",
+    "queueProfileLabel": "Profile (optional)",
+    "queueTableTitle": "Queue status",
+    "queueTitleLabel": "Title (optional)",
+    "receiptAbstained": "No answer given",
+    "receiptDedupDropped": "{n} near-duplicate chunks dropped",
+    "receiptDegraded": "Finished, with gaps",
+    "receiptDegradedExcluded": "{count} files were stored without usable vectors.",
+    "receiptDone": "Done",
+    "receiptEmpty": "Nothing to show",
+    "receiptNotSuccess": "The server finished without success. Read its note:",
+    "receiptPartial": "Partly done",
+    "receiptRaw": "Show the raw answer",
+    "receiptValidationFindings": "{n} problems found",
+    "receiptValidationLabel": "Validation",
+    "receiptValidationOk": "no problems found",
+    "releaseAllPass": "Every required gate passes without waivers.",
+    "releaseAssessBody": "Compose every gate over the current evidence. Nothing is written.",
+    "releaseAssessTitle": "Assess gates",
+    "releaseBlockedGates": "Unmet required gates:",
+    "releaseBlockedReason": "Reason",
+    "releaseBlockedTitle": "Blocked",
+    "releaseBody": "Assess the gates, open the draft, review the packet, and execute with an approver.",
+    "releaseCompareTitle": "Compare releases",
+    "releaseExecuteApproverLabel": "Approver",
+    "releaseExecuteConfirmTitle": "Execute this release?",
+    "releaseExecuteTitle": "Execute the release",
+    "releaseGatesHeading": "Gate results",
+    "releaseNewLabel": "New release id",
+    "releaseOldLabel": "Old release id",
+    "releaseReleaseLabel": "Release id",
+    "releaseRequestCreatorLabel": "Creator",
+    "releaseRequestTitle": "Open a draft release",
+    "releaseRequiredFailing": "Required gates that fail:",
+    "releaseReviewTitle": "Review packet",
+    "releaseStatusTitle": "Release status",
+    "releaseTitle": "Release a codebook",
+    "releaseVersionLabel": "Codebook version id",
+    "releaseWaiversLabel": "Waivers (JSON pairs, optional)",
+    "remediationLabel": "How to fix it",
+    "remediationRunDoctor": "Run: corpus-kb doctor",
+    "retryLabel": "Try again",
+    "reviewAccept": "Accept",
+    "reviewBody": "Check the corpus health, review coded units, and browse the discovered topics.",
+    "reviewColumnActions": "Actions",
+    "reviewColumnCode": "Code",
+    "reviewColumnConfidence": "Confidence",
+    "reviewColumnState": "State",
+    "reviewColumnUnit": "Unit",
+    "reviewDecisionDone": "Decision recorded.",
+    "reviewDegradedAction": "Re-embed",
+    "reviewDegradedCounts": "{chunks} chunks and {vectors} vectors lack usable embeddings. Re-embed them now, or when the model server is back.",
+    "reviewDegradedDone": "Re-embed finished. Scanned {scanned}, fixed {fixed}, failed {failed}.",
+    "reviewDegradedNone": "No degraded chunks. Every stored chunk has a vector.",
+    "reviewDegradedTitle": "Degraded chunks",
+    "reviewDocsNotWired": "The document list is not wired yet. The server manifest has no read route for documents.",
+    "reviewDocsTitle": "Documents",
+    "reviewNoteLabel": "Note",
+    "reviewNoteRequired": "A note is required to override.",
+    "reviewOverride": "Override",
+    "reviewOverrideBody": "Your decision and note replace the model assignment. The model answer stays on record.",
+    "reviewOverrideSubmit": "Record override",
+    "reviewOverrideTitle": "Override this assignment?",
+    "reviewQueueBody": "Confirm or overrule the model assignments, one row at a time.",
+    "reviewQueueEmpty": "No assignments wait for review. Run a coding pipeline first, or go on to Ask.",
+    "reviewQueueNext": "Go to Ask",
+    "reviewQueueTitle": "Coding review queue",
+    "reviewReviewerHint": "Your name is saved in this browser and sent with each decision.",
+    "reviewReviewerLabel": "Reviewer name",
+    "reviewReviewerRequired": "Enter a reviewer name first.",
+    "reviewStateAuto": "Automatic",
+    "reviewStateConfirmed": "Confirmed",
+    "reviewStateNeedsReview": "Needs review",
+    "reviewStateOverridden": "Overridden",
+    "reviewStateUnknown": "Unknown",
+    "reviewTitle": "Review your library",
+    "reviewTopicsTitle": "Topics",
+    "routeDegradedNote": "No embedder ran. The phrase rules answered.",
+    "routeEmpty": "The router returned no methods.",
+    "routeIntro": "Ask in plain words. The router picks the method and shows why.",
+    "routeModeQuestion": "Ask a question",
+    "routeModeTaskForm": "Task form",
+    "routeNextHint": "The steps the router points at after this answer. Run them in a terminal.",
+    "routeNextTitle": "Try next",
+    "routeOverrideLabel": "Pick a method instead",
+    "routeOverrideNote": "An analyst set this method.",
+    "routeQuestionAction": "Route",
+    "routeQuestionLabel": "Your question",
+    "routeQuestionPlaceholder": "Ask in plain words. Example: How do I find duplicate records?",
+    "routeQuestionRequired": "Type the question first.",
+    "routeReadingsHint": "Your question has more than one reading.",
+    "routeReadingsPickLabel": "Pick the reading that matches your question.",
+    "routeReadingsTitle": "Other readings",
+    "routeScoresEmpty": "The trace has no scores.",
+    "routeStatusAmbiguous": "Ambiguous",
+    "routeStatusDegraded": "Degraded",
+    "routeStatusResolved": "Resolved",
+    "routeSuggestionsHint": "Pick one to fill the box. Then press Route.",
+    "routeSuggestionsTitle": "Suggested next questions",
+    "routeTopWhyLabel": "Why this method",
+    "routeTraceSummary": "Mode {mode}. Threshold {threshold}. Margin {margin}.",
+    "routeUseReading": "Use this reading",
+    "runnerCancelLabel": "Cancel waiting",
+    "runnerCancelled": "You stopped waiting. The op may still run on the server.",
+    "runnerCheckStatus": "Check status",
+    "runnerInvalidJson": "Enter valid JSON.",
+    "runnerMissingKeys": "Missing required fields: {keys}",
+    "runnerParamsHint": "The request fields go here as JSON.",
+    "runnerRunLabel": "Run",
+    "runnerRunningElapsed": "Running for {sec} seconds.",
+    "runnerStatusEmpty": "The server sent no status message.",
+    "runnerStatusLine": "Latest status: {message}",
+    "runnerUnknownOutcome": "The connection dropped. The server may still be working.",
+    "scaleBody": "Watch the run ledger, bulk-load folders, and re-embed degraded chunks.",
+    "scaleBulkTitle": "Bulk folder ingest",
+    "scaleForceToggle": "Reprocess unchanged files",
+    "scaleForceWarning": "Force re-ingests files the ledger already has. This can take a long time.",
+    "scaleLedgerBackoff": "The server did not answer. Retrying every 10 seconds.",
+    "scaleLedgerBody": "The ledger checks on its own while this browser tab is open.",
+    "scaleLedgerPaused": "Polling pauses while this browser tab is hidden.",
+    "scaleLedgerPolling": "Checking every {sec} seconds.",
+    "scaleLedgerTitle": "Run ledger",
+    "scaleResearchBody": "Ingest one file, folder, or glob. The ledger skips files it already has.",
+    "scaleResearchPathLabel": "Path (file, folder, or glob)",
+    "scaleResearchPathRequired": "Enter a path first.",
+    "scaleResearchTitle": "Research ingest",
+    "scaleRunsAll": "All projects",
+    "scaleRunsColumnProject": "Project",
+    "scaleRunsColumnSource": "Source",
+    "scaleRunsColumnStarted": "Started",
+    "scaleRunsColumnStatus": "Status",
+    "scaleRunsEmpty": "No runs match this filter.",
+    "scaleRunsFilterLabel": "Filter runs by project",
+    "scaleTitle": "Scale up the ingest",
+    "serverNotAnswering": "The server did not answer. Check that corpus-kb is running.",
+    "setupBody": "This page checks the server, then loads data from files or the web.",
+    "setupCapabilityAllOk": "Ask, search, and rerank all work in full.",
+    "setupCapabilityEmbed": "Text vectors",
+    "setupCapabilityEmbedMissing": "Search uses text matching only. Ingest stores weak vectors.",
+    "setupCapabilityGenerate": "Answers",
+    "setupCapabilityGenerateMissing": "Ask returns source text only. The model server cannot write answers.",
+    "setupCapabilityHeading": "Model server abilities",
+    "setupCapabilityMissing": "Missing",
+    "setupCapabilityOk": "Working",
+    "setupCapabilityRerank": "Reranking",
+    "setupCapabilityRerankMissing": "Reranking is off. Search order may be less exact.",
+    "setupColumnCheck": "Check",
+    "setupColumnDetail": "Detail",
+    "setupColumnFix": "How to fix",
+    "setupColumnState": "State",
+    "setupDemoAction": "Load sample knowledge",
+    "setupDemoBody": "Load five short sample files through the standard pipeline. This fills the library for a first try.",
+    "setupDemoConfirmBody": "This can take a minute. Files already loaded are skipped.",
+    "setupDemoConfirmTitle": "Load the sample knowledge?",
+    "setupDemoDegraded": "Some loaded chunks have no vectors. Text search still works. Start the model server, then re-embed.",
+    "setupDemoNext": "Go to Ask",
+    "setupDemoTitle": "Sample knowledge",
+    "setupDoctorChecksHeading": "Detailed checks",
+    "setupDoctorChecksNone": "The database checks did not run. Fix the database first.",
+    "setupDoctorDbDown": "The database is not reachable. Ingest and search will not work.",
+    "setupDoctorDbOk": "The database is reachable.",
+    "setupDoctorOllamaDown": "The model server is not reachable. Ingest ends with weak embeddings. Ask shows sources without an answer.",
+    "setupDoctorOllamaOk": "The model server is reachable.",
+    "setupDoctorProfile": "Profile {profile} uses model {model}.",
+    "setupDoctorRefresh": "Check again",
+    "setupDoctorTitle": "System status",
+    "setupEmbeddingDimsLow": "This model emits fewer than 1024 dimensions. Research coding will abstain.",
+    "setupEmbeddingDimsUnknown": "unknown",
+    "setupEmbeddingLine": "Embedding: {model}, {dims} dimensions.",
+    "setupIngestDirBody": "Ingest every supported file under one folder. The folder must exist on the machine that runs corpus-kb.",
+    "setupIngestTitle": "Ingest from the server or the web",
+    "setupIngestUrlBody": "Fetch one web page, or crawl pages on the same domain.",
+    "setupIngestUrlTitle": "Ingest a website",
+    "setupRerankerBackendAuto": "automatic",
+    "setupRerankerOff": "Reranker: off.",
+    "setupRerankerOn": "Reranker: on ({backend}).",
+    "setupStateFail": "Failed",
+    "setupStateInfo": "Info",
+    "setupStateNotChecked": "Not checked",
+    "setupStateOk": "Good",
+    "setupStateWarn": "Warning",
+    "setupTitle": "Set up your system",
+    "setupUploadAction": "Upload",
+    "setupUploadBody": "Pick files from this machine. They go through the standard ingest pipeline.",
+    "setupUploadCap": "Each file can be up to {mb} MB.",
+    "setupUploadPick": "Pick files",
+    "setupUploadPickFirst": "Pick a file first.",
+    "setupUploadTitle": "Upload files",
+    "setupUploadTooLarge": "That file is over the {mb} MB cap. Pick a smaller file.",
+    "stageAnalyze": "Analyze",
+    "stageAsk": "Ask",
+    "stageCodebook": "Codebook",
+    "stageIngest": "Ingest",
+    "stagePlaceholderBody": "This stage arrives with the next update. Use Setup to load data first.",
+    "stagePlaceholderTitle": "Not built yet",
+    "stageRelease": "Release",
+    "stageReview": "Review",
+    "stageScale": "Scale",
+    "stageSetup": "Setup",
+    "topicsColumnKeywords": "Keywords",
+    "topicsColumnLabel": "Topic",
+    "topicsColumnSize": "Chunks",
+    "topicsEmpty": "No topics yet.",
+    "unavailableBody": "The server cannot run this yet. You can retry in a moment.",
+    "unavailableTitle": "Not available right now",
+    "unknownOperation": "That operation is not in the manifest.",
+    "unreadableResponse": "The server sent an answer the app cannot read.",
+    "verifyLabelNotVerified": "not verified",
+    "verifyLabelPartial": "partial",
+    "verifyLabelVerified": "verified"
+  }
+}

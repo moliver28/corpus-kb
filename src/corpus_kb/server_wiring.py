@@ -457,19 +457,19 @@ async def run_all(services: dict[str, Any]) -> None:
 
 
 async def shutdown(services: dict[str, Any]) -> None:
-    """Graceful shutdown: close pools, stop projections."""
+    """Graceful shutdown: close chat sessions, pools, stop projections."""
+    import corpus_kb.chat as chat_core
+
+    await chat_core.close_all_sessions()
     pool = services["pool"]
     if is_pg_pool(pool):
         await pool.close()
     gateway = services.get("gateway")
     if gateway is not None:
         await gateway.close()
-    # Observability (UX program Wave 4): flush pending spans on the way out.
-    # Best-effort and safe when tracing was never enabled.
     from corpus_kb.utils.tracing import shutdown_tracing
 
     shutdown_tracing()
-    logger.info("asyncpg pool closed")
 
 
 def main(argv: list[str] | None = None) -> None:

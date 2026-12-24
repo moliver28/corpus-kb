@@ -1,0 +1,25 @@
+{
+  "language": "en",
+  "segments": [
+    {
+      "id": 0,
+      "start": 0.0,
+      "end": 2.0,
+      "text": "Welcome to the study.",
+      "avg_logprob": -0.25,
+      "words": [
+        {"word": "Welcome", "start": 0.0, "end": 0.5, "probability": 0.98}
+      ]
+    },
+    {
+      "id": 1,
+      "start": 2.2,
+      "end": 4.0,
+      "text": "Tell us about it.",
+      "avg_logprob": -0.4,
+      "words": [
+        {"word": "Tell", "start": 2.2, "end": 2.5, "probability": 0.95}
+      ]
+    }
+  ]
+}

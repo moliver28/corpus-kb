@@ -10,6 +10,7 @@ Corpus-KB exposes MCP over stdio, HTTP, and JSON-RPC over a Unix socket or Windo
 - [SQL queries](#sql-queries)
 - [Graph](#graph)
 - [Tags and metadata](#tags-and-metadata)
+- [Chunks](#chunks)
 - [Admin](#admin)
 - [Research subsystem](#research-subsystem)
 - [Release lifecycle](#release-lifecycle)
@@ -432,6 +433,24 @@ Get metadata.
 ```bash
 curl "http://localhost:8010/api/metadata?key=priority&doc_id=..."
 ```
+
+---
+
+## Chunks
+
+### GET /api/chunks/{chunk_id}/signals
+
+List the stored signals for one chunk. Rows carry `code_id`, `signal`,
+`score`, `detail`, and `created_at`.
+
+```bash
+curl "http://localhost:8010/api/chunks/{chunk_id}/signals?limit=50"
+```
+
+Query parameters: `limit` (default 100, at most 500), `offset` (default
+0), and `code_id` (optional filter). The same read is the MCP tool
+`signals_for_chunk`, the socket method `signals_for_chunk`, and the CLI
+command `corpus-kb coding signals-for-chunk`.
 
 ---
 

@@ -18,14 +18,17 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 
-import google.auth.crypt
-import google.auth.jwt
 import httpx
 
-from ..errors import ConfigError
+from ..errors import ConfigError, DependencyMissingError
 from .fetch import WebFetchError
+
+if TYPE_CHECKING:
+    import google.auth.crypt
+    import google.auth.jwt
 
 SCOPES = (
     "https://www.googleapis.com/auth/drive.readonly",
@@ -80,6 +83,13 @@ class GoogleSlidesFetchError(WebFetchError):
 
 def _load_signer(service_account_file: str) -> tuple[str, google.auth.crypt.RSASigner]:
     """Load the service-account JSON; return (client_email, JWT signer)."""
+    try:
+        import google.auth.crypt
+    except ModuleNotFoundError as exc:
+        raise DependencyMissingError(
+            "Google Slides ingest needs the slides extra: pip install 'corpus-kb[slides]'.",
+            remediation="Install the [slides] extra: pip install '.[slides]'. Then retry.",
+        ) from exc
     info = json.loads(Path(service_account_file).read_text(encoding="utf-8"))
     email = info.get("client_email")
     if not isinstance(email, str) or not email:
@@ -93,6 +103,8 @@ def _load_signer(service_account_file: str) -> tuple[str, google.auth.crypt.RSAS
 
 def _mint_assertion(email: str, signer: google.auth.crypt.RSASigner) -> str:
     """Sign the one-use JWT assertion for the token exchange (RFC 7523)."""
+    import google.auth.jwt
+
     issued = int(time.time())
     claims = {
         "iss": email,

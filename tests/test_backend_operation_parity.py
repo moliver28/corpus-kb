@@ -145,6 +145,7 @@ PARITY_OPS: ParityLegs = (
     "release_compare",
     "ingest_reingest",
     "ingest_directory",
+    "signals_for_chunk",
 )
 
 

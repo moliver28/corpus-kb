@@ -181,7 +181,7 @@ stage reads it; nothing else does.
 | `backend` | `ml` | PREFERRED extraction-backend key: `ml`, `regex`, `langextract`, `pgml`, or `gliner` |
 | `gliner.enabled` | `false` | Opt-in gate for the GLiNER2 backend |
 | `gliner.model` | `fastino/gliner2-large-v1` | GLiNER2 model |
-| `gliner.revision` | `d7aa8a2850d175a9227ff80358ea380723d03ad2` | Model revision (HF commit sha; issue #86 item 4) |
+| `gliner.revision` | `d7aa8a2850d175a9227ff80358ea380723d03ad2` | Model revision (HF commit SHA; issue #86 item 4) |
 | `gliner.types` | `[person, organization, location, date, money, product]` | Mention-level types |
 
 ### `research`
@@ -189,6 +189,16 @@ stage reads it; nothing else does.
 Research-domain blocks (transcript ingestion, inductive engine, embedder
 promotion guard). Determinism pins (UMAP seeds, scoring batch size) are CODE
 CONSTANTS on purpose — only governance knobs live here.
+
+#### `research` role engine
+
+| Key | Default | Description |
+|-----|---------|-------------|
+| `org_domains` | `[]` | Internal org email domains, e.g. `["acme.com"]`. Matched speakers form the internal team; the highest `(question_ratio, talk_turns)` becomes moderator and low-talk peers become observers |
+| `known_moderators` | `[]` | Optional email/name allowlist forced to moderator |
+| `known_observers` | `[]` | Optional email/name allowlist forced to observer (not codable) |
+| `consumer_domains` | `gmail.com`, `outlook.com`, ... | Free-mail domains; always external (participants) unless allowlisted |
+| `fuzzy_threshold` | `82` | RapidFuzz token-set / Jaro-Winkler score floor linking speaker labels to invite CN names and email local parts |
 
 #### `research.embedder`
 
@@ -212,7 +222,13 @@ revision tag are fixed in code — deliberately not configuration.
 | `entropy_threshold` | `0.85` | Normalized soft-entropy gate for the LLM meta-decision |
 | `recluster_every_batches` | `8` | Full re-cluster cadence (v5 §9.5: every 5-10 batches) |
 | `centroid_drift_threshold` | `0.15` | Mean cosine drift between snapshots triggering early refresh |
-| `tau_dup` | `0.85` | Promote-time duplicate gate (calibrated from gold when available) |
+| `tau_dup` | `0.85` | Promote-time duplicate gate (calibrated from gold when available). Statements claim ops use `statements.tau_dup` |
+
+#### `statements`
+
+| Key | Default | Description |
+|-----|---------|-------------|
+| `tau_dup` | `0.91` | Claim-identity cosine threshold for `statements_saturation` clustering and `statements_merge` Gate 1. Calibrated by the #636 gold-pair study. Separate from `research.inductive.tau_dup` |
 
 ### `installer`
 

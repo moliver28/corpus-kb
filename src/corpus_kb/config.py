@@ -130,10 +130,9 @@ def ui_spa_settings_error(config: dict[str, object]) -> str | None:
     return None
 
 
-#: One row per overridable config key: (config section, config key) ->
-#: variable name. The doctor's known-variable registry below derives from
-#: this map, so a new mapping can never miss the known set (the drift that
-#: shipped an unregistered CORPUS_KB_HOST once).
+#: One row per overridable config key: (section, key) -> variable name.
+#: The doctor's known-variable registry derives from this map, so a new
+#: mapping can never miss the known set (the drift that shipped CORPUS_KB_HOST).
 _ENV_OVERRIDES: dict[tuple[str, str], str] = {
     ("embedding", "model"): "CORPUS_KB_EMBEDDING_MODEL",
     ("embedding", "dimensions"): "CORPUS_KB_EMBEDDING_DIMENSIONS",
@@ -312,14 +311,14 @@ def _typed_gate_errors(config: dict[str, object]) -> str | None:
     """
     from corpus_kb.analysis.settings import analysis_settings_error
     from corpus_kb.ask.ask_settings import ask_settings_error
-    from corpus_kb.config_gates import matryoshka_mrl_error
+    from corpus_kb.config_gates import load_gate_errors
     from corpus_kb.notebooks.settings import notebooks_settings_error
     from corpus_kb.rag.contextual_settings import contextualize_settings_error
     from corpus_kb.telemetry.settings import telemetry_settings_error
     from corpus_kb.topics.settings import topics_settings_error
 
     for gate in (
-        matryoshka_mrl_error,
+        load_gate_errors,
         ask_settings_error,
         contextualize_settings_error,
         topics_settings_error,
@@ -351,6 +350,7 @@ KNOWN_CORPUS_KB_ENV_VARS: frozenset[str] = frozenset(_ENV_OVERRIDES.values()) | 
         "CORPUS_KB_TEST_DB",
         "CORPUS_KB_TEXTBOOK_GOLDEN_DIR",
         "CORPUS_KB_UI_OPEN",
+        "CORPUS_KB_CHAT_CLAUDE_OAUTH_TOKEN",
     }
 )
 

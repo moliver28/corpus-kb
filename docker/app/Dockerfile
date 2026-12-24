@@ -102,7 +102,7 @@ COPY --from=builder /wheels /wheels
 # module load through gliner. Without the cap the self-check below fails
 # with "module 'torch.jit' has no attribute 'script'" (run 51024323448).
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install /wheels/corpus_kb-*.whl "corpus-kb[ml,parse,topics,classify,otel,postgres]" "torch<2.16" \
+    pip install /wheels/corpus_kb-*.whl "corpus-kb[ml,parse,topics,classify,otel,postgres,pptx,slides,refi-qda]" "torch<2.16" \
  && rm -rf /wheels
 
 # Extras self-check: every feature extra must import, or the build

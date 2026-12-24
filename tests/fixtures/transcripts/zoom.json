@@ -1,0 +1,18 @@
+{
+  "meeting_topic": "Weekly Sync",
+  "start_time": "2026-12-16T10:00:00Z",
+  "transcript": [
+    {
+      "speaker_name": "Dana",
+      "start_time": "00:00:02.000",
+      "end_time": "00:00:05.500",
+      "text": "Let's review the roadmap."
+    },
+    {
+      "speaker_name": "Eli",
+      "start_time": "00:00:06.000",
+      "end_time": "00:00:09.000",
+      "text": "Sounds good to me."
+    }
+  ]
+}

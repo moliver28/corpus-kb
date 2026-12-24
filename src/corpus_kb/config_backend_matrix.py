@@ -1,7 +1,6 @@
-"""Config-leaf x backend declaration matrix (PR-9 rule 12):
-keys|behavior|reader|note|token|bind. The parity gate fails on set drift, a
-missing reader grep token, or an unbound refusal row. Data + stdlib only.
-"""
+"""Config-leaf x backend declaration matrix (PR-9 rule 12).
+keys|behavior|reader|note|token|bind. The gate fails on set drift, missing
+reader tokens, or unbound refusal rows. Data + stdlib only."""
 
 from __future__ import annotations
 
@@ -36,8 +35,11 @@ _RAW: list[str] = [
     "analysis.sentiment.enabled|honored|tools/sentiment_tools.py|Sentiment gate||",
     "ask.max_sources|honored|ask/ask_settings.py|Ask candidate cap||",
     "cache.deductive_enabled cache.enabled|honored|research/deductive_run.py|Cache gates||",
-    "cache.inductive_enabled|honored|research/exact_cache.py|Inductive exact-cache gate|"
-    "inductive_enabled|",
+    "cache.inductive_enabled|honored|research/exact_cache.py|Inductive cache|inductive_enabled|",
+    "chat.enabled chat.backend chat.single_owner chat.max_sessions chat.session_ttl_s "
+    "chat.claude.config_dir chat.claude.cli_path chat.claude.model chat.claude.max_turns "
+    "chat.claude.allowed_tools chat.claude.disallowed_tools chat.claude.oauth_token "
+    "chat.ollama.history_turns chat.anthropic.max_turns|honored|chat/settings.py|Chat rungs|chat|",
     "coding.coder coding.model coding.tier|honored|coding/model_tiers.py|Tier pick|coding.model|",
     "coding.export_dir|honored|coding/export_tables.py|Codebook CSV table dir||",
     'llm.base_url|honored|handlers/llm_handler.py||_str_or_default(llm, "base_url"|',
@@ -129,11 +131,12 @@ _RAW: list[str] = [
     "research.labeling.flag_threshold research.labeling.min_signals "
     "research.prompt_stability.alpha_threshold research.prompt_stability.min_variants|honored|"
     "coding/measurement_settings.py|Alt-test/audit/labeling/stability|fdr_q|",
+    "research.consumer_domains research.fuzzy_threshold research.known_moderators "
+    "research.known_observers research.org_domains|honored|research/role_config.py||org_domains|",
     "research.consensus.min_run_fraction research.consensus.runs "
     "research.consensus.similarity_threshold|honored|research/cycle_consensus.py|||",
     "research.cycle.halt_on|honored|research/cycle_gates.py|Halt conditions||",
-    "research.embedder.dimensions|honored|projections/research/_embed.py|"
-    "Research vector width (2560 default, 1024 parallel)||",
+    "research.embedder.dimensions|honored|projections/research/_embed.py|Research width||",
     "research.inductive.centroid_drift_threshold research.inductive.entropy_threshold "
     "research.inductive.recluster_every_batches research.inductive.tau_dup|honored|"
     "research/inductive_run.py||tau_dup|",
@@ -179,6 +182,7 @@ _RAW: list[str] = [
     "statements.enabled statements.templates_dir|honored|tools/pipeline/atomize.py|Atomizer gate "
     "and templates|templates_dir|",
     "statements.max_per_chunk|honored|statements/atomize.py|Per-chunk statement cap||",
+    "statements.tau_dup|honored|tools/statements_tools.py|Claim-identity tau (#636)|tau_dup|",
     "storage.vector_type|honored-when-schema-derived|backend_gates.py|Must name the schema "
     "cast family (SYNC-06 #748)|storage.vector_type|VECTOR_TYPE_MISMATCH_ERROR",
     "telemetry.enabled telemetry.log_dir|honored|telemetry/settings.py|||",
@@ -211,26 +215,15 @@ _RAW.append(
     " ".join(f"models.tiers.{name}.{leaf}" for name in _TIER_NAMES for leaf in _TIER_LEAVES)
     + "|honored|coding/model_tiers.py|Local tier bands (TD-04)|models.tiers.|"
 )
-_PROFILE_LEAVES: dict[str, str] = {
-    "exploratory": "alpha_reliable alpha_tentative min_audit_sample min_stratum_size "
-    "partition_rule required_gates",
-    "high-assurance": "agreement_routing_threshold alpha_reliable alpha_tentative "
-    "alt_test_margin alt_test_passing_fraction content_stability_floor "
-    "max_stratum_disparity min_audit_sample min_stratum_size partition_rule "
-    "per_code_f1_floor prompt_stability_alpha required_gates",
-    "team-codebook": "agreement_routing_threshold alpha_reliable alpha_tentative "
-    "alt_test_margin alt_test_passing_fraction content_stability_floor "
-    "max_stratum_disparity min_audit_sample min_stratum_size partition_rule "
-    "per_code_f1_floor prompt_stability_alpha required_gates",
-}
-_RAW.append(
-    " ".join(
-        f"research.release.profiles.{name}.{leaf}"
-        for name, leaves in _PROFILE_LEAVES.items()
-        for leaf in leaves.split()
-    )
-    + "|honored|research/release/profiles.py||alpha_reliable|"
-)
+
+
+# profile rows: sibling by path, stdlib only
+# (the validate job execs this file outside the installed package)
+import runpy as _rp  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+_prof = _rp.run_path(str(Path(__file__).parent / "config_backend_matrix_profiles.py"))
+_RAW.append(_prof["_PROFILE_KEYS"] + "|honored|research/release/profiles.py||alpha_reliable|")
 
 
 def _parse_rows() -> tuple[ConfigBackendRow, ...]:

@@ -37,9 +37,12 @@ _KEEP_DEFAULT_SUFFIXES = (".md", ".markdown", ".mkd", ".mdown", ".rst")
 _ATX_HEADING = re.compile(r"^(#{1,6})\s+(.*?\S)\s*$")
 _SETEXT_UNDERLINE = re.compile(r"^(=+|-+)\s*$")
 _FENCE = re.compile(r"^(```|~~~)")
-# A meeting-notes attendee line: a labelled list opener at line start.
+# A meeting-notes attendee line: a labelled list opener, optionally behind
+# a markdown list marker and wrapped in emphasis.
 _ATTENDEE_LINE = re.compile(
-    r"^\s*(?:attendees?|present|participants?|in attendance|absent|apologies)\s*[:\-]",
+    r"^\s*(?:[-*+]\s+)?[*_]{0,2}"
+    r"(?:attendees?|present|participants?|in attendance|absent|apologies)"
+    r"[*_]{0,2}\s*[:\-]",
     re.IGNORECASE,
 )
 _ATX_SCORE = 0.55
@@ -75,6 +78,11 @@ def _has_setext(text: str) -> bool:
     return any(
         _setext_level(lines[i - 1], line) is not None for i, line in enumerate(lines) if i > 0
     )
+
+
+def _has_attendee_lines(text: str) -> bool:
+    """True when any line opens with a meeting attendee label."""
+    return any(_ATTENDEE_LINE.match(line) for line in text.splitlines())
 
 
 def _sections(text: str) -> list[tuple[int, int, int, list[str]]]:
@@ -147,7 +155,7 @@ class MarkdownSectionsStrategy:
             scores.append((_ATX_SCORE, "atx-headings"))
         elif _has_setext(head):
             scores.append((_SETEXT_SCORE, "setext-headings"))
-        if any(_ATTENDEE_LINE.match(line) for line in head.splitlines()):
+        if _has_attendee_lines(head):
             scores.append((_ATTENDEE_SCORE, "attendee-lines"))
         if not scores:
             return DetectResult(0.0, "no markdown signal")
@@ -169,7 +177,8 @@ class MarkdownSectionsStrategy:
                 warnings=warnings,
             )
         spans = [span for span in _sections(text) if span[2] > 0 or span[0] < span[1]]
-        if not any(level > 0 for _, _, level, _ in spans):
+        has_headings = any(level > 0 for _, _, level, _ in spans)
+        if not has_headings and not _has_attendee_lines(text):
             return ChunkPlan(
                 strategy=self.name,
                 document_text=text,

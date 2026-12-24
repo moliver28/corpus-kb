@@ -15,6 +15,7 @@ entry-point group; a broken plugin logs a warning, is skipped, never crashes ing
 
 from __future__ import annotations
 
+import importlib
 import logging
 from dataclasses import dataclass
 
@@ -33,6 +34,23 @@ class UnknownStrategyError(ValidationError):
 
 
 _REGISTRY: dict[str, IngestionStrategy] = {}
+# Built-ins load on first use per strategy (importlib); construction imports none.
+_BUILTINS: tuple[tuple[str, str, str], ...] = (
+    ("default", "corpus_kb.ingestion.strategies.default", "DefaultStrategy"),
+    ("pptx_structure", "corpus_kb.ingestion.strategies.pptx", "PptxStructureStrategy"),
+    ("transcript", "corpus_kb.ingestion.strategies.transcript", "TranscriptStrategy"),
+    ("web_structure", "corpus_kb.ingestion.strategies.web", "WebStructureStrategy"),
+    ("code", "corpus_kb.ingestion.strategies.code", "CodeStrategy"),
+    (
+        "markdown_sections",
+        "corpus_kb.ingestion.strategies.markdown_sections",
+        "MarkdownSectionsStrategy",
+    ),
+    ("survey", "corpus_kb.ingestion.strategies.survey", "SurveyStrategy"),
+    ("textbook", "corpus_kb.ingestion.strategies.textbook", "TextbookStrategy"),
+)
+_BUILTIN_NAMES = frozenset(name for name, _, _ in _BUILTINS)
+_DEFERRED: dict[str, tuple[str, str]] = {}
 _ready = False
 
 
@@ -47,52 +65,43 @@ def register_strategy(strategy: IngestionStrategy) -> None:
         raise ValidationError(
             f"Ingestion strategy {name!r} must implement detect() and build_chunks()"
         )
+    _DEFERRED.pop(name, None)
     _REGISTRY[name] = strategy
 
 
 def strategy_names() -> list[str]:
     """All registered strategy names (built-ins + discovered plugins)."""
     _ensure_ready()
-    return list(_REGISTRY)
+    names = [name for name, _, _ in _BUILTINS if name in _REGISTRY or name in _DEFERRED]
+    names.extend(name for name in _REGISTRY if name not in _BUILTIN_NAMES)
+    return names
 
 
 def get_strategy(name: str) -> IngestionStrategy:
     """Look up a registered strategy; unknown names raise with the valid set."""
     _ensure_ready()
+    if name not in _REGISTRY and name in _DEFERRED:
+        module_name, class_name = _DEFERRED.pop(name)
+        module = importlib.import_module(module_name)
+        register_strategy(getattr(module, class_name)())
     if name not in _REGISTRY:
+        valid = ", ".join(sorted(strategy_names()))
         raise UnknownStrategyError(
-            f"Unknown ingestion strategy '{name}'. Valid strategies: {', '.join(sorted(_REGISTRY))}"
+            f"Unknown ingestion strategy '{name}'. Valid strategies: {valid}"
         )
     return _REGISTRY[name]
 
 
 def _ensure_ready() -> None:
-    """Register built-ins and discover entry-point plugins (once per process)."""
+    """Queue built-ins for per-strategy lazy import and discover plugins (once)."""
     global _ready
     if _ready:
         return
     _ready = True
-    from .strategies.code import CodeStrategy
-    from .strategies.default import DefaultStrategy
-    from .strategies.markdown_sections import MarkdownSectionsStrategy
-    from .strategies.pptx import PptxStructureStrategy
-    from .strategies.survey import SurveyStrategy
-    from .strategies.textbook import TextbookStrategy
-    from .strategies.transcript import TranscriptStrategy
-    from .strategies.web import WebStructureStrategy
-
-    # Registration order breaks detection ties (first wins, per _detect_best).
-    for strategy in (
-        DefaultStrategy(),
-        PptxStructureStrategy(),
-        TranscriptStrategy(),
-        WebStructureStrategy(),
-        CodeStrategy(),
-        MarkdownSectionsStrategy(),
-        SurveyStrategy(),
-        TextbookStrategy(),
-    ):
-        register_strategy(strategy)
+    _DEFERRED.clear()
+    for name, module_name, class_name in _BUILTINS:
+        if name not in _REGISTRY:
+            _DEFERRED[name] = (module_name, class_name)
     _discover_entry_points()
 
 
@@ -198,7 +207,8 @@ def _detect_best(
     A raising detect() is logged and skipped — detection is provenance, never a failure path.
     """
     best: tuple[float, IngestionStrategy, DetectResult] | None = None
-    for name, strategy in _REGISTRY.items():
+    for name in strategy_names():
+        strategy = get_strategy(name)
         try:
             result = strategy.detect(source_type, filename, raw_head)
         except Exception as exc:

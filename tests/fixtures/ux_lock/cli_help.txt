@@ -1,0 +1,2289 @@
+=== corpus-kb ===
+ Usage: corpus-kb [OPTIONS] COMMAND [ARGS]...
+
+ Corpus-KB command-line interface
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --transport                 <str>  Serve the MCP tools over stdio (editor agents). HTTP:         │
+│                                    corpus-kb start                                               │
+│ --version                          Print the version and exit                                    │
+│ --install-completion               Install completion for the current shell.                     │
+│ --show-completion                  Show completion for the current shell, to copy it or          │
+│                                    customize the installation.                                   │
+│ --help                             Show this message and exit.                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
+│ ingest                   Ingest files/directories, watch a drop folder, or re-embed degraded     │
+│                          chunks.                                                                 │
+│ ingest-status            Read the ingest run ledger: recent runs, degraded counts, incomplete    │
+│                          runs.                                                                   │
+│ ingest-reembed           Re-embed degraded (zero-vector) chunks once the provider is back.       │
+│ ingest-reingest          Re-embed stored chunks after an embedding-model change.                 │
+│ ingest-url               Fetch a website and ingest its HTML pages (web_structure strategy).     │
+│ ingest-run-status        Poll one async ingest run: state plus the final envelope.               │
+│ operations               Print the machine-readable inventory of every Corpus-KB operation.      │
+│ topics-build             Cluster the stored chunk embeddings into topics (offline BERTopic).     │
+│ topics-list              List the built topics with sizes, labels, and keywords.                 │
+│ topics-trends            Per-topic frequency series over binned document dates.                  │
+│ labeling-build           Score the labeling functions and write the aggregated chunk labels.     │
+│ labeling-list            List the built chunk labels with probabilities.                         │
+│ labeling-lfs             List the registered labeling functions with kinds and coverage.         │
+│ labeling-triage          Rank weakly supported built labels into a human review queue.           │
+│ labeling-gold-check      Score built labels against a gold dev set, one class at a time.         │
+│ classification-build     Fit the few-shot classifier; write the calibrated predictions.          │
+│ classification-list      List the built chunk predictions, bounded by limit.                     │
+│ analysis-backfill-dates  Backfill documents.document_date from chunk metadata (idempotent).      │
+│ analyze-run              Run the composed corpus analysis; write the report artifact.            │
+│ analysis-embed-meta      Build the coarse corpus meta embeddings (the search meta arm).          │
+│ analysis-select-method   Rank the register's methods for the stated task.                        │
+│ keyphrases-extract       Rank keyphrase candidates over the selected chunks.                     │
+│ lexical-classify         Train on the stored labels; score the corpus (TF-IDF + logistic).       │
+│ neighbors-classify       kNN-vote labels over the labeled chunks.                                │
+│ centroids-classify       Nearest-centroid labels with recorded abstentions.                      │
+│ clusters-inspect         Report the corpus cluster structure (sizes, noise, exemplars).          │
+│ duplicates-screen        Report near-duplicate candidate pairs.                                  │
+│ outliers-rank            Rank chunks by distance to the k-th nearest neighbor.                   │
+│ nli-classify             Zero-shot labels via entailment judgments.                              │
+│ contradictions-screen    Report candidate pairs the NLI model marks CONTRADICT.                  │
+│ sentiment-screen         Screen chunks with the preset lexicon (vote aggregation).               │
+│ active-learn-next        Rank stored predictions for the next labeling batch.                    │
+│ survey-openend-codes     Code open-ended survey answers per question (cluster, label, count).    │
+│ usability-severity       Score findings with the fixed 0-4 severity rubric.                      │
+│ emotion-tag              Tag chunks with the fixed eight-emotion set (entailment).               │
+│ analysis-route           Route the question to the right analysis method.                        │
+│ statements-list          List statement atoms newest-first.                                      │
+│ statements-timeline      Chronological statement history — the belief-history view.              │
+│ statements-saturation    Report claim-space saturation (read-only).                              │
+│ statements-merge         Plan the minimal claim set (dry run only).                              │
+│ statements-logic         Run one claim-logic operator (read-only).                               │
+│ conflicts-scan           Run the contradiction cascade over live statements.                     │
+│ conflicts-list           List recorded conflict flags newest-first.                              │
+│ conflicts-resolve        Finalize one conflict flag.                                             │
+│ beliefs-current          Current belief posteriors.                                              │
+│ beliefs-timeline         Era history for one belief.                                             │
+│ beliefs-predict          Posterior predictive for one belief.                                    │
+│ beliefs-compare          One subject's beliefs across objects.                                   │
+│ extraction-tune          Mine confirmed corpus decisions into tuning artifacts.                  │
+│ queue-enqueue            Queue one file for ingestion (idempotent per content hash).             │
+│ queue-status             Read one queue row, or the pending and running rows.                    │
+│ queue-cancel             Cancel one pending or running queue row.                                │
+│ queue-run                Run the ingest queue: drain each pending book through the pipeline.     │
+│ project-provision        Create the raw table for one project slug (idempotent).                 │
+│ project-list             List the provisioned project raw tables with row counts.                │
+│ project-drop             Drop one project raw table and its registry row.                        │
+│ project-claim            Claim one stored document into the named project (idempotent).          │
+│ project-claim-list       List the project claims, filtered by doc or project.                    │
+│ project-merge            Merge one source study's claims into the target project.                │
+│ project-route            Get or set the tenant's active project binding.                         │
+│ project-reference        List the documents one project references through its claims.           │
+│ dedup-retro              Backfill missing content hashes and report duplicate groups.            │
+│ search                   Search the knowledge base (hybrid vector + full-text).                  │
+│ search-similar           Find chunks similar to one stored chunk (vector distance).              │
+│ search-context           Search with the surrounding context chunks attached.                    │
+│ ask                      Answer a question with cited sentences from retrieved evidence.         │
+│ lexical-similar          Find chunks with similar words to one stored chunk (no vectors).        │
+│ lexical-duplicates       Rank chunks by near-duplicate word overlap (no vectors).                │
+│ events                   Event-store health: topics, checkpoints, dead letters, runs.            │
+│ add-entity               Add one entity to the knowledge graph.                                  │
+│ add-relation             Add one relation between two entities.                                  │
+│ list-documents           List ingested documents with pagination.                                │
+│ delete-document          Delete one document by ID (idempotent; chunks and vectors cascade).     │
+│ search-graph             Search graph entities by name.                                          │
+│ get-entity-relations     List one entity's relations (ordered by relation ID).                   │
+│ graph-neighbors          List neighbors within 1-3 hops (ordered by depth, name, ID).            │
+│ graph-traverse           Walk the graph up to the depth cap; reports whether rows were cut.      │
+│ ingest-text              Ingest raw text with a source label and a document type.                │
+│ query                    Ask one question; the router picks the vector, SQL, or graph backend.   │
+│ verify-answer            Check each claim of an answer against the cited chunks.                 │
+│ get-document-tags        List one document's tags (name, color, description).                    │
+│ get-metadata             Read stored metadata rows (key, value, doc_id).                         │
+│ quickstart               Take a fresh install to a first successful search.                      │
+│ demo-kb                  Load the sample knowledge corpus into the database.                     │
+│ migrate                  Apply pending migrations to the configured database.                    │
+│ migrate-data             Swap the corpus between Postgres and DuckDB. Stop the server first.     │
+│ update                   Update Corpus-KB: plan the upgrade, apply migrations, verify the store. │
+│ setup                    One-line setup: docker stack + database + migrations + models.          │
+│ doctor                   Read-only system diagnostics.                                           │
+│ start                    Start the Corpus-KB server.                                             │
+│ models                   Model provisioning and switching (pull / list / use).                   │
+│ textbook                 Textbook scans over local PDF files                                     │
+│ research                 Run the research pipeline. Commands: ingest, ask, report, projects,     │
+│                          cycle, demo.                                                            │
+│ coding                   Coding subsystem: deductive coding runs                                 │
+│ codebook                 Codebook governance: human-gated promotion                              │
+│ review                   Review queue: execute accept/override decisions                         │
+│ release                  Release lifecycle (v6 §6): assess, request, review, release, status,    │
+│                          compare                                                                 │
+│ eval                     Offline evaluation: golden sets, retrieval and answer metrics           │
+│ calibrate                Apply calibration locks                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb active-learn-next ===
+ Usage: corpus-kb active-learn-next [OPTIONS]
+
+ Rank stored predictions for the next labeling batch.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --strategy        <str>  margin|entropy|random_incumbent [default: margin]                       │
+│ --batch           <int>  Batch size to rank [default: 10]                                        │
+│ --json                   Machine-readable JSON output                                            │
+│ --help                   Show this message and exit.                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb add-entity ===
+ Usage: corpus-kb add-entity [OPTIONS] {name}
+
+ Add one entity to the knowledge graph.
+
+ Exit codes: 0 created, 1 failed, 3 the database is unreachable.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    name      <str>  The entity name [required]                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --entity-type        <str>  The entity type [default: concept]                                   │
+│ --json                      Machine-readable JSON output                                         │
+│ --help                      Show this message and exit.                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb add-relation ===
+ Usage: corpus-kb add-relation [OPTIONS] {source} {target}
+
+ Add one relation between two entities.
+
+ Exit codes: 0 created, 1 failed, 3 the database is unreachable.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    source      <str>  The source entity UUID [required]                                        │
+│ *    target      <str>  The target entity UUID [required]                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --relation-type        <str>    The relation type [default: related_to]                          │
+│ --weight               <float>  The relation weight [default: 1.0]                               │
+│ --json                          Machine-readable JSON output                                     │
+│ --help                          Show this message and exit.                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb analysis-backfill-dates ===
+ Usage: corpus-kb analysis-backfill-dates [OPTIONS]
+
+ Backfill documents.document_date from chunk metadata (idempotent).
+
+ Gated behind analysis.topics.over_time.enabled. Exit codes: 0 done
+ (or an honest no-op: disabled, engine not built), 1 the run failed,
+ 3 database down.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --json          Machine-readable JSON output                                                     │
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb analysis-embed-meta ===
+ Usage: corpus-kb analysis-embed-meta [OPTIONS]
+
+ Build the coarse corpus meta embeddings (the search meta arm).
+
+ Exit codes: 0 done, 1 the build failed, 3 database down.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --kinds        <str>  Comma list: document,topic,belief_summary,profile (default all)            │
+│ --json                Machine-readable JSON output                                               │
+│ --help                Show this message and exit.                                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb analysis-route ===
+ Usage: corpus-kb analysis-route [OPTIONS] {question}
+
+ Route the question to the right analysis method.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    question      <str>  The question, in plain words [required]                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --method-id        <str>  Expert override: force this method id                                  │
+│ --json                    Machine-readable JSON output                                           │
+│ --help                    Show this message and exit.                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb analysis-select-method ===
+ Usage: corpus-kb analysis-select-method [OPTIONS] {task_description}
+
+ Rank the register's methods for the stated task.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    task_description      <str>  The research task, one sentence [required]                     │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --output-family              <str>  labels|themes|scores|structures|text|errors|recommendations  │
+│ --input                      <str>  Available input kinds (repeatable)                           │
+│ --max-complexity-tier        <str>  baseline|standard|advanced                                   │
+│ --json                              Machine-readable JSON output                                 │
+│ --help                              Show this message and exit.                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb analyze-run ===
+ Usage: corpus-kb analyze-run [OPTIONS]
+
+ Run the composed corpus analysis; write the report artifact.
+
+ Exit codes: 0 done (or an honest no-op: disabled, engines not
+ built), 1 the run failed, 3 database down.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --output        <str>  Path for the written analysis report                                      │
+│ --json                 Machine-readable JSON output                                              │
+│ --help                 Show this message and exit.                                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb ask ===
+ Usage: corpus-kb ask [OPTIONS] {question}
+
+ Answer a question with cited sentences from retrieved evidence.
+
+ Exit codes: 0 answered (an honest empty or degraded answer is still
+ 0; the note prints), 1 failed, 3 the database is unreachable.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    question      <str>  The question to answer from the knowledge base [required]              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --k            <int range> [x>=1]  How many evidence chunks to retrieve                          │
+│ --scope        <str>               Project lens: a project slug, or all for the whole pool       │
+│ --json                             Machine-readable JSON output                                  │
+│ --help                             Show this message and exit.                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb beliefs-compare ===
+ Usage: corpus-kb beliefs-compare [OPTIONS]
+
+ One subject's beliefs across objects.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  --subject          <str>  Belief subject [required]                                           │
+│    --tenant-id        <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]           │
+│    --json                    Machine-readable JSON output                                        │
+│    --help                    Show this message and exit.                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb beliefs-current ===
+ Usage: corpus-kb beliefs-current [OPTIONS]
+
+ Current belief posteriors.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --tenant-id                    <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]  │
+│ --subject                      <str>  Filter by subject                                          │
+│ --limit                        <int>  Max rows [default: 50]                                     │
+│ --rebuild      --no-rebuild           Recompute first [default: rebuild]                         │
+│ --json                                Machine-readable JSON output                               │
+│ --help                                Show this message and exit.                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb beliefs-predict ===
+ Usage: corpus-kb beliefs-predict [OPTIONS]
+
+ Posterior predictive for one belief.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  --subject          <str>  Belief subject [required]                                           │
+│ *  --relation         <str>  Belief relation (template id) [required]                            │
+│ *  --object           <str>  Belief object [required]                                            │
+│    --tenant-id        <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]           │
+│    --json                    Machine-readable JSON output                                        │
+│    --help                    Show this message and exit.                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb beliefs-timeline ===
+ Usage: corpus-kb beliefs-timeline [OPTIONS]
+
+ Era history for one belief.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  --subject          <str>  Belief subject [required]                                           │
+│ *  --relation         <str>  Belief relation (template id) [required]                            │
+│ *  --object           <str>  Belief object [required]                                            │
+│    --tenant-id        <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]           │
+│    --json                    Machine-readable JSON output                                        │
+│    --help                    Show this message and exit.                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb calibrate ===
+ Usage: corpus-kb calibrate [OPTIONS] COMMAND [ARGS]...
+
+ Apply calibration locks
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
+│ apply  Apply a profile lock's proposed overrides to config.yaml.                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb calibrate apply ===
+ Usage: corpus-kb calibrate apply [OPTIONS] {profile}
+
+ Apply a profile lock's proposed overrides to config.yaml.
+
+ Shows the diff first. Without --write nothing changes on disk. Exit
+ codes: 0 answered, 1 failed, 3 no usable config.yaml file.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    profile      <str>  The profile whose calibration lock to apply [required]                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --write            Write the changes into config.yaml                                            │
+│ --dry-run          Print the diff only. This is the default behavior.                            │
+│ --json             Machine-readable JSON output                                                  │
+│ --help             Show this message and exit.                                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb centroids-classify ===
+ Usage: corpus-kb centroids-classify [OPTIONS]
+
+ Nearest-centroid labels with recorded abstentions.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --abstain-margin        <float>  Abstain below this margin [default: 0.05]                       │
+│ --chunk-id              <str>    Limit to these chunk ids (repeatable)                           │
+│ --json                           Machine-readable JSON output                                    │
+│ --help                           Show this message and exit.                                     │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb classification-build ===
+ Usage: corpus-kb classification-build [OPTIONS]
+
+ Fit the few-shot classifier; write the calibrated predictions.
+
+ Requires analysis.classification.enabled: true. Exit codes: 0 built
+ (or an honest no-op: disabled, engine not built), 1 the run failed,
+ 3 database down.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --seed-file        <str>  Path to the seed label set (JSON)                                      │
+│ --json                    Machine-readable JSON output                                           │
+│ --help                    Show this message and exit.                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb classification-list ===
+ Usage: corpus-kb classification-list [OPTIONS]
+
+ List the built chunk predictions, bounded by limit.
+
+ Exit codes: 0 ok (including the disabled no-op), 1 failed, 3
+ database down.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --limit        <int range> [x>=1]  How many predictions to show [default: 50]                    │
+│ --json                             Machine-readable JSON output                                  │
+│ --help                             Show this message and exit.                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb clusters-inspect ===
+ Usage: corpus-kb clusters-inspect [OPTIONS]
+
+ Report the corpus cluster structure (sizes, noise, exemplars).
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --min-cluster-size        <int>  HDBSCAN minimum (default 5)                                     │
+│ --sample-cap              <int>  Seeded subsample cap                                            │
+│ --json                           Machine-readable JSON output                                    │
+│ --help                           Show this message and exit.                                     │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb codebook ===
+ Usage: corpus-kb codebook [OPTIONS] COMMAND [ARGS]...
+
+ Codebook governance: human-gated promotion
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
+│ list       List codebook versions with hashes and dates (read-only).                             │
+│ proposals  List proposed codes for the promote gate (read-only).                                 │
+│ promote    Promote one proposed code into a NEW codebook version (human gate).                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb codebook list ===
+ Usage: corpus-kb codebook list [OPTIONS]
+
+ List codebook versions with hashes and dates (read-only).
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --limit        <int>  Page size (1-500) [default: 100]                                           │
+│ --help                Show this message and exit.                                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb codebook promote ===
+ Usage: corpus-kb codebook promote [OPTIONS]
+
+ Promote one proposed code into a NEW codebook version (human gate).
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  --proposed-id        <int>    research_proposed_codes id [required]                           │
+│ *  --name               <str>    Human-approved code name [required]                             │
+│ *  --definition         <str>    Human-approved definition [required]                            │
+│    --inclusion          <str>    Inclusion criteria                                              │
+│    --exclusion          <str>    Exclusion criteria                                              │
+│    --label              <str>    Version label hint (default: cluster terms)                     │
+│    --tau-dup            <float>  Duplicate-gate threshold (default: calibrated/config)           │
+│    --help                        Show this message and exit.                                     │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb codebook proposals ===
+ Usage: corpus-kb codebook proposals [OPTIONS]
+
+ List proposed codes for the promote gate (read-only).
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --status        <str>  proposed|promoted|rejected|duplicate_blocked [default: proposed]          │
+│ --limit         <int>  Page size (1-500) [default: 100]                                          │
+│ --help                 Show this message and exit.                                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb coding ===
+ Usage: corpus-kb coding [OPTIONS] COMMAND [ARGS]...
+
+ Coding subsystem: deductive coding runs
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
+│ assignments        List coding assignments for the review queue (read-only).                     │
+│ embed-codebook     Validate, embed, and load a codebook; prints its version id.                  │
+│ pool               Run pooling (keyword hits, similarity) and coverage reconciliation.           │
+│ code-batch         Code a batch of (chunk, code) cells with confidence routing.                  │
+│ reliability        Sample the coded corpus and compute alpha/kappa reliability.                  │
+│ calibrate-floors   Calibrate one code's pool/residual floors from labeled chunks.                │
+│ saturation         Report the ISR saturation signal and the batch stop rule.                     │
+│ status             Counts, saturation ratio, coverage by disposition, routes.                    │
+│ export             Accepted codes joined with chunk text and document source.                    │
+│ prompt-render      Render one registry prompt; prints the text and its digest.                   │
+│ prompt-test        Run one prompt template over sample units; summarize decisions.               │
+│ signals-for-chunk  List one chunk's stored signals (code, signal, score, detail).                │
+│ run                Deductive coding run (v5 §8): three-view scoring + calibrated thresholds.     │
+│ inductive          Inductive pass (v5 §9): summaries -> UMAP/HDBSCAN -> proposed codes.          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb coding assignments ===
+ Usage: corpus-kb coding assignments [OPTIONS]
+
+ List coding assignments for the review queue (read-only).
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --review-status        <str>  auto|review|confirmed|overridden                                   │
+│ --code                 <str>  One code id                                                        │
+│ --limit                <int>  Page size (1-500) [default: 100]                                   │
+│ --offset               <int>  Rows to skip [default: 0]                                          │
+│ --help                        Show this message and exit.                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb coding calibrate-floors ===
+ Usage: corpus-kb coding calibrate-floors [OPTIONS] {labels}
+
+ Calibrate one code's pool/residual floors from labeled chunks.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    labels      <str>  Labels JSON file (code_id + chunk ids) [required]                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --min-pos                <int>    Positive examples wanted [default: 10]                         │
+│ --global-fallback        <float>  Floor used when positives are short                            │
+│ --help                            Show this message and exit.                                    │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb coding code-batch ===
+ Usage: corpus-kb coding code-batch [OPTIONS]
+
+ Code a batch of (chunk, code) cells with confidence routing.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  --cells              <str>  Cells JSON file (list of cells) [required]                        │
+│    --coder              <str>  Coder model tag                                                   │
+│    --model              <str>  Embedding model tag                                               │
+│    --batch-id           <str>  Batch label for the ledger                                        │
+│    --coding-pass        <int>  Coding pass number [default: 1]                                   │
+│    --help                      Show this message and exit.                                       │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb coding embed-codebook ===
+ Usage: corpus-kb coding embed-codebook [OPTIONS] {file}
+
+ Validate, embed, and load a codebook; prints its version id.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    file      <str>  Codebook JSON file [required]                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb coding export ===
+ Usage: corpus-kb coding export [OPTIONS]
+
+ Accepted codes joined with chunk text and document source.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --limit         <int>  Row cap (1-10000) [default: 1000]                                         │
+│ --offset        <int>  Rows to skip [default: 0]                                                 │
+│ --format        <str>  Output format: json|csv [default: json]                                   │
+│ --help                 Show this message and exit.                                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb coding inductive ===
+ Usage: corpus-kb coding inductive [OPTIONS]
+
+ Inductive pass (v5 §9): summaries -> UMAP/HDBSCAN -> proposed codes.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --project-id        <str>  Restrict to one project. corpus-kb research projects prints the list. │
+│ --help                     Show this message and exit.                                           │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb coding pool ===
+ Usage: corpus-kb coding pool [OPTIONS]
+
+ Run pooling (keyword hits, similarity) and coverage reconciliation.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  --codebook-version-id        <str>  Codebook version UUID to pool for. corpus-kb codebook     │
+│                                        list prints the versions.                                 │
+│                                        [required]                                                │
+│    --help                              Show this message and exit.                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb coding prompt-render ===
+ Usage: corpus-kb coding prompt-render [OPTIONS] {prompt_id}
+
+ Render one registry prompt; prints the text and its digest.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    prompt_id      <str>  Registry prompt id (e.g. coder_cell) [required]                       │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --variables        <str>  Variables JSON file                                                    │
+│ --help                    Show this message and exit.                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb coding prompt-test ===
+ Usage: corpus-kb coding prompt-test [OPTIONS]
+
+ Run one prompt template over sample units; summarize decisions.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  --codes                     <str>  Codes JSON file (list of code rows) [required]             │
+│    --template                  <str>  Template file (Jinja2 text); default runs the fixed window │
+│    --template-text             <str>  Template text inline; wins over --template                 │
+│    --unit-ids                  <str>  JSON file with a chunk id list                             │
+│    --sample-n                  <int>  Units to sample when no id list [default: 5]               │
+│    --reliability                      Add the corpus reliability block                           │
+│    --ledger                    <str>  Seeded ledger (JSONL) path for the seeded-error block      │
+│    --remainder-accepted        <int>  Accepted count on the unseeded remainder [default: 0]      │
+│    --remainder-total           <int>  Unit count on the unseeded remainder [default: 0]          │
+│    --help                             Show this message and exit.                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb coding reliability ===
+ Usage: corpus-kb coding reliability [OPTIONS]
+
+ Sample the coded corpus and compute alpha/kappa reliability.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --per-code-min        <int>  Sampled rows per code [default: 5]                                  │
+│ --seed                <int>  Sampling seed [default: 17]                                         │
+│ --help                       Show this message and exit.                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb coding run ===
+ Usage: corpus-kb coding run [OPTIONS]
+
+ Deductive coding run (v5 §8): three-view scoring + calibrated thresholds.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  --codebook-version-id        <str>    Codebook version UUID to code against. corpus-kb        │
+│                                          codebook list prints the versions.                      │
+│                                          [required]                                              │
+│    --project-id                 <str>    Restrict to one research project. corpus-kb research    │
+│                                          projects prints the list.                               │
+│    --alpha                      <float>  Conformal miscoverage level (1-alpha coverage)          │
+│                                          [default: 0.1]                                          │
+│    --help                                Show this message and exit.                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb coding saturation ===
+ Usage: corpus-kb coding saturation [OPTIONS]
+
+ Report the ISR saturation signal and the batch stop rule.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --batch-id           <str>    Batch for the stop rule                                            │
+│ --threshold          <float>  Stop-rule threshold [default: 0.05]                                │
+│ --min-samples        <int>    Stop-rule sample floor [default: 50]                               │
+│ --help                        Show this message and exit.                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb coding signals-for-chunk ===
+ Usage: corpus-kb coding signals-for-chunk [OPTIONS] {chunk_id}
+
+ List one chunk's stored signals (code, signal, score, detail).
+
+ Talks to the configured database directly; no server needed. Exit
+ codes: 0 answered (an empty list is still 0), 1 failed, 3 the
+ database is unreachable.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    chunk_id      <str>  The chunk UUID to read signals for [required]                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --code-id        <str>  Only rows for this code                                                  │
+│ --limit          <int>  Page size (1 to 500) [default: 100]                                      │
+│ --offset         <int>  Rows to skip [default: 0]                                                │
+│ --json                  Machine-readable JSON output                                             │
+│ --help                  Show this message and exit.                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb coding status ===
+ Usage: corpus-kb coding status [OPTIONS]
+
+ Counts, saturation ratio, coverage by disposition, routes.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb conflicts-list ===
+ Usage: corpus-kb conflicts-list [OPTIONS]
+
+ List recorded conflict flags newest-first.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --tenant-id        <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]              │
+│ --verdict          <str>  conflict|revision|uncertain                                            │
+│ --limit            <int>  Max rows to return [default: 50]                                       │
+│ --json                    Machine-readable JSON output                                           │
+│ --help                    Show this message and exit.                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb conflicts-resolve ===
+ Usage: corpus-kb conflicts-resolve [OPTIONS] {conflict_id}
+
+ Finalize one conflict flag.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    conflict_id      <str>  The conflict flag id [required]                                     │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  --verdict          <str>  conflict|revision|dismissed [required]                              │
+│ *  --reviewer         <str>  Who decided [required]                                              │
+│    --tenant-id        <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]           │
+│    --json                    Machine-readable JSON output                                        │
+│    --help                    Show this message and exit.                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb conflicts-scan ===
+ Usage: corpus-kb conflicts-scan [OPTIONS]
+
+ Run the contradiction cascade over live statements.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --tenant-id        <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]              │
+│ --json                    Machine-readable JSON output                                           │
+│ --help                    Show this message and exit.                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb contradictions-screen ===
+ Usage: corpus-kb contradictions-screen [OPTIONS]
+
+ Report candidate pairs the NLI model marks CONTRADICT.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --candidate-k        <int>  Neighbor candidates per chunk [default: 5]                           │
+│ --limit              <int>  Max candidate pairs to judge [default: 50]                           │
+│ --model              <str>  Override the NLI model tag                                           │
+│ --json                      Machine-readable JSON output                                         │
+│ --help                      Show this message and exit.                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb dedup-retro ===
+ Usage: corpus-kb dedup-retro [OPTIONS]
+
+ Backfill missing content hashes and report duplicate groups.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --scope            <str>  Limit the scan to one project slug                                     │
+│ --tenant-id        <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]              │
+│ --json                    Machine-readable JSON output                                           │
+│ --help                    Show this message and exit.                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb delete-document ===
+ Usage: corpus-kb delete-document [OPTIONS] {document_id}
+
+ Delete one document by ID (idempotent; chunks and vectors cascade).
+
+ Exit codes: 0 deleted (an unknown ID is still 0 — the delete is
+ idempotent), 1 failed, 3 the database is unreachable.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    document_id      <str>  The document UUID to delete [required]                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --json          Machine-readable JSON output                                                     │
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb demo-kb ===
+ Usage: corpus-kb demo-kb [OPTIONS]
+
+ Load the sample knowledge corpus into the database.
+
+ Ingests the bundled markdown files (packaged corpus first, clone
+ folder second) through the standard pipeline — routed through the
+ running server when one serves this store (F3b). Exit codes: 0
+ loaded, 1 missing corpus or a failed file.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --json          Machine-readable JSON output                                                     │
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb doctor ===
+ Usage: corpus-kb doctor [OPTIONS]
+
+ Read-only system diagnostics.
+
+ Exits 3 when the configured database is unreachable (issue #348);
+ warnings keep exit 0.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --json          Print one machine-readable report (checks + resolved config values)              │
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb duplicates-screen ===
+ Usage: corpus-kb duplicates-screen [OPTIONS]
+
+ Report near-duplicate candidate pairs.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --threshold        <float>  Cosine threshold [default: 0.98]                                     │
+│ --limit            <int>    Max pairs to return [default: 100]                                   │
+│ --json                      Machine-readable JSON output                                         │
+│ --help                      Show this message and exit.                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb emotion-tag ===
+ Usage: corpus-kb emotion-tag [OPTIONS]
+
+ Tag chunks with the fixed eight-emotion set (entailment).
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --chunk-id        <str>  Limit to these chunk ids (repeatable)                                   │
+│ --limit           <int>  Max chunks to tag [default: 50]                                         │
+│ --model           <str>  Override the NLI model tag                                              │
+│ --json                   Machine-readable JSON output                                            │
+│ --help                   Show this message and exit.                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb eval ===
+ Usage: corpus-kb eval [OPTIONS] COMMAND [ARGS]...
+
+ Offline evaluation: golden sets, retrieval and answer metrics
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
+│ build-golden  Build a golden JSONL from human-reviewed codings (--from-assignments) or validate  │
+│               an existing one (--validate)                                                       │
+│ run           Score a golden set: retrieval metrics plus answer metrics                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb eval build-golden ===
+ Usage: corpus-kb eval build-golden [OPTIONS]
+
+ Build a golden JSONL from human-reviewed codings (--from-assignments) or validate an existing one
+ (--validate)
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --from-assignments               Build from reviewed research_assignments rows                   │
+│ --validate                <str>  Validate this golden JSONL file and print the summary           │
+│ --out                     <str>  Output JSONL path [default: golden.jsonl]                       │
+│ --project                 <str>  Project UUID whose reviewed codings feed the golden set         │
+│ --help                           Show this message and exit.                                     │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb eval run ===
+ Usage: corpus-kb eval run [OPTIONS]
+
+ Score a golden set: retrieval metrics plus answer metrics
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  --golden                     <str>               The golden JSONL file to score [required]    │
+│    --k                          <int range> [x>=1]  Retrieval depth for recall@k [default: 10]   │
+│    --report                     <str>               Write the JSON envelope to this file too     │
+│    --skip-answer-metrics                            Skip the answer section (retrieval only)     │
+│    --json                                           Machine-readable JSON output                 │
+│    --project                    <str>               Project UUID the retrieval search is scoped  │
+│                                                     to                                           │
+│    --help                                           Show this message and exit.                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb events ===
+ Usage: corpus-kb events [OPTIONS]
+
+ Event-store health: topics, checkpoints, dead letters, runs.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --json          Machine-readable JSON output                                                     │
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb extraction-tune ===
+ Usage: corpus-kb extraction-tune [OPTIONS]
+
+ Mine confirmed corpus decisions into tuning artifacts.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --method                            <str>    exemplar (profile seeds) or lora (adapter training) │
+│                                              [default: exemplar]                                 │
+│ --profile                           <str>    Target profile name (creates or updates its YAML)   │
+│ --min-confidence                    <float>  Minimum relation confidence to mine [default: 0.8]  │
+│ --limit                             <int>    Maximum examples to mine [default: 8]               │
+│ --dry-run           --no-dry-run             Preview counts and paths; write nothing             │
+│                                              [default: no-dry-run]                               │
+│ --json                                       Machine-readable JSON output                        │
+│ --tenant-id                         <str>    Tenant id                                           │
+│                                              [default: 00000000-0000-0000-0000-000000000001]     │
+│ --help                                       Show this message and exit.                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb get-document-tags ===
+ Usage: corpus-kb get-document-tags [OPTIONS] {doc_id}
+
+ List one document's tags (name, color, description).
+
+ Talks to the configured database directly; no server needed. Exit
+ codes: 0 answered (an empty list is still 0), 1 failed, 3 the
+ database is unreachable.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    doc_id      <str>  The document UUID to read tags for [required]                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --json          Machine-readable JSON output                                                     │
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb get-entity-relations ===
+ Usage: corpus-kb get-entity-relations [OPTIONS] {entity_id}
+
+ List one entity's relations (ordered by relation ID).
+
+ Exit codes: 0 answered (an empty list is still 0), 1 failed, 3 the
+ database is unreachable.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    entity_id      <str>  The entity UUID [required]                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --limit        <int range> [x>=1]  Cap the row count                                             │
+│ --json                             Machine-readable JSON output                                  │
+│ --help                             Show this message and exit.                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb get-metadata ===
+ Usage: corpus-kb get-metadata [OPTIONS]
+
+ Read stored metadata rows (key, value, doc_id).
+
+ Talks to the configured database directly; no server needed. Exit
+ codes: 0 answered (an empty list is still 0), 1 failed, 3 the
+ database is unreachable.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --key           <str>  Only rows with this metadata key                                          │
+│ --doc-id        <str>  Only rows for this document UUID                                          │
+│ --json                 Machine-readable JSON output                                              │
+│ --help                 Show this message and exit.                                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb graph-neighbors ===
+ Usage: corpus-kb graph-neighbors [OPTIONS] {entity_id}
+
+ List neighbors within 1-3 hops (ordered by depth, name, ID).
+
+ Exit codes: 0 answered (an empty list is still 0), 1 failed, 3 the
+ database is unreachable.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    entity_id      <str>  The entity UUID to start from [required]                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --hops                 <int range> [1<=x<=3]  Depth: 1 to 3 [default: 1]                         │
+│ --direction            <str>                  in, out, or both [default: both]                   │
+│ --relation-type        <str>                  Keep this type                                     │
+│ --entity-type          <str>                  Keep this type                                     │
+│ --limit                <int range> [x>=1]     How many rows to show [default: 100]               │
+│ --json                                        Machine-readable JSON output                       │
+│ --help                                        Show this message and exit.                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb graph-traverse ===
+ Usage: corpus-kb graph-traverse [OPTIONS] {entity_id}
+
+ Walk the graph up to the depth cap; reports whether rows were cut.
+
+ Exit codes: 0 answered (an empty list is still 0), 1 failed, 3 the
+ database is unreachable.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    entity_id      <str>  The entity UUID to start from [required]                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --max-depth            <int range> [x>=2]  Depth cap (default: graph.max_hops)                   │
+│ --relation-type        <str>               Keep this type                                        │
+│ --entity-type          <str>               Keep this type                                        │
+│ --limit                <int range> [x>=1]  How many rows to show [default: 100]                  │
+│ --json                                     Machine-readable JSON output                          │
+│ --help                                     Show this message and exit.                           │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb ingest ===
+ Usage: corpus-kb ingest [OPTIONS] [path]
+
+ Ingest files/directories, watch a drop folder, or re-embed degraded chunks.
+
+ Exit codes: 0 ok, 1 partial, 2 total failure, 3 config error.
+ Ctrl-C in --watch exits 0.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│   path      <str>  File or directory to ingest                                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --source-type        <str>                             Ingestion strategy override (validated    │
+│                                                        against the registry)                     │
+│ --watch                                                Poll the directory; auto-heal embedder    │
+│                                                        outages                                   │
+│ --reembed                                              Re-embed degraded (zero-vector) chunks    │
+│                                                        instead of ingesting                      │
+│ --limit              <int>                             --reembed: cap on chunks re-embedded      │
+│ --doc-id             <str>                             --reembed: restrict to one document UUID  │
+│ --scope              <str>                             Project slug for claims                   │
+│ --json                                                 Machine-readable JSON output              │
+│ --no-heal                                              --watch: disable auto-heal (failures are  │
+│                                                        never retried)                            │
+│ --validate           <off|advisory|enforce|calibrate>  Validation gate for this run. Omit it to  │
+│                                                        use the active profile value.             │
+│ --help                                                 Show this message and exit.               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb ingest-reembed ===
+ Usage: corpus-kb ingest-reembed [OPTIONS]
+
+ Re-embed degraded (zero-vector) chunks once the provider is back.
+
+ Exit codes: 0 ok (or nothing to do), 1 partial, 3 config error
+ (migration missing, bad --doc-id, database down).
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --limit         <int>  Cap on chunks re-embedded                                                 │
+│ --doc-id        <str>  Restrict to one document UUID                                             │
+│ --json                 Machine-readable JSON output                                              │
+│ --help                 Show this message and exit.                                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb ingest-reingest ===
+ Usage: corpus-kb ingest-reingest [OPTIONS]
+
+ Re-embed stored chunks after an embedding-model change.
+
+ Skips re-partition and re-extract: reads the stored chunks, embeds them
+ with the CURRENT config; a re-run resumes. Start with --dry-run.
+
+ Exit codes: 0 ok (or nothing to do), 1 partial, 3 configuration
+ error (width mismatch, migration missing, bad --project-id).
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --project-id        <str>               Limit to one project's documents (UUID). corpus-kb       │
+│                                         research projects prints the list.                       │
+│ --dry-run                               Count only: documents, chunks, estimated tokens          │
+│ --batch-size        <int range> [x>=1]  Chunks embedded per batch [default: 128]                 │
+│ --json                                  Machine-readable JSON output                             │
+│ --help                                  Show this message and exit.                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb ingest-run-status ===
+ Usage: corpus-kb ingest-run-status [OPTIONS] {run_id}
+
+ Poll one async ingest run: state plus the final envelope.
+
+ Exit codes: 0 ok, 2 unknown run id on this server, 3 config error.
+ Runs live in the SERVER process; a fresh CLI process knows no runs,
+ so harnesses poll the server surfaces (HTTP, socket, MCP).
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    run_id      <str>  The run id the accepted ingest answered. [required]                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --json          Machine-readable JSON output                                                     │
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb ingest-status ===
+ Usage: corpus-kb ingest-status [OPTIONS]
+
+ Read the ingest run ledger: recent runs, degraded counts, incomplete runs.
+
+ Exit codes: 0 ok, 3 configuration error (ledger absent, bad
+ --project-id, database down).
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --limit             <int range> [x>=1]  How many recent runs to show (max 200) [default: 20]     │
+│ --project-id        <str>               Show only the runs of this project UUID. corpus-kb       │
+│                                         research projects prints the list.                       │
+│ --json                                  Machine-readable JSON output                             │
+│ --help                                  Show this message and exit.                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb ingest-text ===
+ Usage: corpus-kb ingest-text [OPTIONS] {text}
+
+ Ingest raw text with a source label and a document type.
+
+ Exit codes: 0 ingested, 1 failed, 3 the database is unreachable.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    text      <str>  The raw text to ingest ('-' reads stdin) [required]                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --source             <str>                             A source label for the document           │
+│                                                        [default: raw_text]                       │
+│ --source-type        <str>                             The document type [default: text]         │
+│ --json                                                 Machine-readable JSON output              │
+│ --validate           <off|advisory|enforce|calibrate>  Validation gate for this run. Omit it to  │
+│                                                        use the active profile value.             │
+│ --help                                                 Show this message and exit.               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb ingest-url ===
+ Usage: corpus-kb ingest-url [OPTIONS] {url}
+
+ Fetch a website and ingest its HTML pages (web_structure strategy).
+
+ Exit codes: 0 ok, 1 partial, 2 total failure, 3 config error; unknown --validate exits 2.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    url      <str>  Website URL to fetch and ingest [required]                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --crawl                                                BFS the same domain (caps: web.max_pages  │
+│                                                        / web.max_depth)                          │
+│ --max-pages          <int range> [x>=1]                Cap pages fetched (overrides              │
+│                                                        web.max_pages)                            │
+│ --source-type        <str>                             Ingestion strategy override               │
+│ --json                                                 Machine-readable JSON output              │
+│ --visibility         <str>                             Stamp page visibility                     │
+│ --validate           <off|advisory|enforce|calibrate>  Validation gate for this run. Omit it to  │
+│                                                        use the active profile value.             │
+│ --help                                                 Show this message and exit.               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb keyphrases-extract ===
+ Usage: corpus-kb keyphrases-extract [OPTIONS]
+
+ Rank keyphrase candidates over the selected chunks.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --variant         <str>  tfidf|embedding|llm [default: tfidf]                                    │
+│ --limit           <int>  Max keyphrases to return [default: 20]                                  │
+│ --chunk-id        <str>  Limit to these chunk ids (repeatable)                                   │
+│ --json                   Machine-readable JSON output                                            │
+│ --help                   Show this message and exit.                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb labeling-build ===
+ Usage: corpus-kb labeling-build [OPTIONS]
+
+ Score the labeling functions and write the aggregated chunk labels.
+
+ Requires analysis.labeling.enabled: true. Exit codes: 0 built (or an
+ honest no-op: disabled, engine not built), 1 the run failed, 3
+ database down.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --json          Machine-readable JSON output                                                     │
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb labeling-gold-check ===
+ Usage: corpus-kb labeling-gold-check [OPTIONS]
+
+ Score built labels against a gold dev set, one class at a time.
+
+ Exit codes: 0 ok (including the honest no-op outcomes), 1 failed,
+ 3 database down.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  --gold-file               <str>                            Gold dev set: JSON object of chunk │
+│                                                               id to label name                   │
+│                                                               [required]                         │
+│    --confidence-level        <float range> [0.001<=x<=0.999]  Interval coverage [default: 0.95]  │
+│    --json                                                     Machine-readable JSON output       │
+│    --help                                                     Show this message and exit.        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb labeling-lfs ===
+ Usage: corpus-kb labeling-lfs [OPTIONS]
+
+ List the registered labeling functions with kinds and coverage.
+
+ Exit codes: 0 ok (including the disabled no-op), 1 failed, 3
+ database down.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --limit        <int range> [x>=1]  How many functions to show [default: 50]                      │
+│ --json                             Machine-readable JSON output                                  │
+│ --help                             Show this message and exit.                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb labeling-list ===
+ Usage: corpus-kb labeling-list [OPTIONS]
+
+ List the built chunk labels with probabilities.
+
+ Exit codes: 0 ok (including the disabled no-op), 1 failed, 3
+ database down.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --limit        <int range> [x>=1]  How many labels to show [default: 50]                         │
+│ --json                             Machine-readable JSON output                                  │
+│ --help                             Show this message and exit.                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb labeling-triage ===
+ Usage: corpus-kb labeling-triage [OPTIONS]
+
+ Rank weakly supported built labels into a human review queue.
+
+ Advisory only; nothing is relabeled. Exit codes: 0 ok (including
+ the honest no-op outcomes), 1 failed, 3 database down.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --cv-folds              <int range> [x>=2]             Cross-validation folds [default: 5]       │
+│ --flag-threshold        <float range> [0.001<=x<=1.0]  Support level that flags a label          │
+│                                                        [default: 0.2]                            │
+│ --limit                 <int range> [x>=1]             How many queue rows to show [default: 50] │
+│ --json                                                 Machine-readable JSON output              │
+│ --help                                                 Show this message and exit.               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb lexical-classify ===
+ Usage: corpus-kb lexical-classify [OPTIONS]
+
+ Train on the stored labels; score the corpus (TF-IDF + logistic).
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --chunk-id        <str>  Limit to these chunk ids (repeatable)                                   │
+│ --json                   Machine-readable JSON output                                            │
+│ --help                   Show this message and exit.                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb lexical-duplicates ===
+ Usage: corpus-kb lexical-duplicates [OPTIONS]
+
+ Rank chunks by near-duplicate word overlap (no vectors).
+
+ Runs without Ollama. Exit codes: 0 answered (an empty list is still
+ 0), 1 failed, 3 the database is unreachable.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --k           <int range> [x>=1]  How many rows to return (default: 10) [default: 10]            │
+│ --json                            Machine-readable JSON output                                   │
+│ --help                            Show this message and exit.                                    │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb lexical-similar ===
+ Usage: corpus-kb lexical-similar [OPTIONS] {chunk_id}
+
+ Find chunks with similar words to one stored chunk (no vectors).
+
+ Runs without Ollama. Exit codes: 0 answered (an empty list is still
+ 0), 1 failed, 3 not available (the seed chunk is not in the corpus).
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    chunk_id      <str>  The chunk UUID to search around [required]                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --k           <int range> [x>=1]  How many rows to return (default: 10) [default: 10]            │
+│ --json                            Machine-readable JSON output                                   │
+│ --help                            Show this message and exit.                                    │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb list-documents ===
+ Usage: corpus-kb list-documents [OPTIONS]
+
+ List ingested documents with pagination.
+
+ Exit codes: 0 answered (an empty list is still 0), 1 failed, 3 the
+ database is unreachable.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --limit         <int range> [x>=1]  How many documents to show [default: 100]                    │
+│ --offset        <int range> [x>=0]  Skip the first N documents [default: 0]                      │
+│ --json                              Machine-readable JSON output                                 │
+│ --help                              Show this message and exit.                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb migrate ===
+ Usage: corpus-kb migrate [OPTIONS]
+
+ Apply pending migrations to the configured database.
+
+ Admin command (issue #348). Postgres and DuckDB both work. Prints
+ the applied, pending, and skipped migration names.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --dry-run                            List the applied and pending migrations. Apply nothing.     │
+│ --json                               Print the machine-readable report.                          │
+│ --superuser-dsn               <str>  Postgres only. Postgres DSN for steps that need a           │
+│                                      superuser. Ownership and grants go to the app role after    │
+│                                      the run. Default: CORPUS_KB_SUPERUSER_DSN.                  │
+│ --reset-embeddings                   Postgres only. Accept that migration 025 discards the       │
+│                                      embeddings stored in the old vector column.                 │
+│ --work-mem                    <str>  Postgres only. Session work_mem for heavy migrations.       │
+│                                      Example: 1GB.                                               │
+│ --maintenance-work-mem        <str>  Postgres only. Session maintenance_work_mem for heavy       │
+│                                      migrations. Example: 1GB.                                   │
+│ --help                               Show this message and exit.                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb migrate-data ===
+ Usage: corpus-kb migrate-data [OPTIONS]
+
+ Swap the corpus between Postgres and DuckDB. Stop the server first.
+
+ Both Postgres DSNs need a role with BYPASSRLS (row level security
+ would filter the copy).
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  --to          <str>  Target DSN: duckdb:///C:/data/x.duckdb or postgresql://... [required]    │
+│    --from        <str>  Source DSN. Default: the configured database.                            │
+│    --help               Show this message and exit.                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb models ===
+ Usage: corpus-kb models [OPTIONS] COMMAND [ARGS]...
+
+ Model provisioning and switching (pull / list / use).
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
+│ pull  Provision one model or extra; downloads resume; offline is a note.                         │
+│ list  Known models with installed state, native width, RAM, disk.                                │
+│ use   Flip the configured model; refuses width mismatches.                                       │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb models list ===
+ Usage: corpus-kb models list [OPTIONS]
+
+ Known models with installed state, native width, RAM, disk.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --limit        <int range> [x>=1]  How many rows to show [default: 100]                          │
+│ --json                             Machine-readable JSON output                                  │
+│ --help                             Show this message and exit.                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb models pull ===
+ Usage: corpus-kb models pull [OPTIONS] [target]
+
+ Provision one model or extra; downloads resume; offline is a note.
+
+ Exit codes: 0 pulled (or the idle no-target answer), 1 the pull
+ failed, 3 unknown target.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│   target      <str>  Model id or extra (see: models list)                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --json          Machine-readable JSON output                                                     │
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb models use ===
+ Usage: corpus-kb models use [OPTIONS] [target]
+
+ Flip the configured model; refuses width mismatches.
+
+ Exit codes: 0 flipped (or refused — the envelope names the migration
+ command), 1 the config write failed (the fix names the manual edit),
+ 3 unknown target.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│   target      <str>  Model id (see: models list)                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --json          Machine-readable JSON output                                                     │
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb neighbors-classify ===
+ Usage: corpus-kb neighbors-classify [OPTIONS]
+
+ kNN-vote labels over the labeled chunks.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --k               <int>  Neighbors per vote [default: 5]                                         │
+│ --chunk-id        <str>  Limit to these chunk ids (repeatable)                                   │
+│ --json                   Machine-readable JSON output                                            │
+│ --help                   Show this message and exit.                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb nli-classify ===
+ Usage: corpus-kb nli-classify [OPTIONS]
+
+ Zero-shot labels via entailment judgments.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --label           <str>  Candidate labels (repeatable)                                           │
+│ --chunk-id        <str>  Limit to these chunk ids (repeatable)                                   │
+│ --limit           <int>  Max chunks to judge [default: 50]                                       │
+│ --model           <str>  Override the NLI model tag                                              │
+│ --json                   Machine-readable JSON output                                            │
+│ --help                   Show this message and exit.                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb operations ===
+ Usage: corpus-kb operations [OPTIONS]
+
+ Print the machine-readable inventory of every Corpus-KB operation.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --indent         <int>  JSON indent; 0 gives one compact line [default: 2]                       │
+│ --openapi               Emit the OpenAPI 3.1 document for the HTTP surface                       │
+│ --help                  Show this message and exit.                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb outliers-rank ===
+ Usage: corpus-kb outliers-rank [OPTIONS]
+
+ Rank chunks by distance to the k-th nearest neighbor.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --k            <int>  Neighbor rank for the distance [default: 10]                               │
+│ --limit        <int>  Max rows to return [default: 20]                                           │
+│ --json                Machine-readable JSON output                                               │
+│ --help                Show this message and exit.                                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb project-claim ===
+ Usage: corpus-kb project-claim [OPTIONS] {doc_id} {slug}
+
+ Claim one stored document into the named project (idempotent).
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    doc_id      <str>  The doc id to claim [required]                                           │
+│ *    slug        <str>  The project slug to claim into [required]                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --project-id        <str>  Research project id. Overrides the slug when set.                     │
+│ --tenant-id         <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]             │
+│ --json                     Machine-readable JSON output                                          │
+│ --help                     Show this message and exit.                                           │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb project-claim-list ===
+ Usage: corpus-kb project-claim-list [OPTIONS]
+
+ List the project claims, filtered by doc or project.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --doc-id           <str>  Filter by doc id                                                       │
+│ --slug             <str>  Filter by project slug                                                 │
+│ --tenant-id        <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]              │
+│ --json                    Machine-readable JSON output                                           │
+│ --help                    Show this message and exit.                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb project-drop ===
+ Usage: corpus-kb project-drop [OPTIONS] {slug}
+
+ Drop one project raw table and its registry row.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    slug      <str>  The project slug to drop [required]                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --tenant-id        <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]              │
+│ --json                    Machine-readable JSON output                                           │
+│ --help                    Show this message and exit.                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb project-list ===
+ Usage: corpus-kb project-list [OPTIONS]
+
+ List the provisioned project raw tables with row counts.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --tenant-id        <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]              │
+│ --json                    Machine-readable JSON output                                           │
+│ --help                    Show this message and exit.                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb project-merge ===
+ Usage: corpus-kb project-merge [OPTIONS] {source_slug} {target_slug}
+
+ Merge one source study's claims into the target project.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    source_slug      <str>  The source study slug [required]                                    │
+│ *    target_slug      <str>  The target project slug [required]                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --tenant-id        <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]              │
+│ --json                    Machine-readable JSON output                                           │
+│ --help                    Show this message and exit.                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb project-provision ===
+ Usage: corpus-kb project-provision [OPTIONS] {slug}
+
+ Create the raw table for one project slug (idempotent).
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    slug      <str>  The project slug, like meeting-notes [required]                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --project-id         <str>  Research project id. corpus-kb research projects prints the list.    │
+│ --description        <str>  One-line project summary stored with the project.                    │
+│ --tenant-id          <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]            │
+│ --json                      Machine-readable JSON output                                         │
+│ --help                      Show this message and exit.                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb project-reference ===
+ Usage: corpus-kb project-reference [OPTIONS] {slug}
+
+ List the documents one project references through its claims.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    slug      <str>  The project slug to read references for [required]                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --tenant-id        <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]              │
+│ --json                    Machine-readable JSON output                                           │
+│ --help                    Show this message and exit.                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb project-route ===
+ Usage: corpus-kb project-route [OPTIONS] [slug]
+
+ Get or set the tenant's active project binding.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│   slug      <str>  Set this project active. Omit to read.                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --tenant-id        <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]              │
+│ --json                    Machine-readable JSON output                                           │
+│ --help                    Show this message and exit.                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb query ===
+ Usage: corpus-kb query [OPTIONS] {question}
+
+ Ask one question; the router picks the vector, SQL, or graph backend.
+
+ Exit codes: 0 answered (an honest empty answer is still 0), 1 failed,
+ 3 the database is unreachable.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    question      <str>  The question to route and answer [required]                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --k           <int range> [x>=1]  How many hits per backend                                      │
+│ --json                            Machine-readable JSON output                                   │
+│ --help                            Show this message and exit.                                    │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb queue-cancel ===
+ Usage: corpus-kb queue-cancel [OPTIONS] {queue_id}
+
+ Cancel one pending or running queue row.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    queue_id      <str>  The queue entry id [required]                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --tenant-id        <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]              │
+│ --json                    Machine-readable JSON output                                           │
+│ --help                    Show this message and exit.                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb queue-enqueue ===
+ Usage: corpus-kb queue-enqueue [OPTIONS] {path}
+
+ Queue one file for ingestion (idempotent per content hash).
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    path      <str>  The file path to queue [required]                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --title                  <str>  Display title                                                    │
+│ --profile                <str>  Corpus profile name                                              │
+│ --strategy-config        <str>  Strategy config as a JSON object                                 │
+│ --project-id             <str>  Research project id. corpus-kb research projects prints the      │
+│                                 list.                                                            │
+│ --tenant-id              <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]        │
+│ --json                          Machine-readable JSON output                                     │
+│ --help                          Show this message and exit.                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb queue-run ===
+ Usage: corpus-kb queue-run [OPTIONS]
+
+ Run the ingest queue: drain each pending book through the pipeline.
+
+ The first Ctrl-C finishes the current book and ends the pass. A
+ second Ctrl-C stops the process at once. Exit 0 when no row failed,
+ 1 when a row landed on failed, 3 for a config problem.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --watch                   Keep polling every queue.poll_seconds until Ctrl-C                     │
+│ --tenant-id        <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]              │
+│ --json                    Machine-readable JSON output                                           │
+│ --help                    Show this message and exit.                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb queue-status ===
+ Usage: corpus-kb queue-status [OPTIONS] [queue_id]
+
+ Read one queue row, or the pending and running rows.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│   queue_id      <str>  One queue entry id (omit to list)                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --limit            <int>  Max rows to return [default: 50]                                       │
+│ --tenant-id        <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]              │
+│ --json                    Machine-readable JSON output                                           │
+│ --help                    Show this message and exit.                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb quickstart ===
+ Usage: corpus-kb quickstart [OPTIONS]
+
+ Take a fresh install to a first successful search.
+
+ Probes Ollama, routes on the storage backend (DuckDB by default
+ when nothing is configured), provisions the store, and checks the
+ models.
+
+ Exit codes: 0 ready, 1 a step failed, 3 config error.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --dsn                                  <str>  Adopt this DSN (Postgres URL, or a DuckDB file     │
+│                                               path / duckdb:/// DSN)                             │
+│ --superuser-dsn                        <str>  Superuser DSN used to create a missing role and    │
+│                                               database. Default: CORPUS_KB_SUPERUSER_DSN.        │
+│ --no-write                                    Do not write the adopted settings into config.yaml │
+│ --pull-models      --no-pull-models           Pull missing Ollama models during the run          │
+│                                               [default: pull-models]                             │
+│ --json                                        Machine-readable JSON summary                      │
+│ --help                                        Show this message and exit.                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb release ===
+ Usage: corpus-kb release [OPTIONS] COMMAND [ARGS]...
+
+ Release lifecycle (v6 §6): assess, request, review, release, status, compare
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
+│ assess   Compose every release gate over current evidence; WRITES NOTHING.                       │
+│ request  Open a draft_candidate release pinned to the current content hash.                      │
+│ review   Render the review packet: evidence, failures, waivers, next actions.                    │
+│ release  Evaluate gates, record results, apply waivers, execute the release.                     │
+│ status   Active release, draft state, pending proposals, the next command.                       │
+│ compare  Diff two releases' manifests (codes, definitions, metrics, methods).                    │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb release assess ===
+ Usage: corpus-kb release assess [OPTIONS]
+
+ Compose every release gate over current evidence; WRITES NOTHING.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  --codebook-version-id        <str>  Version UUID. corpus-kb codebook list prints the          │
+│                                        versions.                                                 │
+│                                        [required]                                                │
+│    --profile                    <str>  Release profile (default from config)                     │
+│    --run-id                     <str>  Research run UUID (reliability evidence)                  │
+│    --json                              Machine-readable payload                                  │
+│    --help                              Show this message and exit.                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb release compare ===
+ Usage: corpus-kb release compare [OPTIONS]
+
+ Diff two releases' manifests (codes, definitions, metrics, methods).
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  --codebook-version-id        <str>  Version UUID. corpus-kb codebook list prints the          │
+│                                        versions.                                                 │
+│                                        [required]                                                │
+│ *  --old-release-id             <str>  Release A UUID (older) [required]                         │
+│ *  --new-release-id             <str>  Release B UUID (newer) [required]                         │
+│    --json                              Machine-readable payload                                  │
+│    --help                              Show this message and exit.                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb release release ===
+ Usage: corpus-kb release release [OPTIONS]
+
+ Evaluate gates, record results, apply waivers, execute the release.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  --codebook-version-id        <str>  Version UUID. corpus-kb codebook list prints the          │
+│                                        versions.                                                 │
+│                                        [required]                                                │
+│ *  --release-id                 <str>  Draft release UUID [required]                             │
+│ *  --approver                   <str>  Human approver (required) [required]                      │
+│    --waive                      <str>  Waive one required gate: --waive GATE_ID=justification    │
+│                                        (repeatable)                                              │
+│    --run-id                     <str>  Research run UUID (reliability evidence)                  │
+│    --json                              Machine-readable payload                                  │
+│    --help                              Show this message and exit.                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb release request ===
+ Usage: corpus-kb release request [OPTIONS]
+
+ Open a draft_candidate release pinned to the current content hash.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  --codebook-version-id        <str>  Version UUID. corpus-kb codebook list prints the          │
+│                                        versions.                                                 │
+│                                        [required]                                                │
+│ *  --creator                    <str>  Who opens the draft [required]                            │
+│    --codebook-id                <str>  Codebook UUID (default: version)                          │
+│    --profile                    <str>  Release profile (default from config)                     │
+│    --json                              Machine-readable payload                                  │
+│    --help                              Show this message and exit.                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb release review ===
+ Usage: corpus-kb release review [OPTIONS]
+
+ Render the review packet: evidence, failures, waivers, next actions.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  --codebook-version-id        <str>  Version UUID. corpus-kb codebook list prints the          │
+│                                        versions.                                                 │
+│                                        [required]                                                │
+│ *  --release-id                 <str>  Release UUID [required]                                   │
+│    --json                              Machine-readable payload                                  │
+│    --help                              Show this message and exit.                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb release status ===
+ Usage: corpus-kb release status [OPTIONS]
+
+ Active release, draft state, pending proposals, the next command.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  --codebook-version-id        <str>  Version UUID. corpus-kb codebook list prints the          │
+│                                        versions.                                                 │
+│                                        [required]                                                │
+│    --json                              Machine-readable payload                                  │
+│    --help                              Show this message and exit.                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb research ===
+ Usage: corpus-kb research [OPTIONS] COMMAND [ARGS]...
+
+ Run the research pipeline. Commands: ingest, ask, report, projects, cycle, demo.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
+│ ingest-transcript  Ingest one transcript: turns -> roles -> exchanges -> event stream.           │
+│ ingest             Dynamic ingestion with separate file-hash and text-hash dedup.                │
+│ projects           List research projects, newest first (read-only).                             │
+│ demo               Narrated end-to-end pipeline on the bundled demo corpus (CLI only).           │
+│ cycle              Research cycle: full pipeline with human-critical halt gates.                 │
+│ ask                Grounded notebook Q&A: every sentence carries exchange-level citations.       │
+│ evidence           Evidence for code X: ranked units with disagreement/moderator/conformal       │
+│                    flags.                                                                        │
+│ uncoded            Uncoded/residual units ranked by nearest-code margin (missing-code radar).    │
+│ overlap            Code overlap: flagged pairs + shared-unit confusion + borderline units.       │
+│ report             Emit the governance report (v5 §11/§13/§14 in ONE artifact).                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb research ask ===
+ Usage: corpus-kb research ask [OPTIONS] {question}
+
+ Grounded notebook Q&A: every sentence carries exchange-level citations.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    question      <str>  Notebook question [required]                                           │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  --project-id            <str>               Research project UUID. corpus-kb research         │
+│                                                projects prints the list.                         │
+│                                                [required]                                        │
+│    --retrieval-only                            Return evidence only (zero LLM calls)             │
+│    --k                     <int range> [x>=1]  Max evidence exchanges [default: 6]               │
+│    --source-type           <str>               Filter: documents.source_type                     │
+│    --speaker-role          <str>               Filter: speaker role                              │
+│    --topic-id              <int>               Filter: exchange topic id                         │
+│    --doc-id                <str>               Filter: source doc UUID (repeatable)              │
+│    --code                  <str>               Filter: code name or UUID                         │
+│    --min-confidence        <str>               Filter: high|medium|low                           │
+│    --review-status         <str>               Filter: auto|review|confirmed|overridden          │
+│    --json                                      Machine-readable output                           │
+│    --help                                      Show this message and exit.                       │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb research cycle ===
+ Usage: corpus-kb research cycle [OPTIONS]
+
+ Research cycle: full pipeline with human-critical halt gates.
+
+ Halts print `AWAITING HUMAN: <gate>` plus the exact next command and a
+ distinct per-gate exit code; `codebook_promotion` is hard-floored and
+ can never be removed from the halt set. Resume by re-running this
+ command after acting on the gate.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --mode                       <str>  in: exactly one stage | on: approve each stage | out: to the │
+│                                     gates                                                        │
+│                                     [default: out]                                               │
+│ --project-id                 <str>  Research project UUID. corpus-kb research projects prints    │
+│                                     the list.                                                    │
+│ --dir                        <str>  Transcript drop directory (ingest stage)                     │
+│ --question                   <str>  Notebook question (final stage)                              │
+│ --codebook-version-id        <str>  Pin the codebook version (default: latest). corpus-kb        │
+│                                     codebook list prints the versions.                           │
+│ --guide                             Taught gates: narrate stages + halts with decision context   │
+│ --json                              Machine-readable stage/gate events (one JSON per line)       │
+│ --approve                           Approve every gate without asking. Use only for unattended   │
+│                                     runs.                                                        │
+│ --deny                              Deny every gate without asking. Use only for unattended      │
+│                                     runs.                                                        │
+│ --watch                      <str>  Foreground: re-run the cycle when transcripts land in this   │
+│                                     directory                                                    │
+│ --help                              Show this message and exit.                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+ Exit codes:
+ 0: run complete.
+ 2: embeddings unavailable; stage cannot run.
+ 10: gate halt: codebook_promotion.
+ 11: gate halt: interpretive_code_review.
+ 12: gate halt: gray_zone_escalation.
+ 13: gate halt: drift_alarm.
+ 14: gate halt: overlap_conflict.
+ 15: gate halt: threshold_unreliable.
+ 16: gate halt: human_parity_breach.
+ 17: gate halt: unreleased_draft.
+ 20: approval denied.
+ 21: awaiting approval (mode on, no --approve).
+
+=== corpus-kb research demo ===
+ Usage: corpus-kb research demo [OPTIONS]
+
+ Narrated end-to-end pipeline on the bundled demo corpus (CLI only).
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb research evidence ===
+ Usage: corpus-kb research evidence [OPTIONS] {code}
+
+ Evidence for code X: ranked units with disagreement/moderator/conformal flags.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    code      <str>  Code name or UUID [required]                                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --project-id              <str>               Restrict to one project. corpus-kb research        │
+│                                               projects prints the list.                          │
+│ --codebook-version        <str>               Codebook version UUID. corpus-kb codebook list     │
+│                                               prints the versions.                               │
+│ --limit                   <int range> [x>=1]  Max units per tab [default: 200]                   │
+│ --json                                        Machine-readable output                            │
+│ --help                                        Show this message and exit.                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb research ingest ===
+ Usage: corpus-kb research ingest [OPTIONS] {path}
+
+ Dynamic ingestion with separate file-hash and text-hash dedup.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    path      <str>  File, directory, or glob [required]                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --project-id         <str>                             Research project UUID. corpus-kb research │
+│                                                        projects prints the list.                 │
+│ --watch                                                Tail a drop directory forever             │
+│ --force                                                Re-ingest even if file hash unchanged     │
+│ --source-type        <str>                             Ingestion strategy override (validated    │
+│                                                        against the registry)                     │
+│ --validate           <off|advisory|enforce|calibrate>  Validation gate for this run. Omit it to  │
+│                                                        use the handler default (off).            │
+│ --help                                                 Show this message and exit.               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb research ingest-transcript ===
+ Usage: corpus-kb research ingest-transcript [OPTIONS] {path}
+
+ Ingest one transcript: turns -> roles -> exchanges -> event stream.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    path      <str>  Transcript file (txt|vtt|srt|csv|docx) [required]                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --project-id         <str>                             Research project UUID. corpus-kb research │
+│                                                        projects prints the list.                 │
+│ --force                                                Re-ingest even if file hash unchanged     │
+│ --source-type        <str>                             Ingestion strategy override (validated    │
+│                                                        against the registry)                     │
+│ --validate           <off|advisory|enforce|calibrate>  Validation gate for this run. Omit it to  │
+│                                                        use the handler default (off).            │
+│ --help                                                 Show this message and exit.               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb research overlap ===
+ Usage: corpus-kb research overlap [OPTIONS]
+
+ Code overlap: flagged pairs + shared-unit confusion + borderline units.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --project-id              <str>  Restrict to one project. corpus-kb research projects prints the │
+│                                  list.                                                           │
+│ --codebook-version        <str>  Codebook version UUID. corpus-kb codebook list prints the       │
+│                                  versions.                                                       │
+│ --json                           Machine-readable output                                         │
+│ --help                           Show this message and exit.                                     │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb research projects ===
+ Usage: corpus-kb research projects [OPTIONS]
+
+ List research projects, newest first (read-only).
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --limit        <int>  Page size (1-500) [default: 100]                                           │
+│ --help                Show this message and exit.                                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb research report ===
+ Usage: corpus-kb research report [OPTIONS]
+
+ Emit the governance report (v5 §11/§13/§14 in ONE artifact).
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --codebook-version        <str>  Version (default: latest)                                       │
+│ --project-id              <str>  Restrict to one project                                         │
+│ --level                   <str>  Presentation level: novice (traffic lights + guidance) or       │
+│                                  expert                                                          │
+│                                  [default: novice]                                               │
+│ --json                           Machine-readable full schema                                    │
+│ --help                           Show this message and exit.                                     │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb research uncoded ===
+ Usage: corpus-kb research uncoded [OPTIONS]
+
+ Uncoded/residual units ranked by nearest-code margin (missing-code radar).
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --project-id              <str>               Restrict to one project. corpus-kb research        │
+│                                               projects prints the list.                          │
+│ --codebook-version        <str>               Codebook version UUID. corpus-kb codebook list     │
+│                                               prints the versions.                               │
+│ --k                       <int range> [x>=1]  Max units to surface [default: 25]                 │
+│ --json                                        Machine-readable output                            │
+│ --help                                        Show this message and exit.                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb review ===
+ Usage: corpus-kb review [OPTIONS] COMMAND [ARGS]...
+
+ Review queue: execute accept/override decisions
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
+│ accept    Confirm the model's assignment                                                         │
+│ override  Overrule the model's assignment                                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb review accept ===
+ Usage: corpus-kb review accept [OPTIONS] {assignment_id}
+
+ Confirm the model's assignment
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    assignment_id      <str>  Coding assignment UUID. corpus-kb coding assignments prints the   │
+│                                list.                                                             │
+│                                [required]                                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  --reviewer        <str>  Reviewer identity [required]                                         │
+│    --note            <str>  Decision note (link fixes describe the change)                       │
+│    --help                   Show this message and exit.                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb review override ===
+ Usage: corpus-kb review override [OPTIONS] {assignment_id}
+
+ Overrule the model's assignment
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    assignment_id      <str>  Coding assignment UUID. corpus-kb coding assignments prints the   │
+│                                list.                                                             │
+│                                [required]                                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  --reviewer        <str>  Reviewer identity [required]                                         │
+│    --note            <str>  Decision note (link fixes describe the change)                       │
+│    --help                   Show this message and exit.                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb search ===
+ Usage: corpus-kb search [OPTIONS] {query}
+
+ Search the knowledge base (hybrid vector + full-text).
+
+ Talks to the configured database directly; no server needed. Exit
+ codes: 0 answered (a degraded empty answer is still 0; the remedy
+ prints), 1 the search failed, 3 the database is unreachable.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    query      <str>  What to look for in the knowledge base [required]                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --k                  <int range> [x>=1]  How many hits to return (default: the                   │
+│                                          reranking.return_top_k setting)                         │
+│ --source-type        <str>               Filter by document type (for example text or            │
+│                                          transcript)                                             │
+│ --scope              <str>               Project lens: a project slug, or all for the whole pool │
+│ --json                                   Machine-readable JSON output                            │
+│ --help                                   Show this message and exit.                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb search-context ===
+ Usage: corpus-kb search-context [OPTIONS] {query}
+
+ Search with the surrounding context chunks attached.
+
+ Talks to the configured database directly; no server needed. Exit
+ codes: 0 answered (an empty list is still 0), 1 failed, 3 the
+ database is unreachable.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    query      <str>  What to look for in the knowledge base [required]                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --k            <int range> [x>=1]  How many hits to return (default: 5) [default: 5]             │
+│ --scope        <str>               Project lens: a project slug, or all for the whole pool       │
+│ --json                             Machine-readable JSON output                                  │
+│ --help                             Show this message and exit.                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb search-graph ===
+ Usage: corpus-kb search-graph [OPTIONS] {query}
+
+ Search graph entities by name.
+
+ Exit codes: 0 answered (an empty list is still 0), 1 failed, 3 the
+ database is unreachable.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    query      <str>  The name text to find [required]                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --entity-type        <str>               Only this type                                          │
+│ --limit              <int range> [x>=1]  How many rows to show [default: 100]                    │
+│ --json                                   Machine-readable JSON output                            │
+│ --help                                   Show this message and exit.                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb search-similar ===
+ Usage: corpus-kb search-similar [OPTIONS] {chunk_id}
+
+ Find chunks similar to one stored chunk (vector distance).
+
+ Talks to the configured database directly; no server needed. Exit
+ codes: 0 answered (an empty list is still 0), 1 failed, 3 not
+ available (a seed chunk with no usable vector) or the database is
+ unreachable.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    chunk_id      <str>  The chunk UUID to search around [required]                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --k            <int range> [x>=1]  How many neighbors to return (default: 10) [default: 10]      │
+│ --scope        <str>               Project lens: a project slug, or all for the whole pool       │
+│ --json                             Machine-readable JSON output                                  │
+│ --help                             Show this message and exit.                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb sentiment-screen ===
+ Usage: corpus-kb sentiment-screen [OPTIONS]
+
+ Screen chunks with the preset lexicon (vote aggregation).
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --chunk-id        <str>  Limit to these chunk ids (repeatable)                                   │
+│ --limit           <int>  Max rows to return                                                      │
+│ --json                   Machine-readable JSON output                                            │
+│ --help                   Show this message and exit.                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb setup ===
+ Usage: corpus-kb setup [OPTIONS]
+
+ One-line setup: docker stack + database + migrations + models.
+
+ With --backend duckdb: one local file, no Docker.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --dry-run                         Print steps without executing                                  │
+│ --fresh                           Reset checkpoint and start from phase 1                        │
+│ --backend                  <str>  Storage backend: duckdb (one local file, no Docker -- the      │
+│                                   default) or postgres (docker compose stack, opt-in)            │
+│                                   [default: duckdb]                                              │
+│ --dsn                      <str>  DuckDB file path or duckdb:/// DSN (with --backend duckdb)     │
+│ --build-local                     Postgres only. Build the image from the repo Dockerfile.       │
+│ --skip-image-verify               Postgres only. Skip image cosign verification.                 │
+│ --with-dev                        Postgres only. Contributors: opt into the editable dev         │
+│                                   install.                                                       │
+│ --yes                             Assume yes at every confirm prompt (scripts)                   │
+│ --help                            Show this message and exit.                                    │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb start ===
+ Usage: corpus-kb start [OPTIONS]
+
+ Start the Corpus-KB server.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --transport               <str>  Server transport (default: server.transport config, then http)  │
+│ --port                    <int>  HTTP server port [default: 8010]                                │
+│ --host                    <str>  HTTP bind host (default: server.host config, then localhost)    │
+│ --ui           --no-ui           Serve the browser UI (default: follow the ui.enabled config     │
+│                                  key)                                                            │
+│ --help                           Show this message and exit.                                     │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb statements-list ===
+ Usage: corpus-kb statements-list [OPTIONS]
+
+ List statement atoms newest-first.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --tenant-id          <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]            │
+│ --template           <str>  Filter by claim template id                                          │
+│ --document-id        <str>  Filter by document                                                   │
+│ --limit              <int>  Max rows to return [default: 50]                                     │
+│ --json                      Machine-readable JSON output                                         │
+│ --help                      Show this message and exit.                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb statements-logic ===
+ Usage: corpus-kb statements-logic [OPTIONS] {operator}
+
+ Run one claim-logic operator (read-only).
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    operator      <str>  conjunction|disjunction|entailment|uplevel|negation|contradiction      │
+│                           [required]                                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --statement-a        <str>  Statement id A                                                       │
+│ --statement-b        <str>  Statement id B                                                       │
+│ --tenant-id          <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]            │
+│ --json                      Machine-readable JSON output                                         │
+│ --help                      Show this message and exit.                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb statements-merge ===
+ Usage: corpus-kb statements-merge [OPTIONS]
+
+ Plan the minimal claim set (dry run only).
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --tenant-id         <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]             │
+│ --project-id        <str>  One master-topology project                                           │
+│ --template          <str>  Filter by claim template id                                           │
+│ --write                    Refused: write mode is not shipped                                    │
+│ --json                     Machine-readable JSON output                                          │
+│ --help                     Show this message and exit.                                           │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb statements-saturation ===
+ Usage: corpus-kb statements-saturation [OPTIONS]
+
+ Report claim-space saturation (read-only).
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --tenant-id         <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]             │
+│ --project-id        <str>  One master-topology project                                           │
+│ --template          <str>  Filter by claim template id                                           │
+│ --json                     Machine-readable JSON output                                          │
+│ --help                     Show this message and exit.                                           │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb statements-timeline ===
+ Usage: corpus-kb statements-timeline [OPTIONS]
+
+ Chronological statement history — the belief-history view.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --tenant-id        <str>  Tenant id [default: 00000000-0000-0000-0000-000000000001]              │
+│ --text             <str>  Substring to match                                                     │
+│ --limit            <int>  Max rows to return [default: 200]                                      │
+│ --json                    Machine-readable JSON output                                           │
+│ --help                    Show this message and exit.                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb survey-openend-codes ===
+ Usage: corpus-kb survey-openend-codes [OPTIONS]
+
+ Code open-ended survey answers per question (cluster, label, count).
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --chunk-id                <str>  Limit to these chunk ids (repeatable)                           │
+│ --min-cluster-size        <int>  Smallest code cluster (2 or more)                               │
+│ --json                           Machine-readable JSON output                                    │
+│ --help                           Show this message and exit.                                     │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb textbook ===
+ Usage: corpus-kb textbook [OPTIONS] COMMAND [ARGS]...
+
+ Textbook scans over local PDF files
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
+│ scan  Score PDFs for textbook signals; list candidates by score.                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb textbook scan ===
+ Usage: corpus-kb textbook scan [OPTIONS] {path}
+
+ Score PDFs for textbook signals; list candidates by score.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    path      <str>  A PDF file, or a directory to walk for *.pdf [required]                    │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --json          Machine-readable JSON output                                                     │
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb topics-build ===
+ Usage: corpus-kb topics-build [OPTIONS]
+
+ Cluster the stored chunk embeddings into topics (offline BERTopic).
+
+ Requires topics.enabled: true and the  extra. Exit codes:
+ 0 built (or an honest no-op: disabled, insufficient data), 1 the
+ build failed, 3 migration missing / extra missing / database down.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --json          Machine-readable JSON output                                                     │
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb topics-list ===
+ Usage: corpus-kb topics-list [OPTIONS]
+
+ List the built topics with sizes, labels, and keywords.
+
+ Exit codes: 0 ok, 3 configuration error (migration missing,
+ database down).
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --limit        <int range> [x>=1]  How many topics to show (max 500) [default: 50]               │
+│ --json                             Machine-readable JSON output                                  │
+│ --help                             Show this message and exit.                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb topics-trends ===
+ Usage: corpus-kb topics-trends [OPTIONS]
+
+ Per-topic frequency series over binned document dates.
+
+ Requires analysis.topics.over_time.enabled: true. Exit codes: 0
+ done (or an honest no-op: disabled, engine not built), 1 the run
+ failed, 3 migration missing / database down.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --bins        <int range> [x>=1]  Date bins for the trends build (default: auto)                 │
+│ --json                            Machine-readable JSON output                                   │
+│ --help                            Show this message and exit.                                    │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb update ===
+ Usage: corpus-kb update [OPTIONS]
+
+ Update Corpus-KB: plan the upgrade, apply migrations, verify the store.
+
+ Detects how this install was put on the machine, prints the
+ upgrade steps for that flavor, then applies pending migrations
+ and verifies the store against the code. With --dry-run it only
+ prints the plan and the pending migration facts. With --upgrade
+ it runs the upgrade steps and stops, because they can replace
+ the running install; run the command again for the store half.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --dry-run          Print the plan. Change nothing.                                               │
+│ --upgrade          Run the upgrade steps. Then run update again for the store.                   │
+│ --json             Print the machine-readable report.                                            │
+│ --help             Show this message and exit.                                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb usability-severity ===
+ Usage: corpus-kb usability-severity [OPTIONS]
+
+ Score findings with the fixed 0-4 severity rubric.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --chunk-id        <str>  Limit to these chunk ids (repeatable)                                   │
+│ --limit           <int>  Max rows to return                                                      │
+│ --json                   Machine-readable JSON output                                            │
+│ --help                   Show this message and exit.                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb verify-answer ===
+ Usage: corpus-kb verify-answer [OPTIONS] {answer}
+
+ Check each claim of an answer against the cited chunks.
+
+ Exit codes: 0 verified (an abstention is still 0 and is reported),
+ 1 failed, 3 the database is unreachable.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    answer      <str>  The answer text to verify [required]                                     │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --chunk-id        <str>  A cited chunk UUID (repeatable)                                         │
+│ --json                   Machine-readable JSON output                                            │
+│ --help                   Show this message and exit.                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯

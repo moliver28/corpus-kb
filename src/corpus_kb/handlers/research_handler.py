@@ -199,7 +199,7 @@ class ResearchHandler:
             }
 
         parsed = parse_transcript(file_path)
-        canonical = research_document(str(file_path), parsed.source_type, parsed.turns)
+        canonical = research_document(str(file_path), parsed.source_type, parsed.turns, parsed)
         if project_id is not None:
             # Link the run to its project (migration 036), best effort. The
             # write targets the document id and matches zero rows when no
@@ -217,7 +217,7 @@ class ResearchHandler:
         mode = resolve_mode(validate_mode)
         if mode != "off":
             validation_report = validate_document(canonical, mode)
-        role_mapping = map_roles(parsed.turns)
+        role_mapping = map_roles(parsed.turns, source=file_path, config=load_config())
         if apply_roles_sidecar(parsed.turns, file_path):
             role_mapping = "sidecar"
         embed_fn, usage_tally, degraded_calls = self._link_embed_tallied()

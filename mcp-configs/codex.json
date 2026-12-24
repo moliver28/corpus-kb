@@ -75,6 +75,7 @@
         "search_graph",
         "search_similar",
         "sentiment_screen",
+        "signals_for_chunk",
         "statements_list",
         "statements_logic",
         "statements_merge",

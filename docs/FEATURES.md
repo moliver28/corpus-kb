@@ -299,6 +299,7 @@ Honest caveats:
 | Ingest | `ingest_reembed` | Re-embed degraded (zero-vector) chunks |
 | Documents | `list_documents` | List ingested documents |
 | Documents | `delete_document` | Delete one document by ID |
+| Chunks | `signals_for_chunk` | Stored per-chunk signals: code, signal kind, score, detail |
 | Graph | `add_entity` | Add one entity to the knowledge graph |
 | Graph | `add_relation` | Add one relation between two entities |
 | Search | `search` | Hybrid vector + full-text search |

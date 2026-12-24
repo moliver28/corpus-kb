@@ -1,37 +1,41 @@
 """Speaker-turn recovery from transcript files (todo-11 (d), v5 §2).
 
 txt first-class ("Speaker: text" lines, bold labels like "**P1:** text"
-included); vtt/srt (timestamp blocks, optional speaker cue), csv
-(speaker,text columns — header-sniffed), docx via the existing unstructured
-partitioner with txt-style line recovery afterwards. Unknown formats fall
-back to txt line parsing and are flagged parse_quality=unverified.
+included); subtitles through pysubs2 (vtt/srt/ass/ssa/ttml/sami/whisper_jax);
+csv (speaker,text columns — header-sniffed); JSON ASR/meeting exports
+(WhisperX, faster-whisper, Zoom, Teams, Otter); docx via python-docx with
+the unstructured partitioner as fallback. Unknown formats fall back to txt
+line parsing and are flagged parse_quality=unverified.
 """
 
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
-import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from corpus_kb.domain.transcript import TurnSpec
 
-# "Speaker: text", with optional bold markers around the label, the colon,
-# or both: "P1: hi", "**P1:** hi", "**P1**: hi". A "**" after the colon
-# counts as a closing bold marker only when whitespace or the line end
-# follows, so text that itself starts with bold keeps its markers.
-SPEAKER_LINE = re.compile(
-    r"^\s*(?:\*\*)?([A-Z0-9][\w .'\-]{0,60}?)\s*(?:\*\*)?\s*:\s*(?:\*\*(?=\s|$))?(.+)$"
+from .transcript_json import parse_json_transcript
+from .transcript_parser_text import (
+    SPEAKER_LINE as SPEAKER_LINE,
 )
-VTT_CUE_TIME = re.compile(r"^\s*(\d{1,2}:)?\d{2}:\d{2}[.,]\d{3}\s*-->\s*")
-VTT_SPEAKER = re.compile(r"<v\s+([^>]+)>")
-SRT_BLOCK_ID = re.compile(r"^\d+$")
+from .transcript_parser_text import (
+    extract_header_metadata,
+    parse_labelled,
+)
+from .transcript_subtitles import (
+    FORMAT_SUFFIXES as _SUBTITLE_FORMATS,
+)
+from .transcript_subtitles import (
+    looks_like_whisper_jax,
+    parse_subtitles,
+)
 
-# A bare timestamp line ("4:07", "1:02:03") is never a speaker label; a
-# name-only line just before one holds the next speaker's name.
-_TIMESTAMP_LINE = re.compile(r"^\d{1,2}:\d{2}(:\d{2})?([.,]\d{1,3})?$")
-_NAME_LINE = re.compile(r"^[A-Z0-9][\w .'\-]{0,60}$")
+PARSER_ID = "research.transcript_parser"
+PARSER_VERSION = "2"
 
 DOCX_PARSE_QUALITY = "verified"
 TXT_PARSE_QUALITY = "verified"
@@ -44,20 +48,27 @@ class ParsedTranscript:
     turns: list[TurnSpec] = field(default_factory=list)
     parse_quality: str = TXT_PARSE_QUALITY
     format_name: str = "txt"
+    source_hash: str = ""
+    parser_id: str = PARSER_ID
+    parser_version: str = PARSER_VERSION
+    turn_metadata: dict[int, dict[str, object]] = field(default_factory=dict)
+    title: str | None = None
+    date: str | None = None
+    speakers: list[str] | None = None
 
 
 def detect_format(path: Path) -> str:
     suffix = path.suffix.lower()
     if suffix in (".txt", ".md"):
         return "txt"
-    if suffix in (".vtt",):
-        return "vtt"
-    if suffix in (".srt",):
-        return "srt"
-    if suffix in (".csv",):
+    if suffix == ".csv":
         return "csv"
-    if suffix in (".docx",):
+    if suffix == ".docx":
         return "docx"
+    if suffix == ".json":
+        return "json"
+    if suffix in _SUBTITLE_FORMATS:
+        return _SUBTITLE_FORMATS[suffix]
     return "txt"
 
 
@@ -74,131 +85,128 @@ def infer_source_type(path: Path, turns: list[TurnSpec]) -> str:
 def parse_transcript(path: Path) -> ParsedTranscript:
     """Recover speaker turns from a transcript file (any supported format)."""
     fmt = detect_format(path)
+    raw_bytes = path.read_bytes()
+    source_hash = hashlib.sha256(raw_bytes).hexdigest()
     if fmt == "docx":
         lines = _docx_lines(path)
-        turns = _parse_labelled(lines)
-        return ParsedTranscript("docx", turns, DOCX_PARSE_QUALITY, fmt)
-    return parse_transcript_text(path.read_text(encoding="utf-8", errors="replace"), fmt)
+        turns = parse_labelled(lines)
+        return ParsedTranscript("docx", turns, DOCX_PARSE_QUALITY, fmt, source_hash=source_hash)
+    raw = raw_bytes.decode("utf-8", errors="replace")
+    return parse_transcript_text(raw, fmt, source_hash=source_hash)
 
 
-def parse_transcript_text(raw: str, fmt: str = "txt") -> ParsedTranscript:
+def parse_transcript_text(
+    raw: str, fmt: str = "txt", source_hash: str | None = None
+) -> ParsedTranscript:
     """Recover speaker turns from in-memory content.
 
     Reuse seam for corpus_kb.ingestion.strategies.transcript: identical
     handling to :func:`parse_transcript` minus docx (which needs a file
     path for the partitioner).
     """
-    if fmt == "vtt":
-        return ParsedTranscript("vtt", _parse_vtt(raw), "verified", fmt)
-    if fmt == "srt":
-        return ParsedTranscript("srt", _parse_srt(raw), "verified", fmt)
+    digest = source_hash or hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    if fmt == "json":
+        return _parse_json_text(raw, digest)
+    subtitle_fmt = _subtitle_format(raw, fmt)
+    if subtitle_fmt is not None:
+        return _parse_subtitle_text(raw, fmt, subtitle_fmt, digest)
     if fmt == "csv":
         parsed = _parse_csv(raw)
+        title, date, speakers = extract_header_metadata(raw)
         if parsed is not None:
-            return ParsedTranscript("csv", parsed, "verified", fmt)
+            return ParsedTranscript(
+                "csv",
+                parsed,
+                "verified",
+                fmt,
+                source_hash=digest,
+                title=title,
+                date=date,
+                speakers=speakers,
+            )
         return ParsedTranscript(
-            "csv", _parse_labelled(raw.splitlines()), FALLBACK_PARSE_QUALITY, fmt
+            "csv",
+            parse_labelled(raw.splitlines()),
+            FALLBACK_PARSE_QUALITY,
+            fmt,
+            source_hash=digest,
+            title=title,
+            date=date,
+            speakers=speakers,
         )
-    turns = _parse_labelled(raw.splitlines())
+    turns = parse_labelled(raw.splitlines())
+    title, date, speakers = extract_header_metadata(raw)
     quality = TXT_PARSE_QUALITY if turns else FALLBACK_PARSE_QUALITY
-    return ParsedTranscript("txt", turns, quality, fmt)
+    return ParsedTranscript(
+        "txt",
+        turns,
+        quality,
+        fmt,
+        source_hash=digest,
+        title=title,
+        date=date,
+        speakers=speakers,
+    )
 
 
-def _parse_labelled(lines: list[str]) -> list[TurnSpec]:
-    """'Speaker: text' recovery; unlabelled prose merges into the last turn."""
-    turns: list[TurnSpec] = []
-    pending: str | None = None
-    for idx, line in enumerate(lines):
-        stripped = line.strip()
-        if not stripped or _TIMESTAMP_LINE.match(stripped):
-            continue
-        match = SPEAKER_LINE.match(stripped)
-        if match:
-            pending = None
-            turns.append(
-                TurnSpec(
-                    seq=len(turns), speaker=match.group(1).strip(), text=match.group(2).strip()
-                )
-            )
-            continue
-        if pending is not None:
-            turns.append(TurnSpec(seq=len(turns), speaker=pending, text=stripped))
-            pending = None
-            continue
-        if _NAME_LINE.match(stripped) and any(
-            _TIMESTAMP_LINE.match(s) for s in (t.strip() for t in lines[idx + 1 :]) if s
-        ):
-            pending = stripped
-            continue
-        if turns:
-            turns[-1].text += " " + stripped
-    return turns
+def _subtitle_format(raw: str, fmt: str) -> str | None:
+    if fmt in _SUBTITLE_FORMATS.values():
+        return fmt
+    if fmt == "txt" and looks_like_whisper_jax(raw):
+        return "whisper_jax"
+    return None
 
 
-def _parse_vtt(raw: str) -> list[TurnSpec]:
-    turns: list[TurnSpec] = []
-    speaker = "unknown"
-    times: tuple[float | None, float | None] = (None, None)
-    for line in raw.splitlines():
-        stripped = line.strip()
-        if VTT_CUE_TIME.match(stripped):
-            times = _cue_times(stripped)
-            continue
-        if not stripped or stripped in ("WEBVTT", "NOTE") or stripped.startswith(("NOTE", "STYLE")):
-            continue
-        if SRT_BLOCK_ID.match(stripped) and not turns:
-            continue
-        labelled = VTT_SPEAKER.search(stripped)
-        if labelled:
-            speaker = labelled.group(1).strip()
-            stripped = VTT_SPEAKER.sub("", stripped).strip()
-        else:
-            colon = SPEAKER_LINE.match(stripped)
-            if colon:
-                speaker = colon.group(1).strip()
-                stripped = colon.group(2).strip()
-        if not stripped:
-            continue
-        if turns and turns[-1].speaker == speaker and turns[-1].t_end == times[0]:
-            turns[-1].text += " " + stripped
-            turns[-1].t_end = times[1]
-        else:
-            turns.append(
-                TurnSpec(
-                    seq=len(turns),
-                    speaker=speaker,
-                    text=stripped,
-                    t_start=times[0],
-                    t_end=times[1],
-                )
-            )
-    return turns
-
-
-def _parse_srt(raw: str) -> list[TurnSpec]:
-    return _parse_vtt(raw)
-
-
-def _cue_times(line: str) -> tuple[float | None, float | None]:
-    parts = line.split("-->")
-    if len(parts) != 2:
-        return None, None
-    return _timestamp(parts[0]), _timestamp(parts[1])
-
-
-def _timestamp(raw: str) -> float | None:
-    bits = re.split(r"[:.,]", raw.strip())
+def _parse_subtitle_text(raw: str, fmt: str, subtitle_fmt: str, digest: str) -> ParsedTranscript:
+    title, date, speakers = extract_header_metadata(raw)
     try:
-        if len(bits) == 4:
-            h, m, s, ms = (int(b) for b in bits)
-        elif len(bits) == 3:
-            m, s, ms = (int(b) for b in bits)
-            h = 0
-        else:
-            return None
+        turns = parse_subtitles(raw, subtitle_fmt)
+    except Exception:
+        return ParsedTranscript(
+            fmt,
+            [],
+            FALLBACK_PARSE_QUALITY,
+            subtitle_fmt,
+            source_hash=digest,
+            title=title,
+            date=date,
+            speakers=speakers,
+        )
+    return ParsedTranscript(
+        fmt,
+        turns,
+        "verified",
+        subtitle_fmt,
+        source_hash=digest,
+        title=title,
+        date=date,
+        speakers=speakers,
+    )
+
+
+def _parse_json_text(raw: str, digest: str) -> ParsedTranscript:
+    try:
+        parsed = parse_json_transcript(raw)
     except ValueError:
-        return None
-    return h * 3600 + m * 60 + s + ms / 1000
+        return ParsedTranscript(
+            "json",
+            parse_labelled(raw.splitlines()),
+            FALLBACK_PARSE_QUALITY,
+            "json",
+            source_hash=digest,
+        )
+    quality = TXT_PARSE_QUALITY if parsed.turns else FALLBACK_PARSE_QUALITY
+    return ParsedTranscript(
+        "json",
+        parsed.turns,
+        quality,
+        "json",
+        source_hash=digest,
+        turn_metadata=parsed.turn_metadata,
+        title=parsed.title,
+        date=parsed.date,
+        speakers=parsed.speakers,
+    )
 
 
 def _parse_csv(raw: str) -> list[TurnSpec] | None:
@@ -222,6 +230,16 @@ def _parse_csv(raw: str) -> list[TurnSpec] | None:
 
 
 def _docx_lines(path: Path) -> list[str]:
-    from corpus_kb.partitioning import partition
+    try:
+        from docx import Document as DocxDocument
+    except ImportError:
+        from corpus_kb.partitioning import partition
 
-    return [element.text or "" for element in partition(str(path))]
+        return [element.text or "" for element in partition(str(path))]
+    document = DocxDocument(str(path))
+    lines = [paragraph.text for paragraph in document.paragraphs]
+    for table in document.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                lines.extend(paragraph.text for paragraph in cell.paragraphs)
+    return lines

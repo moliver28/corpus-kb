@@ -145,7 +145,7 @@ async def test_reingest_replaces_source_rows(backend: DuckDbRagBackend) -> None:
     hits = await backend.retrieve("alpha", top_k=5)
     assert [h.text for h in hits] == ["alpha pecan"]
     # Same chunk count, new text: the ingest path must rebuild the
-    # static FTS index even when the count matches the stamp, or the
+    # static FTS index even when the count is unchanged, or the
     # lexical arm keeps the deleted term and misses the new one.
     lex = await backend.retrieve_lexical("pecan", top_k=5)
     assert [h.text for h in lex] == ["alpha pecan"]
@@ -156,8 +156,8 @@ async def test_reingest_replaces_source_rows(backend: DuckDbRagBackend) -> None:
 # Design F5(g): the FTS index survives a close + reopen on DuckDB 1.5.6
 # (measured: bm25 answers after reopen without recreating; rebuild costs
 # 0.14 s at 10k rows and 1.13 s at 100k). So initialize() skips the
-# rebuild while a stamp matches the live row count, and rebuilds when
-# the table changed.
+# rebuild while the index's docs count matches the live row count, and
+# rebuilds when the table changed or the index is missing.
 # ---------------------------------------------------------------------------
 
 
@@ -193,7 +193,7 @@ async def test_initialize_rebuilds_after_the_table_changed(
     await backend.initialize()
     assert len(calls) == 0, "the unchanged empty table skips"
     source, _ids = await _seed(backend)
-    assert len(calls) == 1, "ingest rebuilds and restamps"
+    assert len(calls) == 1, "ingest rebuilds unconditionally"
     await backend.delete_source(source)
     await backend.initialize()
     assert len(calls) == 2, "a delete changes the count, so start rebuilds"

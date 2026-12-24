@@ -150,8 +150,6 @@ async def setup_duckdb_cmd(
     config: dict[str, Any], dry_run: bool, dsn_arg: str = "", with_dev: bool = False
 ) -> int:
     """The ``setup --backend duckdb`` flow (§9: setup without Docker)."""
-    install = install_surface()  # the confirm seam (tests patch install.confirm)
-
     dsn = resolve_duckdb_dsn(config, dsn_arg)
     try:
         sidecar = events_sidecar_path(dsn)
@@ -169,7 +167,9 @@ async def setup_duckdb_cmd(
         print_duckdb_plan(dsn, sidecar, config_path, duckdb_extra_needed(), with_dev)
         return 0
 
-    if not install.confirm("Setup will create the two files above and edit the config file."):
+    if not install_surface().confirm(
+        "Setup will create the two files above and edit the config file."
+    ):
         print("Stopped. Nothing was changed.")
         return 0
 

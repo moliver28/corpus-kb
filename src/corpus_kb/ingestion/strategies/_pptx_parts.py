@@ -3,8 +3,7 @@
 Pure helpers over python-pptx objects so :mod:`corpus_kb.ingestion.strategies.pptx`
 stays an orchestration module. Every helper is total: an unreadable shape
 warns and is skipped; unsupported categories degrade loudly, never vanish —
-charts render best-effort category/value tables, groups recurse into
-sub-shape text, pictures warn (no OCR in scope).
+charts render best-effort tables, groups recurse, pictures warn (no OCR in scope).
 """
 
 from __future__ import annotations
@@ -14,7 +13,6 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from defusedxml.ElementTree import fromstring as parse_untrusted_xml
 from pptx.chart.chart import Chart
 from pptx.presentation import Presentation
 from pptx.shapes.autoshape import Shape
@@ -299,6 +297,8 @@ def _shape_name(shape: BaseShape) -> str:
 def _company(deck: Presentation) -> str | None:
     """The extended-properties Company (app.xml), or None when absent."""
     try:
+        from defusedxml.ElementTree import fromstring as parse_untrusted_xml
+
         for part in deck.part.package.iter_parts():
             if str(part.partname) != _APP_XML_PART:
                 continue

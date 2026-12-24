@@ -87,6 +87,14 @@ def test_detect_attendee_lines_alone_without_hint_stays_default() -> None:
     assert result.confidence < DETECT_ADOPT_CONFIDENCE
 
 
+def test_detect_markdown_decorated_attendee_lines_adopt() -> None:
+    # Notes files list attendees as markdown bullets or emphasis, not plain lines.
+    head = "- **Attendees:** Ana, Ben\n* Present: Cy\n"
+    result = MarkdownSectionsStrategy().detect("internal-meeting", "notes.txt", head)
+    assert result.confidence >= DETECT_ADOPT_CONFIDENCE
+    assert result.reason == "attendee-lines"
+
+
 def test_resolution_adopts_for_raw_markdown_text() -> None:
     resolution = resolve_strategy("text", "raw_text", MARKDOWN, CFG_EMPTY)
     assert resolution.strategy.name == MARKDOWN_SECTIONS_STRATEGY_NAME
@@ -155,6 +163,17 @@ def test_build_chunks_no_headings_is_empty_but_conformant() -> None:
     plan = MarkdownSectionsStrategy().build_chunks("Just prose.\n", "raw_text", _profile())
     assert plan.chunks == []
     assert plan.empty_reason == "no heading structure found"
+    assert validate_plan(plan) == []
+
+
+def test_build_chunks_attendee_only_meeting_is_one_span() -> None:
+    text = "Attendees: Ana, Ben\nPresent: Cy\nDecision: ship it.\n"
+    resolution = resolve_strategy("internal-meeting", "notes.txt", text, CFG_EMPTY)
+    assert resolution.strategy.name == MARKDOWN_SECTIONS_STRATEGY_NAME
+    plan = resolution.strategy.build_chunks(text, "notes.txt", _profile("notes.txt"))
+    assert len(plan.chunks) == 1
+    assert plan.chunks[0].text == text
+    assert plan.chunks[0].metadata["heading_level"] == 0
     assert validate_plan(plan) == []
 
 

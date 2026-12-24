@@ -68,6 +68,11 @@ def link_exchanges(
     open_question = ""
 
     for turn in turns:
+        if turn.role == "observer":
+            turn.turn_type = "other"
+            turn.role_in_exchange = "other"
+            turn.is_codable = False
+            continue
         if turn.role == "moderator":
             turn.turn_type = _moderator_type(turn, open_idx is not None)
             turn.role_in_exchange = turn.turn_type

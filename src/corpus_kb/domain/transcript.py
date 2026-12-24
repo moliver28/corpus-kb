@@ -37,9 +37,11 @@ class TurnSpec:
 
     __slots__ = (
         "end_char",
+        "identity_status",
         "is_codable",
         "media_type",
         "role",
+        "role_basis",
         "role_in_exchange",
         "seq",
         "speaker",
@@ -64,11 +66,15 @@ class TurnSpec:
         turn_type: str = "answer",
         start_char: int | None = None,
         end_char: int | None = None,
+        role_basis: str | None = None,
+        identity_status: str | None = None,
     ) -> None:
         self.seq = seq
         self.speaker = speaker
         self.text = text
         self.role = role
+        self.role_basis = role_basis
+        self.identity_status = identity_status
         self.role_in_exchange = role_in_exchange
         self.t_start = t_start
         self.t_end = t_end
@@ -97,6 +103,8 @@ class TurnSpec:
         if self.start_char is not None and self.end_char is not None:
             payload["start_char"] = self.start_char
             payload["end_char"] = self.end_char
+        if self.role_basis is not None:
+            payload["role_basis"] = self.role_basis
         return payload
 
 

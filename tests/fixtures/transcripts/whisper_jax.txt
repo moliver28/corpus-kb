@@ -1,0 +1,2 @@
+[00:01.000 -> 00:04.000] Moderator: Welcome to the study.
+[00:04.000 -> 00:07.500] Participant: Yes. The onboarding flow changed last month.

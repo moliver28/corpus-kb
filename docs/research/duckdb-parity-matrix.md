@@ -143,6 +143,7 @@ reader-and-key pairing green; the refusals hold the refused rows green.
 | `server.socket_path` `server.socket_port` | honored | honored | honored | honored | `api/socket_target.py` |
 | `statements.enabled` `statements.templates_dir` | honored | honored | honored | honored | `tools/pipeline/atomize.py` |
 | `statements.max_per_chunk` | honored | honored | honored | honored | `statements/atomize.py` |
+| `statements.tau_dup` | honored | honored | honored | honored | `tools/statements_tools.py` |
 | `telemetry.enabled` `telemetry.log_dir` | honored | honored | honored | honored | `telemetry/settings.py` |
 | `textbook.min_pages` `textbook.window_pages` `textbook.parser` `textbook.cache_dir` `textbook.window_subprocess` `textbook.window_timeout_s` `textbook.cache_max_mb` `textbook.worker_reuse` `textbook.worker_max_windows` `textbook.worker_idle_ttl_s` `textbook.structured_output` `textbook.citations` | honored | honored | honored | honored | `ingestion/strategies/textbook_settings.py` |
 | `topics.enabled` `topics.method` `topics.min_topic_size` `topics.llm` `topics.llm_base_url` `topics.llm_reduction` `topics.fixture_dir` `topics.live_fallback` `topics.zeroshot_min_similarity` | honored | honored | honored | honored | `topics/settings.py` |

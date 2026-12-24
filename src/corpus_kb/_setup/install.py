@@ -63,6 +63,7 @@ from corpus_kb._setup.profiles import (
     _detect_gpu_vram_gb,
     load_installer_profiles,
 )
+from corpus_kb._setup.setup_common import DEFAULT_OLLAMA_URL
 from corpus_kb._setup.setup_plan import _SetupPlan, setup_print_dry_run_steps
 from corpus_kb._setup.setup_pull_pair import _run_pull_pair, _verify_image_before_pulls
 from corpus_kb._setup.setup_pulls import (
@@ -91,12 +92,11 @@ from corpus_kb._setup.setup_steps import (
     confirm,
     install_database,
     install_extension_packages,
+    install_extraction_weights,  # noqa: F401  (call-time setup seam)
     print_next_steps,
     setup_update_config,
     write_config,
 )
-
-DEFAULT_OLLAMA_URL = "http://localhost:11434"
 
 
 def detect_profile() -> dict[str, Any]:

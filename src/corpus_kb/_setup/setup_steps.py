@@ -20,31 +20,22 @@ import httpx
 from corpus_kb._setup.config_writeback import config_write_target, write_database_pair
 from corpus_kb._setup.install_state import DEFAULT_CONFIG_PATH
 from corpus_kb._setup.setup_common import install_surface
+from corpus_kb._setup.setup_specs import (
+    EXTENSION_REMEDIATION,
+    EXTENSIONS,
+    ExtensionMap,
+)
+from corpus_kb._setup.setup_specs import (
+    SETUP_REQUIRED_MODELS as SETUP_REQUIRED_MODELS,
+)
 from corpus_kb.install_layout import extra_install_command
 from corpus_kb.storage.sql_ident import sql_identifier
-
-# PostgreSQL server extensions required by migrations 004/005.
-EXTENSIONS: tuple[tuple[str, str], ...] = (
-    ("age", "Apache AGE"),
-    ("pgml", "PostgresML"),
-)
-EXTENSION_REMEDIATION = (
-    "use the Corpus-KB docker-compose stack (corpus-kb setup) which bundles "
-    "both extensions, or install manually: https://age.apache.org/ and "
-    "https://github.com/postgresml/postgresml"
-)
 
 # Best-effort native package candidates per platform: {os: (manager, [packages])}.
 _EXTENSION_PACKAGES: dict[str, tuple[str, list[str]]] = {
     "Linux": ("apt", ["postgresql-17-age", "postgresql-17-pgml"]),
     "Darwin": ("brew", ["apache-age", "postgresml"]),
 }
-
-# The shipped embedder (qwen3-embedding:4b fills the halfvec(2560) schema
-# column; nomic-embed-text is 768d and every insert fails) plus the default chat model.
-SETUP_REQUIRED_MODELS = ("qwen3-embedding:4b", "qwen3:4b")
-
-ExtensionMap = dict[str, tuple[bool, str]]
 
 
 def _confirm_fn() -> Callable[[str], bool]:

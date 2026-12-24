@@ -83,6 +83,8 @@ GET_SURFACE_NAMES = frozenset(
         # Issue #350: the coding status read and the event-store health read.
         "coding-status",
         "events-summary",
+        # Issue #361: the stored chunk-signals read.
+        "chunk-signals",
     }
 )
 

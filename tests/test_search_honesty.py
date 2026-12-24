@@ -925,8 +925,7 @@ def test_runtime_config_keys_declare_stage3_key() -> None:
         "retrieval.lexical_candidates": int,
         "retrieval.rrf_k": int,
         "retrieval.expand_to_parent": bool,
-        # SYNC-06 (#748): the re-landed retrieval-plane keys; the duckdb
-        # refusals live in backend_gates.py.
+        # SYNC-06 (#748): retrieval-plane keys; duckdb refusals live in backend_gates.py.
         "retrieval.vector_index": bool,
         "retrieval.qa_context_in_fts": bool,
         "retrieval.fts_rebuild_debounce_s": float,
@@ -934,8 +933,7 @@ def test_runtime_config_keys_declare_stage3_key() -> None:
         "retrieval.hnsw.ef_construction": int,
         "reranking.enabled": bool,
         "reranking.return_top_k": int,
-        # backend is the null-or-enum union rule in _reranking_block_errors,
-        # deliberately not in the single-type map (null is the default).
+        # backend is the null-or-enum union rule, not in the single-type map.
         "reranking.llamacpp_url": str,
         "ingestion.default": str,
         "ingestion.strategies": dict,
@@ -948,8 +946,7 @@ def test_runtime_config_keys_declare_stage3_key() -> None:
         "web.max_depth": int,
         "web.delay_seconds": float,
         "web.allow_private_addresses": bool,
-        # Wave 4 topics layer (min_topic_size is the str|int union rule in
-        # _topics_block_errors, deliberately not in the single-type map).
+        # Wave 4 topics layer (min_topic_size is the str|int union rule, not single-type).
         "topics.enabled": bool,
         "topics.method": str,
         "topics.llm_reduction": bool,
@@ -972,9 +969,12 @@ def test_runtime_config_keys_declare_stage3_key() -> None:
         "storage.vector_type": str,
         # SYNC-06 (#748): the coding sweep batch worker count.
         "research.coding.concurrency": int,
-        # Storage-portability program §3: the backend switch and the graph
-        # traversal depth cap (enum/range rules live in _database_block_errors
-        # and _max_hops_errors, outside the single-type map).
+        "research.org_domains": list,
+        "research.known_moderators": list,
+        "research.known_observers": list,
+        "research.consumer_domains": list,
+        "research.fuzzy_threshold": int,
+        # Storage-portability §3: backend switch and graph depth cap (range rules elsewhere).
         "database.backend": str,
         "graph.max_hops": int,
         # UX Wave 4 tracing (utils/tracing.py is the typed reader).

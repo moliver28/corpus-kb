@@ -220,6 +220,8 @@ All remaining commands in this guide run from the repo root.
 
 This installs the plain package without dev tools. Contributors who want editable mode and pytest can install `[dev]`. `[postgres]` installs the Postgres stack for this engine: asyncpg, pgvector, psycopg, and the `eventsourcing[postgres]` event store. The DuckDB path does not need it. `[parse]` installs the file partitioner (PDF, DOCX, PPTX, and plain text) for the default ingest path. The plugin route is `corpus-rag engine extra parse`.
 
+The base install leaves three niche packages out: google-auth, python-pptx, and defusedxml. Each now lives in a focused extra. `[pptx]` adds local PPTX deck parsing through the `pptx_structure` strategy. `[slides]` adds Google Slides ingest and includes the PPTX dependencies. `[refi-qda]` adds REFI-QDA XML project import. The plugin route is `corpus-rag engine extra <name>`.
+
 ```bash
 pip install -e ".[dev]"
 ```
@@ -543,12 +545,22 @@ The plan names the upgrade steps for the flavor it detects. Run those
 steps, then run `corpus-kb update` again without `--dry-run`. That run
 applies the store migrations and prints the restart guidance.
 
-- **Editable (git clone).** Pull the source, reinstall, then update.
+`corpus-kb update --upgrade` runs the upgrade steps for you. That run
+stops after the steps and prints the restart guidance. Run
+`corpus-kb update` again to apply the migrations under the new code. The
+command never continues in a process whose install it just replaced.
+
+`--upgrade` has guards:
+
+- **Editable (git clone).** The command refuses when the checkout has
+  uncommitted changes. It pulls the source and reinstalls the package.
 - **pipx.** `pipx upgrade corpus-kb` upgrades from PyPI once the release
   exists.
-- **Compose.** The plan reports the pinned images. You edit the image
-  pins in `compose.yaml` yourself, then run the compose commands. The
-  pinned project name can orphan old volumes; copy them once (see
+- **Compose.** The command refuses. Its steps would recreate the
+  container that runs the command. Run the compose steps on the host.
+  The plan reports the pinned images. You edit the image pins in
+  `compose.yaml` yourself. The pinned project name can orphan old
+  volumes; copy them once (see
   [Project name and existing volumes](#project-name-and-existing-volumes)).
 
 The server refuses to start when the store is newer than the code. The

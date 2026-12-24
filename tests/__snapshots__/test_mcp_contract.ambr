@@ -101,6 +101,17 @@
         'tenant_id': 'POSITIONAL_OR_KEYWORD',
       }),
     }),
+    'corpus_kb.tools.chunk_signal_tools': dict({
+      'signals_for_chunk': dict({
+        'chunk_id': 'POSITIONAL_OR_KEYWORD',
+        'code_id': 'POSITIONAL_OR_KEYWORD',
+        'config': 'POSITIONAL_OR_KEYWORD',
+        'limit': 'POSITIONAL_OR_KEYWORD',
+        'offset': 'POSITIONAL_OR_KEYWORD',
+        'pg_pool': 'POSITIONAL_OR_KEYWORD',
+        'tenant_id': 'POSITIONAL_OR_KEYWORD',
+      }),
+    }),
     'corpus_kb.tools.classification_tools': dict({
       'classification_build': dict({
         'config': 'POSITIONAL_OR_KEYWORD',
@@ -399,6 +410,11 @@
       }),
     }),
     'corpus_kb.tools.ingest_url_tools': dict({
+      'fetch_slides_pptx': dict({
+        'settings': 'POSITIONAL_OR_KEYWORD',
+        'transport': 'POSITIONAL_OR_KEYWORD',
+        'url': 'POSITIONAL_OR_KEYWORD',
+      }),
       'ingest_url': dict({
         'config': 'POSITIONAL_OR_KEYWORD',
         'crawl': 'POSITIONAL_OR_KEYWORD',

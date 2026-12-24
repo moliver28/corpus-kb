@@ -100,6 +100,11 @@ undocumented.
 
 | Key | Default | Effect |
 |-----|---------|--------|
+| `research.org_domains` | `[]` | Internal email domains for the role and provenance engine (issue #792). Empty keeps the fallback heuristic for non-consumer domains. |
+| `research.known_moderators` | `[]` | Optional name/email allowlist that overrides domain rules and assigns the `moderator` role. |
+| `research.known_observers` | `[]` | Optional name/email allowlist that overrides domain rules and assigns the non-codable `observer` role. |
+| `research.consumer_domains` | list | Consumer mail domains (issue #792) that always count as external unless an allowlist matches. |
+| `research.fuzzy_threshold` | `82` | RapidFuzz score floor for linking a speaker label to a roster identity. Raise it to require tighter matches. |
 | `research.embedder.dimensions` | `1024` | Promotion guard: research embedders must emit exactly 1024 dims; anything else halts promotion and abstains at run time. |
 | `research.coding.concurrency` | `1` | Worker count for one coding cell batch (`handlers/coding_ops.py`). 1 keeps the sequential dispatch; higher values bound the concurrent coder calls (SYNC-06). |
 | `research.ingest.watch_interval_s` | `10` | Poll interval (seconds) for `research ingest --watch` drop-directory tailing. |

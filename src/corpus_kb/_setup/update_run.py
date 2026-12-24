@@ -16,6 +16,10 @@ decision:
 
 An unreachable database is the typed ``DatabaseUnavailableError`` at
 this boundary, so every surface answers one failure class per exit code.
+
+``execute_upgrade`` runs the plan's upgrade steps first and then stops.
+The steps can replace the running install, so the database half must
+run in a fresh process (the mid-process replace guard).
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ from dataclasses import dataclass
 
 from corpus_kb._setup.migrate import run_migrations
 from corpus_kb._setup.migrate_report import MigrateReport
+from corpus_kb._setup.update_exec import UpgradeReport, execute_upgrade_steps
 from corpus_kb._setup.update_flavor import InstallFlavor
 from corpus_kb._setup.update_plan import UpdatePlan, build_plan, probe_pypi_published
 from corpus_kb._setup.version_guard import (
@@ -35,16 +40,22 @@ from corpus_kb.errors import DatabaseUnavailableError
 
 MigrationRunner = Callable[..., Awaitable[MigrateReport]]
 StoreChecker = Callable[[str, str], Awaitable[StoreVersionReport | None]]
+StepExecutor = Callable[[UpdatePlan], UpgradeReport]
 
 
 @dataclass(frozen=True)
 class UpdateResult:
-    """What one update run saw and did, ready for the printers."""
+    """What one update run saw and did, ready for the printers.
+
+    ``schema_current`` is None when the run stopped after the upgrade
+    steps: no store check ran, so the answer is unknown, not False.
+    """
 
     plan: UpdatePlan
     migration_report: MigrateReport | None
-    schema_current: bool
+    schema_current: bool | None
     dry_run: bool
+    upgrade_report: UpgradeReport | None = None
 
     def to_dict(self) -> dict[str, object]:
         """The ``--json`` payload."""
@@ -54,6 +65,7 @@ class UpdateResult:
             "schema_current": self.schema_current,
             "migrations": self.migration_report.to_dict() if self.migration_report else None,
             "plan": self.plan.to_dict(),
+            "upgrade": self.upgrade_report.to_dict() if self.upgrade_report else None,
         }
 
 
@@ -67,15 +79,22 @@ async def run_update(
     flavor: InstallFlavor,
     *,
     dry_run: bool = False,
+    execute_upgrade: bool = False,
     published_probe: Callable[[], bool | None] | None = None,
     migration_runner: MigrationRunner | None = None,
     store_checker: StoreChecker | None = None,
+    step_executor: StepExecutor | None = None,
     compose_images: Sequence[str] = (),
 ) -> UpdateResult:
     """Plan the update, then apply and verify — or plan only on a dry run.
 
-    The runner, checker, and probe seams default to the shared
-    implementations; tests inject doubles to prove the execution
+    ``execute_upgrade`` runs the plan's upgrade steps and stops there:
+    the steps can replace the running install, so the database half
+    waits for a fresh process (run the command again). A dry run never
+    executes a step.
+
+    The runner, checker, probe, and executor seams default to the
+    shared implementations; tests inject doubles to prove the execution
     honesty (``tests/test_update_run.py``).
     """
     from corpus_kb.utils.pg_driver import pg_error_types
@@ -88,6 +107,16 @@ async def run_update(
     if flavor in (InstallFlavor.PIP, InstallFlavor.PIPX):
         published = probe()
     plan = build_plan(flavor, published=published, compose_images=compose_images)
+    if execute_upgrade and not dry_run:
+        executor = step_executor or execute_upgrade_steps
+        report = executor(plan)
+        return UpdateResult(
+            plan=plan,
+            migration_report=None,
+            schema_current=None,
+            dry_run=False,
+            upgrade_report=report,
+        )
     backend = _backend_for(conn_str)
 
     try:

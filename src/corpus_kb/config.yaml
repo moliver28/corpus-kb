@@ -347,6 +347,65 @@ analysis:
     llm_fallback_enabled: false
     fallback_log_path: "analysis_routing_fallbacks.jsonl"
 
+# Chat (Phase-2 Wave 7, src/corpus_kb/chat/). Ships OFF: no session
+# starts until the owner sets enabled to true. The default rung
+# (claude-agent-sdk) bills the owner's Claude subscription, so it runs
+# for one owner on one machine only: a server.host that is not loopback,
+# or single_owner false, is refused at load. Use ollama for a shared
+# server. See docs/CHAT.md.
+chat:
+  enabled: false
+  # Rung ladder: claude-agent-sdk | anthropic-api | ollama.
+  backend: claude-agent-sdk
+  # The one-owner assertion for the claude-agent-sdk rung.
+  single_owner: true
+  # Live sessions at one time. One Claude session holds about 1 GiB RAM.
+  max_sessions: 1
+  # Idle seconds before a session closes. Transcripts stay on disk.
+  session_ttl_s: 1800
+  claude:
+    # The work-account pin: a Claude login apart from any personal one.
+    config_dir: ~/.claude-corpus
+    # The Claude Code CLI path. Empty = the SDK finds claude on PATH or
+    # its bundled binary; set it when neither exists (ARM64 Windows).
+    cli_path: ""
+    # Empty = the Claude CLI default model.
+    model: ""
+    max_turns: 20
+    # The agent may call the corpus search tool and nothing else. The
+    # deny list covers the auto-allowed read-only built-ins too, and a
+    # PreToolUse hook denies every call outside the allow list.
+    allowed_tools: ["mcp__corpus__search"]
+    disallowed_tools:
+      [
+        Bash,
+        Write,
+        Edit,
+        MultiEdit,
+        NotebookEdit,
+        NotebookRead,
+        Read,
+        Glob,
+        Grep,
+        LS,
+        WebFetch,
+        WebSearch,
+        Task,
+        TodoWrite,
+        SlashCommand,
+        KillShell,
+        BashOutput,
+      ]
+    # Filled ONLY from CORPUS_KB_CHAT_CLAUDE_OAUTH_TOKEN, never from a file.
+    oauth_token: ""
+  anthropic:
+    # Cap on model turns per question. The loop stops with a warning
+    # instead of running paid calls forever.
+    max_turns: 20
+  ollama:
+    # Past turns the ollama rung sends with each new question.
+    history_turns: 6
+
 # Browser UI (UI SPA program Task 3, src/corpus_kb/ui/spa.py): the
 # lifecycle SPA (React, built by Vite into src/corpus_kb/ui_dist/) is
 # served at /app/ by the running HTTP server. Without a build the server
@@ -390,6 +449,24 @@ cache:
   inductive_enabled: false
 
 research:
+  # Role and provenance engine (issue #792): org-domain emails are internal,
+  # consumer free-mail domains are always external, allowlists override.
+  org_domains: []
+  known_moderators: []
+  known_observers: []
+  consumer_domains:
+    - gmail.com
+    - outlook.com
+    - hotmail.com
+    - yahoo.com
+    - icloud.com
+    - me.com
+    - live.com
+    - msn.com
+    - aol.com
+    - proton.me
+    - protonmail.com
+  fuzzy_threshold: 82
   embedder:
     # G1 promotion (todo 13, explicit committed change — never a runtime write):
     # winner = naive per-text pooling + deterministic prefix; late chunking
@@ -597,6 +674,11 @@ statements:
   # Per-chunk cap on atoms (deterministic order; overflow is dropped and
   # reported in the stage note).
   max_per_chunk: 12
+  # Claim-identity cosine threshold for statements_saturation clustering and
+  # statements_merge Gate 1. Calibrated on the shipped embedder by the #636
+  # gold-pair study (docs/research/statements-tau-dup-study.md); distinct from
+  # the inductive promote-time gate research.inductive.tau_dup (0.85).
+  tau_dup: 0.91
 
 graph:
   # duckdb is the shipped default (bound to database.backend: the

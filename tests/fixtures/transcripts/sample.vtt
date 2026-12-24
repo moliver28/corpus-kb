@@ -1,0 +1,10 @@
+WEBVTT
+
+NOTE
+This is a sample WebVTT transcript with cue settings.
+
+00:00:01.000 --> 00:00:04.000 align:start position:0%
+<v Moderator>Welcome to the <b>study</b>. Can you start?</v>
+
+00:00:04.000 --> 00:00:07.500
+<v Participant>Yes. The onboarding flow changed last month.</v>

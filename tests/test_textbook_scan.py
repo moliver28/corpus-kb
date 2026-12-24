@@ -191,23 +191,57 @@ def test_a_missing_pypdf_reads_typed(monkeypatch: pytest.MonkeyPatch, tmp_path: 
 def _pypdf_floor(requirements: list[str]) -> Version:
     for raw in requirements:
         requirement = Requirement(raw)
-        if requirement.name == "pypdf":
+        if requirement.name.lower() == "pypdf":
             return min(
                 Version(spec.version) for spec in requirement.specifier if spec.operator == ">="
             )
     raise AssertionError("no pypdf floor declared")
 
 
+def _pypdf_shipping_extras(extras: dict[str, list[str]], lock: dict[str, Any]) -> set[str]:
+    """Extras whose locked dependency graph includes the pypdf distribution."""
+    packages: dict[str, list[dict[str, Any]]] = {}
+    for package in lock.get("package", []):
+        packages.setdefault(str(package["name"]).lower(), []).append(package)
+
+    def reaches_pypdf(roots: list[str]) -> bool:
+        pending = list(roots)
+        seen: set[str] = set()
+        while pending:
+            name = pending.pop().lower()
+            if name in seen:
+                continue
+            seen.add(name)
+            if name == "pypdf":
+                return True
+            for package in packages.get(name, []):
+                for dep in package.get("dependencies", []):
+                    pending.append(str(dep["name"]))
+        return False
+
+    shipping: set[str] = set()
+    for extra, requirements in extras.items():
+        roots = [Requirement(raw).name for raw in requirements]
+        if reaches_pypdf(roots):
+            shipping.add(extra)
+    return shipping
+
+
 def test_the_pypdf_extras_floor_carries_the_cmap_memory_fix() -> None:
     """CVE-2026-150312 (GHSA-vxwm-8m4v-3m2w): CMap entries can exhaust memory.
 
-    Both textbook paths call extract_text on untrusted PDFs, so every extra
-    that ships pypdf must declare a floor at or above the 7.2.0 fix.
+    Every path that can call extract_text on untrusted PDFs uses pypdf, so
+    every extra whose locked graph ships pypdf must declare a floor at or
+    above the 7.2.0 fix.
     """
     root = Path(__file__).resolve().parents[1]
     with (root / "pyproject.toml").open("rb") as handle:
         extras = tomllib.load(handle)["project"]["optional-dependencies"]
-    for extra in ("docling", "scan"):
+    with (root / "uv.lock").open("rb") as handle:
+        lock = tomllib.load(handle)
+    shipping = _pypdf_shipping_extras(extras, lock)
+    assert {"docling", "parse", "scan"} <= shipping
+    for extra in sorted(shipping):
         assert _pypdf_floor(extras[extra]) >= Version("7.2.0"), extra
 
 

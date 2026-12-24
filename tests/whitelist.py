@@ -749,3 +749,25 @@ trigger
 # scan covers src/ plus this whitelist only, so the test-only use sits
 # outside its reach — same class as the last_note entry above.
 HANDOFF_KEYS
+
+# The per-strategy lazy registry (#784, #449) reaches strategy classes by
+# module path string through importlib, so vulture cannot see the call
+# sites; the whitelist carries them the same way it carries the other
+# string-keyed surfaces.
+CodeStrategy
+MarkdownSectionsStrategy
+PptxStructureStrategy
+SurveyStrategy
+TextbookStrategy
+TranscriptStrategy
+WebStructureStrategy
+reset_plugin_cache
+is_google_slides_url
+pair_id
+as_row
+sweep_taus
+
+# 792 lane: these carry intent by name in the rules engine; vulture cannot
+# see their use inside comprehension guards.
+start_seq
+is_organizer

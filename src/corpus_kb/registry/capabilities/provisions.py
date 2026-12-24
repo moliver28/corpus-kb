@@ -69,7 +69,7 @@ def setup_compose_pull(compose_cmd: str, apply: bool, agreed: bool | None = None
 
 def collect_model_consents() -> list[tuple[str, bool]]:
     """Per required model: (model, agreed), asked in the declared order."""
-    from corpus_kb._setup.setup_steps import SETUP_REQUIRED_MODELS
+    from corpus_kb._setup.setup_specs import SETUP_REQUIRED_MODELS
 
     return [
         (model, setup_stack._confirm_fn()(f"Pull Ollama model '{model}'."))
@@ -119,7 +119,7 @@ def setup_pull_models(apply: bool, consents: list[tuple[str, bool]] | None = Non
     Models Ollama already has skip the download (issue #634).
     """
     if not apply:
-        from corpus_kb._setup.setup_steps import SETUP_REQUIRED_MODELS
+        from corpus_kb._setup.setup_specs import SETUP_REQUIRED_MODELS
 
         for model in SETUP_REQUIRED_MODELS:
             print(f"  (dry run) ollama pull {model}")
@@ -181,9 +181,8 @@ def install_extraction_weights(apply: bool) -> int:
     except ImportError:
         print("  Skipped: huggingface_hub not installed (pip install '.[ml]').")
         return 0
-    from corpus_kb._setup.setup_steps import _confirm_fn
 
-    if not apply or not _confirm_fn()(
+    if not apply or not setup_stack._confirm_fn()(
         f"Download {len(_EXTRACTION_WEIGHTS)} extraction model weight sets."
     ):
         print("  Skipped.")

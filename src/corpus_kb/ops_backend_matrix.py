@@ -61,7 +61,7 @@ OPS_DELTA_ROWS: tuple[OpsBackendRow, ...] = tuple(
         "analysis_embed_meta analyze_run conflicts_scan labeling_triage "
         "labeling_gold_check queue_cancel research_cycle research_demo "
         "demo_load extraction_tune ingest_url release_compare ingest_reingest "
-        "ingest_directory",
+        "ingest_directory signals_for_chunk",
         "honored-both",
         "Proved on DuckDB by the PR-8 parity legs (PARITY_OPS); shared handlers.",
     )

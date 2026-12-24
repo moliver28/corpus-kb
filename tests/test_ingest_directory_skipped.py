@@ -23,12 +23,12 @@ async def test_ingest_directory_reports_skipped_files(
 ) -> None:
     """A file outside WATCH_SUFFIXES lands in ``skipped`` with its reason."""
     (tmp_path / "note.md").write_text("hello", encoding="utf-8")
-    (tmp_path / "run.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "run.yaml").write_text("value: 1\n", encoding="utf-8")
     monkeypatch.setattr("corpus_kb.tools.ingest_tools.ingest_file", _fake_ingest_file)
     summary = await ingest_directory(str(tmp_path), object(), config={})
     assert summary["status"] == "success"
     assert summary["files_processed"] == 1
-    assert summary["skipped"] == [f"{tmp_path / 'run.json'} (unsupported extension)"]
+    assert summary["skipped"] == [f"{tmp_path / 'run.yaml'} (unsupported extension)"]
 
 
 async def test_ingest_directory_keeps_the_skipped_key_when_nothing_skips(

@@ -1,0 +1,118 @@
+{
+  "adopted": null,
+  "defaults_changed": false,
+  "environment": {
+    "default_text_search_config": "pg_catalog.english",
+    "extensions": {
+      "pg_search": "banned (AGPL); never benchmarked",
+      "pg_textsearch": "not_installed"
+    },
+    "gin_fuzzy_search_limit": "0",
+    "gin_pending_list_limit": "4096",
+    "research_fts_gin_indexes": 0
+  },
+  "fixture": {
+    "exchanges": 26,
+    "labels_sha256": "98d05f8e1fa408dbdc99620bb15bd2518c8869725c0a866a739222e3ae4159ae",
+    "path": "tests/fixtures/research/retrieval_fixture.md",
+    "sha256": "1a21c040767bf691f95da06dae365a7d04779d69a795a3a6876d0f85e686d57b",
+    "units": 52
+  },
+  "gin_index_parameters": {
+    "note": "GIN index parameters (fastupdate, gin_pending_list_limit, gin_fuzzy_search_limit) change scan and write cost, not tsquery match or ts_rank output; they cannot produce a ranking win.",
+    "research_fts_gin_indexes": 0,
+    "status": "no_ranking_effect"
+  },
+  "pg_textsearch_style": {
+    "insufficient_data": true,
+    "note": "pg_textsearch-style BM25 extensions are benchmark-only in this repo (scripts/bench_pg_textsearch.py); native Postgres FTS stays the default unless installed and measured. ParadeDB pg_search is AGPL and banned.",
+    "status": "not_installed"
+  },
+  "reproduced": true,
+  "result": {
+    "adopted": null,
+    "alpha": 0.05,
+    "arms": [
+      {
+        "mrr": 0.5,
+        "name": "plainto",
+        "ndcg_at_10": 0.348517,
+        "queries": 52,
+        "recall_at_k": 0.294872
+      },
+      {
+        "mrr": 0.5,
+        "name": "websearch",
+        "ndcg_at_10": 0.348517,
+        "queries": 52,
+        "recall_at_k": 0.294872
+      }
+    ],
+    "baseline": "plainto",
+    "k": 10,
+    "metric_outcomes": {
+      "mrr": [
+        {
+          "baseline": "plainto",
+          "challenger": "websearch",
+          "delta": 0.0,
+          "losses": 0,
+          "method": "fisher randomization (ranx)",
+          "metric": "mrr",
+          "p_value": 1.0,
+          "significant": false,
+          "ties": 52,
+          "wins": 0
+        }
+      ],
+      "ndcg": [
+        {
+          "baseline": "plainto",
+          "challenger": "websearch",
+          "delta": 0.0,
+          "losses": 0,
+          "method": "fisher randomization (ranx)",
+          "metric": "ndcg",
+          "p_value": 1.0,
+          "significant": false,
+          "ties": 52,
+          "wins": 0
+        }
+      ],
+      "recall": [
+        {
+          "baseline": "plainto",
+          "challenger": "websearch",
+          "delta": 0.0,
+          "losses": 0,
+          "method": "fisher randomization (ranx)",
+          "metric": "recall",
+          "p_value": 1.0,
+          "significant": false,
+          "ties": 52,
+          "wins": 0
+        }
+      ]
+    },
+    "min_queries": 30,
+    "outcomes": [
+      {
+        "baseline": "plainto",
+        "challenger": "websearch",
+        "delta": 0.0,
+        "losses": 0,
+        "method": "fisher randomization (ranx)",
+        "metric": "ndcg",
+        "p_value": 1.0,
+        "significant": false,
+        "ties": 52,
+        "wins": 0
+      }
+    ],
+    "queries": 52,
+    "reason": "No challenger beat the baseline beyond the corrected bar.",
+    "status": "no_significant_winner"
+  },
+  "runs": 2,
+  "study": "R5 lexical arm evaluation (issue #196)"
+}

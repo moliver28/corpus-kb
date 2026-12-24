@@ -1,0 +1,8 @@
+1
+00:00:01,000 --> 00:00:04,000
+Moderator: Welcome to the study.
+Can you start?
+
+2
+00:00:04,000 --> 00:00:07,500
+Participant: Yes. The onboarding flow changed last month.
