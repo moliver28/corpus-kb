@@ -22,6 +22,7 @@
     "cache.deductive_enabled": true,
     "cache.enabled": true,
     "cache.inductive_enabled": false,
+    "chat.anthropic.max_turns": 20,
     "chat.backend": "claude-agent-sdk",
     "chat.claude.allowed_tools": [
       "mcp__corpus__search"
@@ -451,6 +452,7 @@
     "cache.deductive_enabled": true,
     "cache.enabled": true,
     "cache.inductive_enabled": false,
+    "chat.anthropic.max_turns": 20,
     "chat.backend": "claude-agent-sdk",
     "chat.claude.allowed_tools": [
       "mcp__corpus__search"
@@ -880,6 +882,7 @@
     "cache.deductive_enabled": true,
     "cache.enabled": true,
     "cache.inductive_enabled": false,
+    "chat.anthropic.max_turns": 20,
     "chat.backend": "claude-agent-sdk",
     "chat.claude.allowed_tools": [
       "mcp__corpus__search"

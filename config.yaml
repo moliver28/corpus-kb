@@ -394,6 +394,10 @@ chat:
       ]
     # Filled ONLY from CORPUS_KB_CHAT_CLAUDE_OAUTH_TOKEN, never from a file.
     oauth_token: ""
+  anthropic:
+    # Cap on model turns per question. The loop stops with a warning
+    # instead of running paid calls forever.
+    max_turns: 20
   ollama:
     # Past turns the ollama rung sends with each new question.
     history_turns: 6
