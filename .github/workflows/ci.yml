@@ -148,6 +148,10 @@ jobs:
               # status, which needs a live embedder.
               - 'tests/test_ingest*.py'
               - 'tests/test_integration_e2e.py'
+              # The live matryoshka harness: it rides the same gate as the
+              # other gated modules, or a PR touching only this file leaves
+              # the gate closed and silently deselects all of its tests.
+              - 'tests/test_matryoshka_postgres.py'
               # Gate symmetry (zero-drift F2): the surfaces the gated tests
               # exercise must gate the same way. The old set gated
               # tests/test_retrieval*.py but not research/**, ingest_common
