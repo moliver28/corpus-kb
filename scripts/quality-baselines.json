@@ -65,7 +65,7 @@
     "src/corpus_kb/handlers/query_search_pg.py": 276,
     "src/corpus_kb/handlers/release_handlers.py": 755,
     "src/corpus_kb/handlers/research_handler.py": 484,
-    "src/corpus_kb/ingest_watch.py": 371,
+    "src/corpus_kb/ingest_watch.py": 343,
     "src/corpus_kb/ingestion/strategies/_pptx_parts.py": 319,
     "src/corpus_kb/ingestion/strategies/textbook_paddle.py": 257,
     "src/corpus_kb/mcp_tools.py": 287,

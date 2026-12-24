@@ -23,7 +23,11 @@ from corpus_kb.rag.embedder_usage import UsageTally, embed_usage_section
 from corpus_kb.research.dynamic_ingest import IngestDecision
 from corpus_kb.research.linking import ExchangeSpec
 from corpus_kb.research.roles import speaker_role_basis
-from corpus_kb.research.transcript_parser import ParsedTranscript
+from corpus_kb.research.transcript_parser import (
+    PARSER_ID,
+    PARSER_VERSION,
+    ParsedTranscript,
+)
 
 __all__ = [
     "MAX_EXCHANGES_PER_EVENT",
@@ -68,8 +72,8 @@ def transcript_metadata(
         "project_id": str(project_id) if project_id else None,
         "title": title or file_path.stem,
         "source_hash": decision.file_sha256,
-        "parser_name": "research.transcript_parser",
-        "parser_version": "1",
+        "parser_name": PARSER_ID,
+        "parser_version": PARSER_VERSION,
         "parser_format": parsed.format_name,
         "parse_quality": parsed.parse_quality,
         "project_name": title or file_path.stem,

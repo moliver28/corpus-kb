@@ -670,13 +670,42 @@ entry-point discovery for packaged plugins.
 | Strategy | What it does |
 |----------|--------------|
 | `default` | `unstructured` partition plus the element-to-chunk mapper. Each chunk is one element with heading paths, line numbers, and exact char offsets. Oversized elements split on exact slices. Behavior is verbatim identical to the pre-strategy pipeline. |
-| `transcript` | Turn-aligned question+answer chunks from speaker-turn transcripts. Each chunk carries `qa_context` ({question, participants, exchange_id}) and the same token guard as everything else. |
+| `transcript` | Turn-aligned question+answer chunks from speaker-turn transcripts. Each chunk carries `qa_context` ({question, participants, exchange_id}) and the same token guard as everything else. Subtitle parsing uses pysubs2 (WebVTT, SRT, TTML, ASS/SSA, SAMI, Whisper JAX). JSON exports from WhisperX, faster-whisper, Zoom, Teams, and Otter normalize to turns. Every transcript chunk records its parser id/version, source hash, and char span in metadata, with turn ids for the raw-to-turn-to-chunk lineage walk. Bare installs read DOCX files through python-docx. |
 | `pptx_structure` | One chunk per slide: title breadcrumbs, tables as GitHub markdown, and speaker notes as their own chunks. Core/extended-properties metadata (author, created/modified, company, subject, slide numbers) rides on every chunk. Oversized slides split at paragraph boundaries. Needs `pip install 'corpus-kb[pptx]'`. |
 | `web_structure` | Heading-section chunks from fetched HTML (`corpus-kb ingest-url` does the fetching: robots.txt, size/content-type caps, optional same-domain crawl). Every chunk carries page metadata (OG/Twitter/JSON-LD/canonical, language) plus its heading breadcrumb; nav/header/footer chrome is excluded. |
 | `survey` | CSV question/answer exports (Wave 5). Each answer is one chunk. The question text rides in chunk metadata (`question`, `row`, `answer_column`), so a retrieved answer carries its question. Detection claims a `.csv` whose header has a question-like and an answer-like column; other CSVs keep the default strategy. |
 | `markdown_sections` | Raw markdown text segmented at ATX/setext heading boundaries (Wave 5). Every chunk is an exact char-span slice of the canonical text and carries the heading breadcrumb. A meeting attendee line ("Attendees:", "Present:", ...) also counts as a detection signal, so internal-meeting notes claim this strategy. Markdown FILES keep the default partition — detection never claims them — so only the degenerate raw-text path changes. |
 | `code` (optional) | Tree-sitter AST chunking for source files (Wave 5). Each top-level definition is one chunk. Adjacent small siblings pack up to the token budget. Spans are exact char offsets. Needs `pip install 'corpus-kb[code]'`. Without the extra, code files use the default plan and the result carries a warnings entry. |
 | `textbook` (optional) | Windowed parsing for large PDFs (textbook program). One Docling parse per page window, a disk cache, pypdf outline enrichment, and section titles that carry across window edges. Full parse needs the `[docling]` extra; see the section below. |
+
+### Transcript protocol v2
+
+Transcript ingest reads these text formats on a bare install: `.txt`, `.md`,
+`.csv`, `.vtt`, `.srt`, `.ass`, `.ssa`, `.ttml`, `.sami`, `.smi`, `.sub`,
+`.mpl2`, `.json`, and `.docx`. Subtitle files parse through pysubs2. Whisper JAX
+text lines (`.txt`) parse as timestamped subtitles too.
+
+JSON transcript exports support WhisperX, faster-whisper, Zoom, Teams, and
+Otter shapes. The parser maps each segment to one turn with `t_start` and
+`t_end`. ASR confidence (`avg_logprob`) and word detail stay in chunk metadata
+JSON only. Do not expect them in the core chunk schema.
+
+Consecutive same-speaker timed turns merge when the pause is short. The default
+pause limit is 2 seconds. Facilitator-less meeting windows use a 150-300 word
+band and a one-turn overlap by default. Optional prepended context headers carry
+the title, date, and speakers.
+
+Optional keys live under `ingestion.transcript` in `config.yaml`. The keys have
+code defaults and are absent from the shipped defaults:
+
+| Key | Default | Effect |
+|-----|---------|--------|
+| `merge_pause_seconds` | `2.0` | Merge same-speaker turns across pauses at or below this many seconds. |
+| `window_overlap` | `1` | Shared turns between adjacent facilitator-less windows. |
+| `window_min_words` | `150` | Lower word target for one window. |
+| `window_max_words` | `300` | Upper word target for one window. |
+| `context_headers` | `false` | Prepend title, date, and speakers to meeting-window chunks. |
+| `context_title` / `context_date` | source or filename | Explicit values for the context header. |
 
 ### Google Slides decks
 

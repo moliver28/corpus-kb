@@ -211,8 +211,9 @@ reference is [research/README.md](research/README.md).
 
 ### Ingest your first transcript
 
-Transcripts go in as files (`.txt` first-class, plus `.vtt`, `.srt`,
-`.csv`, `.docx`). A plain-text transcript needs `Speaker: text` lines:
+Transcripts go in as files. Supported text formats are `.txt`, `.md`,
+`.vtt`, `.srt`, `.ass`, `.ttml`, `.sami`, `.csv`, `.json`, and `.docx`. A
+plain-text transcript needs `Speaker: text` lines:
 
 ```bash
 # one file

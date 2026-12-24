@@ -28,6 +28,12 @@ _MIME_BY_SUFFIX = {
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ".vtt": "text/vtt",
     ".srt": "text/plain",
+    ".ass": "text/plain",
+    ".ssa": "text/plain",
+    ".ttml": "application/ttml+xml",
+    ".sami": "text/plain",
+    ".smi": "text/plain",
+    ".json": "application/json",
     ".txt": "text/plain",
     ".md": "text/markdown",
 }

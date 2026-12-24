@@ -53,39 +53,11 @@ HEALABLE_MARKERS = ("EmbeddingError", "Connection failed")
 # transcript formats arrive via --source-type strategies). ONE
 # source of truth: the one-shot directory ingest
 # (tools/ingest_tools.ingest_directory) walks this set too.
-WATCH_SUFFIXES = {
-    ".py",
-    ".js",
-    ".ts",
-    ".tsx",
-    ".jsx",
-    ".rs",
-    ".go",
-    ".java",
-    ".cpp",
-    ".c",
-    ".h",
-    ".hpp",
-    ".rb",
-    ".php",
-    ".swift",
-    ".kt",
-    ".scala",
-    ".lua",
-    ".md",
-    ".markdown",
-    ".rst",
-    ".pptx",
-    ".txt",
-    ".csv",
-    # Track C3: the project drop-dir modalities. PDF routes through the
-    # textbook page gate or the queue; docx/vtt/srt ride transcript
-    # strategy detection.
-    ".pdf",
-    ".docx",
-    ".vtt",
-    ".srt",
-}
+WATCH_SUFFIXES = {".py", ".js", ".ts", ".tsx", ".jsx", ".rs", ".go", ".java"}
+WATCH_SUFFIXES |= {".cpp", ".c", ".h", ".hpp", ".rb", ".php", ".swift", ".kt"}
+WATCH_SUFFIXES |= {".scala", ".lua", ".md", ".markdown", ".rst", ".pptx", ".txt"}
+WATCH_SUFFIXES |= {".csv", ".pdf", ".docx", ".vtt", ".srt", ".ass", ".ssa"}
+WATCH_SUFFIXES |= {".ttml", ".dfxp", ".sami", ".smi", ".sub", ".mpl2", ".json"}
 
 # Cap on the exponential heal backoff so a long outage does not sleep days.
 MAX_BACKOFF_MULTIPLIER = 64

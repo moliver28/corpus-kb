@@ -29,16 +29,14 @@ if TYPE_CHECKING:
 
 from corpus_kb.domain.transcript import normalize_turn_text, text_sha256
 from corpus_kb.research.conn import Store
-from corpus_kb.research.transcript_parser import (
-    infer_source_type,
-    parse_transcript,
-)
+from corpus_kb.research.transcript_parser import infer_source_type, parse_transcript
+from corpus_kb.research.transcript_subtitles import FORMAT_SUFFIXES
 from corpus_kb.storage.gateway import SqlGateway
 from corpus_kb.storage.tenant_conn import tenant_connection
 
 logger = logging.getLogger(__name__)
 
-SUPPORTED_SUFFIXES = {".txt", ".md", ".vtt", ".srt", ".csv", ".docx"}
+SUPPORTED_SUFFIXES = {".txt", ".md", ".csv", ".docx", ".json"} | set(FORMAT_SUFFIXES)
 DEFAULT_WATCH_INTERVAL_S = 10
 
 
