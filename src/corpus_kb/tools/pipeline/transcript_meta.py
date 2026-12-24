@@ -28,6 +28,64 @@ PHONE_RE = re.compile(r"(?<!\w)(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{3}\)?[\s.-]?)\d{3}
 _NON_CODABLE = frozenset({"moderator", "observer"})
 
 
+def _chunk_finding(chunk_id: str, code: str, detail: str, *, severity: str = "error") -> Finding:
+    # The meta validator emits per-chunk findings; one small builder keeps the
+    # scan loop below under the xenon rank ceiling (the D rank was mine).
+    return Finding(
+        validator="transcript_meta",
+        code=code,
+        severity=severity,
+        detail=detail,
+        chunk_id=chunk_id,
+    )
+
+
+def _speaker_or_unlinked(
+    meta: dict[str, object], chunk_id: str, unlinked: set[str]
+) -> list[Finding]:
+    # Per-chunk speaker scan, peeled out of the validator loop so the loop
+    # itself stays under the xenon rank ceiling.
+    findings: list[Finding] = []
+    speaker = meta.get("speaker")
+    if "speaker" in meta and (not isinstance(speaker, str) or not speaker.strip()):
+        findings.append(
+            _chunk_finding(chunk_id, "missing-speaker", f"chunk {chunk_id} carries no speaker")
+        )
+    if meta.get("identity_status") == "unlinked" and isinstance(speaker, str) and speaker.strip():
+        unlinked.add(speaker.strip())
+    return findings
+
+
+def _seq_finding(
+    meta: dict[str, object], chunk_id: str, previous_seq: int | None
+) -> tuple[list[Finding], int | None]:
+    """Validate one chunk's seq marker. Returns (findings, consumed_seq)."""
+    seq = meta.get("seq")
+    if seq is None:
+        return [], previous_seq
+    if not isinstance(seq, int) or isinstance(seq, bool):
+        return (
+            [
+                _chunk_finding(
+                    chunk_id,
+                    "seq-not-int",
+                    f"chunk {chunk_id} seq is not an int",
+                )
+            ],
+            previous_seq,
+        )
+    findings: list[Finding] = []
+    if previous_seq is not None and seq <= previous_seq:
+        findings.append(
+            _chunk_finding(
+                chunk_id,
+                "seq-not-increasing",
+                f"chunk {chunk_id} seq {seq} does not follow seq {previous_seq}",
+            )
+        )
+    return findings, seq
+
+
 def transcript_meta_findings(doc: IngestDocument) -> list[Finding]:
     """Metadata sanity for research units: speaker, sequence, empty units."""
     findings: list[Finding] = []
@@ -44,20 +102,7 @@ def transcript_meta_findings(doc: IngestDocument) -> list[Finding]:
         chunk_id = str(chunk.chunk_id)
         if not chunk.text.strip():
             empty += 1
-        speaker = meta.get("speaker")
-        if "speaker" in meta and (not isinstance(speaker, str) or not speaker.strip()):
-            findings.append(
-                Finding(
-                    validator="transcript_meta",
-                    code="missing-speaker",
-                    severity="error",
-                    detail=f"chunk {chunk_id} carries no speaker",
-                    chunk_id=chunk_id,
-                )
-            )
-        unlinked_flag = meta.get("identity_status") == "unlinked"
-        if unlinked_flag and isinstance(speaker, str) and speaker.strip():
-            unlinked.add(speaker.strip())
+        findings.extend(_speaker_or_unlinked(meta, chunk_id, unlinked))
         role = meta.get("role")
         if role in ("moderator", "observer", "participant", "unknown"):
             words = len(chunk.text.split())
@@ -71,69 +116,63 @@ def transcript_meta_findings(doc: IngestDocument) -> list[Finding]:
             and (EMAIL_RE.search(chunk.text) or PHONE_RE.search(chunk.text))
         ):
             pii_chunks += 1
-        seq = meta.get("seq")
-        if seq is None:
-            continue
-        if not isinstance(seq, int) or isinstance(seq, bool):
-            findings.append(
-                Finding(
-                    validator="transcript_meta",
-                    code="seq-not-int",
-                    severity="error",
-                    detail=f"chunk {chunk_id} seq is not an int",
-                    chunk_id=chunk_id,
-                )
-            )
-            continue
-        if previous_seq is not None and seq <= previous_seq:
-            findings.append(
-                Finding(
-                    validator="transcript_meta",
-                    code="seq-not-increasing",
-                    severity="error",
-                    detail=f"chunk {chunk_id} seq {seq} does not follow seq {previous_seq}",
-                    chunk_id=chunk_id,
-                )
-            )
-        previous_seq = seq
+        seq_findings, previous_seq = _seq_finding(meta, chunk_id, previous_seq)
+        findings.extend(seq_findings)
+    findings.extend(
+        _summary_findings(
+            empty=empty,
+            unlinked=unlinked,
+            moderator_words=moderator_words,
+            total_words=total_words,
+            pii_chunks=pii_chunks,
+        )
+    )
+    findings.sort(key=lambda f: (f.code, f.chunk_id or "", f.detail))
+    return findings
+
+
+def _summary_findings(
+    *,
+    empty: int,
+    unlinked: set[str],
+    moderator_words: int,
+    total_words: int,
+    pii_chunks: int,
+) -> list[Finding]:
+    """Corpus-level warnings, peeled from the validator for the rank ceiling."""
+    findings: list[Finding] = []
     if empty:
         findings.append(
-            Finding(
-                validator="transcript_meta",
-                code="empty-unit",
-                severity="warning",
-                detail=f"{empty} chunks hold no text",
-            )
+            _chunk_finding("", "empty-unit", f"{empty} chunks hold no text", severity="warning")
         )
     if total_words and moderator_words / total_words > 0.5:
         share = round(100 * moderator_words / total_words)
         findings.append(
-            Finding(
-                validator="transcript_meta",
-                code="moderator-talk-dominance",
+            _chunk_finding(
+                "",
+                "moderator-talk-dominance",
+                f"moderator word share is {share}% (over 50%)",
                 severity="warning",
-                detail=f"moderator word share is {share}% (over 50%)",
             )
         )
     if unlinked:
         findings.append(
-            Finding(
-                validator="transcript_meta",
-                code="unresolved-speaker-identity",
+            _chunk_finding(
+                "",
+                "unresolved-speaker-identity",
+                "unlinked speakers: " + ", ".join(sorted(unlinked)),
                 severity="warning",
-                detail="unlinked speakers: " + ", ".join(sorted(unlinked)),
             )
         )
     if pii_chunks:
         findings.append(
-            Finding(
-                validator="transcript_meta",
-                code="pii-detected-unredacted",
+            _chunk_finding(
+                "",
+                "pii-detected-unredacted",
+                f"unredacted email or phone found in {pii_chunks} codable chunks",
                 severity="warning",
-                detail=f"unredacted email or phone found in {pii_chunks} codable chunks",
             )
         )
-    findings.sort(key=lambda f: (f.code, f.chunk_id or "", f.detail))
     return findings
 
 

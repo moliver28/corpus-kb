@@ -450,19 +450,20 @@
 │ --help          Show this message and exit.                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
-│ assignments       List coding assignments for the review queue (read-only).                      │
-│ embed-codebook    Validate, embed, and load a codebook; prints its version id.                   │
-│ pool              Run pooling (keyword hits, similarity) and coverage reconciliation.            │
-│ code-batch        Code a batch of (chunk, code) cells with confidence routing.                   │
-│ reliability       Sample the coded corpus and compute alpha/kappa reliability.                   │
-│ calibrate-floors  Calibrate one code's pool/residual floors from labeled chunks.                 │
-│ saturation        Report the ISR saturation signal and the batch stop rule.                      │
-│ status            Counts, saturation ratio, coverage by disposition, routes.                     │
-│ export            Accepted codes joined with chunk text and document source.                     │
-│ prompt-render     Render one registry prompt; prints the text and its digest.                    │
-│ prompt-test       Run one prompt template over sample units; summarize decisions.                │
-│ run               Deductive coding run (v5 §8): three-view scoring + calibrated thresholds.      │
-│ inductive         Inductive pass (v5 §9): summaries -> UMAP/HDBSCAN -> proposed codes.           │
+│ assignments        List coding assignments for the review queue (read-only).                     │
+│ embed-codebook     Validate, embed, and load a codebook; prints its version id.                  │
+│ pool               Run pooling (keyword hits, similarity) and coverage reconciliation.           │
+│ code-batch         Code a batch of (chunk, code) cells with confidence routing.                  │
+│ reliability        Sample the coded corpus and compute alpha/kappa reliability.                  │
+│ calibrate-floors   Calibrate one code's pool/residual floors from labeled chunks.                │
+│ saturation         Report the ISR saturation signal and the batch stop rule.                     │
+│ status             Counts, saturation ratio, coverage by disposition, routes.                    │
+│ export             Accepted codes joined with chunk text and document source.                    │
+│ prompt-render      Render one registry prompt; prints the text and its digest.                   │
+│ prompt-test        Run one prompt template over sample units; summarize decisions.               │
+│ signals-for-chunk  List one chunk's stored signals (code, signal, score, detail).                │
+│ run                Deductive coding run (v5 §8): three-view scoring + calibrated thresholds.     │
+│ inductive          Inductive pass (v5 §9): summaries -> UMAP/HDBSCAN -> proposed codes.          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 === corpus-kb coding assignments ===
@@ -620,6 +621,26 @@
 │ --threshold          <float>  Stop-rule threshold [default: 0.05]                                │
 │ --min-samples        <int>    Stop-rule sample floor [default: 50]                               │
 │ --help                        Show this message and exit.                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== corpus-kb coding signals-for-chunk ===
+ Usage: corpus-kb coding signals-for-chunk [OPTIONS] {chunk_id}
+
+ List one chunk's stored signals (code, signal, score, detail).
+
+ Talks to the configured database directly; no server needed. Exit
+ codes: 0 answered (an empty list is still 0), 1 failed, 3 the
+ database is unreachable.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    chunk_id      <str>  The chunk UUID to read signals for [required]                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --code-id        <str>  Only rows for this code                                                  │
+│ --limit          <int>  Page size (1 to 500) [default: 100]                                      │
+│ --offset         <int>  Rows to skip [default: 0]                                                │
+│ --json                  Machine-readable JSON output                                             │
+│ --help                  Show this message and exit.                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 === corpus-kb coding status ===
@@ -2227,10 +2248,13 @@
  Detects how this install was put on the machine, prints the
  upgrade steps for that flavor, then applies pending migrations
  and verifies the store against the code. With --dry-run it only
- prints the plan and the pending migration facts.
+ prints the plan and the pending migration facts. With --upgrade
+ it runs the upgrade steps and stops, because they can replace
+ the running install; run the command again for the store half.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --dry-run          Print the plan. Change nothing.                                               │
+│ --upgrade          Run the upgrade steps. Then run update again for the store.                   │
 │ --json             Print the machine-readable report.                                            │
 │ --help             Show this message and exit.                                                   │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯

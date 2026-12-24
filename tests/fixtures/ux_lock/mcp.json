@@ -4109,6 +4109,50 @@
       "name": "sentiment_screen"
     },
     {
+      "description": "List one chunk's stored signals. Rows carry code, signal, score, detail.",
+      "input_schema": {
+        "properties": {
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "code_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Code Id"
+          },
+          "limit": {
+            "default": 100,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chunk_id"
+        ],
+        "title": "signals_for_chunkArguments",
+        "type": "object"
+      },
+      "name": "signals_for_chunk"
+    },
+    {
       "description": "List statement atoms newest-first. Filters: template_id, document_id, limit.",
       "input_schema": {
         "properties": {

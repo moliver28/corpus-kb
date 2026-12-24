@@ -1655,6 +1655,76 @@
           "summary": "Copy a profile lock's proposed overrides into config.yaml."
         }
       },
+      "/api/chunks/{chunk_id}/signals": {
+        "get": {
+          "operationId": "signals_for_chunk",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "chunk_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            {
+              "in": "query",
+              "name": "code_id",
+              "required": false,
+              "schema": {}
+            },
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "tenant_id",
+              "required": false,
+              "schema": {
+                "default": "00000000-0000-0000-0000-000000000001",
+                "type": "string"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/SuccessEnvelope"
+                  }
+                }
+              },
+              "description": "Operation envelope"
+            },
+            "default": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              },
+              "description": "Error envelope"
+            }
+          },
+          "summary": "List one chunk's stored signals. Rows carry code, signal, score, detail."
+        }
+      },
       "/api/classification": {
         "get": {
           "operationId": "classification_list",
@@ -6523,6 +6593,44 @@
       ],
       "name": "handler",
       "path": "/api/calibrate/apply"
+    },
+    {
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "name": "list_chat_sessions",
+      "path": "/api/chat/sessions"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "name": "create_chat_session",
+      "path": "/api/chat/sessions"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "name": "send_chat_message",
+      "path": "/api/chat/sessions/{sid}/messages"
+    },
+    {
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "name": "chat_status",
+      "path": "/api/chat/status"
+    },
+    {
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "name": "signals_for_chunk_route",
+      "path": "/api/chunks/{chunk_id}/signals"
     },
     {
       "methods": [

@@ -1,47 +1,5 @@
 [
   {
-    "name": "Jinja2",
-    "version": "3.1.6",
-    "license": "BSD-3-Clause",
-    "homepage": "https://pypi.org/project/Jinja2/3.1.6/",
-    "licenseTextUrl": "https://opensource.org/licenses/BSD-3-Clause"
-  },
-  {
-    "name": "MarkupSafe",
-    "version": "3.0.4",
-    "license": "BSD-3-Clause",
-    "homepage": "https://pypi.org/project/MarkupSafe/3.0.4/",
-    "licenseTextUrl": "https://opensource.org/licenses/BSD-3-Clause"
-  },
-  {
-    "name": "PyJWT",
-    "version": "2.15.1",
-    "license": "MIT",
-    "homepage": "https://pypi.org/project/PyJWT/2.15.1/",
-    "licenseTextUrl": "https://opensource.org/licenses/MIT"
-  },
-  {
-    "name": "PyYAML",
-    "version": "6.0.3",
-    "license": "MIT",
-    "homepage": "https://pypi.org/project/PyYAML/6.0.3/",
-    "licenseTextUrl": "https://opensource.org/licenses/MIT"
-  },
-  {
-    "name": "Pygments",
-    "version": "2.21.0",
-    "license": "BSD-2-Clause",
-    "homepage": "https://pypi.org/project/Pygments/2.21.0/",
-    "licenseTextUrl": "https://opensource.org/licenses/BSD-2-Clause"
-  },
-  {
-    "name": "RapidFuzz",
-    "version": "3.14.6",
-    "license": "MIT",
-    "homepage": "https://pypi.org/project/RapidFuzz/3.14.6/",
-    "licenseTextUrl": "https://opensource.org/licenses/MIT"
-  },
-  {
     "name": "annotated-doc",
     "version": "0.0.5",
     "license": "MIT",
@@ -168,6 +126,13 @@
     "licenseTextUrl": "https://opensource.org/licenses/BSD-3-Clause"
   },
   {
+    "name": "Jinja2",
+    "version": "3.1.6",
+    "license": "BSD-3-Clause",
+    "homepage": "https://pypi.org/project/Jinja2/3.1.6/",
+    "licenseTextUrl": "https://opensource.org/licenses/BSD-3-Clause"
+  },
+  {
     "name": "jsonschema",
     "version": "4.26.0",
     "license": "MIT",
@@ -194,6 +159,13 @@
     "license": "MIT",
     "homepage": "https://pypi.org/project/markdown-it-py/4.2.0/",
     "licenseTextUrl": "https://opensource.org/licenses/MIT"
+  },
+  {
+    "name": "MarkupSafe",
+    "version": "3.0.4",
+    "license": "BSD-3-Clause",
+    "homepage": "https://pypi.org/project/MarkupSafe/3.0.4/",
+    "licenseTextUrl": "https://opensource.org/licenses/BSD-3-Clause"
   },
   {
     "name": "mcp",
@@ -287,6 +259,20 @@
     "licenseTextUrl": "https://opensource.org/licenses/MIT"
   },
   {
+    "name": "Pygments",
+    "version": "2.21.0",
+    "license": "BSD-2-Clause",
+    "homepage": "https://pypi.org/project/Pygments/2.21.0/",
+    "licenseTextUrl": "https://opensource.org/licenses/BSD-2-Clause"
+  },
+  {
+    "name": "PyJWT",
+    "version": "2.15.1",
+    "license": "MIT",
+    "homepage": "https://pypi.org/project/PyJWT/2.15.1/",
+    "licenseTextUrl": "https://opensource.org/licenses/MIT"
+  },
+  {
     "name": "pysubs2",
     "version": "1.8.1",
     "license": "MIT",
@@ -320,6 +306,20 @@
     "license": "Apache-2.0",
     "homepage": "https://pypi.org/project/python-multipart/0.0.32/",
     "licenseTextUrl": "https://opensource.org/licenses/Apache-2.0"
+  },
+  {
+    "name": "PyYAML",
+    "version": "6.0.3",
+    "license": "MIT",
+    "homepage": "https://pypi.org/project/PyYAML/6.0.3/",
+    "licenseTextUrl": "https://opensource.org/licenses/MIT"
+  },
+  {
+    "name": "RapidFuzz",
+    "version": "3.14.6",
+    "license": "MIT",
+    "homepage": "https://pypi.org/project/RapidFuzz/3.14.6/",
+    "licenseTextUrl": "https://opensource.org/licenses/MIT"
   },
   {
     "name": "referencing",
@@ -385,18 +385,18 @@
     "licenseTextUrl": "https://opensource.org/licenses/MIT"
   },
   {
-    "name": "typing-inspection",
-    "version": "0.4.4",
-    "license": "MIT",
-    "homepage": "https://pypi.org/project/typing-inspection/0.4.4/",
-    "licenseTextUrl": "https://opensource.org/licenses/MIT"
-  },
-  {
     "name": "typing_extensions",
     "version": "4.16.0",
     "license": "PSF-2.0",
     "homepage": "https://pypi.org/project/typing_extensions/4.16.0/",
     "licenseTextUrl": "https://docs.python.org/3/license.html#psf-license"
+  },
+  {
+    "name": "typing-inspection",
+    "version": "0.4.4",
+    "license": "MIT",
+    "homepage": "https://pypi.org/project/typing-inspection/0.4.4/",
+    "licenseTextUrl": "https://opensource.org/licenses/MIT"
   },
   {
     "name": "uvicorn",

@@ -19,6 +19,9 @@ from corpus_kb.chat.agent_tools import (
 )
 from corpus_kb.errors import ValidationError
 
+# CI never installs the [chat] extra; the sdk facade stands in (conftest).
+pytestmark = pytest.mark.usefixtures("claude_sdk_stub")
+
 
 class _RecordingSearch:
     def __init__(self, payload: dict[str, object] | Exception) -> None:

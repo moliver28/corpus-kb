@@ -125,6 +125,11 @@ def link_speaker(
             if identity.email.lower() == target:
                 return identity
         label = (label[: email_match.start()] + " " + label[email_match.end() :]).strip()
+    return _exact_match_identity(label, roster) or _fuzzy_identity(label, roster, threshold)
+
+
+def _exact_match_identity(label: str, roster: IdentityRoster) -> Identity | None:
+    """Exact display-name or local-part match (deterministic roster order)."""
     normalized = normalize_name(label)
     compact = normalized.replace(" ", "")
     if not normalized:
@@ -138,23 +143,52 @@ def link_speaker(
             return identity
         if identity.email and label.lower() == identity.email.lower():
             return identity
+    return None
+
+
+def _fuzzy_identity(label: str, roster: IdentityRoster, threshold: float) -> Identity | None:
+    """Best score at or above ``threshold``; ties break in roster order."""
+    normalized = normalize_name(label)
+    if not normalized:
+        return None
     best: tuple[float, int, Identity] | None = None
     for index, identity in enumerate(roster.identities):
-        name = normalize_name(identity.display_name)
-        local = identity.local_part
-        candidates = [value for value in (name, local) if value]
-        if not candidates:
-            continue
-        score = max(
-            max(
-                fuzz.token_set_ratio(normalized, candidate),
-                JaroWinkler.similarity(normalized, candidate) * 100.0,
-            )
-            for candidate in candidates
-        )
+        score = _best_pair_score(normalized, identity)
         if score >= threshold and (best is None or (score, -index) > (best[0], -best[1])):
             best = (score, index, identity)
     return best[2] if best else None
+
+
+def _best_pair_score(normalized: str, identity: Identity) -> int:
+    """Best of the token-set ratio / Jaro-Winkler scores against the roster."""
+    name = normalize_name(identity.display_name)
+    local = identity.local_part
+    candidates = [value for value in (name, local) if value]
+    if not candidates:
+        return -1
+    return max(
+        max(
+            fuzz.token_set_ratio(normalized, candidate),
+            JaroWinkler.similarity(normalized, candidate) * 100.0,
+        )
+        for candidate in candidates
+    )
+
+
+def _sidecar_row_identity(row: list[str], email_col: int | None) -> Identity | None:
+    # Row-to-identity mapping, peeled from the sidecar scan so that scan
+    # stays under the xenon rank ceiling.
+    name = row[0].strip()
+    email = ""
+    if email_col is not None and len(row) > email_col:
+        found = EMAIL_RE.search(row[email_col])
+        email = found.group(0) if found else ""
+    if not email:
+        found = EMAIL_RE.search(" ".join(row))
+        email = found.group(0) if found else ""
+    if name.lower() == "speaker" or not (name or email):
+        return None
+    return Identity(display_name=name or email, email=email, source="sidecar")
 
 
 def _sidecar_identities(path: Path) -> list[Identity]:
@@ -172,17 +206,9 @@ def _sidecar_identities(path: Path) -> list[Identity]:
     for row in rows[1:] if has_header else rows:
         if not row:
             continue
-        name = row[0].strip()
-        email = ""
-        if email_col is not None and len(row) > email_col:
-            found = EMAIL_RE.search(row[email_col])
-            email = found.group(0) if found else ""
-        if not email:
-            found = EMAIL_RE.search(" ".join(row))
-            email = found.group(0) if found else ""
-        if name.lower() == "speaker" or not (name or email):
-            continue
-        out.append(Identity(display_name=name or email, email=email, source="sidecar"))
+        identity = _sidecar_row_identity(row, email_col)
+        if identity is not None:
+            out.append(identity)
     return out
 
 

@@ -85,6 +85,14 @@ services:
       # HTTP bind inside the container. Unset keeps the entrypoint default
       # (0.0.0.0); the publish bind below stays the host-side boundary.
       CORPUS_KB_HOST: ${CORPUS_KB_HOST:-0.0.0.0}
+      # The packed image never serves the subscription rung: the claude
+      # login is machine-bound and the in-container bind is 0.0.0.0. The
+      # empty-backend overlay disables the one-owner gate's claude branch
+      # for the container (see docker/app/chat-off-overlay.yaml); enable
+      # chat on a native install, not in-container.
+      CORPUS_KB_CONFIG_OVERLAY: /usr/local/share/corpus-kb/chat-off-overlay.yaml
+    volumes:
+      - ./docker/app/chat-off-overlay.yaml:/usr/local/share/corpus-kb/chat-off-overlay.yaml:ro
     ports:
       # Host-side publish bind. Loopback by default: the API has no login,
       # and anything that can reach the port can read and delete data.

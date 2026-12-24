@@ -28,6 +28,53 @@ from test_surface_parity_deep import parity_env as parity_env
 _TESTS_DIR = Path(__file__).resolve().parent
 
 
+@pytest.fixture()
+def claude_sdk_stub(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The minimal claude_agent_sdk facade for sdk-less CI runs.
+
+    The CI test legs sync the repo WITHOUT the ``[chat]`` extra, so the
+    real ``claude_agent_sdk`` is absent there; the chat adapter tests
+    exercise adapter logic, not the sdk runtime. When the real package
+    imports, the fixture is a no-op; otherwise a faithful stub answers
+    for ``tool``/``ToolAnnotations``, the typed CLI/process errors and
+    the ``types`` submodule (issue #784 extras cut + 69892bed).
+    """
+    import importlib
+
+    try:
+        importlib.import_module("claude_agent_sdk")
+        return
+    except ImportError:
+        pass
+    sdk = types.ModuleType("claude_agent_sdk")
+
+    class CLIConnectionError(Exception):
+        pass
+
+    class ProcessError(Exception):
+        pass
+
+    def tool(name: str, description: str, schema: dict, annotations: object = None):
+        def deco(fn):
+            fn.name = name
+            fn.description = description
+            fn.inputSchema = schema
+            fn.annotations = annotations
+            return fn
+
+        return deco
+
+    sdk.CLIConnectionError = CLIConnectionError
+    sdk.ProcessError = ProcessError
+    sdk.tool = tool
+    sdk.ToolAnnotations = lambda **kw: types.SimpleNamespace(**kw)
+    types_mod = types.ModuleType("claude_agent_sdk.types")
+    types_mod.PreToolUseHookInput = dict
+    sdk.types = types_mod
+    monkeypatch.setitem(sys.modules, "claude_agent_sdk", sdk)
+    monkeypatch.setitem(sys.modules, "claude_agent_sdk.types", types_mod)
+
+
 def _pin_local_tests_package() -> None:
     existing = sys.modules.get("tests")
     existing_paths = [Path(p).resolve() for p in getattr(existing, "__path__", ())]

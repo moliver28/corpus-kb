@@ -750,6 +750,13 @@ filterwarnings = [
     # sklearn HDBSCAN copy ignores came out when the call sites passed
     # n_jobs=1 / copy=False explicitly.
     'ignore:The pynvml package is deprecated:FutureWarning',
+    # 792/784 era: three third-party import-time deprecations. None are
+    # call-site warnings; the owning packages (torch jit in gliner,
+    # huggingface_hub snapshot_download in sentence-transformers, the
+    # google api_core 3.11 banner under google-auth) own the fixes.
+    'ignore:.*torch.jit.script. is deprecated.*:FutureWarning',
+    'ignore:The `resume_download` argument is deprecated.*:UserWarning',
+    'ignore:You are using a Python version.*:FutureWarning',
 ]
 
 # ---------------------------------------------------------------------------

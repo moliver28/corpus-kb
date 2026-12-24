@@ -1,0 +1,9 @@
+# The packed image never serves the subscription rung: the claude login is
+# machine-bound (one owner on one machine), the in-container bind is
+# 0.0.0.0, and the host-side publish bind stays loopback. A empty backend
+# plus chat disabled answers every branch of the one-owner gate, so the
+# container boots with the stock shipped config; enable chat on a native
+# install, not in-container (docker smoke, zero-drift rule 10).
+chat:
+  backend: ""
+  enabled: false

@@ -23,6 +23,9 @@ from corpus_kb.chat.session import ChatManager, ChatSession
 from corpus_kb.chat.settings import ChatSettings, read_chat_settings
 from corpus_kb.errors import ConfigError, ConflictError, DependencyMissingError
 
+# CI never installs the [chat] extra; the sdk facade stands in (conftest).
+pytestmark = pytest.mark.usefixtures("claude_sdk_stub")
+
 
 class FakeAgentClient:
     """The AgentClient Protocol with a scripted message stream."""
