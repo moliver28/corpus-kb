@@ -27,6 +27,9 @@ pytestmark = [pytest.mark.requires_postgres, pytest.mark.asyncio]
 
 TENANT = "00000000-0000-0000-0000-000000000001"
 BULK_ENTITIES = 2000  # the lane's bounded-resource ceiling for graph bulk
+# Module-owned throwaway database name (review #3); must stay a bare
+# identifier — research_db guards DB_NAME with a bare-identifier regex.
+PG_STRESS_DB_NAME = "corpus_kb_tgstore_test"
 
 
 @pytest.fixture(scope="module")
@@ -38,12 +41,28 @@ def stress_dsn() -> Any:
     reason = _postgres_superuser_reason()
     if reason is not None:
         pytest.skip(reason)
+    # Review #3: research_db's unpatched DB_NAME is the session scratch DB
+    # (CORPUS_KB_TEST_DB, or the pid-suffixed default), so an unpatched
+    # create/drop here wipes it for every later research consumer
+    # (full-suite ordering poison — precedent: test_research_report_fixture
+    # and test_inductive_engine_db). Patch to a module-owned name before
+    # create, and restore the bindings after, mirroring those precedents.
+    original_db_name = research_db.DB_NAME
+    original_dsn = research_db.DSN
+    research_db.DB_NAME = PG_STRESS_DB_NAME
+    research_db.DSN = f"{research_db.BASE_DSN}/{PG_STRESS_DB_NAME}"
     try:
-        dsn = asyncio.run(research_db.create_research_db())
-    except Exception as exc:
-        pytest.skip(f"Postgres graph-stress harness unavailable: {type(exc).__name__}: {exc}")
-    yield dsn
-    asyncio.run(research_db.drop_research_db())
+        try:
+            dsn = asyncio.run(research_db.create_research_db())
+        except Exception as exc:
+            pytest.skip(
+                f"Postgres graph-stress harness unavailable: {type(exc).__name__}: {exc}"
+            )
+        yield dsn
+        asyncio.run(research_db.drop_research_db())
+    finally:
+        research_db.DB_NAME = original_db_name
+        research_db.DSN = original_dsn
 
 
 @pytest.fixture
@@ -52,6 +71,15 @@ async def store(stress_dsn: str) -> Any:
 
     pool = await asyncpg.create_pool(stress_dsn, min_size=1, max_size=2)
     graph_store = PostgresGraphStore(pool, tenant_id=TENANT)
+    # Review #2: the database is module-scoped, so every test must start
+    # from empty graph tables or the count assertions lie — a prior test's
+    # self-loop row flips the zero-rows check, and dedupe saw 2003 vs 2000.
+    # entity_id_aliases holds the FK into entities, so it truncates too.
+    conn = await pool.acquire()
+    try:
+        await conn.execute("TRUNCATE relations, entity_id_aliases, entities")
+    finally:
+        await pool.release(conn)
     try:
         yield graph_store
     finally:
@@ -69,8 +97,17 @@ def _entity(name: str, entity_id: str | None = None) -> Entity:
 
 
 async def _count(store: PostgresGraphStore, table: str) -> int:
-    conn = store._pool
-    row = await conn.fetchrow(f"SELECT count(*) AS c FROM {table}")
+    # Review #4: entities carries FORCE ROW LEVEL SECURITY (schema.sql)
+    # filtered on the app.current_tenant_id GUC, so a bare count reads 0
+    # and lies. Count on one connection with the store's own tenant set.
+    async with store._pool.acquire() as conn:
+        try:
+            await conn.execute(
+                "SELECT set_config('app.current_tenant_id', $1, false)", store._tenant_id
+            )
+            row = await conn.fetchrow(f"SELECT count(*) AS c FROM {table}")
+        finally:
+            await conn.execute("SELECT set_config('app.current_tenant_id', $1, false)", "")
     return int(row["c"]) if row else 0
 
 
