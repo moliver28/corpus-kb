@@ -62,6 +62,7 @@ def claude_sdk_stub(monkeypatch: pytest.MonkeyPatch) -> None:
                 name=name,
                 description=description,
                 inputSchema=schema,
+                input_schema=schema,
                 annotations=annotations,
                 handler=fn,
             )
@@ -73,17 +74,17 @@ def claude_sdk_stub(monkeypatch: pytest.MonkeyPatch) -> None:
     sdk.ProcessError = ProcessError
     sdk.tool = tool
     sdk.ToolAnnotations = lambda **kw: types.SimpleNamespace(**kw)
-    sdk.create_sdk_mcp_server = (
-        lambda server_name, tools=None: types.SimpleNamespace(name=server_name, tools=tools)
+    sdk.create_sdk_mcp_server = lambda server_name, tools=None: types.SimpleNamespace(
+        name=server_name, tools=tools
     )
     sdk.ClaudeAgentOptions = lambda **kw: types.SimpleNamespace(
         **{**kw, "_type": "ClaudeAgentOptions"}
     )
     sdk.PermissionResultAllow = lambda **kw: types.SimpleNamespace(
-        **{**kw, "_type": "PermissionResultAllow"}
+        **{**kw, "_type": "PermissionResultAllow", "behavior": "allow"}
     )
     sdk.PermissionResultDeny = lambda **kw: types.SimpleNamespace(
-        **{**kw, "_type": "PermissionResultDeny"}
+        **{**kw, "_type": "PermissionResultDeny", "behavior": "deny"}
     )
     sdk.HookMatcher = lambda **kw: types.SimpleNamespace(**kw)
     sdk.list_sessions = lambda *a, **k: []

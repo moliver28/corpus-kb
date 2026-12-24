@@ -300,8 +300,12 @@ class TestSessionDiscipline:
         manager = ChatManager(max_sessions=1, ttl_s=1800)
         session = _claude_session([])
         asyncio.run(manager.create(session))
-        assert asyncio.run(manager.close("sid-1")) is True
-        assert asyncio.run(manager.close("sid-1")) is False
+        # close("sid-1") returns the found/closed verdict; both calls are
+        # awaited explicitly so CodeQL does not read side-effectful asserts.
+        first_close = asyncio.run(manager.close("sid-1"))
+        second_close = asyncio.run(manager.close("sid-1"))
+        assert first_close is True
+        assert second_close is False
 
     def test_close_all_interrupts_and_closes_every_session(self) -> None:
         # The shutdown contract: interrupt every live turn, disconnect

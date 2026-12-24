@@ -94,7 +94,11 @@ class LexicalStudyResult:
 class LexicalOnlyEmbedder(ResearchEmbedder):
     """Abstaining embedder: the dense arm skips, isolating the lexical arm."""
 
-    def __init__(self) -> None:
+    def __init__(self) -> None:  # codeql[py/missing-call-to-init]: ignore
+        # The abstainer never loads a model, so it defines the embedder
+        # contract fields directly; the base __init__ requires a live store
+        # or gateway (resolve_store raises typed on neither) that the
+        # lexical arm would never use.
         self.model = "lexical-only"
         self.model_revision = "lexical-only"
         self.target_dimensions = 1024

@@ -35,6 +35,10 @@ jobs:
         with:
           files: '["README.md", "docs"]'
           reporter: github-pr-check
+          # nofilter: PR 814's diff exceeds the reviewdog fetch cap (406 at
+          # 20k lines) and the gate measures the whole recorded surface, not
+          # the added lines; error-level alerts still block, warnings show.
+          filter_mode: nofilter
           # `level` is the valid input name (v2 has no `filter_level`).
           # Error-level alerts block; warnings show on the PR check.
           level: error
