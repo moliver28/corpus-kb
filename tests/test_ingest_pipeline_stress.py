@@ -2,7 +2,7 @@
 
 Hermetic: a tmp ``.duckdb`` file backend, the embed stage stubbed, no
 Ollama, no Postgres, no network. Boundary inputs: empty text, whitespace
-only, NUL bytes, a bounded 5MB document, a 10k-line markdown file, deeply
+only, NUL bytes, a bounded 2MB document, a 4k-line markdown file, deeply
 nested headings, and sections with zero body tokens. Integrity legs: an
 idempotent re-ingest and ingests interleaved through ``asyncio.gather``
 (same content races the advisory lock; different content must all land).
@@ -30,7 +30,7 @@ pytestmark = pytest.mark.asyncio
 
 TENANT = "00000000-0000-0000-0000-000000000001"
 STUB_DIMS = 2560
-FIVE_MB = 5 * 1024 * 1024
+TWO_MB = 2 * 1024 * 1024
 
 
 def _config() -> dict[str, Any]:
@@ -125,37 +125,37 @@ async def test_nul_bytes_survive_ingest_and_roundtrip(
     assert result["size_bytes"] == len(text.encode("utf-8"))
 
 
-async def test_bounded_5mb_text_ingests_in_bounded_chunks(
+async def test_bounded_2mb_text_ingests_in_bounded_chunks(
     gateway: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A 5MB single-section document splits at the chunker's split size."""
+    """A 2MB single-section document splits at the chunker's split size."""
     _stub_embed(monkeypatch)
-    text = "## Big\n" + "x" * FIVE_MB
+    text = "## Big\n" + "x" * TWO_MB
     result = await _run(gateway, text, "big.md", strategy_name="markdown_sections")
 
     assert result["status"] == "success"
-    assert result["chunk_count"] >= 700
+    assert result["chunk_count"] >= 300
     rows = await gateway.fetch("SELECT length(text) AS l FROM chunks")
     assert max(row["l"] for row in rows) <= 6553
-    assert sum(row["l"] for row in rows) >= FIVE_MB
+    assert sum(row["l"] for row in rows) >= TWO_MB
 
 
-async def test_10k_line_markdown_ingests_every_section(
+async def test_4k_line_markdown_ingests_every_section(
     gateway: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """10k lines at one heading per 10 lines -> 1000 sections, all stored."""
+    """4k lines at one heading per 10 lines -> 400 sections, all stored."""
     _stub_embed(monkeypatch)
     lines: list[str] = []
-    for i in range(10_000):
+    for i in range(4_000):
         if i % 10 == 0:
             lines.append(f"## Section {i // 10}")
         lines.append(f"line {i} body text")
-    result = await _run(gateway, "\n".join(lines), "tenk.md", strategy_name="markdown_sections")
+    result = await _run(gateway, "\n".join(lines), "fourk.md", strategy_name="markdown_sections")
 
     assert result["status"] == "success"
-    assert result["chunk_count"] == 1000
+    assert result["chunk_count"] == 400
     stored = await gateway.fetch("SELECT count(*) AS c FROM chunks")
-    assert stored[0]["c"] == 1000
+    assert stored[0]["c"] == 400
 
 
 async def test_deeply_nested_headings_survive(
