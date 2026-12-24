@@ -118,6 +118,7 @@ def test_missing_slides_extra_raises_the_typed_dependency_error(
     from corpus_kb.web.google_slides import _load_signer
 
     monkeypatch.setitem(sys.modules, "google.auth", None)
+    monkeypatch.setitem(sys.modules, "google.auth.crypt", None)
     with pytest.raises(DependencyMissingError, match=r"corpus-kb\[slides\]"):
         _load_signer("/missing/service-account.json")
 

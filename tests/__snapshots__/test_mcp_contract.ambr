@@ -399,6 +399,11 @@
       }),
     }),
     'corpus_kb.tools.ingest_url_tools': dict({
+      'fetch_slides_pptx': dict({
+        'settings': 'POSITIONAL_OR_KEYWORD',
+        'transport': 'POSITIONAL_OR_KEYWORD',
+        'url': 'POSITIONAL_OR_KEYWORD',
+      }),
       'ingest_url': dict({
         'config': 'POSITIONAL_OR_KEYWORD',
         'crawl': 'POSITIONAL_OR_KEYWORD',

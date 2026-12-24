@@ -848,6 +848,51 @@ jobs:
           path: src/corpus_kb/ui_dist
 
   # ─────────────────────────────────────────────────────────────────────
+  # ux-lock: UX contract snapshot gate (issue #663, zero-drift rule 10).
+  # One snapshot set over CLI help, HTTP routes/OpenAPI/error bodies,
+  # socket/MCP tables + envelopes, both config.yaml defaults, and the
+  # SPA DOM/state snapshot. Any unblessed surface change fails with a
+  # diff. Boots no server and needs no database or Ollama; Node/pnpm
+  # are installed for the jsdom UI snapshot. No skip semantics.
+  # ─────────────────────────────────────────────────────────────────────
+  ux-lock:
+    name: "ux-lock (UX contract snapshots)"
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install poethepoet and project
+        run: |
+          python -m pip install poethepoet
+          pip install -e .
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ui_src/.nvmrc
+          cache: pnpm
+          cache-dependency-path: ui_src/pnpm-lock.yaml
+
+      - name: UI install (frozen lockfile)
+        run: poe ui-install
+
+      - name: UX contract lock gate
+        run: poe ux-lock
+
+  # ─────────────────────────────────────────────────────────────────────
   # Test: Postgres service leg (ubuntu) + cross-OS matrix (windows, macos)
   #
   # Split into two jobs because GitHub service containers are Linux-only

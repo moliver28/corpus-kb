@@ -1098,6 +1098,16 @@ help = "UI production-license allowlist gate (writes ui_licenses.lock.json)"
 cmd = "python scripts/ui_licenses.py"
 help = "Rewrite ui_licenses.lock.json after a dependency change"
 
+[tool.poe.tasks.ux-lock]
+# UX contract lock (issue #663, zero-drift rule 10): one snapshot set
+# over every user-visible surface (CLI help tree, HTTP routes/OpenAPI/
+# error bodies, socket/MCP tables + envelopes, both config.yaml
+# defaults, SPA DOM/state snapshots). Needs project deps and the SPA
+# node_modules (poe ui-install). Bless an intentional change in the same
+# PR with `python -m scripts.ux_lock --write`; the diff stays visible.
+cmd = "python -m scripts.ux_lock"
+help = "UX contract lock: snapshot drift fails over CLI/HTTP/socket/MCP/config/UI surfaces"
+
 # ---------------------------------------------------------------------------
 # Import layering (Wave 2, program standard 5). The ASPIRATIONAL ladder is
 # api -> tools -> handlers -> storage, but the live graph also runs

@@ -1,0 +1,4498 @@
+{
+  "server": {
+    "description": "Local knowledge base for files, transcripts, and code. Search, ingest, and analyze on your own machine.",
+    "instructions": "Search and ingest a local knowledge base. Ingest text, files, directories, and web pages. Ask grounded questions and list or delete documents. Release tools follow the governed release lifecycle.",
+    "name": "corpus-kb"
+  },
+  "tools": [
+    {
+      "description": "Rank stored predictions for the next human-labeling batch (margin, entropy, random_incumbent). Register method 20.",
+      "input_schema": {
+        "properties": {
+          "batch": {
+            "default": 10,
+            "title": "Batch",
+            "type": "integer"
+          },
+          "strategy": {
+            "default": "margin",
+            "title": "Strategy",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "active_learn_nextArguments",
+        "type": "object"
+      },
+      "name": "active_learn_next"
+    },
+    {
+      "description": "Add one entity to the knowledge graph.",
+      "input_schema": {
+        "properties": {
+          "entity_type": {
+            "default": "concept",
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Metadata"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "add_entityArguments",
+        "type": "object"
+      },
+      "name": "add_entity"
+    },
+    {
+      "description": "Add one relation between two entities.",
+      "input_schema": {
+        "properties": {
+          "metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Metadata"
+          },
+          "relation_type": {
+            "default": "related_to",
+            "title": "Relation Type",
+            "type": "string"
+          },
+          "source_entity_id": {
+            "title": "Source Entity Id",
+            "type": "string"
+          },
+          "target_entity_id": {
+            "title": "Target Entity Id",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "weight": {
+            "default": 1.0,
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "source_entity_id",
+          "target_entity_id"
+        ],
+        "title": "add_relationArguments",
+        "type": "object"
+      },
+      "name": "add_relation"
+    },
+    {
+      "description": "Backfill documents.document_date from chunk metadata (the migration 027 rule, idempotent). Gated behind analysis.topics.over_time.enabled.",
+      "input_schema": {
+        "properties": {
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "analysis_backfill_datesArguments",
+        "type": "object"
+      },
+      "name": "analysis_backfill_dates"
+    },
+    {
+      "description": "Build and upsert the coarse corpus aggregates (document, topic, belief_summary, profile) as halfvec(2560) rows in meta_embeddings — the search meta arm's index. kinds is a comma list or 'all'.",
+      "input_schema": {
+        "properties": {
+          "kinds": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Kinds"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "analysis_embed_metaArguments",
+        "type": "object"
+      },
+      "name": "analysis_embed_meta"
+    },
+    {
+      "description": "Route one plain-language question to an analysis method. Deterministic cascade: phrase rules, then embedding cosine. An ambiguous answer lists the top readings.",
+      "input_schema": {
+        "properties": {
+          "method_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Method Id"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "analysis_routeArguments",
+        "type": "object"
+      },
+      "name": "analysis_route"
+    },
+    {
+      "description": "Rank the register's methods for a stated task (output family, inputs, complexity cap). Pure registry logic; no LLM.",
+      "input_schema": {
+        "properties": {
+          "inputs_available": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Inputs Available"
+          },
+          "max_complexity_tier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Max Complexity Tier"
+          },
+          "output_family": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Output Family"
+          },
+          "task_description": {
+            "title": "Task Description",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_description"
+        ],
+        "title": "analysis_select_methodArguments",
+        "type": "object"
+      },
+      "name": "analysis_select_method"
+    },
+    {
+      "description": "Run the composed corpus analysis (dates, labels, predictions, trends) and write the report. Honest no-op while every analysis flag is false.",
+      "input_schema": {
+        "properties": {
+          "output": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Output"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "analyze_runArguments",
+        "type": "object"
+      },
+      "name": "analyze_run"
+    },
+    {
+      "description": "Answer a question from retrieved evidence with cited sentences.",
+      "input_schema": {
+        "properties": {
+          "k": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "K"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Scope"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "askArguments",
+        "type": "object"
+      },
+      "name": "ask"
+    },
+    {
+      "description": "Side-by-side belief posteriors for one subject across objects.",
+      "input_schema": {
+        "properties": {
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Subject"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "beliefs_compareArguments",
+        "type": "object"
+      },
+      "name": "beliefs_compare"
+    },
+    {
+      "description": "Current belief posteriors (recomputed from the statements by default). Filters: subject, limit.",
+      "input_schema": {
+        "properties": {
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "rebuild": {
+            "default": true,
+            "title": "Rebuild",
+            "type": "boolean"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Subject"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "beliefs_currentArguments",
+        "type": "object"
+      },
+      "name": "beliefs_current"
+    },
+    {
+      "description": "Posterior predictive for one belief: the probability the next stance is positive, with its credible interval.",
+      "input_schema": {
+        "properties": {
+          "object": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Object"
+          },
+          "relation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Relation"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Subject"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "beliefs_predictArguments",
+        "type": "object"
+      },
+      "name": "beliefs_predict"
+    },
+    {
+      "description": "Era history for one belief: segmented stance moves with the exact posterior on top.",
+      "input_schema": {
+        "properties": {
+          "object": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Object"
+          },
+          "relation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Relation"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Subject"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "beliefs_timelineArguments",
+        "type": "object"
+      },
+      "name": "beliefs_timeline"
+    },
+    {
+      "description": "Copy a profile lock's proposed overrides into config.yaml.",
+      "input_schema": {
+        "properties": {
+          "profile": {
+            "title": "Profile",
+            "type": "string"
+          },
+          "write": {
+            "default": false,
+            "title": "Write",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "profile"
+        ],
+        "title": "calibrate_applyArguments",
+        "type": "object"
+      },
+      "name": "calibrate_apply"
+    },
+    {
+      "description": "Nearest-centroid labels with recorded abstentions at the margin. Register method 13.",
+      "input_schema": {
+        "properties": {
+          "abstain_margin": {
+            "default": 0.05,
+            "title": "Abstain Margin",
+            "type": "number"
+          },
+          "chunk_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Chunk Ids"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "centroids_classifyArguments",
+        "type": "object"
+      },
+      "name": "centroids_classify"
+    },
+    {
+      "description": "Fit the few-shot classifier against a seed label set and write the calibrated chunk predictions. Honest no-op while analysis.classification.enabled is false.",
+      "input_schema": {
+        "properties": {
+          "seed_file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Seed File"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "classification_buildArguments",
+        "type": "object"
+      },
+      "name": "classification_build"
+    },
+    {
+      "description": "List the built chunk predictions, bounded by limit.",
+      "input_schema": {
+        "properties": {
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "classification_listArguments",
+        "type": "object"
+      },
+      "name": "classification_list"
+    },
+    {
+      "description": "Reduce the stored vectors, cluster them, and report sizes, noise, and exemplars. Register method 12.",
+      "input_schema": {
+        "properties": {
+          "min_cluster_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Min Cluster Size"
+          },
+          "sample_cap": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sample Cap"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "clusters_inspectArguments",
+        "type": "object"
+      },
+      "name": "clusters_inspect"
+    },
+    {
+      "description": "Promote one proposed code into a new codebook version. An explicit human act; no surface automates it.",
+      "input_schema": {
+        "properties": {
+          "definition": {
+            "title": "Definition",
+            "type": "string"
+          },
+          "exclusion": {
+            "default": "",
+            "title": "Exclusion",
+            "type": "string"
+          },
+          "inclusion": {
+            "default": "",
+            "title": "Inclusion",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Label"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "proposed_id": {
+            "title": "Proposed Id",
+            "type": "integer"
+          },
+          "tau_dup": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tau Dup"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "proposed_id",
+          "name",
+          "definition"
+        ],
+        "title": "codebook_promoteArguments",
+        "type": "object"
+      },
+      "name": "codebook_promote"
+    },
+    {
+      "description": "List proposed codes for the promote gate (read-only).",
+      "input_schema": {
+        "properties": {
+          "limit": {
+            "default": 100,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "status": {
+            "default": "proposed",
+            "title": "Status",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "codebook_proposalsArguments",
+        "type": "object"
+      },
+      "name": "codebook_proposals"
+    },
+    {
+      "description": "List codebook versions with labels, hashes, and dates (read-only).",
+      "input_schema": {
+        "properties": {
+          "limit": {
+            "default": 100,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "codebooks_listArguments",
+        "type": "object"
+      },
+      "name": "codebooks_list"
+    },
+    {
+      "description": "List coding assignments for the review queue, with filters (read-only).",
+      "input_schema": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Code"
+          },
+          "limit": {
+            "default": 100,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "review_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Review Status"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "coding_assignmentsArguments",
+        "type": "object"
+      },
+      "name": "coding_assignments"
+    },
+    {
+      "description": "Calibrate one code's pool/residual floors from labeled chunks.",
+      "input_schema": {
+        "properties": {
+          "code_id": {
+            "title": "Code Id",
+            "type": "string"
+          },
+          "codebook_version_id": {
+            "title": "Codebook Version Id",
+            "type": "string"
+          },
+          "global_fallback": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Global Fallback"
+          },
+          "min_pos": {
+            "default": 10,
+            "title": "Min Pos",
+            "type": "integer"
+          },
+          "negative_chunk_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Negative Chunk Ids"
+          },
+          "positive_chunk_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Positive Chunk Ids"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code_id",
+          "codebook_version_id"
+        ],
+        "title": "coding_calibrate_floorsArguments",
+        "type": "object"
+      },
+      "name": "coding_calibrate_floors"
+    },
+    {
+      "description": "Code a batch of (chunk, code) cells with confidence routing.",
+      "input_schema": {
+        "properties": {
+          "bands": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bands"
+          },
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Batch Id"
+          },
+          "cells": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "coder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Coder"
+          },
+          "coding_pass": {
+            "default": 1,
+            "title": "Coding Pass",
+            "type": "integer"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cells"
+        ],
+        "title": "coding_code_batchArguments",
+        "type": "object"
+      },
+      "name": "coding_code_batch"
+    },
+    {
+      "description": "Validate, embed, and load one codebook; answers its version id.",
+      "input_schema": {
+        "properties": {
+          "codebook": {
+            "additionalProperties": true,
+            "title": "Codebook",
+            "type": "object"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "codebook"
+        ],
+        "title": "coding_embed_codebookArguments",
+        "type": "object"
+      },
+      "name": "coding_embed_codebook"
+    },
+    {
+      "description": "Accepted codes joined with chunk text and document source, as rows.",
+      "input_schema": {
+        "properties": {
+          "limit": {
+            "default": 1000,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "coding_exportArguments",
+        "type": "object"
+      },
+      "name": "coding_export"
+    },
+    {
+      "description": "Run pooling (keyword hits, similarity) and coverage reconciliation.",
+      "input_schema": {
+        "properties": {
+          "codebook_version_id": {
+            "title": "Codebook Version Id",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "codebook_version_id"
+        ],
+        "title": "coding_poolArguments",
+        "type": "object"
+      },
+      "name": "coding_pool"
+    },
+    {
+      "description": "Run one prompt template over sample units; summarize the coder decisions.",
+      "input_schema": {
+        "properties": {
+          "codes": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Codes",
+            "type": "array"
+          },
+          "ledger": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ledger"
+          },
+          "reliability": {
+            "default": false,
+            "title": "Reliability",
+            "type": "boolean"
+          },
+          "remainder_accepted": {
+            "default": 0,
+            "title": "Remainder Accepted",
+            "type": "integer"
+          },
+          "remainder_total": {
+            "default": 0,
+            "title": "Remainder Total",
+            "type": "integer"
+          },
+          "sample_n": {
+            "default": 5,
+            "title": "Sample N",
+            "type": "integer"
+          },
+          "template": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Template"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "unit_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unit Ids"
+          }
+        },
+        "required": [
+          "codes"
+        ],
+        "title": "coding_prompt_testArguments",
+        "type": "object"
+      },
+      "name": "coding_prompt_test"
+    },
+    {
+      "description": "Sample the coded corpus and compute alpha/kappa reliability.",
+      "input_schema": {
+        "properties": {
+          "code_universe": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Code Universe"
+          },
+          "per_code_min": {
+            "default": 5,
+            "title": "Per Code Min",
+            "type": "integer"
+          },
+          "seed": {
+            "default": 17,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "coding_reliabilityArguments",
+        "type": "object"
+      },
+      "name": "coding_reliability"
+    },
+    {
+      "description": "Deductive run (v5 section 8): three-view scoring, calibrated tau.",
+      "input_schema": {
+        "properties": {
+          "cal_alpha": {
+            "default": 0.1,
+            "title": "Cal Alpha",
+            "type": "number"
+          },
+          "codebook_version_id": {
+            "title": "Codebook Version Id",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project Id"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "codebook_version_id"
+        ],
+        "title": "coding_runArguments",
+        "type": "object"
+      },
+      "name": "coding_run"
+    },
+    {
+      "description": "Report the ISR saturation signal and the batch stop rule.",
+      "input_schema": {
+        "properties": {
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Batch Id"
+          },
+          "min_samples": {
+            "default": 50,
+            "title": "Min Samples",
+            "type": "integer"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "threshold": {
+            "default": 0.05,
+            "title": "Threshold",
+            "type": "number"
+          }
+        },
+        "title": "coding_saturationArguments",
+        "type": "object"
+      },
+      "name": "coding_saturation"
+    },
+    {
+      "description": "Corpus counts, saturation ratio, coverage by disposition, routes.",
+      "input_schema": {
+        "properties": {
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "coding_statusArguments",
+        "type": "object"
+      },
+      "name": "coding_status"
+    },
+    {
+      "description": "List recorded conflict flags newest-first, filterable by verdict.",
+      "input_schema": {
+        "properties": {
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Verdict"
+          }
+        },
+        "title": "conflicts_listArguments",
+        "type": "object"
+      },
+      "name": "conflicts_list"
+    },
+    {
+      "description": "Finalize one conflict flag. A confirmed revision supersedes the older statement; the flag is never deleted.",
+      "input_schema": {
+        "properties": {
+          "conflict_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Conflict Id"
+          },
+          "resolved_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Resolved By"
+          },
+          "resolved_verdict": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Resolved Verdict"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "conflicts_resolveArguments",
+        "type": "object"
+      },
+      "name": "conflicts_resolve"
+    },
+    {
+      "description": "Run the contradiction cascade over live statements: temporal gate, structured swaps, then the NLI judge. Records flags.",
+      "input_schema": {
+        "properties": {
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "conflicts_scanArguments",
+        "type": "object"
+      },
+      "name": "conflicts_scan"
+    },
+    {
+      "description": "Judge vector-prefiltered candidate pairs; report the CONTRADICT verdicts. Register method 28.",
+      "input_schema": {
+        "properties": {
+          "candidate_k": {
+            "default": 5,
+            "title": "Candidate K",
+            "type": "integer"
+          },
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "contradictions_screenArguments",
+        "type": "object"
+      },
+      "name": "contradictions_screen"
+    },
+    {
+      "description": "Scan documents for missing content hashes, backfill them, and report duplicate groups. Nothing is deleted.",
+      "input_schema": {
+        "properties": {
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Scope"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "dedup_retroArguments",
+        "type": "object"
+      },
+      "name": "dedup_retro"
+    },
+    {
+      "description": "Delete one document by ID. The row delete is idempotent and tenant-honored; the audit event is the HTTP wrapper's add-on.",
+      "input_schema": {
+        "properties": {
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "document_id"
+        ],
+        "title": "delete_documentArguments",
+        "type": "object"
+      },
+      "name": "delete_document"
+    },
+    {
+      "description": "Load the bundled sample knowledge corpus through the standard ingest pipeline.",
+      "input_schema": {
+        "properties": {},
+        "title": "demo_loadArguments",
+        "type": "object"
+      },
+      "name": "demo_load"
+    },
+    {
+      "description": "Read-only diagnostics: profile, Postgres, Ollama, env vars, checks.",
+      "input_schema": {
+        "properties": {},
+        "title": "doctorArguments",
+        "type": "object"
+      },
+      "name": "doctor"
+    },
+    {
+      "description": "Cosine pairs at or above a threshold; near-duplicate candidates. Register method 29.",
+      "input_schema": {
+        "properties": {
+          "limit": {
+            "default": 100,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "threshold": {
+            "default": 0.98,
+            "title": "Threshold",
+            "type": "number"
+          }
+        },
+        "title": "duplicates_screenArguments",
+        "type": "object"
+      },
+      "name": "duplicates_screen"
+    },
+    {
+      "description": "Tag each chunk with one of eight fixed emotions through entailment judgments. Register method 33.",
+      "input_schema": {
+        "properties": {
+          "chunk_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Chunk Ids"
+          },
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "emotion_tagArguments",
+        "type": "object"
+      },
+      "name": "emotion_tag"
+    },
+    {
+      "description": "Event-store health: counts by topic, latest notification id, checkpoints, dead letters, recent ingest runs.",
+      "input_schema": {
+        "properties": {
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "events_summaryArguments",
+        "type": "object"
+      },
+      "name": "events_summary"
+    },
+    {
+      "description": "Mine confirmed corpus decisions into tuning artifacts. Method exemplar writes profile seeds for customized mode; method lora trains a GLiNER LoRA adapter. dry_run previews.",
+      "input_schema": {
+        "properties": {
+          "dry_run": {
+            "default": false,
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "limit": {
+            "default": 8,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "method": {
+            "default": "exemplar",
+            "title": "Method",
+            "type": "string"
+          },
+          "min_confidence": {
+            "default": 0.8,
+            "title": "Min Confidence",
+            "type": "number"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "extraction_tuneArguments",
+        "type": "object"
+      },
+      "name": "extraction_tune"
+    },
+    {
+      "description": "List one document's tags. Rows carry name, color, description.",
+      "input_schema": {
+        "properties": {
+          "doc_id": {
+            "title": "Doc Id",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "doc_id"
+        ],
+        "title": "get_document_tagsArguments",
+        "type": "object"
+      },
+      "name": "get_document_tags"
+    },
+    {
+      "description": "List one entity's relations. Rows carry both endpoint names.",
+      "input_schema": {
+        "properties": {
+          "entity_id": {
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Limit"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity_id"
+        ],
+        "title": "get_entity_relationsArguments",
+        "type": "object"
+      },
+      "name": "get_entity_relations"
+    },
+    {
+      "description": "Read metadata rows by key or document. Rows carry key and value.",
+      "input_schema": {
+        "properties": {
+          "doc_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Doc Id"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Key"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "get_metadataArguments",
+        "type": "object"
+      },
+      "name": "get_metadata"
+    },
+    {
+      "description": "List entities within 1 to 3 hops. Rows carry their depth.",
+      "input_schema": {
+        "properties": {
+          "direction": {
+            "default": "both",
+            "title": "Direction",
+            "type": "string"
+          },
+          "entity_id": {
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "entity_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Entity Types"
+          },
+          "hops": {
+            "default": 1,
+            "title": "Hops",
+            "type": "integer"
+          },
+          "limit": {
+            "default": 100,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "relation_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Relation Types"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity_id"
+        ],
+        "title": "graph_neighborsArguments",
+        "type": "object"
+      },
+      "name": "graph_neighbors"
+    },
+    {
+      "description": "Walk the graph from one entity. Rows carry their depth.",
+      "input_schema": {
+        "properties": {
+          "entity_id": {
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "entity_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Entity Types"
+          },
+          "limit": {
+            "default": 100,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "max_depth": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Max Depth"
+          },
+          "relation_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Relation Types"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity_id"
+        ],
+        "title": "graph_traverseArguments",
+        "type": "object"
+      },
+      "name": "graph_traverse"
+    },
+    {
+      "description": "Inductive pass (v5 section 9): summaries, clusters, proposed codes.",
+      "input_schema": {
+        "properties": {
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project Id"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "inductive_runArguments",
+        "type": "object"
+      },
+      "name": "inductive_run"
+    },
+    {
+      "description": "Ingest the supported files under one directory in one walk. One filter: the WATCH_SUFFIXES modality table.",
+      "input_schema": {
+        "properties": {
+          "directory_path": {
+            "title": "Directory Path",
+            "type": "string"
+          },
+          "recursive": {
+            "default": true,
+            "title": "Recursive",
+            "type": "boolean"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Scope"
+          },
+          "source_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source Type"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "validate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Validate"
+          },
+          "wait": {
+            "default": true,
+            "title": "Wait",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "directory_path"
+        ],
+        "title": "ingest_directoryArguments",
+        "type": "object"
+      },
+      "name": "ingest_directory"
+    },
+    {
+      "description": "Ingest one file from disk; the document type is auto-detected.",
+      "input_schema": {
+        "properties": {
+          "file_path": {
+            "title": "File Path",
+            "type": "string"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Scope"
+          },
+          "source_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source Type"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "validate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Validate"
+          },
+          "wait": {
+            "default": true,
+            "title": "Wait",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "file_path"
+        ],
+        "title": "ingest_fileArguments",
+        "type": "object"
+      },
+      "name": "ingest_file"
+    },
+    {
+      "description": "Re-embed degraded (zero-vector) and stale (NULL) chunks; honest counts.",
+      "input_schema": {
+        "properties": {
+          "doc_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Doc Id"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Limit"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "ingest_reembedArguments",
+        "type": "object"
+      },
+      "name": "ingest_reembed"
+    },
+    {
+      "description": "Re-embed stored chunks with the current embedding model; dry-run plan, resume, one ledger row.",
+      "input_schema": {
+        "properties": {
+          "batch_size": {
+            "default": 128,
+            "title": "Batch Size",
+            "type": "integer"
+          },
+          "dry_run": {
+            "default": false,
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project Id"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "ingest_reingestArguments",
+        "type": "object"
+      },
+      "name": "ingest_reingest"
+    },
+    {
+      "description": "Read one async ingest run: live state plus the final envelope.",
+      "input_schema": {
+        "properties": {
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id"
+        ],
+        "title": "ingest_run_statusArguments",
+        "type": "object"
+      },
+      "name": "ingest_run_status"
+    },
+    {
+      "description": "Recent ingest ledger entries plus degraded-chunk counts.",
+      "input_schema": {
+        "properties": {
+          "limit": {
+            "default": 20,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project Id"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "ingest_statusArguments",
+        "type": "object"
+      },
+      "name": "ingest_status"
+    },
+    {
+      "description": "Ingest raw text with a source label and a document type.",
+      "input_schema": {
+        "properties": {
+          "source": {
+            "default": "raw_text",
+            "title": "Source",
+            "type": "string"
+          },
+          "source_type": {
+            "default": "text",
+            "title": "Source Type",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "validate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Validate"
+          },
+          "wait": {
+            "default": true,
+            "title": "Wait",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "ingest_textArguments",
+        "type": "object"
+      },
+      "name": "ingest_text"
+    },
+    {
+      "description": "Fetch (or crawl) a website and ingest its HTML pages.",
+      "input_schema": {
+        "properties": {
+          "crawl": {
+            "default": false,
+            "title": "Crawl",
+            "type": "boolean"
+          },
+          "source_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source Type"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "validate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Validate"
+          },
+          "visibility": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Visibility"
+          },
+          "wait": {
+            "default": true,
+            "title": "Wait",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "ingest_urlArguments",
+        "type": "object"
+      },
+      "name": "ingest_url"
+    },
+    {
+      "description": "Rank keyphrase candidates over selected chunks (tfidf, embedding, or llm variant). Register methods 05/06/07.",
+      "input_schema": {
+        "properties": {
+          "chunk_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Chunk Ids"
+          },
+          "limit": {
+            "default": 20,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "variant": {
+            "default": "tfidf",
+            "title": "Variant",
+            "type": "string"
+          }
+        },
+        "title": "keyphrases_extractArguments",
+        "type": "object"
+      },
+      "name": "keyphrases_extract"
+    },
+    {
+      "description": "Score the labeling functions over the corpus and write the aggregated chunk labels. Honest no-op while analysis.labeling.enabled is false.",
+      "input_schema": {
+        "properties": {
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "labeling_buildArguments",
+        "type": "object"
+      },
+      "name": "labeling_build"
+    },
+    {
+      "description": "Score the built labels against a gold dev set file. Per class it reports the raw agreement and the PPI-corrected prevalence estimate.",
+      "input_schema": {
+        "properties": {
+          "confidence_level": {
+            "default": 0.95,
+            "title": "Confidence Level",
+            "type": "number"
+          },
+          "gold_file": {
+            "title": "Gold File",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "gold_file"
+        ],
+        "title": "labeling_gold_checkArguments",
+        "type": "object"
+      },
+      "name": "labeling_gold_check"
+    },
+    {
+      "description": "List the registered labeling functions with kinds and coverage.",
+      "input_schema": {
+        "properties": {
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "labeling_lfsArguments",
+        "type": "object"
+      },
+      "name": "labeling_lfs"
+    },
+    {
+      "description": "List the built chunk labels with probabilities, in a bounded window.",
+      "input_schema": {
+        "properties": {
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "labeling_listArguments",
+        "type": "object"
+      },
+      "name": "labeling_list"
+    },
+    {
+      "description": "Rank built labels with weak out-of-sample support into a human review queue. Advisory only; nothing is relabeled.",
+      "input_schema": {
+        "properties": {
+          "cv_folds": {
+            "default": 5,
+            "title": "Cv Folds",
+            "type": "integer"
+          },
+          "flag_threshold": {
+            "default": 0.2,
+            "title": "Flag Threshold",
+            "type": "number"
+          },
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "labeling_triageArguments",
+        "type": "object"
+      },
+      "name": "labeling_triage"
+    },
+    {
+      "description": "Train TF-IDF + logistic head on the stored weak-supervision labels and score the corpus. Register method 15.",
+      "input_schema": {
+        "properties": {
+          "chunk_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Chunk Ids"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "lexical_classifyArguments",
+        "type": "object"
+      },
+      "name": "lexical_classify"
+    },
+    {
+      "description": "Rank chunks by near-duplicate word overlap (no vectors).",
+      "input_schema": {
+        "properties": {
+          "k": {
+            "default": 10,
+            "title": "K",
+            "type": "integer"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "lexical_duplicatesArguments",
+        "type": "object"
+      },
+      "name": "lexical_duplicates"
+    },
+    {
+      "description": "Find chunks with similar words to one stored chunk (no vectors).",
+      "input_schema": {
+        "properties": {
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "k": {
+            "default": 10,
+            "title": "K",
+            "type": "integer"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chunk_id"
+        ],
+        "title": "lexical_similarArguments",
+        "type": "object"
+      },
+      "name": "lexical_similar"
+    },
+    {
+      "description": "List ingested documents with pagination.",
+      "input_schema": {
+        "properties": {
+          "limit": {
+            "default": 100,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "list_documentsArguments",
+        "type": "object"
+      },
+      "name": "list_documents"
+    },
+    {
+      "description": "List the known models with installed state, native width, RAM cost, and disk size (the 8-16 GB budget check).",
+      "input_schema": {
+        "properties": {
+          "limit": {
+            "default": 100,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "title": "models_listArguments",
+        "type": "object"
+      },
+      "name": "models_list"
+    },
+    {
+      "description": "Provision one model or extra (Ollama tag, HuggingFace weights, or a pip extra). Downloads resume from the provider cache; integrity is the provider digest. Offline is an honest note, never a crash.",
+      "input_schema": {
+        "properties": {
+          "target": {
+            "default": "",
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "title": "models_pullArguments",
+        "type": "object"
+      },
+      "name": "models_pull"
+    },
+    {
+      "description": "Flip the configured model through the config write-back seam. Refuses a width-mismatched model and names the width migration command.",
+      "input_schema": {
+        "properties": {
+          "target": {
+            "default": "",
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "title": "models_useArguments",
+        "type": "object"
+      },
+      "name": "models_use"
+    },
+    {
+      "description": "kNN vote over the labeled chunks; labels for the requested chunks. Register method 14.",
+      "input_schema": {
+        "properties": {
+          "chunk_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Chunk Ids"
+          },
+          "k": {
+            "default": 5,
+            "title": "K",
+            "type": "integer"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "neighbors_classifyArguments",
+        "type": "object"
+      },
+      "name": "neighbors_classify"
+    },
+    {
+      "description": "Zero-shot labels via entailment judgments per hypothesis. Register method 18.",
+      "input_schema": {
+        "properties": {
+          "chunk_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Chunk Ids"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Labels",
+            "type": "array"
+          },
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "labels"
+        ],
+        "title": "nli_classifyArguments",
+        "type": "object"
+      },
+      "name": "nli_classify"
+    },
+    {
+      "description": "Grounded question answering with cited sentences. Filters: code, min_confidence (high, medium, low), review_status (auto, review, confirmed, overridden), source, speaker, topic, or documents.",
+      "input_schema": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Code"
+          },
+          "doc_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Doc Ids"
+          },
+          "k": {
+            "default": 6,
+            "title": "K",
+            "type": "integer"
+          },
+          "min_confidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Min Confidence"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "retrieval_only": {
+            "default": false,
+            "title": "Retrieval Only",
+            "type": "boolean"
+          },
+          "review_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Review Status"
+          },
+          "source_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source Type"
+          },
+          "speaker_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Speaker Role"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "topic_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Topic Id"
+          }
+        },
+        "required": [
+          "question",
+          "project_id"
+        ],
+        "title": "notebook_askArguments",
+        "type": "object"
+      },
+      "name": "notebook_ask"
+    },
+    {
+      "description": "Evidence for one code: ranked units with flags + conformal sizes.",
+      "input_schema": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "limit": {
+            "default": 200,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project Id"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Version Id"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "notebook_evidenceArguments",
+        "type": "object"
+      },
+      "name": "notebook_evidence"
+    },
+    {
+      "description": "Code overlap: flagged pairs, confusion, borderline-margin units.",
+      "input_schema": {
+        "properties": {
+          "delta_amb": {
+            "default": 0.05,
+            "title": "Delta Amb",
+            "type": "number"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project Id"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Version Id"
+          }
+        },
+        "title": "notebook_overlapArguments",
+        "type": "object"
+      },
+      "name": "notebook_overlap"
+    },
+    {
+      "description": "Uncoded units ranked by nearest-code margin (the missing-code radar).",
+      "input_schema": {
+        "properties": {
+          "k": {
+            "default": 25,
+            "title": "K",
+            "type": "integer"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project Id"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Version Id"
+          }
+        },
+        "title": "notebook_uncodedArguments",
+        "type": "object"
+      },
+      "name": "notebook_uncoded"
+    },
+    {
+      "description": "Rank chunks by distance to the k-th nearest neighbor. Register method 30.",
+      "input_schema": {
+        "properties": {
+          "k": {
+            "default": 10,
+            "title": "K",
+            "type": "integer"
+          },
+          "limit": {
+            "default": 20,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "outliers_rankArguments",
+        "type": "object"
+      },
+      "name": "outliers_rank"
+    },
+    {
+      "description": "Claim one stored document into the named project. The origin document stays; the claim row joins it to the project.",
+      "input_schema": {
+        "properties": {
+          "doc_id": {
+            "title": "Doc Id",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project Id"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "doc_id",
+          "slug"
+        ],
+        "title": "project_claimArguments",
+        "type": "object"
+      },
+      "name": "project_claim"
+    },
+    {
+      "description": "List the project claims, filtered by doc or project slug. Entries order by project and document id.",
+      "input_schema": {
+        "properties": {
+          "doc_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Doc Id"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Slug"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "project_claim_listArguments",
+        "type": "object"
+      },
+      "name": "project_claim_list"
+    },
+    {
+      "description": "Drop one project raw table and its registry row in one transaction. The envelope states how many rows were lost.",
+      "input_schema": {
+        "properties": {
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug"
+        ],
+        "title": "project_dropArguments",
+        "type": "object"
+      },
+      "name": "project_drop"
+    },
+    {
+      "description": "List the provisioned project raw tables with a live row count for each. A missing table answers row_count null.",
+      "input_schema": {
+        "properties": {
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "project_listArguments",
+        "type": "object"
+      },
+      "name": "project_list"
+    },
+    {
+      "description": "Merge one source study into a target project. Claims each source document into the target; skips documents whose content hash is already in the target. On demand only.",
+      "input_schema": {
+        "properties": {
+          "source_slug": {
+            "title": "Source Slug",
+            "type": "string"
+          },
+          "target_slug": {
+            "title": "Target Slug",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_slug",
+          "target_slug"
+        ],
+        "title": "project_mergeArguments",
+        "type": "object"
+      },
+      "name": "project_merge"
+    },
+    {
+      "description": "Create the raw table for one project slug. Idempotent: a repeat provision answers the existing registry row.",
+      "input_schema": {
+        "properties": {
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project Id"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug"
+        ],
+        "title": "project_provisionArguments",
+        "type": "object"
+      },
+      "name": "project_provision"
+    },
+    {
+      "description": "List the documents one project references through its claims, with each document's source metadata. Read-only.",
+      "input_schema": {
+        "properties": {
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug"
+        ],
+        "title": "project_referenceArguments",
+        "type": "object"
+      },
+      "name": "project_reference"
+    },
+    {
+      "description": "Get or set the tenant's active project. With a slug the op binds it; without one the op reports the current binding; an empty string unbinds.",
+      "input_schema": {
+        "properties": {
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Slug"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "project_routeArguments",
+        "type": "object"
+      },
+      "name": "project_route"
+    },
+    {
+      "description": "List research projects, newest first (read-only).",
+      "input_schema": {
+        "properties": {
+          "limit": {
+            "default": 100,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "projects_listArguments",
+        "type": "object"
+      },
+      "name": "projects_list"
+    },
+    {
+      "description": "Render one registry prompt; answers the text and its digest.",
+      "input_schema": {
+        "properties": {
+          "prompt_id": {
+            "title": "Prompt Id",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "variables": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Variables"
+          }
+        },
+        "required": [
+          "prompt_id"
+        ],
+        "title": "prompt_renderArguments",
+        "type": "object"
+      },
+      "name": "prompt_render"
+    },
+    {
+      "description": "Route one question to the vector, SQL, or graph backend.",
+      "input_schema": {
+        "properties": {
+          "k": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 20,
+            "title": "K"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "queryArguments",
+        "type": "object"
+      },
+      "name": "query"
+    },
+    {
+      "description": "Cancel one pending or running queue row. A done, failed, or cancelled row answers a conflict error instead.",
+      "input_schema": {
+        "properties": {
+          "queue_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Queue Id"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "queue_cancelArguments",
+        "type": "object"
+      },
+      "name": "queue_cancel"
+    },
+    {
+      "description": "Queue one file for ingestion. Idempotent per content hash; a repeat answers the existing row with deduplicated.",
+      "input_schema": {
+        "properties": {
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Path"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project Id"
+          },
+          "strategy_config": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Strategy Config"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Title"
+          }
+        },
+        "title": "queue_enqueueArguments",
+        "type": "object"
+      },
+      "name": "queue_enqueue"
+    },
+    {
+      "description": "One queue row by id, or the pending and running rows, oldest queued first. Progress keys stay null until a worker runs.",
+      "input_schema": {
+        "properties": {
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "queue_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Queue Id"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "queue_statusArguments",
+        "type": "object"
+      },
+      "name": "queue_status"
+    },
+    {
+      "description": "Compose every release gate over current evidence; writes nothing.",
+      "input_schema": {
+        "properties": {
+          "codebook_version_id": {
+            "title": "Codebook Version Id",
+            "type": "string"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Run Id"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "codebook_version_id"
+        ],
+        "title": "release_assessArguments",
+        "type": "object"
+      },
+      "name": "release_assess"
+    },
+    {
+      "description": "Diff the manifests of two releases of one codebook version.",
+      "input_schema": {
+        "properties": {
+          "codebook_version_id": {
+            "title": "Codebook Version Id",
+            "type": "string"
+          },
+          "new_release_id": {
+            "title": "New Release Id",
+            "type": "string"
+          },
+          "old_release_id": {
+            "title": "Old Release Id",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "codebook_version_id",
+          "old_release_id",
+          "new_release_id"
+        ],
+        "title": "release_compareArguments",
+        "type": "object"
+      },
+      "name": "release_compare"
+    },
+    {
+      "description": "Execute the release with a named human approver.",
+      "input_schema": {
+        "properties": {
+          "approver": {
+            "title": "Approver",
+            "type": "string"
+          },
+          "codebook_version_id": {
+            "title": "Codebook Version Id",
+            "type": "string"
+          },
+          "release_id": {
+            "title": "Release Id",
+            "type": "string"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Run Id"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "waivers": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Waivers"
+          }
+        },
+        "required": [
+          "codebook_version_id",
+          "release_id",
+          "approver"
+        ],
+        "title": "release_executeArguments",
+        "type": "object"
+      },
+      "name": "release_execute"
+    },
+    {
+      "description": "Open a draft release pinned to the current content hash.",
+      "input_schema": {
+        "properties": {
+          "codebook_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Codebook Id"
+          },
+          "codebook_version_id": {
+            "title": "Codebook Version Id",
+            "type": "string"
+          },
+          "creator": {
+            "title": "Creator",
+            "type": "string"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "release_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Release Id"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "codebook_version_id",
+          "creator"
+        ],
+        "title": "release_requestArguments",
+        "type": "object"
+      },
+      "name": "release_request"
+    },
+    {
+      "description": "Show the review packet: gates, waivers, and next actions.",
+      "input_schema": {
+        "properties": {
+          "codebook_version_id": {
+            "title": "Codebook Version Id",
+            "type": "string"
+          },
+          "release_id": {
+            "title": "Release Id",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "codebook_version_id",
+          "release_id"
+        ],
+        "title": "release_reviewArguments",
+        "type": "object"
+      },
+      "name": "release_review"
+    },
+    {
+      "description": "Show stage, release state, blockers, and the next command.",
+      "input_schema": {
+        "properties": {
+          "codebook_version_id": {
+            "title": "Codebook Version Id",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "codebook_version_id"
+        ],
+        "title": "release_statusArguments",
+        "type": "object"
+      },
+      "name": "release_status"
+    },
+    {
+      "description": "Run the research cycle. Long-running; synchronous on every surface. Promotion stays a human act at the halt gate.",
+      "input_schema": {
+        "properties": {
+          "approve": {
+            "default": false,
+            "title": "Approve",
+            "type": "boolean"
+          },
+          "codebook_version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Codebook Version Id"
+          },
+          "guide": {
+            "default": false,
+            "title": "Guide",
+            "type": "boolean"
+          },
+          "halt_on": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Halt On"
+          },
+          "ingest_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ingest Dir"
+          },
+          "mode": {
+            "default": "out",
+            "title": "Mode",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project Id"
+          },
+          "question": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Question"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "research_cycleArguments",
+        "type": "object"
+      },
+      "name": "research_cycle"
+    },
+    {
+      "description": "Narrated demo pipeline on the bundled demo corpus. Long-running; synchronous on every surface.",
+      "input_schema": {
+        "properties": {},
+        "title": "research_demoArguments",
+        "type": "object"
+      },
+      "name": "research_demo"
+    },
+    {
+      "description": "Dynamic ingest of file/dir/glob with dedup; --watch tails a drop dir.",
+      "input_schema": {
+        "properties": {
+          "force": {
+            "default": false,
+            "title": "Force",
+            "type": "boolean"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project Id"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "validate": {
+            "default": "off",
+            "title": "Validate",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "research_ingestArguments",
+        "type": "object"
+      },
+      "name": "research_ingest"
+    },
+    {
+      "description": "Ingest one transcript file: turns, roles, and exchanges.",
+      "input_schema": {
+        "properties": {
+          "file_path": {
+            "title": "File Path",
+            "type": "string"
+          },
+          "force": {
+            "default": false,
+            "title": "Force",
+            "type": "boolean"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project Id"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Title"
+          },
+          "validate": {
+            "default": "off",
+            "title": "Validate",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_path"
+        ],
+        "title": "research_ingest_transcriptArguments",
+        "type": "object"
+      },
+      "name": "research_ingest_transcript"
+    },
+    {
+      "description": "Governance report (v5 sections 11/13/14): one schema-pinned artifact.",
+      "input_schema": {
+        "properties": {
+          "codebook_version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Codebook Version Id"
+          },
+          "level": {
+            "default": "novice",
+            "title": "Level",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project Id"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "research_reportArguments",
+        "type": "object"
+      },
+      "name": "research_report"
+    },
+    {
+      "description": "Record one human accept/override decision for one assignment.",
+      "input_schema": {
+        "properties": {
+          "assignment_id": {
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "decision": {
+            "title": "Decision",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "reviewer": {
+            "title": "Reviewer",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "decision",
+          "reviewer"
+        ],
+        "title": "review_executeArguments",
+        "type": "object"
+      },
+      "name": "review_execute"
+    },
+    {
+      "description": "Hybrid vector + full-text search with the degraded envelope.",
+      "input_schema": {
+        "properties": {
+          "k": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 20,
+            "title": "K"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Scope"
+          },
+          "self_query": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Self Query"
+          },
+          "source_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source Type"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "searchArguments",
+        "type": "object"
+      },
+      "name": "search"
+    },
+    {
+      "description": "Search with the surrounding context chunks attached.",
+      "input_schema": {
+        "properties": {
+          "context_chunks": {
+            "default": 2,
+            "title": "Context Chunks",
+            "type": "integer"
+          },
+          "k": {
+            "default": 5,
+            "title": "K",
+            "type": "integer"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Scope"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "search_contextArguments",
+        "type": "object"
+      },
+      "name": "search_context"
+    },
+    {
+      "description": "Search graph entities by name. Rows carry name and type.",
+      "input_schema": {
+        "properties": {
+          "entity_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Entity Type"
+          },
+          "limit": {
+            "default": 100,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "search_graphArguments",
+        "type": "object"
+      },
+      "name": "search_graph"
+    },
+    {
+      "description": "Find chunks similar to one stored chunk by vector distance.",
+      "input_schema": {
+        "properties": {
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "k": {
+            "default": 10,
+            "title": "K",
+            "type": "integer"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Scope"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chunk_id"
+        ],
+        "title": "search_similarArguments",
+        "type": "object"
+      },
+      "name": "search_similar"
+    },
+    {
+      "description": "Preset lexicon screen through the labeling engine; vote aggregation. Register methods 26 and 27.",
+      "input_schema": {
+        "properties": {
+          "chunk_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Chunk Ids"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Limit"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "sentiment_screenArguments",
+        "type": "object"
+      },
+      "name": "sentiment_screen"
+    },
+    {
+      "description": "List statement atoms newest-first. Filters: template_id, document_id, limit.",
+      "input_schema": {
+        "properties": {
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Document Id"
+          },
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Template Id"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "statements_listArguments",
+        "type": "object"
+      },
+      "name": "statements_list"
+    },
+    {
+      "description": "Combine or derive claims: conjunction, disjunction, entailment, uplevel, negation, contradiction. Read-only envelopes.",
+      "input_schema": {
+        "properties": {
+          "operator": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Operator"
+          },
+          "statement_a": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Statement A"
+          },
+          "statement_b": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Statement B"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "statements_logicArguments",
+        "type": "object"
+      },
+      "name": "statements_logic"
+    },
+    {
+      "description": "Plan the minimal claim set behind four gates. Dry run only; write mode is refused until the blockers land.",
+      "input_schema": {
+        "properties": {
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project Id"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Template Id"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "write": {
+            "default": false,
+            "title": "Write",
+            "type": "boolean"
+          }
+        },
+        "title": "statements_mergeArguments",
+        "type": "object"
+      },
+      "name": "statements_merge"
+    },
+    {
+      "description": "Report claim-space saturation: Chao2 richness and incidence coverage over live statements. Read-only.",
+      "input_schema": {
+        "properties": {
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project Id"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Template Id"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "statements_saturationArguments",
+        "type": "object"
+      },
+      "name": "statements_saturation"
+    },
+    {
+      "description": "Chronological statement history for one text query — the belief-history view (valid_at first, supersede state shown).",
+      "input_schema": {
+        "properties": {
+          "limit": {
+            "default": 200,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "text_query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Text Query"
+          }
+        },
+        "title": "statements_timelineArguments",
+        "type": "object"
+      },
+      "name": "statements_timeline"
+    },
+    {
+      "description": "Group open-ended survey answers per question into labeled clusters; report each code with its answer count. Register method 31.",
+      "input_schema": {
+        "properties": {
+          "chunk_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Chunk Ids"
+          },
+          "min_cluster_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Min Cluster Size"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "survey_openend_codesArguments",
+        "type": "object"
+      },
+      "name": "survey_openend_codes"
+    },
+    {
+      "description": "Cluster the stored chunk embeddings into topics (offline BERTopic). Honest no-op while topics.enabled is false.",
+      "input_schema": {
+        "properties": {
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "topics_buildArguments",
+        "type": "object"
+      },
+      "name": "topics_build"
+    },
+    {
+      "description": "List the built topics with sizes, labels, and keywords.",
+      "input_schema": {
+        "properties": {
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "topics_listArguments",
+        "type": "object"
+      },
+      "name": "topics_list"
+    },
+    {
+      "description": "Per-topic frequency series over binned document dates (topics over time). Honest no-op while analysis.topics.over_time.enabled is false.",
+      "input_schema": {
+        "properties": {
+          "bins": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bins"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "topics_trendsArguments",
+        "type": "object"
+      },
+      "name": "topics_trends"
+    },
+    {
+      "description": "Rate each finding from 0 to 4 with the fixed anchor rubric; unmatched rows route to review. Register method 32.",
+      "input_schema": {
+        "properties": {
+          "chunk_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Chunk Ids"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Limit"
+          },
+          "tenant_id": {
+            "default": "00000000-0000-0000-0000-000000000001",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "title": "usability_severityArguments",
+        "type": "object"
+      },
+      "name": "usability_severity"
+    },
+    {
+      "description": "Check each claim of an answer against the cited chunks.",
+      "input_schema": {
+        "properties": {
+          "answer": {
+            "default": "",
+            "title": "Answer",
+            "type": "string"
+          },
+          "chunk_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Chunk Ids"
+          }
+        },
+        "title": "verify_answerArguments",
+        "type": "object"
+      },
+      "name": "verify_answer"
+    }
+  ]
+}
