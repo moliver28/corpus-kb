@@ -512,6 +512,18 @@ known_first_party = ["corpus_kb"]
 # modules are imported lazily behind runtime gates and CI never installs
 # them, so deptry cannot see the import edge. Same contract as the extras'
 # comments above.
+# The lazy-extras cut (784) plus classification/transitive imports: these
+# modules import packages that live in named extras or ride in transitively
+# through a base dep (mapie -> scikit-learn), so a bare-install scan reports
+# DEP001. The import edges are deliberate; the extras tests own typed errors.
+DEP001 = [
+    "pptx",
+    "google",
+    "defusedxml",
+    "sklearn",
+    "opentelemetry",
+]
+
 DEP002 = [
     "graphqlite",
     "langextract",
