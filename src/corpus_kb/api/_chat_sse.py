@@ -60,7 +60,8 @@ async def chat_sse(
         finally:
             await events.aclose()
             if close_after:
-                await close_turn_session(manager, session)
+                with suppress(Exception):
+                    await close_turn_session(manager, session)
 
     pump_task = asyncio.create_task(pump())
     try:

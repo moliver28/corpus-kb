@@ -77,9 +77,9 @@ def _settings() -> object:
     return read_chat_settings(config)
 
 
-def _session(script: list[list[object]]) -> tuple[ChatSession, FakeApiClient]:
+def _session(script: list[list[object]], max_turns: int = 20) -> tuple[ChatSession, FakeApiClient]:
     client = FakeApiClient(script)
-    turn = _turn_stream({}, None, "claude-test", "sid-1")  # type: ignore[arg-type]
+    turn = _turn_stream({}, None, "claude-test", "sid-1", max_turns)  # type: ignore[arg-type]
     session = ChatSession("sid-1", "anthropic-api", client, turn, ttl_s=60)
     return session, client
 
@@ -163,6 +163,30 @@ class TestTurnMapping:
         assert len(envelope.citations) == 2
         assert envelope.num_turns == 2
         assert client.results and client.results[0][0] == "t1"
+
+    def test_tool_loop_caps_at_max_turns(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        session, client = _session(
+            [
+                [StreamToolUse("t1", "search", {"query": "q"})],
+                [StreamToolUse("t2", "search", {"query": "q"})],
+                [StreamToolUse("t3", "search", {"query": "q"})],
+            ],
+            max_turns=2,
+        )
+
+        async def fake_search(pool: object, config: object, args: dict[str, object]) -> object:
+            return {"content": [{"type": "text", "text": _contract(1)}]}
+
+        monkeypatch.setattr("corpus_kb.chat.anthropic_rung.run_search", fake_search)
+        events = asyncio.run(_collect(session, "question"))
+        warnings = [event for event in events if isinstance(event, ChatWarning)]
+        assert warnings and "turn cap" in warnings[0].text
+        envelope = events[-1]
+        assert isinstance(envelope, ChatEnvelope)
+        assert envelope.num_turns == 2
+        # The third scripted page must stay unconsumed: the cap, not the
+        # script, ended the loop.
+        assert client.calls == 2
 
     def test_stream_error_warns_and_marks_the_receipt(self) -> None:
         session, _ = _session([[StreamError("boom"), TurnDone("error")]])

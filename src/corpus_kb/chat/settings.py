@@ -17,6 +17,7 @@ from corpus_kb.config import get_default_config
 
 __all__ = [
     "CHAT_BACKENDS",
+    "AnthropicRungSettings",
     "ChatSettings",
     "ClaudeRungSettings",
     "OllamaRungSettings",
@@ -82,6 +83,13 @@ class ClaudeRungSettings:
 
 
 @dataclass
+class AnthropicRungSettings:
+    """The anthropic-api rung's leaves."""
+
+    max_turns: int
+
+
+@dataclass
 class OllamaRungSettings:
     """The ollama rung's leaves."""
 
@@ -98,6 +106,7 @@ class ChatSettings:
     max_sessions: int
     session_ttl_s: int
     claude: ClaudeRungSettings
+    anthropic: AnthropicRungSettings
     ollama: OllamaRungSettings
 
 
@@ -151,6 +160,7 @@ def read_chat_settings(config: dict[str, object]) -> ChatSettings:
     defaults = _section(get_default_config(), "chat")
     chat = _overlay(defaults, _section(config, "chat"))
     claude_raw = _section(chat, "claude")
+    anthropic_raw = _section(chat, "anthropic")
     ollama_raw = _section(chat, "ollama")
     enabled = chat.get("enabled")
     single_owner = chat.get("single_owner")
@@ -170,6 +180,9 @@ def read_chat_settings(config: dict[str, object]) -> ChatSettings:
             # The env fills this leaf at read time; it is never stored in a file.
             oauth_token=os.environ.get("CORPUS_KB_CHAT_CLAUDE_OAUTH_TOKEN", "")
             or _str(claude_raw, "oauth_token"),
+        ),
+        anthropic=AnthropicRungSettings(
+            max_turns=_int(anthropic_raw, "max_turns", 20),
         ),
         ollama=OllamaRungSettings(
             history_turns=_int(ollama_raw, "history_turns", 6),

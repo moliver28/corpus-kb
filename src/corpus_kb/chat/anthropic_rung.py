@@ -126,13 +126,17 @@ def build_session(
         session_id=session_id,
         backend="anthropic-api",
         client=client,
-        turn_stream=_turn_stream(config, pg_pool, model, session_id),
+        turn_stream=_turn_stream(config, pg_pool, model, session_id, settings.anthropic.max_turns),
         ttl_s=settings.session_ttl_s,
     )
 
 
 def _turn_stream(
-    config: dict[str, object], pg_pool: asyncpg.Pool, model: str, session_id: str
+    config: dict[str, object],
+    pg_pool: asyncpg.Pool,
+    model: str,
+    session_id: str,
+    max_turns: int,
 ) -> TurnStream:
     """The Messages API turn: stream, run the one tool, stream again."""
 
@@ -150,6 +154,12 @@ def _turn_stream(
         stop_reason = ""
         await api.query(text)
         while True:
+            if num_turns >= max_turns:
+                yield ChatWarning(
+                    "The tool loop stopped at the turn cap "
+                    f"({max_turns} turns). Ask again to continue."
+                )
+                break
             num_turns += 1
             calls: list[StreamToolUse] = []
             async for event in api.receive_response():

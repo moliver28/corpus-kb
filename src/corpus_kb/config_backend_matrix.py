@@ -39,7 +39,7 @@ _RAW: list[str] = [
     "chat.enabled chat.backend chat.single_owner chat.max_sessions chat.session_ttl_s "
     "chat.claude.config_dir chat.claude.cli_path chat.claude.model chat.claude.max_turns "
     "chat.claude.allowed_tools chat.claude.disallowed_tools chat.claude.oauth_token "
-    "chat.ollama.history_turns|honored|chat/settings.py|Chat rungs|chat|",
+    "chat.ollama.history_turns chat.anthropic.max_turns|honored|chat/settings.py|Chat rungs|chat|",
     "coding.coder coding.model coding.tier|honored|coding/model_tiers.py|Tier pick|coding.model|",
     "coding.export_dir|honored|coding/export_tables.py|Codebook CSV table dir||",
     'llm.base_url|honored|handlers/llm_handler.py||_str_or_default(llm, "base_url"|',
