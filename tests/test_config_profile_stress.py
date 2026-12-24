@@ -11,7 +11,6 @@ recorded in this lane's report; the rest are green behavior pins.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Any
 
@@ -38,8 +37,10 @@ def _write(path: Path, text: str) -> Path:
     return path
 
 
-def _load(env: Path, name: str) -> dict[str, Any]:
-    os.environ["CORPUS_KB_CONFIG"] = str(env / name)
+def _load(env: Path, name: str, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    # Review #1: set the env var through monkeypatch, never os.environ — a
+    # direct set leaks past the test's teardown and poisons later modules.
+    monkeypatch.setenv("CORPUS_KB_CONFIG", str(env / name))
     config_module.invalidate_config_cache()
     return config_module.load_config()
 
@@ -55,10 +56,12 @@ def _load(env: Path, name: str) -> dict[str, Any]:
     "yaml.parser.ParserError instead of the typed ConfigError.",
     strict=True,
 )
-def test_malformed_config_yaml_raises_typed_error(config_env: Path) -> None:
+def test_malformed_config_yaml_raises_typed_error(
+    config_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     _write(config_env / "bad.yaml", "database: {backend: duckdb\n  broken: [unclosed")
     with pytest.raises(ConfigError):
-        _load(config_env, "bad.yaml")
+        _load(config_env, "bad.yaml", monkeypatch)
 
 
 # ---------------------------------------------------------------------------
@@ -92,10 +95,12 @@ def test_malformed_profile_yaml_raises_typed_error(config_env: Path) -> None:
     "instead of the typed ConfigError.",
     strict=True,
 )
-def test_non_mapping_config_file_raises_typed_error(config_env: Path) -> None:
+def test_non_mapping_config_file_raises_typed_error(
+    config_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     _write(config_env / "list.yaml", "- a\n- b\n")
     with pytest.raises(ConfigError):
-        _load(config_env, "list.yaml")
+        _load(config_env, "list.yaml", monkeypatch)
 
 
 # ---------------------------------------------------------------------------
@@ -103,12 +108,14 @@ def test_non_mapping_config_file_raises_typed_error(config_env: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_unknown_config_keys_are_ignored_and_defaults_preserved(config_env: Path) -> None:
+def test_unknown_config_keys_are_ignored_and_defaults_preserved(
+    config_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     _write(
         config_env / "extra.yaml",
         "bogus_top_key: 42\nembedding:\n  dimensions: 768\n",
     )
-    loaded = _load(config_env, "extra.yaml")
+    loaded = _load(config_env, "extra.yaml", monkeypatch)
 
     assert loaded["bogus_top_key"] == 42  # unknown keys ride along, never rejected
     assert loaded["embedding"]["dimensions"] == 768  # the explicit value wins
@@ -117,9 +124,11 @@ def test_unknown_config_keys_are_ignored_and_defaults_preserved(config_env: Path
         assert key in loaded, f"default block {key!r} lost to the unknown-key overlay"
 
 
-def test_empty_config_file_yields_the_packaged_defaults(config_env: Path) -> None:
+def test_empty_config_file_yields_the_packaged_defaults(
+    config_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     _write(config_env / "empty.yaml", "")
-    loaded = _load(config_env, "empty.yaml")
+    loaded = _load(config_env, "empty.yaml", monkeypatch)
 
     defaults = config_module.get_default_config()
     for key in defaults:
