@@ -55,9 +55,7 @@ def stress_dsn() -> Any:
         try:
             dsn = asyncio.run(research_db.create_research_db())
         except Exception as exc:
-            pytest.skip(
-                f"Postgres graph-stress harness unavailable: {type(exc).__name__}: {exc}"
-            )
+            pytest.skip(f"Postgres graph-stress harness unavailable: {type(exc).__name__}: {exc}")
         yield dsn
         asyncio.run(research_db.drop_research_db())
     finally:
