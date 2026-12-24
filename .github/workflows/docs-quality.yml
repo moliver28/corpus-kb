@@ -41,5 +41,7 @@ jobs:
         # in the log, non-blocking), 0 clean. Static URLs/args only: no
         # untrusted interpolation in this step.
         run: |
-          curl -sfL https://install.goreleaser.com/github.com/errata-ai/vale.sh | sh -s -- v3.33.1
+          curl -sfL "https://github.com/vale-cli/vale/releases/download/v3.33.1/vale_3.33.1_Linux_64-bit.tar.gz" -o vale.tar.gz
+          mkdir -p ./bin
+          tar -xzf vale.tar.gz -C ./bin
           ./bin/vale --config=.vale.ini README.md docs/
