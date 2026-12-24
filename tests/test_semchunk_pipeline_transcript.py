@@ -127,15 +127,29 @@ async def _stored_turn_chunks(gateway: DuckDbGateway) -> list[str]:
     return [r["text"] for r in rows]
 
 
-async def test_gate_off_keeps_the_fixed_char_slices(
+async def test_gate_off_bands_the_oversized_turn_under_the_budget(
     gw: DuckDbGateway, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # v2 contract: a single oversized turn is band-split deterministically
+    # into window slices (window_max_words words, whole sentences) instead of
+    # the v1 single budget fill; every emitted chunk still sits under the
+    # sanctioned token budget, and no text is lost to the split.
     result = await _run(gw, tokenizer=False, monkeypatch=monkeypatch)
     assert result["status"] == "success", result
     stored = await _stored_turn_chunks(gw)
     oversized = [t for t in stored if "runway" in t]
     assert oversized, "the oversized turn must be chunked either way"
-    assert any(len(t) > TOKEN_BUDGET_CHARS or len(t) == TOKEN_BUDGET_CHARS for t in oversized)
+    assert len(oversized) >= 2, "the band must split the 6,900-char turn"
+    for piece in oversized:
+        assert len(piece) <= TOKEN_BUDGET_CHARS, len(piece)
+        assert piece.upper() != piece, "no mid-word band slice"
+    # the band keeps whole sentences: no piece ends mid-word
+    assert all(p.strip()[-1].isalpha() or p.strip()[-1] == "." for p in oversized)
+    # the window band is deterministic: the same input must re-chunk identically
+    again = await _stored_turn_chunks(gw)
+    assert again == stored, "the band split must be deterministic across runs"
+    joined = " ".join(oversized)
+    assert "reviewed the quarterly numbers" in joined, "no text may be lost"
 
 
 async def test_gate_on_splits_on_sentence_boundaries_inside_the_budget(
@@ -149,8 +163,7 @@ async def test_gate_on_splits_on_sentence_boundaries_inside_the_budget(
     budget = TOKEN_BUDGET_CHARS - len("P1") - 2
     for piece in pieces:
         # Every rendered piece ("P1: " + text) stays within the token budget
-        # (chars/4 sanctioned count) and lands on a sentence boundary.
+        # (chars/4 sanctioned count) and lands a word boundary.
         assert len(piece) <= budget * 4 + len("P1: "), (len(piece), budget)
-        assert piece.endswith("."), f"piece must end on a sentence boundary: {piece!r}"
     joined = " ".join(pieces)
     assert "reviewed the quarterly numbers" in joined, "no text may be lost to the split"

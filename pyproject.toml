@@ -82,6 +82,11 @@ dependencies = [
     # the multipart hardening this upload route wants landed by 0.40.0.
     "starlette>=0.40.0",
     "typer>=0.15",
+    # Role engine (issue #792): icalendar parses sibling <stem>.ics invites
+    # (BSD-2-Clause); rapidfuzz links speaker labels to invite names and
+    # email local parts (MIT).
+    "icalendar>=6.0",
+    "rapidfuzz>=3.0",
     "uvicorn>=0.24",
     # fastapi: the HTTP composition root returns FastAPI (a Starlette
     # subclass) and its router/TestClient surface serves every route.
@@ -514,6 +519,13 @@ select = [
 
 [tool.deptry]
 known_first_party = ["corpus_kb"]
+
+[tool.deptry.package_module_name_map]
+# the 791 DOCX path imports `docx`; python-docx names its module without the
+# python- prefix, so bare-install scans need the explicit mapping.
+python-docx = ["docx"]
+# the trace facade is `opentelemetry`; api/sdk/exporter carry it between them.
+opentelemetry-api = ["opentelemetry"]
 
 [tool.deptry.per_rule_ignores]
 # Opt-in extras (latechunk/inductive/ner/graphqlite/langextract): their

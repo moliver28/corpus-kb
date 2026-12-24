@@ -110,6 +110,12 @@ RUNTIME_CONFIG_KEYS: dict[str, type] = {
     "storage.vector_type": str,
     # -- research coding sweep (SYNC-06 re-landed key #748) ------------------
     "research.coding.concurrency": int,
+    # -- research role engine (issue #792) -----------------------------------
+    "research.org_domains": list,
+    "research.known_moderators": list,
+    "research.known_observers": list,
+    "research.consumer_domains": list,
+    "research.fuzzy_threshold": int,
     # -- database (storage-portability program §3) ----------------------------
     "database.backend": str,
     # -- graph traversal ------------------------------------------------------

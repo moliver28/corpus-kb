@@ -49,7 +49,9 @@ from .transcript_windows import resolve_context_header, split_oversized_turns
 
 _FILENAME_HINTS = ("transcript", "interview")
 _HINT_SOURCES = ("transcript", "interview")
-_ROLE_WORDS = frozenset({"moderator", "participant", "interviewer", "interviewee", "facilitator"})
+_ROLE_WORDS = frozenset(
+    {"moderator", "participant", "observer", "interviewer", "interviewee", "facilitator"}
+)
 _SUBTITLE_SUFFIXES = tuple(FORMAT_SUFFIXES)
 
 
@@ -156,7 +158,13 @@ class TranscriptStrategy:
             source_hash=source_hash,
             format_name=parsed.format_name,
         )
-        map_roles(turns)
+        # 792's domain-first engine: identity-provenance-aware role mapping
+        # over the merged turn list, then the sidecar pass (#733 behavior).
+        map_roles(
+            turns,
+            source=profile.path if profile.is_file else None,
+            config=profile.config,
+        )
         _apply_roles_sidecar(parsed, profile, turns)
         exchanges = link_exchanges(turns)
         positioned = positioned_chunks(

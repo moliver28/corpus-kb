@@ -766,3 +766,8 @@ is_google_slides_url
 pair_id
 as_row
 sweep_taus
+
+# 792 lane: these carry intent by name in the rules engine; vulture cannot
+# see their use inside comprehension guards.
+start_seq
+is_organizer

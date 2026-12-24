@@ -445,6 +445,24 @@ cache:
   inductive_enabled: false
 
 research:
+  # Role and provenance engine (issue #792): org-domain emails are internal,
+  # consumer free-mail domains are always external, allowlists override.
+  org_domains: []
+  known_moderators: []
+  known_observers: []
+  consumer_domains:
+    - gmail.com
+    - outlook.com
+    - hotmail.com
+    - yahoo.com
+    - icloud.com
+    - me.com
+    - live.com
+    - msn.com
+    - aol.com
+    - proton.me
+    - protonmail.com
+  fuzzy_threshold: 82
   embedder:
     # G1 promotion (todo 13, explicit committed change — never a runtime write):
     # winner = naive per-text pooling + deterministic prefix; late chunking

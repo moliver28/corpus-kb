@@ -61,6 +61,14 @@ def research_document(
             "source_start_char": start,
             "source_end_char": end,
         }
+        metadata.update(
+            {
+                "role": turn.role,
+                "is_codable": turn.is_codable,
+                "role_basis": turn.role_basis,
+                "identity_status": turn.identity_status,
+            }
+        )
         if parsed is not None:
             metadata.update(
                 {

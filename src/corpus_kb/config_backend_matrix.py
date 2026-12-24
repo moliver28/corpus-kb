@@ -35,8 +35,7 @@ _RAW: list[str] = [
     "analysis.sentiment.enabled|honored|tools/sentiment_tools.py|Sentiment gate||",
     "ask.max_sources|honored|ask/ask_settings.py|Ask candidate cap||",
     "cache.deductive_enabled cache.enabled|honored|research/deductive_run.py|Cache gates||",
-    "cache.inductive_enabled|honored|research/exact_cache.py|Inductive exact-cache gate|"
-    "inductive_enabled|",
+    "cache.inductive_enabled|honored|research/exact_cache.py|Inductive cache|inductive_enabled|",
     "chat.enabled chat.backend chat.single_owner chat.max_sessions chat.session_ttl_s "
     "chat.claude.config_dir chat.claude.cli_path chat.claude.model chat.claude.max_turns "
     "chat.claude.allowed_tools chat.claude.disallowed_tools chat.claude.oauth_token "
@@ -132,11 +131,12 @@ _RAW: list[str] = [
     "research.labeling.flag_threshold research.labeling.min_signals "
     "research.prompt_stability.alpha_threshold research.prompt_stability.min_variants|honored|"
     "coding/measurement_settings.py|Alt-test/audit/labeling/stability|fdr_q|",
+    "research.consumer_domains research.fuzzy_threshold research.known_moderators "
+    "research.known_observers research.org_domains|honored|research/role_config.py||org_domains|",
     "research.consensus.min_run_fraction research.consensus.runs "
     "research.consensus.similarity_threshold|honored|research/cycle_consensus.py|||",
     "research.cycle.halt_on|honored|research/cycle_gates.py|Halt conditions||",
-    "research.embedder.dimensions|honored|projections/research/_embed.py|"
-    "Research vector width (2560 default, 1024 parallel)||",
+    "research.embedder.dimensions|honored|projections/research/_embed.py|Research width||",
     "research.inductive.centroid_drift_threshold research.inductive.entropy_threshold "
     "research.inductive.recluster_every_batches research.inductive.tau_dup|honored|"
     "research/inductive_run.py||tau_dup|",

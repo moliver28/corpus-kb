@@ -217,7 +217,7 @@ class ResearchHandler:
         mode = resolve_mode(validate_mode)
         if mode != "off":
             validation_report = validate_document(canonical, mode)
-        role_mapping = map_roles(parsed.turns)
+        role_mapping = map_roles(parsed.turns, source=file_path, config=load_config())
         if apply_roles_sidecar(parsed.turns, file_path):
             role_mapping = "sidecar"
         embed_fn, usage_tally, degraded_calls = self._link_embed_tallied()

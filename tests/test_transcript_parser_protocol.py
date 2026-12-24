@@ -147,9 +147,11 @@ def test_whisperx_json_segments_carry_words_and_speaker() -> None:
     # ASR detail stays parser metadata, never in the TurnSpec contract.
     assert set(TurnSpec.__slots__) == {
         "end_char",
+        "identity_status",
         "is_codable",
         "media_type",
         "role",
+        "role_basis",
         "role_in_exchange",
         "seq",
         "speaker",
