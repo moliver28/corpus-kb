@@ -1,6 +1,10 @@
 # Hash-pinned third-party schema fixtures must check out byte-for-byte;
 # never let autocrlf EOL-translate them (the provenance test pins LF bytes).
 tests/fixtures/refi_qda/*.xsd -text
+# Hash-pinned study fixtures: the tau-dup gold pairs are sha256-pinned in
+# tau_dup_gold_cosines.json; a Windows CRLF checkout breaks that digest.
+tests/fixtures/statements/tau_dup_gold_pairs.jsonl -text
+tests/fixtures/statements/tau_dup_gold_cosines.json -text
 
 # Init scripts are COPYed into the Linux image; a CRLF copy breaks bash.
 docker/postgres/initdb/*.sh text eol=lf

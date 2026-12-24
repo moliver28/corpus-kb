@@ -13,7 +13,6 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from corpus_kb.eval.stats import PairOutcome
-from corpus_kb.projections.research._embed import ResearchEmbedder
 
 __all__ = [
     "DEFAULT_ALPHA",
@@ -91,14 +90,16 @@ class LexicalStudyResult:
         }
 
 
-class LexicalOnlyEmbedder(ResearchEmbedder):
-    """Abstaining embedder: the dense arm skips, isolating the lexical arm."""
+class LexicalOnlyEmbedder:
+    """Abstaining embedder: the dense arm skips, isolating the lexical arm.
 
-    def __init__(self) -> None:  # codeql[py/missing-call-to-init]: ignore
-        # The abstainer never loads a model, so it defines the embedder
-        # contract fields directly; the base __init__ requires a live store
-        # or gateway (resolve_store raises typed on neither) that the
-        # lexical arm would never use.
+    Structurally embedder-shaped (model/model_revision/target_dimensions/
+    embed_cached) rather than a ResearchEmbedder subclass: the base
+    __init__ requires a live store gateway for the cache-backed dense
+    path, which the abstainer never touches.
+    """
+
+    def __init__(self) -> None:
         self.model = "lexical-only"
         self.model_revision = "lexical-only"
         self.target_dimensions = 1024
