@@ -185,5 +185,14 @@ def _hard_split_turn(
     budget = max(TOKEN_BUDGET_CHARS - len(turn.speaker) - 2, 1)
     pieces = hard_split_text(turn.text, budget_chars=budget, config=config, warnings=warnings)
     return [
-        TurnSpec(seq=turn.seq, speaker=turn.speaker, text=piece, role=turn.role) for piece in pieces
+        TurnSpec(
+            seq=turn.seq,
+            speaker=turn.speaker,
+            text=piece,
+            role=turn.role,
+            is_codable=turn.is_codable,
+            role_basis=turn.role_basis,
+            identity_status=turn.identity_status,
+        )
+        for piece in pieces
     ]

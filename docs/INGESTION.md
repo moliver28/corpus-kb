@@ -668,6 +668,27 @@ entry-point discovery for packaged plugins.
 | `code` (optional) | Tree-sitter AST chunking for source files (Wave 5). Each top-level definition is one chunk. Adjacent small siblings pack up to the token budget. Spans are exact char offsets. Needs `pip install 'corpus-kb[code]'`. Without the extra, code files use the default plan and the result carries a warnings entry. |
 | `textbook` (optional) | Windowed parsing for large PDFs (textbook program). One Docling parse per page window, a disk cache, pypdf outline enrichment, and section titles that carry across window edges. Full parse needs the `[docling]` extra; see the section below. |
 
+### Transcript roles and provenance
+
+The role engine runs before exchange linking. It harvests `(name, email)`
+pairs from the transcript header, a sibling `<stem>.ics` invite, and the
+existing `<stem>.roles.csv` sidecar. The sidecar stays the highest-precedence
+human override.
+
+Config keys live under `research`: `org_domains`, `known_moderators`,
+`known_observers`, `consumer_domains`, and `fuzzy_threshold` (default 82).
+Emails in `org_domains` form the internal team. The highest
+`(question_ratio, talk_turns)` internal speaker becomes `moderator`. Other
+internal speakers with a low talk share become `observer`. Both roles are
+not codable. Matched external domains become `participant` at any session
+size. Unmatched speakers fall back to the question-ratio heuristic.
+
+Every turn records its basis (`role_basis`), for example
+`domain:internal+question_ratio=0.62` or `fallback:heuristic`. The
+`transcript_meta` validator adds advisory findings and never blocks ingest:
+`moderator-talk-dominance`, `unresolved-speaker-identity`, and
+`pii-detected-unredacted`. See [ADMIN.md](ADMIN.md#research) for the key table.
+
 ### Google Slides decks
 
 `corpus-kb ingest-url` accepts a `docs.google.com/presentation` URL. The

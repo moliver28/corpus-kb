@@ -190,6 +190,16 @@ Research-domain blocks (transcript ingestion, inductive engine, embedder
 promotion guard). Determinism pins (UMAP seeds, scoring batch size) are CODE
 CONSTANTS on purpose — only governance knobs live here.
 
+#### `research` role engine
+
+| Key | Default | Description |
+|-----|---------|-------------|
+| `org_domains` | `[]` | Internal org email domains, e.g. `["acme.com"]`. Matched speakers form the internal team; the highest `(question_ratio, talk_turns)` becomes moderator and low-talk peers become observers |
+| `known_moderators` | `[]` | Optional email/name allowlist forced to moderator |
+| `known_observers` | `[]` | Optional email/name allowlist forced to observer (not codable) |
+| `consumer_domains` | `gmail.com`, `outlook.com`, ... | Free-mail domains; always external (participants) unless allowlisted |
+| `fuzzy_threshold` | `82` | RapidFuzz token-set / Jaro-Winkler score floor linking speaker labels to invite CN names and email local parts |
+
 #### `research.embedder`
 
 | Key | Default | Description |

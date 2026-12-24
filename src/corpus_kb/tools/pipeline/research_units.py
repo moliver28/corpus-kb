@@ -45,7 +45,15 @@ def research_document(path: str, source_type: str, turns: list[TurnSpec]) -> Ing
                 source_type=source_type,
                 source_start_char=start,
                 source_end_char=end,
-                metadata={"seq": turn.seq, "speaker": turn.speaker, "text_sha256": sha},
+                metadata={
+                    "seq": turn.seq,
+                    "speaker": turn.speaker,
+                    "text_sha256": sha,
+                    "role": turn.role,
+                    "is_codable": turn.is_codable,
+                    "role_basis": turn.role_basis,
+                    "identity_status": turn.identity_status,
+                },
             )
         )
         turn.start_char = start

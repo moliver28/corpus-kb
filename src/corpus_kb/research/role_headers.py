@@ -1,0 +1,52 @@
+"""Header and speaker-label identity extraction (issue #792)."""
+
+from __future__ import annotations
+
+import re
+
+from corpus_kb.research.transcript_parser import SPEAKER_LINE, VTT_CUE_TIME, VTT_SPEAKER
+
+EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_NAME_EMAIL = re.compile(
+    r"(?P<name>[^<>()\n,;:]{1,80}?)\s*[<(]\s*(?P<email>[\w.+-]+@[\w-]+(?:\.[\w-]+)+)\s*[>)]"
+)
+_ATTENDEE_LABEL = re.compile(
+    r"^\s*[-*]?\s*(?:attendees?|participants?|present|invitees?|organi[sz]er)\s*[:=-]",
+    re.IGNORECASE,
+)
+_MAX_HEADER_LINES = 120
+
+
+def header_identity_pairs(raw: str) -> list[tuple[str, str]]:
+    """Extract (display_name, email) pairs from transcript header lines."""
+    lines = raw.splitlines()
+    header_lines: list[str] = []
+    for line in lines[:_MAX_HEADER_LINES]:
+        stripped = line.strip()
+        if VTT_CUE_TIME.match(stripped) or VTT_SPEAKER.search(stripped):
+            break
+        if SPEAKER_LINE.match(stripped) and not _ATTENDEE_LABEL.match(stripped):
+            break
+        header_lines.append(line)
+    out: list[tuple[str, str]] = []
+    for line in header_lines:
+        for match in _NAME_EMAIL.finditer(line):
+            name = match.group("name").strip(" \t-*:,")
+            if not name or name.lower().endswith(("attendees", "participants", "present")):
+                name = match.group("email").split("@", 1)[0]
+            out.append((name, match.group("email")))
+        if _ATTENDEE_LABEL.match(line) and not _NAME_EMAIL.search(line):
+            found = EMAIL_RE.search(line)
+            if found:
+                email = found.group(0)
+                out.append((email.split("@", 1)[0], email))
+    return out
+
+
+def speaker_identity_pairs(speaker: str) -> list[tuple[str, str]]:
+    """Extract an identity pair when a speaker label itself holds an email."""
+    match = EMAIL_RE.search(speaker)
+    if not match:
+        return []
+    name = (speaker[: match.start()] + " " + speaker[match.end() :]).strip(" <>()")
+    return [(name or match.group(0).split("@", 1)[0], match.group(0))]

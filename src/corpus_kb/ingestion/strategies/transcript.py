@@ -40,7 +40,9 @@ from .qa_planning import positioned_chunks, reconstruct_turns
 
 _FILENAME_HINTS = ("transcript", "interview")
 _HINT_SOURCES = ("transcript", "interview")
-_ROLE_WORDS = frozenset({"moderator", "participant", "interviewer", "interviewee", "facilitator"})
+_ROLE_WORDS = frozenset(
+    {"moderator", "participant", "observer", "interviewer", "interviewee", "facilitator"}
+)
 
 
 class TranscriptStrategy:
@@ -87,7 +89,11 @@ class TranscriptStrategy:
             )
         if parsed.parse_quality != "verified":
             warnings.append(f"parse_quality={parsed.parse_quality}")
-        map_roles(parsed.turns)
+        map_roles(
+            parsed.turns,
+            source=profile.path if profile.is_file else None,
+            config=profile.config,
+        )
         _apply_roles_sidecar(parsed, profile)
         exchanges = link_exchanges(parsed.turns)
         positioned = positioned_chunks(parsed.turns, exchanges, starts, warnings, profile.config)

@@ -1,12 +1,16 @@
 """The ``transcript_meta`` validator: research-transcript metadata sanity.
 
 Research transcripts carry their units as chunk metadata (``speaker``,
-``seq`` — see ``pipeline.research_units``). This validator checks that
-metadata before any write happens:
+``seq``, ``role``, ``is_codable``, ``role_basis`` — see
+``pipeline.research_units``). This validator checks that metadata before
+any write happens:
 
 * every unit names a speaker (non-empty after strip);
 * ``seq`` values are ints and strictly increase in document order;
-* empty units (no text) are counted — reported as a warning, not failed.
+* empty units (no text) are counted — reported as a warning, not failed;
+* advisory findings (issue #792, never block ingest):
+  ``moderator-talk-dominance``, ``unresolved-speaker-identity`` and
+  ``pii-detected-unredacted``.
 
 The checks ride the advisory channel: findings are data, the mode never
 raises. Documents without transcript metadata pass untouched.
@@ -14,8 +18,14 @@ raises. Documents without transcript metadata pass untouched.
 
 from __future__ import annotations
 
+import re
+
 from .document import IngestDocument
 from .validate import Finding
+
+EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+PHONE_RE = re.compile(r"(?<!\w)(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{3}\)?[\s.-]?)\d{3}[\s.-]?\d{4}(?!\w)")
+_NON_CODABLE = frozenset({"moderator", "observer"})
 
 
 def transcript_meta_findings(doc: IngestDocument) -> list[Finding]:
@@ -23,6 +33,12 @@ def transcript_meta_findings(doc: IngestDocument) -> list[Finding]:
     findings: list[Finding] = []
     previous_seq: int | None = None
     empty = 0
+    moderator_words = 0
+    total_words = 0
+    pii_chunks = 0
+    unlinked: set[str] = set()
+    doc_meta = doc.document.metadata or {}
+    redacted_doc = bool(doc_meta.get("pseudonymized") or doc_meta.get("pii_redacted"))
     for chunk in doc.chunks:
         meta = chunk.metadata
         chunk_id = str(chunk.chunk_id)
@@ -39,6 +55,22 @@ def transcript_meta_findings(doc: IngestDocument) -> list[Finding]:
                     chunk_id=chunk_id,
                 )
             )
+        unlinked_flag = meta.get("identity_status") == "unlinked"
+        if unlinked_flag and isinstance(speaker, str) and speaker.strip():
+            unlinked.add(speaker.strip())
+        role = meta.get("role")
+        if role in ("moderator", "observer", "participant", "unknown"):
+            words = len(chunk.text.split())
+            total_words += words
+            if role == "moderator":
+                moderator_words += words
+        unredacted = not redacted_doc and not meta.get("pseudonymized")
+        if (
+            _is_codable(meta, role)
+            and unredacted
+            and (EMAIL_RE.search(chunk.text) or PHONE_RE.search(chunk.text))
+        ):
+            pii_chunks += 1
         seq = meta.get("seq")
         if seq is None:
             continue
@@ -73,5 +105,42 @@ def transcript_meta_findings(doc: IngestDocument) -> list[Finding]:
                 detail=f"{empty} chunks hold no text",
             )
         )
+    if total_words and moderator_words / total_words > 0.5:
+        share = round(100 * moderator_words / total_words)
+        findings.append(
+            Finding(
+                validator="transcript_meta",
+                code="moderator-talk-dominance",
+                severity="warning",
+                detail=f"moderator word share is {share}% (over 50%)",
+            )
+        )
+    if unlinked:
+        findings.append(
+            Finding(
+                validator="transcript_meta",
+                code="unresolved-speaker-identity",
+                severity="warning",
+                detail="unlinked speakers: " + ", ".join(sorted(unlinked)),
+            )
+        )
+    if pii_chunks:
+        findings.append(
+            Finding(
+                validator="transcript_meta",
+                code="pii-detected-unredacted",
+                severity="warning",
+                detail=f"unredacted email or phone found in {pii_chunks} codable chunks",
+            )
+        )
     findings.sort(key=lambda f: (f.code, f.chunk_id or "", f.detail))
     return findings
+
+
+def _is_codable(meta: dict[str, object], role: object) -> bool:
+    if role in _NON_CODABLE:
+        return False
+    raw = meta.get("is_codable")
+    if isinstance(raw, bool):
+        return raw
+    return any(key in meta for key in ("role", "seq", "speaker"))

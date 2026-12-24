@@ -74,6 +74,11 @@ dependencies = [
     # the multipart hardening this upload route wants landed by 0.40.0.
     "starlette>=0.40.0",
     "typer>=0.15",
+    # Role engine (issue #792): icalendar parses sibling <stem>.ics invites
+    # (BSD-2-Clause); rapidfuzz links speaker labels to invite names and
+    # email local parts (MIT).
+    "icalendar>=6.0",
+    "rapidfuzz>=3.0",
     "uvicorn>=0.24",
     # fastapi: the HTTP composition root returns FastAPI (a Starlette
     # subclass) and its router/TestClient surface serves every route.

@@ -39,7 +39,7 @@ VALID_OPS: Final[frozenset[str]] = frozenset(
 )
 
 # Speaker-role vocabulary (matches speaker_roles.classify_role outputs).
-VALID_ROLES: Final[frozenset[str]] = frozenset({"moderator", "participant", "unknown"})
+VALID_ROLES: Final[frozenset[str]] = frozenset({"moderator", "participant", "observer", "unknown"})
 
 # The named verification gates this engine implements. A pack type may list
 # only these names; an unknown name fails the pack load, so the YAML can
