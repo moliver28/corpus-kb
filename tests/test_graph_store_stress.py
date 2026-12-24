@@ -77,8 +77,10 @@ async def test_duplicate_entity_key_dedupes_to_canonical_id(store: Any) -> None:
 
 async def test_colliding_entity_id_under_new_name_raises_and_rolls_back(store: Any) -> None:
     """A taken entity_id re-used for a NEW name raises; no partial row lands."""
+    import duckdb
+
     first = await store.add_entity(_entity("Alpha"))
-    with pytest.raises(Exception):  # noqa: B017 - driver constraint error by design
+    with pytest.raises(duckdb.ConstraintException):  # the primary-key violation
         await store.add_entity(_entity("Beta", entity_id=first))
 
     assert await _count(store, "entities") == 1
@@ -114,7 +116,9 @@ async def test_self_loop_is_stored_and_traversal_stays_bounded(store: Any) -> No
 
 async def test_relation_missing_endpoint_raises_and_persists_nothing(store: Any) -> None:
     entity_id = await store.add_entity(_entity("Anchor"))
-    with pytest.raises(Exception):  # noqa: B017 - FK violation by design
+    import duckdb
+
+    with pytest.raises(duckdb.ConstraintException):  # the foreign-key violation
         await store.add_relation(
             Relation(
                 source_entity_id=entity_id,
@@ -128,6 +132,8 @@ async def test_relation_missing_endpoint_raises_and_persists_nothing(store: Any)
 
 
 async def test_batch_relation_missing_endpoint_rolls_back_whole_batch(store: Any) -> None:
+    import duckdb
+
     entity_id = await store.add_entity(_entity("Anchor"))
     good = Relation(
         source_entity_id=entity_id,
@@ -141,7 +147,7 @@ async def test_batch_relation_missing_endpoint_rolls_back_whole_batch(store: Any
         relation_type="REFERENCES",
         extractor_id="stress",
     )
-    with pytest.raises(Exception):  # noqa: B017 - FK violation by design
+    with pytest.raises(duckdb.ConstraintException):  # the foreign-key violation
         await store.batch_add_relations([bad, good])
 
     assert await _count(store, "relations") == 0  # atomic: the good row rolls back too
@@ -175,8 +181,10 @@ async def test_bulk_batch_duplicate_keys_dedupe_first_wins(store: Any) -> None:
 
 async def test_batch_colliding_entity_ids_raise_atomically(store: Any) -> None:
     """One entity_id for two names inside ONE batch: raise, land nothing."""
+    import duckdb
+
     shared = str(uuid4())
-    with pytest.raises(Exception):  # noqa: B017 - PK violation by design
+    with pytest.raises(duckdb.ConstraintException):  # the primary-key violation
         await store.batch_add_entities(
             [_entity("Alpha", entity_id=shared), _entity("Beta", entity_id=shared)]
         )

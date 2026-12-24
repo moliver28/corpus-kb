@@ -120,8 +120,10 @@ async def test_duplicate_entity_key_dedupes_to_canonical_id(store: Any) -> None:
 
 
 async def test_colliding_entity_id_under_new_name_raises_and_persists_nothing(store: Any) -> None:
+    import asyncpg
+
     first = await store.add_entity(_entity("Alpha"))
-    with pytest.raises(Exception):  # noqa: B017 - PK conflict is the pinned contract
+    with pytest.raises(asyncpg.UniqueViolationError):  # the primary-key violation
         await store.add_entity(_entity("Beta", entity_id=first))
 
     assert await _count(store, "entities") == 1
@@ -146,8 +148,10 @@ async def test_self_loop_is_stored_and_traversal_stays_bounded(store: Any) -> No
 
 
 async def test_relation_missing_endpoint_raises_and_persists_nothing(store: Any) -> None:
+    import asyncpg
+
     entity_id = await store.add_entity(_entity("Anchor"))
-    with pytest.raises(Exception):  # noqa: B017 - FK violation is the pinned contract
+    with pytest.raises(asyncpg.ForeignKeyViolationError):  # the foreign-key violation
         await store.add_relation(
             Relation(
                 source_entity_id=entity_id,
