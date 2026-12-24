@@ -29,7 +29,7 @@ pytestmark = pytest.mark.asyncio
 TENANT1 = "a0000000-0000-0000-0000-000000000001"
 DOC1 = "d0000000-0000-0000-0000-000000000001"
 C_QUICK = "c0000000-0000-0000-0000-000000000001"  # semantic + lexical for "quick"
-C_WALRUS = "c0000000-0000-0000-0000-000000000002"  # lexical only; semantic for "walrus"
+C_WALRUS = "c0000000-0000-0000-0000-000000000002"  # semantic only: text lacks "walrus"
 C_ZERO = "c0000000-0000-0000-0000-000000000003"  # zero-vector stored row
 C_DEAD = "c0000000-0000-0000-0000-000000000004"  # tombstoned
 
@@ -76,7 +76,7 @@ async def _seed(gateway: DuckDbGateway) -> None:
     )
     rows: list[tuple[str, str, list[float], bool]] = [
         (C_QUICK, "quick alpha", _one_hot("quick"), False),
-        (C_WALRUS, "quick walrus", _one_hot("walrus"), False),
+        (C_WALRUS, "quick narwhal", _one_hot("walrus"), False),
         (C_ZERO, "quick sloth", [0.0] * 2560, False),
         (C_DEAD, "quick ghost", _one_hot("quick"), True),
     ]
@@ -188,7 +188,11 @@ async def test_top_k_boundaries(search_gw: DuckDbGateway) -> None:
 
 
 async def test_hybrid_answer_survives_empty_fts(search_gw: DuckDbGateway) -> None:
-    """'walrus' matches no chunk text lexically, but the vector arm hits."""
+    """No chunk text contains 'walrus', so the FTS arm returns zero rows.
+
+    The seed stores a one-hot 'walrus' embedding on that same chunk, so the
+    vector arm alone finds it and the hybrid answer still serves the corpus.
+    """
     envelope = await _handler(search_gw).handle_search_with_meta(_query("walrus"))
 
     assert envelope.status == "success"
