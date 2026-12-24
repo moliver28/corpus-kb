@@ -173,7 +173,7 @@ async def test_sql_shaped_queries_are_param_bound(search_gw: DuckDbGateway) -> N
         envelope = await handler.handle_search_with_meta(_query(shape))
         assert envelope.status == "success"
     count = await search_gw.fetch("SELECT count(*) AS c FROM chunks")
-    assert count[0]["c"] == 4  # the chunks table survived the joke
+    assert count[0]["c"] == 4  # the chunks table still has four rows
 
 
 async def test_top_k_boundaries(search_gw: DuckDbGateway) -> None:
