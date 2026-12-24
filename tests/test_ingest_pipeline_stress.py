@@ -118,8 +118,10 @@ async def test_nul_bytes_survive_ingest_and_roundtrip(
     result = await _run(gateway, text, "nul.bin")
 
     assert result["status"] == "success"
-    rows = await gateway.fetch("SELECT text FROM chunks")
-    assert any("\x00" in row["text"] for row in rows)
+    rows = await gateway.fetch("SELECT text FROM chunks ORDER BY chunk_index")
+    # Exact roundtrip (review #8): the stored chunk text equals the input
+    # byte for byte — not merely some chunk containing a NUL somewhere.
+    assert [row["text"] for row in rows] == [text]
     assert result["size_bytes"] == len(text.encode("utf-8"))
 
 
