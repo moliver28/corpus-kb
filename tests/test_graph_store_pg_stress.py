@@ -51,6 +51,7 @@ def stress_dsn() -> Any:
     original_dsn = research_db.DSN
     research_db.DB_NAME = PG_STRESS_DB_NAME
     research_db.DSN = f"{research_db.BASE_DSN}/{PG_STRESS_DB_NAME}"
+    dsn: Any = None
     try:
         try:
             dsn = asyncio.run(research_db.create_research_db())
