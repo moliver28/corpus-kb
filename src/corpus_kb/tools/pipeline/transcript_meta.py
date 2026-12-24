@@ -28,7 +28,9 @@ PHONE_RE = re.compile(r"(?<!\w)(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{3}\)?[\s.-]?)\d{3}
 _NON_CODABLE = frozenset({"moderator", "observer"})
 
 
-def _chunk_finding(chunk_id: str, code: str, detail: str, *, severity: str = "error") -> Finding:
+def _chunk_finding(
+    chunk_id: str | None, code: str, detail: str, *, severity: str = "error"
+) -> Finding:
     # The meta validator emits per-chunk findings; one small builder keeps the
     # scan loop below under the xenon rank ceiling (the D rank was mine).
     return Finding(
@@ -143,13 +145,13 @@ def _summary_findings(
     findings: list[Finding] = []
     if empty:
         findings.append(
-            _chunk_finding("", "empty-unit", f"{empty} chunks hold no text", severity="warning")
+            _chunk_finding(None, "empty-unit", f"{empty} chunks hold no text", severity="warning")
         )
     if total_words and moderator_words / total_words > 0.5:
         share = round(100 * moderator_words / total_words)
         findings.append(
             _chunk_finding(
-                "",
+                None,
                 "moderator-talk-dominance",
                 f"moderator word share is {share}% (over 50%)",
                 severity="warning",
@@ -158,7 +160,7 @@ def _summary_findings(
     if unlinked:
         findings.append(
             _chunk_finding(
-                "",
+                None,
                 "unresolved-speaker-identity",
                 "unlinked speakers: " + ", ".join(sorted(unlinked)),
                 severity="warning",
@@ -167,7 +169,7 @@ def _summary_findings(
     if pii_chunks:
         findings.append(
             _chunk_finding(
-                "",
+                None,
                 "pii-detected-unredacted",
                 f"unredacted email or phone found in {pii_chunks} codable chunks",
                 severity="warning",

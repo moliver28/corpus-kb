@@ -56,18 +56,38 @@ def claude_sdk_stub(monkeypatch: pytest.MonkeyPatch) -> None:
 
     def tool(name: str, description: str, schema: dict, annotations: object = None):
         def deco(fn):
-            fn.name = name
-            fn.description = description
-            fn.inputSchema = schema
-            fn.annotations = annotations
-            return fn
+            # The real sdk returns an SdkMcpTool exposing .handler (the
+            # agent-tool contract the tests reach for).
+            return types.SimpleNamespace(
+                name=name,
+                description=description,
+                inputSchema=schema,
+                annotations=annotations,
+                handler=fn,
+            )
 
         return deco
 
     sdk.CLIConnectionError = CLIConnectionError
+    sdk.CLINotFoundError = CLIConnectionError
     sdk.ProcessError = ProcessError
     sdk.tool = tool
     sdk.ToolAnnotations = lambda **kw: types.SimpleNamespace(**kw)
+    sdk.create_sdk_mcp_server = (
+        lambda server_name, tools=None: types.SimpleNamespace(name=server_name, tools=tools)
+    )
+    sdk.ClaudeAgentOptions = lambda **kw: types.SimpleNamespace(
+        **{**kw, "_type": "ClaudeAgentOptions"}
+    )
+    sdk.PermissionResultAllow = lambda **kw: types.SimpleNamespace(
+        **{**kw, "_type": "PermissionResultAllow"}
+    )
+    sdk.PermissionResultDeny = lambda **kw: types.SimpleNamespace(
+        **{**kw, "_type": "PermissionResultDeny"}
+    )
+    sdk.HookMatcher = lambda **kw: types.SimpleNamespace(**kw)
+    sdk.list_sessions = lambda *a, **k: []
+    sdk.ClaudeSDKClient = lambda *a, **k: types.SimpleNamespace()
     types_mod = types.ModuleType("claude_agent_sdk.types")
     types_mod.PreToolUseHookInput = dict
     sdk.types = types_mod
