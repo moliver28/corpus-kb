@@ -807,3 +807,9 @@ path_key
 plan_command
 plan_enabled
 by_path
+
+# Textbook weak supervision Lane B (structural graph): StructuralGraph.
+# linked_sections is the declared data surface Lane C's insight eval reads
+# (Task 12 linked_section_share); the stage's note reads concepts and
+# depends_on, so the vulture src scan sees no reader for this field.
+linked_sections

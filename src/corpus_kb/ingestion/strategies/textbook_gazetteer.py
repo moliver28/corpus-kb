@@ -1,0 +1,112 @@
+"""The key-term gazetteer: a book's own glossary becomes the term list.
+
+``harvest_terms`` reads Key Terms block text and pulls candidate terms
+two ways: a short line followed by a longer line (the glossary shape),
+and an inline definition (``Homeostasis is ...``). Role headings and
+stop lines never become terms. ``term_matcher`` builds one
+longest-first, word-bounded, case-insensitive pattern; ``find_terms``
+lists the canonical terms a text mentions, in first-match order.
+
+Pure stdlib and deterministic: terms are unique by casefold, sorted,
+and capped, so the same book always yields the same term list.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+
+from corpus_kb.ingestion.strategies.textbook_roles import CANDIDATE_HEADINGS
+
+MAX_TERMS = 2000
+
+#: Lines that name structure, never a concept.
+STOP_LINES = frozenset(
+    {
+        "key terms",
+        "summary",
+        "chapter",
+        "section",
+        "figure",
+        "table",
+        "unit",
+        "part",
+        "example",
+        "note",
+        "review",
+    }
+)
+
+#: The inline definition shape: a capitalized subject before ``is``/``means``.
+_INLINE = re.compile(r"^([A-Z][\w' -]{1,40}?) (is|are|refers to|refer to|means|is defined as)\b")
+
+#: Punctuation that marks a line as prose, not a term.
+_END_PUNCT = (".", ",", ";", ":", "!", "?")
+
+_SHORT_MIN = 2
+_SHORT_MAX = 60
+_MAX_WORDS = 6
+
+
+def _term_line(line: str) -> str | None:
+    """The casefolded term a short glossary line holds, or None."""
+    stripped = line.strip()
+    if not _SHORT_MIN <= len(stripped) <= _SHORT_MAX:
+        return None
+    if len(stripped.split()) > _MAX_WORDS or stripped.endswith(_END_PUNCT):
+        return None
+    key = stripped.casefold()
+    if key in STOP_LINES or key in CANDIDATE_HEADINGS:
+        return None
+    return key
+
+
+def harvest_terms(texts: Sequence[str]) -> list[str]:
+    """The terms in Key Terms block texts: unique, sorted, capped.
+
+    A term comes from a short line (2 to 60 characters, at most 6
+    words, no end punctuation) that a longer line follows, or from an
+    inline definition. Lines that name a role heading or a stop word
+    never become terms.
+    """
+    terms: set[str] = set()
+    for text in texts:
+        lines = text.splitlines()
+        for index, line in enumerate(lines):
+            term = _term_line(line)
+            if term is not None and index + 1 < len(lines):
+                nxt = lines[index + 1].strip()
+                if len(nxt) > len(line.strip()):
+                    terms.add(term)
+            inline = _INLINE.match(line.strip())
+            if inline is not None:
+                key = inline.group(1).strip().casefold()
+                if key and key not in STOP_LINES and key not in CANDIDATE_HEADINGS:
+                    terms.add(key)
+    return sorted(terms)[:MAX_TERMS]
+
+
+def term_matcher(terms: Sequence[str]) -> re.Pattern[str]:
+    """One word-bounded, case-insensitive pattern, longest term first.
+
+    Longest-first alternation makes ``active transport`` win over its
+    ``transport`` tail. An empty term list gives a pattern that never
+    matches.
+    """
+    ordered = sorted({term.casefold() for term in terms}, key=lambda term: (-len(term), term))
+    if not ordered:
+        return re.compile(r"(?!)")
+    body = "|".join(re.escape(term) for term in ordered)
+    return re.compile(rf"(?<!\w)(?:{body})(?!\w)", re.IGNORECASE)
+
+
+def find_terms(pattern: re.Pattern[str], text: str) -> list[str]:
+    """Each canonical term the text mentions, in first-match order."""
+    found: list[str] = []
+    seen: set[str] = set()
+    for match in pattern.finditer(text):
+        term = match.group(0).casefold()
+        if term not in seen:
+            seen.add(term)
+            found.append(term)
+    return found
