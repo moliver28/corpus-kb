@@ -241,3 +241,71 @@ after the lanes merge; no real-book insight numbers exist yet.
 Coverage of the three new modules under this lane's test files, with
 `-W error`: 100 percent (insight), 98 percent (plan eval), 97 percent
 (dump); 27 tests, zero warnings.
+
+
+## End-to-end evidence (task 13)
+
+Book: Concepts of Biology (`ConceptsOfBiology-LR.pdf`, 638 pages).
+Both arms ran on the merged branch with a throwaway DuckDB file each
+(`off.duckdb`, `on.duckdb` under the work dir; both left in place),
+`textbook.parser: pypdf`, `extraction.backend: regex`, and
+`textbook.plan_enabled` set only for the on arm. The run took about
+ten minutes; embedding dominated. Embedding mode: `pooled` on both
+arms (late chunking off).
+
+Two-arm table:
+
+| Metric | Plan off | Plan on |
+|---|---|---|
+| Ingest status | success | success |
+| Chunks stored | 371 | 353 (deep 334, shallow 19) |
+| Chunk chars | 1,674,849 | 1,629,845 |
+| Embedding mode | pooled | pooled |
+| Embed prompt tokens | 392,939 | 369,941 |
+| Concepts / mentions | 0 / 0 | 977 / 6,097 |
+| DEPENDS_ON edges | 0 | 0 |
+| Sections | 0 | 137 |
+| Linked section share | 0.0 | 1.000 |
+| Largest component share | 0.0 | 1.151 (see limits) |
+| Order violations | 0 | 0 |
+| Boilerplate char share | 0.017 | 0.017 |
+| Probe queries | 120 | 120 |
+| probe_hit_at_5 | 0.700 | 0.675 |
+| probe_hit_at_10 | 0.808 | 0.700 |
+
+Gate verdicts (plan floors):
+
+| Gate | Verdict | Numbers |
+|---|---|---|
+| Retrieval | **FAIL** | probe_hit_at_5 off 0.700, on 0.675; the floor is off minus 0.02 = 0.680, so the miss is 0.005 |
+| Linked sections | PASS | 1.000 (floor 0.80) |
+| Largest component | PASS | 1.151 reported (floor 0.80); deep-only reading is 1.000 |
+| Order | PASS | 0 violations |
+| Embed tokens | PASS | 392,939 off, 369,941 on (minus 5.9 percent) |
+
+Overall: 4 of 5 gates pass; the retrieval gate misses by 0.005. The
+numbers stand as measured; nothing was tuned.
+
+Limits and honest notes:
+
+- The retrieval miss is small and consistent across both cut points
+  (at k=10 the gap is wider: 0.808 vs 0.700). Dropping the index
+  block removed strong lexical matches; the hybrid ranker then ranks
+  teaching chunks slightly lower at the top of the list.
+- The largest-component metric as implemented divides the size of the
+  largest connected set (all sections) by the deep-section count, so
+  it can exceed 1 when shallow sections join the component. On this
+  run: 137 sections in one component over 119 deep sections gives
+  1.151; counting deep sections only gives 1.000. Either reading
+  passes the 0.80 floor. The metric definition needs one round of
+  cleanup; the section ownership of task 13 kept the file untouched.
+- DEPENDS_ON edges: 0. The strict first-appearance rule (two or more
+  of a later deep section's terms first appearing in one earlier deep
+  section) found no qualifying pairs on this book; the section graph
+  connects through shared concepts alone. Order violations are zero
+  against an empty edge set, which is a weak check this round.
+- Linked-section density is near complete: a probed section connects
+  to about 118 of the other 136 sections, so the 0.80 floors do not
+  discriminate strongly on this book.
+- The probe set (120 deep blocks of at least 1,500 characters) is
+  identical across arms; hits map through stored chunk page ranges.
