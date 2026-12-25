@@ -23,7 +23,8 @@ The pass order is fixed:
 
 Honest limits: a section spanning many windows keeps its opening title,
 and headers Docling missed inside later windows stay unfilled — bookmarks
-are the only global structure a windowed parse can see.
+are the only global structure a windowed parse can see. A planned block
+carries its toc path, role, and policy through to chunk metadata.
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ from dataclasses import dataclass
 
 from ...chunking.hierarchy import CHARS_PER_TOKEN, Segment, estimate_tokens
 from ..base import PlannedChunk
-from .textbook_pack import PageSpan, UnitMap, bounded_pieces, make_chunk
+from .textbook_pack import PageSpan, UnitMap, bounded_pieces, insight_fields, make_chunk
 from .textbook_pages import OutlineBookmark, PageItem, WindowRecord
 
 #: Docling labels that open a section (primary structure signal).
@@ -48,6 +49,7 @@ class SectionBlock:
     ``pages`` records each item's ``(start, end, page)`` span inside
     ``text`` (each item owns the ``_JOIN`` after it); empty when the
     block was built directly and only the block-level range is known.
+    A planned block also carries its toc ``path``, ``role``, ``policy``.
     """
 
     title: str | None
@@ -55,6 +57,9 @@ class SectionBlock:
     end_page: int
     text: str
     pages: tuple[tuple[int, int, int], ...] = ()
+    path: tuple[str, ...] = ()
+    role: str | None = None
+    policy: str | None = None
 
 
 def flatten_windows(records: list[WindowRecord]) -> list[PageItem]:
@@ -102,6 +107,50 @@ def assign_sections(
     return paired
 
 
+def append_item(
+    blocks: list[SectionBlock],
+    title: str | None,
+    item_text: str,
+    page: int,
+    *,
+    path: tuple[str, ...] = (),
+    role: str | None = None,
+    policy: str | None = None,
+) -> None:
+    """Merge one item's text into the open block, or open a new block.
+
+    Blocks merge only when title and path are equal (a planned block
+    also compares its toc path); a merged block keeps its open role and
+    policy, and ``role``/``policy`` apply only when a new block opens.
+    The open item's span grows over the join before the new item (spans
+    tile the block text); the new item's span stays exact — no join
+    follows the block end. Empty text is the caller's job to skip.
+    """
+    previous = blocks[-1] if blocks else None
+    if previous is not None and (previous.title, previous.path) == (title, path):
+        offset = len(previous.text) + len(_JOIN)
+        last_start, _, last_page = previous.pages[-1]
+        blocks[-1] = SectionBlock(
+            title=title,
+            start_page=previous.start_page,
+            end_page=max(previous.end_page, page),
+            text=_JOIN.join((previous.text, item_text)),
+            pages=(
+                *previous.pages[:-1],
+                (last_start, offset, last_page),
+                (offset, offset + len(item_text), page),
+            ),
+            path=previous.path,
+            role=previous.role,
+            policy=previous.policy,
+        )
+        return
+    first = (0, len(item_text), page)
+    blocks.append(
+        SectionBlock(title, page, page, item_text, (first,), path=path, role=role, policy=policy)
+    )
+
+
 def section_blocks(pairs: list[tuple[PageItem, str | None]]) -> list[SectionBlock]:
     """Merge consecutive same-section items into blocks (empty text dropped).
 
@@ -112,27 +161,7 @@ def section_blocks(pairs: list[tuple[PageItem, str | None]]) -> list[SectionBloc
     for item, title in pairs:
         if not item.text.strip():
             continue
-        previous = blocks[-1] if blocks else None
-        if previous is not None and previous.title == title:
-            offset = len(previous.text) + len(_JOIN)
-            # The open item's span grows over the join before the new item
-            # (spans tile the block text); the new item's span stays exact —
-            # no join follows the block end, so the last span ends there.
-            last_start, _, last_page = previous.pages[-1]
-            blocks[-1] = SectionBlock(
-                title=title,
-                start_page=previous.start_page,
-                end_page=max(previous.end_page, item.page),
-                text=_JOIN.join((previous.text, item.text)),
-                pages=(
-                    *previous.pages[:-1],
-                    (last_start, offset, last_page),
-                    (offset, offset + len(item.text), item.page),
-                ),
-            )
-        else:
-            first = (0, len(item.text), item.page)
-            blocks.append(SectionBlock(title, item.page, item.page, item.text, (first,)))
+        append_item(blocks, title, item.text, item.page)
     return blocks
 
 
@@ -153,11 +182,9 @@ def plan_chunks(
     through :func:`bounded_pieces` (zero overlap, exact offsets). Every
     chunk goes through :func:`make_chunk`, so its pages are the true
     first and last pages its char span touches, its heading path is its
-    opening block's title, and its text is an exact slice. With
-    ``citations`` set, each chunk's metadata also carries a ``citation``
-    string; with a ``units`` map, chunks over pages that parsed a unit
-    carry the sorted ``units`` list. Flag-off (both default) leaves the
-    metadata shape unchanged.
+    opening block's title, and its text is an exact slice. ``citations``
+    adds the ``citation`` string; a ``units`` map adds the sorted
+    ``units`` list. Flag-off (both default) leaves metadata unchanged.
     """
     target_tokens = max(1, budget_chars // CHARS_PER_TOKEN)
     segments: list[Segment] = []
@@ -179,22 +206,28 @@ def plan_chunks(
     current: list[tuple[Segment, SectionBlock]] = []
     used = 0
 
+    def draft(start: int, end: int, block: SectionBlock, index: int) -> PlannedChunk:
+        path, extra = insight_fields(block.path, block.role, block.policy)
+        return make_chunk(
+            document_text,
+            strategy,
+            page_map,
+            start,
+            end,
+            block.title,
+            index,
+            citation=citations,
+            units=units,
+            path=path,
+            extra=extra,
+        )
+
     def emit() -> None:
         nonlocal current, used
         if not current:
             return
         chunks.append(
-            make_chunk(
-                document_text,
-                strategy,
-                page_map,
-                current[0][0].start_char,
-                current[-1][0].end_char,
-                current[0][1].title,
-                len(chunks),
-                citation=citations,
-                units=units,
-            )
+            draft(current[0][0].start_char, current[-1][0].end_char, current[0][1], len(chunks))
         )
         current = []
         used = 0
@@ -207,19 +240,7 @@ def plan_chunks(
                 f"pages {block.start_page} to {block.end_page} exceed the token budget; split"
             )
             for piece in bounded_pieces(segment, target_tokens, budget_chars):
-                chunks.append(
-                    make_chunk(
-                        document_text,
-                        strategy,
-                        page_map,
-                        piece.start_char,
-                        piece.end_char,
-                        block.title,
-                        len(chunks),
-                        citation=citations,
-                        units=units,
-                    )
-                )
+                chunks.append(draft(piece.start_char, piece.end_char, block, len(chunks)))
             continue
         if current and used + tokens > target_tokens:
             emit()

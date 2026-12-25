@@ -14,8 +14,12 @@ strategies and extractors already carry (``source_start_char`` /
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from ...utils.models import Chunk, Document, Entity, Relation
+
+if TYPE_CHECKING:
+    from ...ingestion.strategies.textbook_plan import TextbookPlan
 
 
 @dataclass(frozen=True)
@@ -47,6 +51,9 @@ class IngestDocument:
     chunks: list[Chunk] = field(default_factory=list)
     empty_reason: str | None = None
     strategy: str | None = None
+    # The book plan behind ``insight_policy`` chunk metadata (textbook
+    # strategy, flag on). The structural stage reads it after extraction.
+    textbook_plan: TextbookPlan | None = None
 
     def chunk_span(self, chunk: Chunk) -> ArtifactSpan | None:
         """The chunk's span, or None when unset or off the canonical text."""

@@ -195,6 +195,7 @@ async def run_pipeline(
         canonical.chunks = chunks
         canonical.empty_reason = plan.empty_reason
         canonical.strategy = resolution.strategy.name
+        canonical.textbook_plan = plan.textbook_plan
 
         # Serialize concurrent ingests of the same content per tenant. The
         # Postgres lock is session-scoped on its own pooled connection, so a
