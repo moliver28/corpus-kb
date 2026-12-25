@@ -16,6 +16,7 @@ from ...storage.graph_policy import graph_eligible_relations, graph_policy_mode
 from ...utils.models import Chunk, Entity, Relation
 from ..ingest_cfg import _nested_dict
 from ._facade import _ic
+from .prepare import SHALLOW_POLICY, is_deep
 from .sinks import IngestSink
 
 logger = logging.getLogger(__name__)
@@ -41,8 +42,13 @@ async def _stage_extract_entities(
     if not _ic()._extract_entities_flag(config):
         return entities, relations, extractor_id, stats
     try:
+        # Shallow textbook chunks skip the model: the cache lookup, the
+        # extraction call, and the cache write see deep chunks only. The
+        # skipped count lands in the honesty notes below.
+        deep = [chunk for chunk in chunks if is_deep(chunk)]
+        skipped = len(chunks) - len(deep)
         cached_hits, pending, cache, cache_key = await _cache_lookup(
-            ingest_sink, chunks, config, pool
+            ingest_sink, deep, config, pool
         )
         if pending:
             entities, relations, extractor_id, stats = await _ic().extract_with_fallback(
@@ -61,7 +67,7 @@ async def _stage_extract_entities(
                 logger.warning("Extraction cache write skipped: %s", exc)
             stats = _stat_with_note(
                 stats,
-                f"extraction_cache: {len(cached_hits)} of {len(chunks)} chunks served from cache",
+                f"extraction_cache: {len(cached_hits)} of {len(deep)} chunks served from cache",
             )
         if cached_hits:
             # A cache hit stores extraction OUTPUT, not database state. The
@@ -85,6 +91,11 @@ async def _stage_extract_entities(
                     )
                     for relation in hit_relations
                 ] + relations
+        if skipped:
+            stats = _stat_with_note(
+                stats,
+                f"insight_policy: {skipped} {SHALLOW_POLICY} chunks skipped model extraction",
+            )
         if entities:
             entity_id_map = await ingest_sink.store_entities(entities)
             # The dedup keeps the canonical entity row; re-point the
