@@ -19,7 +19,6 @@ Pins here:
 
 from __future__ import annotations
 
-import sys
 from typing import Any
 
 import pytest
@@ -34,26 +33,7 @@ from corpus_kb.contracts.model import SOCKET, Operation, surfaces_of
 from corpus_kb.errors import PayloadTooLargeError
 from corpus_kb.socket_client import RouteTarget, send_request
 from corpus_kb.socket_target import resolve_socket_target
-
-
-def free_tcp_port() -> int:
-    """One free loopback TCP port (the Windows +1000 guard included)."""
-    import socket
-
-    while True:
-        with socket.socket() as first:
-            first.bind(("127.0.0.1", 0))
-            port = int(first.getsockname()[1])
-        if sys.platform != "win32":
-            return port
-        if port > 64535:
-            continue
-        try:
-            with socket.socket() as second:
-                second.bind(("127.0.0.1", port + 1000))
-            return port
-        except OSError:
-            continue
+from tests.socket_ports import free_tcp_port
 
 
 async def _live_roundtrip(

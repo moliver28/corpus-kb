@@ -46,6 +46,7 @@ from corpus_kb.socket_client import RouteTarget, resolve_route, send_request
 from corpus_kb.socket_identity import SOCKET_LINE_LIMIT, identity_of, write_token
 from corpus_kb.socket_target import _probe_live, resolve_socket_target
 from corpus_kb.storage.duckdb_support import duckdb_path_to_conn_string
+from tests.socket_ports import free_tcp_port as _free_port
 
 pytest.importorskip("duckdb")
 
@@ -167,26 +168,6 @@ async def _bare_server(token: str | None = None) -> AsyncIterator[str | int]:
         yield resolve_socket_target(cfg)
     finally:
         await server.stop()
-
-
-def _free_port() -> int:
-    """One free loopback TCP port (the Windows +1000 guard included)."""
-    import socket
-
-    while True:
-        with socket.socket() as first:
-            first.bind(("127.0.0.1", 0))
-            port = int(first.getsockname()[1])
-        if sys.platform != "win32":
-            return port
-        if port > 64535:
-            continue
-        try:
-            with socket.socket() as second:
-                second.bind(("127.0.0.1", port + 1000))
-            return port
-        except OSError:
-            continue
 
 
 async def _read_counter(cfg: dict[str, Any]) -> int:
