@@ -5,8 +5,7 @@ file, a malformed YAML profile, a config file that is a YAML list, an
 empty config file, unknown keys, and a missing overlay file. The contract
 under stress (zero-drift rule 4: errors go through the taxonomy): a
 malformed file raises a TYPED error from ``corpus_kb.errors``, never a raw
-parser crash. One test here is a strict xfail pinning the finding
-recorded in this lane's report; the rest are green behavior pins.
+parser crash. Every finding here is fixed; all tests are green pins.
 """
 
 from __future__ import annotations
@@ -72,22 +71,15 @@ def test_malformed_profile_yaml_raises_typed_error(config_env: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# FINDING 3 (strict xfail): a YAML-list config file crashes untyped
+# FINDING 3 (fixed): a YAML-list config file raises the typed error
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    reason="FINDING 3 (Wave-3 Lane S): a config file holding a YAML list passes "
-    "the dict cast in config.py:_load_yaml_mapping and crashes in the merge "
-    "with a raw AttributeError ('list' object has no attribute 'items') "
-    "instead of the typed ConfigError.",
-    strict=True,
-)
 def test_non_mapping_config_file_raises_typed_error(
     config_env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _write(config_env / "list.yaml", "- a\n- b\n")
-    with pytest.raises(ConfigError):
+    with pytest.raises(ConfigError, match="must hold a YAML mapping"):
         _load(config_env, "list.yaml", monkeypatch)
 
 
