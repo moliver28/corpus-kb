@@ -1,12 +1,14 @@
 """Planned textbook ingest: the ``textbook.plan_enabled`` assemble step.
 
-The strategy parses its windows as always; this module replaces only the
-assemble step when the flag is on. It joins page texts, builds the block
-tree, labels roles, applies saved overrides, and keeps the pieces of
-every block whose policy is not ``skip``. Kept pieces become section
-blocks that carry the toc path, role, and policy, so chunk metadata and
-the pipeline stages can see the plan. Flag off, ``textbook.py`` runs its
-own code path unchanged and the output stays byte-identical.
+The strategy parses its windows as always; this module replaces only
+the annotate step when the flag is on. It joins page texts, builds the
+block tree, labels roles, applies saved overrides, and then rebuilds
+the flag-off block list: the same ``assign_sections`` and
+``section_blocks`` pass over the same items, so chunk texts match the
+flag-off arm byte for byte. Each block maps to the plan node that owns
+its first page and carries that node's toc path, role, and policy in
+metadata; only a ``skip`` block loses its text. Flag off,
+``textbook.py`` runs its own code path unchanged.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from ..base import TOKEN_BUDGET_CHARS, PlannedChunk
-from .textbook_assemble import SectionBlock, append_item, plan_chunks
+from .textbook_assemble import SectionBlock, assign_sections, plan_chunks, section_blocks
 from .textbook_pack import page_units
 from .textbook_pages import OutlineBookmark, PageItem
 from .textbook_plan import (
@@ -28,7 +30,7 @@ from .textbook_plan import (
 )
 from .textbook_roles import CANDIDATE_HEADINGS, label_roles
 from .textbook_settings import TextbookSettings
-from .textbook_toc import attribute_pages, build_toc_tree
+from .textbook_toc import build_toc_tree, page_owner
 
 
 def page_item_texts(items: Sequence[PageItem]) -> list[str]:
@@ -45,27 +47,38 @@ def page_item_texts(items: Sequence[PageItem]) -> list[str]:
     return ["\n".join(by_page.get(page, ())) for page in range(1, last + 1)]
 
 
-def _kept_blocks(plan: TextbookPlan, page_texts: list[str]) -> list[SectionBlock]:
-    """One section block per run of kept pieces of one planned node.
+def _annotated_blocks(
+    plan: TextbookPlan, items: list[PageItem], bookmarks: list[OutlineBookmark]
+) -> list[SectionBlock]:
+    """The flag-off block list, annotated with plan metadata.
 
-    Pieces of ``skip`` nodes drop. Consecutive pieces of one node merge
-    into one block that carries the node's title, toc path, role, and
-    policy, so ``plan_chunks`` packs and splits them like any block.
+    Blocks come from the same ``assign_sections`` and
+    ``section_blocks`` pass the flag-off path runs, in the same order
+    with the same texts and char spans, so ``plan_chunks`` reproduces
+    the flag-off chunk texts exactly. Each block maps to the plan node
+    that owns its first page (the deepest open block there). That
+    node's path, role, and policy ride in the block fields, and only a
+    block whose node is ``skip`` drops. A block with no owning node
+    keeps its text and carries no plan metadata.
     """
     nodes = [row.node for row in plan.nodes]
     blocks: list[SectionBlock] = []
-    for piece in attribute_pages(nodes, page_texts):
-        row = plan.nodes[piece.node]
-        if row.policy == "skip":
+    for block in section_blocks(assign_sections(items, bookmarks)):
+        index = page_owner(nodes, block.start_page)
+        row = plan.nodes[index] if index is not None else None
+        if row is not None and row.policy == "skip":
             continue
-        append_item(
-            blocks,
-            row.node.title,
-            piece.text,
-            piece.page,
-            path=tuple(row.path),
-            role=row.role,
-            policy=row.policy,
+        blocks.append(
+            SectionBlock(
+                block.title,
+                block.start_page,
+                block.end_page,
+                block.text,
+                pages=block.pages,
+                path=tuple(row.path) if row is not None else (),
+                role=row.role if row is not None else None,
+                policy=row.policy if row is not None else None,
+            )
         )
     return blocks
 
@@ -78,7 +91,7 @@ def build_planned_chunks(
     settings: TextbookSettings,
     warnings: list[str],
 ) -> tuple[str, list[PlannedChunk], TextbookPlan]:
-    """The flag-on assemble step: plan the book, keep the non-skip blocks.
+    """The flag-on assemble step: plan the book, annotate its blocks.
 
     Returns ``(document_text, chunks, plan)``. The tree, the labels, and
     the overrides match the ``textbook plan`` preview exactly, so a saved
@@ -93,7 +106,7 @@ def build_planned_chunks(
     saved = load_plan(Path(settings.cache_dir).expanduser(), digest)
     overrides = overrides_from(saved) if saved is not None else None
     plan = make_plan(title, digest, page_texts, nodes, labels, overrides=overrides)
-    blocks = _kept_blocks(plan, page_texts)
+    blocks = _annotated_blocks(plan, items, bookmarks)
     document_text, chunks = plan_chunks(
         blocks,
         TEXTBOOK_STRATEGY_NAME,

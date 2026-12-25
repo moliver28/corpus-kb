@@ -1,10 +1,12 @@
 """Planned textbook ingest: the flag-on branch of the textbook strategy.
 
 With ``textbook.plan_enabled`` the strategy plans the book from its own
-outline first, then builds chunks from the kept blocks only. The PDFs
-are generated in-test with pypdf (no committed fixtures), the same way
-``test_textbook_strategy`` builds its books. Every leg skips when the
-``[scan]`` extra is absent.
+outline first, then assembles chunks exactly as the flag-off path does.
+The plan only annotates: each block keeps the flag-off text, spans, and
+order, and carries its toc path, role, and policy in metadata. Only a
+``skip`` block loses its text. The PDFs are generated in-test with
+pypdf (no committed fixtures), the same way ``test_textbook_strategy``
+builds its books. Every leg skips when the ``[scan]`` extra is absent.
 """
 
 from __future__ import annotations
@@ -23,24 +25,6 @@ _PAGE_ONE = (
     "Preface\nChapter 1. Intro\n1.1 Themes\n" + "body text " * 400 + "\nSummary\n" + "z" * 3000
 )
 _INDEX_PAGE = "index only text"
-
-
-def _book_pdf(path: Path, *, with_outline: bool) -> Path:
-    """Write a three-page book: one teaching page, then two index pages."""
-    pytest.importorskip("pypdf")
-    from pypdf import PdfReader, PdfWriter
-
-    reader = PdfReader(io.BytesIO(_minimal_pdf([_PAGE_ONE, _INDEX_PAGE, _INDEX_PAGE])))
-    writer = PdfWriter()
-    writer.append(reader)
-    if with_outline:
-        writer.add_outline_item(title="Preface", page_number=0)
-        chapter = writer.add_outline_item(title="Chapter 1. Intro", page_number=0)
-        writer.add_outline_item(title="1.1 Themes", page_number=0, parent=chapter)
-        writer.add_outline_item(title="Index", page_number=1)
-    with path.open("wb") as handle:
-        writer.write(handle)
-    return path
 
 
 def _minimal_pdf(page_texts: list[str]) -> bytes:
@@ -74,6 +58,24 @@ def _minimal_pdf(page_texts: list[str]) -> bytes:
         f"startxref\n{xref_at}\n%%EOF\n".encode()
     )
     return bytes(out)
+
+
+def _book_pdf(path: Path, *, with_outline: bool) -> Path:
+    """Write a three-page book: one teaching page, then two index pages."""
+    pytest.importorskip("pypdf")
+    from pypdf import PdfReader, PdfWriter
+
+    reader = PdfReader(io.BytesIO(_minimal_pdf([_PAGE_ONE, _INDEX_PAGE, _INDEX_PAGE])))
+    writer = PdfWriter()
+    writer.append(reader)
+    if with_outline:
+        writer.add_outline_item(title="Preface", page_number=0)
+        chapter = writer.add_outline_item(title="Chapter 1. Intro", page_number=0)
+        writer.add_outline_item(title="1.1 Themes", page_number=0, parent=chapter)
+        writer.add_outline_item(title="Index", page_number=1)
+    with path.open("wb") as handle:
+        writer.write(handle)
+    return path
 
 
 @pytest.fixture
@@ -116,27 +118,27 @@ def test_flag_off_plan_is_none_and_metadata_is_unchanged(textbook_pdf: Path) -> 
     }
 
 
-def test_flag_on_chunks_carry_path_role_and_policy(textbook_pdf: Path) -> None:
-    plan = build(textbook_pdf, plan_enabled=True)
-    chunk = next(c for c in plan.chunks if c.metadata.get("section_role") == "summary")
-    assert (
-        chunk.heading_path
-        == chunk.metadata["toc_path"]
-        == [
-            "Chapter 1. Intro",
-            "1.1 Themes",
-            "Summary",
-        ]
-    )
-    assert chunk.metadata["insight_policy"] == "deep" and validate_plan(plan) == []
+def test_flag_on_chunks_match_flag_off_byte_for_byte(textbook_pdf: Path) -> None:
+    off = build(textbook_pdf, plan_enabled=False)
+    on = build(textbook_pdf, plan_enabled=True)
+    assert on.document_text == off.document_text
+    assert [c.text for c in on.chunks] == [c.text for c in off.chunks]
 
 
-def test_flag_on_skipped_block_leaves_no_text(textbook_pdf: Path) -> None:
+def test_flag_on_annotates_the_owning_block(textbook_pdf: Path) -> None:
     plan = build(textbook_pdf, plan_enabled=True)
-    assert "index only text" not in plan.document_text
-    assert all("index only text" not in c.text for c in plan.chunks)
+    assert validate_plan(plan) == []
+    assert all(c.metadata.get("insight_policy") for c in plan.chunks)
+    index_chunk = plan.chunks[-1]
+    assert index_chunk.metadata["section_role"] == "index"
+    assert index_chunk.metadata["insight_policy"] == "shallow"
+    assert index_chunk.metadata["toc_path"] == ["Index"]
+    first = plan.chunks[0]
+    assert first.metadata["insight_policy"] == "deep"
+    assert first.metadata["toc_path"] == ["Chapter 1. Intro", "1.1 Themes"]
+    assert first.heading_path == first.metadata["toc_path"]
     pages = (plan.textbook_summary or {}).get("plan", {}).get("pages", {})
-    assert pages.get("skip") == 2
+    assert pages.get("skip") == 0
 
 
 def test_flag_on_no_outline_matches_flag_off_chunks(
@@ -147,17 +149,20 @@ def test_flag_on_no_outline_matches_flag_off_chunks(
     assert [c.text for c in off.chunks] == [c.text for c in on.chunks]
 
 
-def test_flag_on_applies_saved_overrides(textbook_pdf: Path, tmp_path: Path) -> None:
+def test_flag_on_skips_an_overridden_block(textbook_pdf: Path, tmp_path: Path) -> None:
     first = build(textbook_pdf, plan_enabled=True, cache_dir=tmp_path).textbook_plan
     assert first is not None
     nodes = [
-        replace(n, policy="skip", override="skip") if n.path_key == "Chapter 1. Intro" else n
+        replace(n, policy="skip", override="skip") if n.path_key == "Index" else n
         for n in first.nodes
     ]
     save_plan(replace(first, nodes=nodes), tmp_path)
     again = build(textbook_pdf, plan_enabled=True, cache_dir=tmp_path)
-    assert all(c.metadata.get("toc_path") != ["Chapter 1. Intro"] for c in again.chunks)
+    assert "index only text" not in again.document_text
+    assert all("index only text" not in c.text for c in again.chunks)
     saved = again.textbook_plan
     assert saved is not None
-    assert saved.by_path()["Chapter 1. Intro"].override == "skip"
-    assert saved.by_path()["Chapter 1. Intro"].policy == "skip"
+    assert saved.by_path()["Index"].override == "skip"
+    assert saved.by_path()["Index"].policy == "skip"
+    pages = (again.textbook_summary or {}).get("plan", {}).get("pages", {})
+    assert pages.get("skip") == 2
