@@ -146,6 +146,7 @@ textbook:
   cache_max_mb: 2048
   structured_output: false
   citations: false
+  plan_enabled: false
 
 # Ingest queue worker knobs (queue_tools + the Wave 2 worker). autorun
 # keeps the worker off by default: enqueue lands rows, nothing drains

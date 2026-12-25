@@ -1001,7 +1001,7 @@ def test_runtime_config_keys_declare_stage3_key() -> None:
         # Rich-structure flag (textbook program W1-B).
         "textbook.structured_output": bool,
         # Citation flag (textbook program W2-B).
-        "textbook.citations": bool,
+        "textbook.citations": bool, "textbook.plan_enabled": bool,
         "queue.autorun": bool,
         "queue.poll_seconds": int,
         "queue.stale_lease_seconds": int,

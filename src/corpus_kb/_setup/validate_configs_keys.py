@@ -139,6 +139,9 @@ RUNTIME_CONFIG_KEYS: dict[str, type] = {
     # Citation flag (textbook W2-B): writes a page + section citation
     # string into each chunk's metadata.
     "textbook.citations": bool,
+    # Plan flag (textbook weak supervision): plans the book from its
+    # outline and gives each block a deep, shallow, or skip policy.
+    "textbook.plan_enabled": bool,
     # -- ingest queue worker knobs (tools/queue_tools.py, Wave 1) ------------
     "queue.autorun": bool,
     "queue.poll_seconds": int,

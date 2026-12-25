@@ -30,6 +30,9 @@ Keys (all optional; unknown shapes keep the default):
 * ``citations`` — write a plain-English ``citation`` string (the true
   pages and the section title) into each chunk's metadata
   (default false)
+* ``plan_enabled`` — plan the book from its outline before the parse.
+  Block roles pick the deep, shallow, or skip policy per block
+  (default false)
 """
 
 from __future__ import annotations
@@ -49,6 +52,7 @@ DEFAULT_WORKER_IDLE_TTL_S = 600.0
 DEFAULT_CACHE_MAX_MB = 2048
 DEFAULT_STRUCTURED_OUTPUT = False
 DEFAULT_CITATIONS = False
+DEFAULT_PLAN_ENABLED = False
 
 
 @dataclass(frozen=True)
@@ -84,6 +88,7 @@ class TextbookSettings:
     cache_max_mb: int = DEFAULT_CACHE_MAX_MB
     structured_output: bool = DEFAULT_STRUCTURED_OUTPUT
     citations: bool = DEFAULT_CITATIONS
+    plan_enabled: bool = DEFAULT_PLAN_ENABLED
 
     def worker_policy(self) -> WorkerPolicy:
         """The persistent-worker policy for this block."""
@@ -144,4 +149,5 @@ def settings_from(config: Mapping[str, object] | None) -> TextbookSettings:
         cache_max_mb=_nonneg_int_setting(block.get("cache_max_mb"), DEFAULT_CACHE_MAX_MB),
         structured_output=_bool_setting(block.get("structured_output"), DEFAULT_STRUCTURED_OUTPUT),
         citations=_bool_setting(block.get("citations"), DEFAULT_CITATIONS),
+        plan_enabled=_bool_setting(block.get("plan_enabled"), DEFAULT_PLAN_ENABLED),
     )

@@ -101,9 +101,8 @@ _CORE_CONFIG: dict[str, object] = {
     # citations writes a plain page + section citation into each
     # chunk's metadata. worker_reuse keeps one loaded parser worker
     # child alive across windows (issue #270); worker_max_windows
-    # recycles that worker after the given window count;
-    # worker_idle_ttl_s drops a worker idle longer than that at the
-    # next acquire, so an idle server sheds its parser children.
+    # recycles that worker after the given window count; worker_idle_ttl_s
+    # drops an idle worker at the next acquire.
     "textbook": {
         "min_pages": 120,
         "window_pages": 50,
@@ -117,6 +116,7 @@ _CORE_CONFIG: dict[str, object] = {
         "cache_max_mb": 2048,
         "structured_output": False,
         "citations": False,
+        "plan_enabled": False,
     },
     # Ingest queue worker knobs (tools/queue_tools.py + the Wave 2
     # worker). autorun: false keeps the worker off; enqueue-only is

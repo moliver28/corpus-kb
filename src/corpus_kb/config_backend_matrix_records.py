@@ -175,7 +175,7 @@ RAW_RECORDS: list[str] = [
     "textbook.min_pages textbook.window_pages textbook.parser textbook.cache_dir "
     "textbook.window_subprocess textbook.window_timeout_s textbook.cache_max_mb "
     "textbook.worker_reuse textbook.worker_max_windows textbook.worker_idle_ttl_s "
-    "textbook.structured_output textbook.citations|honored|"
+    "textbook.structured_output textbook.citations textbook.plan_enabled|honored|"
     "ingestion/strategies/textbook_settings.py|Windowing, cache, workers|window_subprocess|",
     "topics.enabled topics.method topics.min_topic_size topics.llm topics.llm_base_url "
     "topics.llm_reduction topics.fixture_dir topics.live_fallback topics.zeroshot_min_similarity|"

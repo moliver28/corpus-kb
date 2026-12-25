@@ -783,6 +783,7 @@ extra, or below `min_pages`, it falls back to the default plan.
 | `textbook.cache_max_mb` | `2048` | Window-cache size cap in MiB. The oldest files evict first. `0` disables the cap |
 | `textbook.structured_output` | `false` | Keep rich page structure (heading level, page box, table markdown) in the parsed windows. Flag, true or false |
 | `textbook.citations` | `false` | Write a plain-English `citation` string (true pages, section title) into each chunk's metadata. Flag, true or false |
+| `textbook.plan_enabled` | `false` | Plan the book from its outline before ingesting. Each block role picks a policy. Flag, true or false |
 
 **Semantic units.** With `textbook.structured_output` on, each chunk
 also lists the unit kinds on its pages in a `units` metadata key. A
