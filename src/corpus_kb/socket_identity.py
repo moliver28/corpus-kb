@@ -18,6 +18,8 @@ from __future__ import annotations
 import hashlib
 import os
 import secrets
+import subprocess
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -25,6 +27,9 @@ from corpus_kb.server_port import coerce_server_port
 
 if TYPE_CHECKING:
     from corpus_kb.errors import PayloadTooLargeError
+
+#: NTFS has no POSIX mode bits; Windows gets an explicit owner-only ACL.
+_WINDOWS = sys.platform == "win32"
 
 #: One JSON-RPC line is at most this many bytes, server reader and client
 #: reader alike (the asyncio default was the same value; it is now a named
@@ -60,6 +65,24 @@ def token_path(cfg: dict[str, Any]) -> Path:
     return data_home() / f"server-{port}.token"
 
 
+def _restrict_windows_acl(path: Path) -> None:
+    """Make the token file owner-only on Windows (issue #671 F3a residue).
+
+    ``icacls`` drops inherited ACEs and grants only the current user full
+    control. POSIX hosts do nothing here: ``os.fchmod`` already set 0600.
+    """
+    if not _WINDOWS:
+        return
+    user = os.environ.get("USERNAME", "").strip()
+    if not user:
+        raise OSError("USERNAME is not set; cannot lock the token file ACL.")
+    subprocess.run(
+        ["icacls", str(path), "/inheritance:r", "/grant:r", f"{user}:F"],
+        check=True,
+        capture_output=True,
+    )
+
+
 def write_token(cfg: dict[str, Any]) -> str:
     """Create the server's random token file (mode 0600) and return it.
 
@@ -67,8 +90,8 @@ def write_token(cfg: dict[str, Any]) -> str:
     server never authenticates a new one. The mode is enforced AFTER the
     open too (``os.fchmod``): a pre-existing looser-mode file is tightened
     before the fresh token lands in it. Windows ignores the POSIX mode
-    (chmod is a documented no-op there); the file still lands under the
-    user profile, and the TCP endpoint is loopback-only.
+    (chmod is a documented no-op there); there the file gets an explicit
+    owner-only ACL after it is written.
     """
     path = token_path(cfg)
     token = secrets.token_hex(32)
@@ -79,6 +102,7 @@ def write_token(cfg: dict[str, Any]) -> str:
         fchmod(fd, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         handle.write(token)
+    _restrict_windows_acl(path)
     return token
 
 

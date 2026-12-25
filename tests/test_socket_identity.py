@@ -145,6 +145,37 @@ def test_write_token_tightens_a_pre_existing_loose_file(
     assert path.stat().st_mode & 0o777 == 0o600
 
 
+def test_write_token_locks_windows_acl_to_the_current_user(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows: write_token drops inherited ACEs and grants only the user."""
+    import corpus_kb.socket_identity as socket_identity_module
+
+    calls: list[tuple[list[str], dict[str, object]]] = []
+
+    def fake_run(args: list[str], **kwargs: object) -> object:
+        calls.append((list(args), kwargs))
+        return None
+
+    monkeypatch.setattr(socket_identity_module, "_WINDOWS", True)
+    monkeypatch.setattr(socket_identity_module.subprocess, "run", fake_run)
+    monkeypatch.setenv("USERNAME", "corpus-user")
+    home = tmp_path / "home"
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("HOME", str(home))
+    cfg = {"server": {"port": 8125}}
+
+    write_token(cfg)
+
+    path = token_path(cfg)
+    assert calls == [
+        (
+            ["icacls", str(path), "/inheritance:r", "/grant:r", "corpus-user:F"],
+            {"check": True, "capture_output": True},
+        )
+    ]
+
+
 def test_identity_method_is_reserved_name() -> None:
     """The identity request rides the reserved ``server_info`` method."""
     assert IDENTITY_METHOD == "server_info"
