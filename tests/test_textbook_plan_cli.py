@@ -87,8 +87,8 @@ def test_plan_command_json_carries_review_and_block_rows(fake_book: FakeBook):
     result = runner.invoke(app, ["textbook", "plan", "book.pdf", "--json"])
     body = json.loads(result.output)
     assert body["totals"]["nodes"] == 3
-    # One vote per class: the aggregator ties the numbering block to review.
-    assert body["totals"]["review_count"] == 1
+    # Decisive single votes label all three blocks; nothing ties to review.
+    assert body["totals"]["review_count"] == 0
     paths = [row["path"] for row in body["nodes"]]
     assert paths == ["Preface", "Chapter 1. Start", "Chapter 1. Start / Key Terms"]
     roles = {row["path"]: row["role"] for row in body["nodes"]}

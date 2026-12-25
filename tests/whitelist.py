@@ -800,9 +800,7 @@ KEEP_ALIVE_CONFIG_KEY
 # Textbook weak supervision (planner): the decorated `plan` command never
 # gains a direct call site (typer registers it), and TextbookSettings.
 # plan_enabled is a config surface Lane B reads through settings_from.
-# strip_numbering and path_key are Lane C's read surface: the eval dump
-# prints block paths built from them.
-strip_numbering
+# path_key is Lane C's read surface: the eval dump prints block paths.
 path_key
 plan_command
 plan_enabled

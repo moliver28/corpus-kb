@@ -176,7 +176,8 @@ def test_build_plan_labels_and_policies_agree(tmp_path: Path) -> None:
     bookmarks = [OutlineBookmark("Preface", 1, 0), OutlineBookmark("Chapter 1. Start", 2, 0)]
     plan = build_plan("Fake", "s" * 64, pages, bookmarks)
     assert plan.page_count == 3 and plan.policy_name == "conservative"
-    # Two thin votes abstain: both blocks stay concept for review, so deep.
-    assert [n.role for n in plan.nodes] == ["concept", "concept"]
-    assert [n.review for n in plan.nodes] == [True, True]
-    assert [n.policy for n in plan.nodes] == ["deep", "deep"]
+    # Decisive single votes after the fix round: an exact Preface hit is
+    # front_matter (shallow); the numbered chapter stays concept (deep).
+    assert [n.role for n in plan.nodes] == ["front_matter", "concept"]
+    assert [n.review for n in plan.nodes] == [False, False]
+    assert [n.policy for n in plan.nodes] == ["shallow", "deep"]

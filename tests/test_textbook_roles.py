@@ -48,9 +48,13 @@ def test_each_signal_votes_or_abstains():
     s = role_signals([node("3.2. Cell Structure")])
     assert s[0, 3] == CO
     s = role_signals([node("Preface", page=3), node("Chapter 1. Start", page=10)])
-    assert (s[0, 4], s[1, 3]) == (FM, CO)
+    assert (s[0, 0], s[1, 3]) == (FM, CO)
     s = role_signals([node("Index")])
-    assert s[0, 4] == IX
+    assert (s[0, 0], s[0, 4]) == (IX, MISSING)
+    s = role_signals([node("Chapter 1. Start", page=10), node("Preamble", page=3)])
+    assert s[1, 4] == FM
+    s = role_signals([node("Appendix C: Data Sets")])
+    assert (s[0, 1], s[0, 4]) == (AP, MISSING)
 
 
 def test_text_shape_votes_from_block_text():
@@ -68,8 +72,7 @@ def test_parent_exact_votes_for_child():
 
 def test_parent_prefix_votes_for_child_and_a_root_has_no_parent():
     s = role_signals([node("Preface", page=3), node("About the Authors", 1, 4, 0)])
-    assert s[1, 6] == FM
-    assert role_signals([node("Preface", page=3)])[0, 6] == MISSING
+    assert (s[1, 1], s[0, 6]) == (FM, MISSING)
 
 
 def test_signal_grid_shape_and_the_heading_set():
@@ -83,14 +86,14 @@ def test_signal_grid_shape_and_the_heading_set():
 def test_label_roles_uses_the_shared_aggregator(monkeypatch):
     seen = {}
 
-    def fake(signals, n_classes, *, min_signals):
-        seen.update(n_classes=n_classes, min_signals=min_signals)
+    def fake(signals, n_classes, *, min_signals, method="em"):
+        seen.update(n_classes=n_classes, min_signals=min_signals, method=method)
         raise SystemExit
 
     monkeypatch.setattr(textbook_roles, "aggregate_signals", fake)
     with pytest.raises(SystemExit):
         label_roles([node("Preface", page=3)])
-    assert seen == {"n_classes": len(ROLES), "min_signals": 3}
+    assert seen == {"n_classes": len(ROLES), "min_signals": 3, "method": "vote"}
 
 
 def test_label_roles_abstain_becomes_concept_review():
@@ -99,7 +102,7 @@ def test_label_roles_abstain_becomes_concept_review():
 
 
 def test_label_roles_maps_an_aggregator_abstain_to_concept_review(monkeypatch):
-    def fake(signals, n_classes, *, min_signals):
+    def fake(signals, n_classes, *, min_signals, method="em"):
         return WeakSupervisionResult(
             status="ok",
             labels=np.array([CO]),
