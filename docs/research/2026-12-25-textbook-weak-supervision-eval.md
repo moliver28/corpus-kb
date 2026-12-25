@@ -253,7 +253,7 @@ Both arms ran on the merged branch with a throwaway DuckDB file each
 ten minutes; embedding dominated. Embedding mode: `pooled` on both
 arms (late chunking off).
 
-Two-arm table:
+Two-arm table (first run, conservative table with `index skip`):
 
 | Metric | Plan off | Plan on |
 |---|---|---|
@@ -286,12 +286,52 @@ Gate verdicts (plan floors):
 Overall: 4 of 5 gates pass; the retrieval gate misses by 0.005. The
 numbers stand as measured; nothing was tuned.
 
+Second run, after moving `index` from `skip` to `shallow` in the
+conservative table (the index text is now embedded, still with no model
+work; the hypothesis under test was that the dropped index caused the
+retrieval loss):
+
+| Metric | Plan off | Plan on |
+|---|---|---|
+| Ingest status | success | success |
+| Chunks stored | 371 | 358 (deep 334, shallow 24) |
+| Chunk chars | 1,674,849 | 1,656,816 |
+| Embedding mode | pooled | pooled |
+| Embed prompt tokens | 392,939 | 384,801 |
+| Concepts / mentions | 0 / 0 | 977 / 6,587 |
+| DEPENDS_ON edges | 0 | 0 |
+| Sections | 0 | 138 |
+| Linked section share | 0.0 | 1.000 |
+| Largest component share | 0.0 | 1.160 |
+| Order violations | 0 | 0 |
+| Probe queries | 120 | 120 |
+| probe_hit_at_5 | 0.700 | 0.667 |
+| probe_hit_at_10 | 0.808 | 0.700 |
+
+Gate verdicts, second run:
+
+| Gate | Verdict | Numbers |
+|---|---|---|
+| Retrieval | **FAIL** | probe_hit_at_5 off 0.700, on 0.667; floor 0.680, miss 0.013 |
+| Linked sections | PASS | 1.000 (floor 0.80) |
+| Largest component | PASS | 1.160 reported (floor 0.80) |
+| Order | PASS | 0 violations |
+| Embed tokens | PASS | 392,939 off, 384,801 on (minus 2.1 percent) |
+
 Limits and honest notes:
 
-- The retrieval miss is small and consistent across both cut points
-  (at k=10 the gap is wider: 0.808 vs 0.700). Dropping the index
-  block removed strong lexical matches; the hybrid ranker then ranks
-  teaching chunks slightly lower at the top of the list.
+- The retrieval miss hypothesis was falsified: keeping the index
+  embedded did not recover probe_hit_at_5 (0.675 to 0.667, miss 0.013
+  against the 0.680 floor) and left probe_hit_at_10 unchanged at 0.700.
+  The index chunk now competes for top-of-list slots on term queries
+  instead of restoring them. The loss must come from the plan's other
+  effect: the exercise and answer-key blocks that the plan drops or
+  demotes carry dense term-to-section wording that the flag-off index
+  used to match. Locating that loss needs a probe-level diff of the two
+  rankings, which this round did not run.
+- The plan still holds its other benefits on this run: connected
+  sections (1.000), zero order violations, and a 2.1 percent embed
+  token saving.
 - The largest-component metric as implemented divides the size of the
   largest connected set (all sections) by the deep-section count, so
   it can exceed 1 when shallow sections join the component. On this
