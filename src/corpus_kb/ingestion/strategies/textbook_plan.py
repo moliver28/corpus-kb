@@ -33,10 +33,16 @@ ROLE_PRIORITY = tuple(_ROLE_ORDER.split())
 SKIP_MIN_PROBABILITY = 0.9
 LLM_CALLS_PER_DEEP_CHUNK = 2
 
-# "role conservative aggressive"; the spec's two policy tables.
+# "role conservative aggressive"; the spec's two policy tables. The
+# conservative table holds no skip cell on purpose: skip drops a block's
+# text from the ingest, and an index is a lexical anchor set, so it stays
+# embedded without model work. Under the shipped conservative table skip
+# is reachable only through budget demotions or overrides; the aggressive
+# eval table still skips the droppable roles outright.
 _TABLE_SPEC = (
     "concept deep deep;summary deep deep;key_terms deep deep;exercises shallow skip;"
-    "appendix shallow shallow;front_matter shallow skip;references shallow skip;index skip skip"
+    "appendix shallow shallow;front_matter shallow skip;references shallow skip;"
+    "index shallow skip"
 )
 DEFAULT_POLICY = {row.split()[0]: row.split()[1] for row in _TABLE_SPEC.split(";")}
 AGGRESSIVE_POLICY = {row.split()[0]: row.split()[2] for row in _TABLE_SPEC.split(";")}

@@ -795,7 +795,10 @@ disappears quietly.
 |------|------------------------------|------------------|
 | `concept`, `summary`, `key_terms` | deep | deep |
 | `exercises`, `appendix`, `front_matter`, `references` | shallow | skip (appendix stays shallow) |
-| `index` | skip | skip |
+| `index` | shallow | skip |
+
+Under the shipped conservative table `skip` is reachable only through a
+token budget demotion or an `override` in the saved plan.
 
 A token budget demotes blocks in this order: `front_matter`,
 `appendix`, `references`, `exercises`, `key_terms`, `summary`,

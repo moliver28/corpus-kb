@@ -45,16 +45,16 @@ def test_policy_tables_match_the_spec():
     deep = {"concept", "summary", "key_terms"}
     for role in deep:
         assert DEFAULT_POLICY[role] == "deep" and AGGRESSIVE_POLICY[role] == "deep"
-    assert DEFAULT_POLICY["index"] == "skip" and AGGRESSIVE_POLICY["index"] == "skip"
+    assert DEFAULT_POLICY["index"] == "shallow" and AGGRESSIVE_POLICY["index"] == "skip"
     assert AGGRESSIVE_POLICY["appendix"] == "shallow"
     for role in ("exercises", "front_matter", "references"):
         assert DEFAULT_POLICY[role] == "shallow" and AGGRESSIVE_POLICY[role] == "skip"
 
 
 def test_node_policy_skip_needs_confidence():
-    assert node_policy("index", 0.97, False, DEFAULT_POLICY) == "skip"
-    assert node_policy("index", 0.70, False, DEFAULT_POLICY) == "shallow"
-    assert node_policy("index", 0.97, True, DEFAULT_POLICY) == "shallow"
+    assert node_policy("index", 0.97, False, AGGRESSIVE_POLICY) == "skip"
+    assert node_policy("index", 0.70, False, AGGRESSIVE_POLICY) == "shallow"
+    assert node_policy("index", 0.97, True, AGGRESSIVE_POLICY) == "shallow"
     assert node_policy("concept", 0.97, False, DEFAULT_POLICY) == "deep"
 
 
@@ -69,9 +69,9 @@ def test_make_plan_counts_pages_and_tokens(tmp_path):
         RoleLabel("index", 0.99, False, False),
     ]
     plan = make_plan("Book", "abc", pages, nodes, labels)
-    assert [p.policy for p in plan.nodes] == ["shallow", "skip"]
-    assert plan.totals()["pages"] == {"deep": 0, "shallow": 1, "skip": 2}
-    assert plan.totals()["est_tokens"]["skip"] == 200
+    assert [p.policy for p in plan.nodes] == ["shallow", "shallow"]
+    assert plan.totals()["pages"] == {"deep": 0, "shallow": 3, "skip": 0}
+    assert plan.totals()["est_tokens"]["shallow"] == 300
     assert plan.page_count == 3 and plan.policy_name == "conservative"
 
 
@@ -256,7 +256,7 @@ def test_a_role_override_changes_the_policy_through_the_table():
     )
     assert (plan.nodes[0].role, plan.nodes[0].policy, plan.nodes[0].override) == (
         "index",
-        "skip",
+        "shallow",
         "index",
     )
 
