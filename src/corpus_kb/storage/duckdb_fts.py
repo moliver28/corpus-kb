@@ -80,6 +80,12 @@ async def rebuild_fts_index(gateway: Any) -> None:
     FTS indexes have no ALTER on DuckDB (W0 spike 6): rebuild means
     DROP + CREATE. A missing index makes the DROP raise CatalogException;
     that state is the CREATE's own precondition, so it is suppressed.
+    The interleaved two-ensure race (Wave-3 finding 4) can create the
+    index between this call's DROP and CREATE, so the CREATE raises
+    'already exists'. That race outcome is success — but only when an
+    index actually serves this table now: the same-table probe below
+    still raises when the catalog entry is gone. No other CREATE error
+    is treated as success, so a broken CREATE keeps failing loudly.
     """
     import duckdb
 
@@ -87,4 +93,12 @@ async def rebuild_fts_index(gateway: Any) -> None:
         await gateway.execute("LOAD fts")
     with suppress(duckdb.CatalogException):
         await gateway.execute("PRAGMA drop_fts_index('main.chunks')")
-    await gateway.execute("PRAGMA create_fts_index('main.chunks', 'chunk_id', 'text')")
+    try:
+        await gateway.execute("PRAGMA create_fts_index('main.chunks', 'chunk_id', 'text')")
+    except duckdb.CatalogException as create_error:
+        if "already exists" not in str(create_error):
+            raise
+        # The winning rebuild's index must answer for chunks: the probe
+        # raises CatalogException when it does not, and that error leaves
+        # this call honestly (same rule as the watermark reads above).
+        await gateway.fetchval(f"SELECT count(*) FROM {fts_schema('chunks')}.docs")
