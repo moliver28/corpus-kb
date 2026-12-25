@@ -72,9 +72,8 @@ KNOWN_TOP_KEYS: frozenset[str] = frozenset(
 DEFAULT_PROFILES_DIR = "profiles"
 
 # Profile and seed names are plain file names: letters/digits first, then
-# letters, digits, dots, dashes, underscores. Every path part must match,
-# and the joined path is containment-checked, so nothing escapes the
-# profiles directory. Multi-part leaves (a seeds/ subfolder) are fine.
+# letters, digits, dots, dashes, underscores. Every part must match; multi-part
+# leaves (a seeds/ subfolder) are fine and the path stays containment-checked.
 _SAFE_LEAF_PART = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 
@@ -159,7 +158,13 @@ def load_profile(config: dict[str, Any], override: str | None = None) -> Ingesti
             f"Profile {name!r} not found at {path}.",
             remediation="Create the profile file, or point ingestion.profile at an existing one.",
         )
-    raw = yaml.safe_load(profile_file.read_text(encoding="utf-8"))
+    try:
+        raw = yaml.safe_load(profile_file.read_text(encoding="utf-8"))
+    except yaml.YAMLError as parse_error:
+        raise ValidationError(
+            f"Profile file {path} is not valid YAML: {parse_error}.",
+            remediation="Fix the YAML syntax in the profile file.",
+        ) from parse_error
     return parse_profile(raw, name, path)
 
 

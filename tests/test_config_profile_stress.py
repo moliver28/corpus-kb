@@ -5,7 +5,7 @@ file, a malformed YAML profile, a config file that is a YAML list, an
 empty config file, unknown keys, and a missing overlay file. The contract
 under stress (zero-drift rule 4: errors go through the taxonomy): a
 malformed file raises a TYPED error from ``corpus_kb.errors``, never a raw
-parser crash. Two tests here are strict xfails pinning the findings
+parser crash. One test here is a strict xfail pinning the finding
 recorded in this lane's report; the rest are green behavior pins.
 """
 
@@ -59,21 +59,15 @@ def test_malformed_config_yaml_raises_typed_error(
 
 
 # ---------------------------------------------------------------------------
-# FINDING 2 (strict xfail): malformed YAML profile -> raw ParserError
+# FINDING 2 (fixed): malformed YAML profile raises the typed error
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    reason="FINDING 2 (Wave-3 Lane S): profiles/loader.py:load_profile calls "
-    "yaml.safe_load unwrapped, so a malformed profile raises a raw "
-    "yaml.parser.ParserError instead of the typed ValidationError.",
-    strict=True,
-)
 def test_malformed_profile_yaml_raises_typed_error(config_env: Path) -> None:
     profiles = config_env / "profiles"
     profiles.mkdir()
     _write(profiles / "broken.yaml", "name: [unclosed\n  - bad\n")
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="not valid YAML"):
         load_profile({"ingestion": {"profile": "broken"}, "profiles": {"dir": str(profiles)}})
 
 
