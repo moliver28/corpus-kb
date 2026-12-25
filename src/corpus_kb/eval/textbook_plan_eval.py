@@ -1,11 +1,10 @@
 """Score the automatic textbook block roles against the hand labels.
 
 ``evaluate_roles`` compares each plan node's role with the gold label at
-the same path, per book and pooled. The role gate: pooled macro-F1 at
-least ``ROLE_GATE_MACRO_F1`` and no gold ``concept`` block left with the
-``skip`` policy. ``policy_savings`` reports pages and estimated tokens
-by policy for each policy table, plus a lexicon-free recall proxy: the
-share of question-dense pages whose last block is labeled exercises.
+the same path, per book and pooled. The gate: pooled macro-F1 at least
+``ROLE_GATE_MACRO_F1`` and no gold ``concept`` block skipped.
+``policy_savings`` reports pages and tokens by policy per table, plus a
+lexicon-free recall proxy over question-dense pages.
 
 Run: ``python -m corpus_kb.eval.textbook_plan_eval --golden-dir <dir>``
 """
@@ -31,21 +30,9 @@ from corpus_kb.ingestion.strategies.textbook_plan import (
 from corpus_kb.ingestion.strategies.textbook_roles import CANDIDATE_HEADINGS, label_roles
 from corpus_kb.ingestion.strategies.textbook_toc import ROLES, build_toc_tree
 
-__all__ = [
-    "ROLE_GATE_MACRO_F1",
-    "build_plan",
-    "evaluate_books",
-    "evaluate_roles",
-    "main",
-    "policy_savings",
-    "pool_role_evals",
-]
-
-#: The role gate floor for the pooled macro-F1.
+# Gate floor, the question-mark dense floor, and the two reported tables.
 ROLE_GATE_MACRO_F1 = 0.90
-#: A page with this many question marks counts as exercise dense.
 DENSE_QUESTIONS = 4
-#: The two policy tables the eval reports.
 TABLES = {"conservative": DEFAULT_POLICY, "aggressive": AGGRESSIVE_POLICY}
 
 
@@ -191,11 +178,9 @@ def policy_savings(
     *,
     page_texts: dict[str, list[str]] | None = None,
 ) -> dict[str, object]:
-    """Pages and estimated tokens by policy for each table, per book.
+    """Pages and tokens by policy per table; keys are ``"<table>|<book>"``.
 
-    ``plans`` keys are ``"<table>|<book>"`` rows, each plan built with
-    that table. ``page_texts``, keyed by book filename, adds the
-    exercise dense recall proxy.
+    ``page_texts``, keyed by book filename, adds the dense recall proxy.
     """
     out: dict[str, object] = {}
     for table_name in tables:

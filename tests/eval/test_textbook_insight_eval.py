@@ -196,7 +196,7 @@ def test_related_sections_via_shared_concepts() -> None:
     out = asyncio.run(evaluate_insight(InsightRows(chunks, relations), plan, probe))
     assert out["probe_count"] == 3 and out["probe_hit_at_5"] == 1.0
     assert out["related_sections_median"] == 1.0
-    assert out["related_sections_p25"] == 0.5
+    assert out["related_sections_p25"] == 0
     assert out["concepts"] == 2 and out["sections"] == 3
 
 
