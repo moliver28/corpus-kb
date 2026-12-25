@@ -148,6 +148,10 @@ jobs:
               # status, which needs a live embedder.
               - 'tests/test_ingest*.py'
               - 'tests/test_integration_e2e.py'
+              # The routing bench live legs: the embedding-path tests carry
+              # the ollama mark, so a PR touching only this file must open
+              # the gate or silently deselects them (issue #816 audit).
+              - 'tests/test_routing_bench.py'
               # Gate symmetry (zero-drift F2): the surfaces the gated tests
               # exercise must gate the same way. The old set gated
               # tests/test_retrieval*.py but not research/**, ingest_common
