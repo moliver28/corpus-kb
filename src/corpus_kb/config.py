@@ -22,8 +22,7 @@ import yaml
 
 # Re-exports (graph_factory and tests import these from corpus_kb.config).
 # The ``x as x`` spelling marks each name as an intentional re-export, so
-# one string bank can serve both import surfaces (ruff isort keeps
-# them as one import per statement).
+# one string bank serves both import surfaces (ruff isort: one import each).
 from corpus_kb.backend_gates import (
     AGE_ON_DUCKDB_ERROR as AGE_ON_DUCKDB_ERROR,
 )
@@ -75,18 +74,20 @@ def _deep_update(base: dict[str, object], overlay: dict[str, object]) -> None:
 def _load_yaml_mapping(path: Path) -> dict[str, object]:
     """One YAML file as a mapping; an empty file yields ``{}``."""
     with path.open() as f:
-        return cast(dict[str, object], yaml.safe_load(f) or {})
+        try:
+            loaded = yaml.safe_load(f) or {}
+        except yaml.YAMLError as parse_error:
+            raise ConfigError(f"{path} is not valid YAML: {parse_error}.") from parse_error
+    return cast(dict[str, object], loaded)
 
 
 # The verify badge's "verified" bar (UI SPA program Task 3): at or above this
-# groundedness the judge entailed every claim it checked; below it the answer
-# is "partial". Hoisted from ui/view_models.py BEFORE that file's deletion so
-# the policy keeps one source. Task 4 codegens thresholds.generated.ts from it.
+# groundedness the judge entailed every claim; below it the answer is "partial".
+# Hoisted from ui/view_models.py so one source stays; Task 4 codegens thresholds.
 VERIFY_FULL_GROUNDEDNESS = 0.99
 
-# ui.spa.* defaults (the lifecycle SPA at /app; ui/spa.py is the mount)
-# moved to config_defaults_features.py with the defaults tree (W5-1 split);
-# they are imported above and re-exported for the SPA module and tools.
+# ui.spa.* defaults (the lifecycle SPA at /app; ui/spa.py is the mount) moved to
+# config_defaults_features.py (W5-1); the SPA module and tools import them here.
 
 
 #: One row per checked ui.spa.* value: key, default, low, high, a

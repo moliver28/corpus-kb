@@ -5,7 +5,7 @@ file, a malformed YAML profile, a config file that is a YAML list, an
 empty config file, unknown keys, and a missing overlay file. The contract
 under stress (zero-drift rule 4: errors go through the taxonomy): a
 malformed file raises a TYPED error from ``corpus_kb.errors``, never a raw
-parser crash. Three tests here are strict xfails pinning the findings
+parser crash. Two tests here are strict xfails pinning the findings
 recorded in this lane's report; the rest are green behavior pins.
 """
 
@@ -46,21 +46,15 @@ def _load(env: Path, name: str, monkeypatch: pytest.MonkeyPatch) -> dict[str, An
 
 
 # ---------------------------------------------------------------------------
-# FINDING 1 (strict xfail): malformed YAML config file -> raw ParserError
+# FINDING 1 (fixed): malformed YAML config file raises the typed error
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    reason="FINDING 1 (Wave-3 Lane S): config.py:_load_yaml_mapping does not wrap "
-    "yaml.YAMLError, so a malformed config file raises a raw "
-    "yaml.parser.ParserError instead of the typed ConfigError.",
-    strict=True,
-)
 def test_malformed_config_yaml_raises_typed_error(
     config_env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _write(config_env / "bad.yaml", "database: {backend: duckdb\n  broken: [unclosed")
-    with pytest.raises(ConfigError):
+    with pytest.raises(ConfigError, match="not valid YAML"):
         _load(config_env, "bad.yaml", monkeypatch)
 
 
