@@ -6,8 +6,7 @@ Priority (config discovery):
 3. ./config.yaml (current working directory, dev mode)
 4. Packaged default via importlib.resources (installed mode)
 
-This allows corpus-kb to be called from any directory and still find its config,
-which is critical for MCP integration where the working directory is unpredictable.
+This lets corpus-kb run from any directory and still find its config — the MCP path needs it.
 """
 
 from __future__ import annotations
@@ -78,6 +77,8 @@ def _load_yaml_mapping(path: Path) -> dict[str, object]:
             loaded = yaml.safe_load(f) or {}
         except yaml.YAMLError as parse_error:
             raise ConfigError(f"{path} is not valid YAML: {parse_error}.") from parse_error
+    if not isinstance(loaded, dict):
+        raise ConfigError(f"Config file {path} must hold a YAML mapping of settings.")
     return cast(dict[str, object], loaded)
 
 
@@ -263,9 +264,8 @@ def load_config(path: str | None = None) -> dict[str, Any]:
     apply_legacy_aliases(file_config)
     _deep_update(config, file_config)
 
-    # Issue #348 overlays: deep-merge IN ORDER after the main file, before
-    # the env layer; each overlay got the same alias pass. `file_config`
-    # stays the MAIN file's tree for the operator-choose question below.
+    # Issue #348 overlays: deep-merge IN ORDER after the main file, before the
+    # env layer; `file_config` stays the MAIN file's tree (operator-choose rule).
     for overlay_path in config_overlay_paths():
         if not overlay_path.is_file():
             raise ConfigError(
