@@ -807,3 +807,10 @@ path_key
 plan_command
 plan_enabled
 by_path
+
+# Textbook weak supervision, reserved for task 13 (Lane C, plan task 12):
+# the end-to-end harness calls load_insight_rows and evaluate_insight,
+# and its probe adapter builds ProbeHit rows. No src caller exists yet.
+load_insight_rows
+evaluate_insight
+ProbeHit
