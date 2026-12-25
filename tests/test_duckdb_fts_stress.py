@@ -111,15 +111,7 @@ async def test_two_ensure_calls_race_on_a_current_index(gw: DuckDbGateway) -> No
     assert await _lexical_hits(gw, "needle") == ["c0000000-0000-0000-0000-000000000001"]
 
 
-@pytest.mark.xfail(
-    reason="FINDING 4 (Wave-3 Lane S): duckdb_fts.rebuild_fts_index is not safe "
-    "against concurrent rebuilds. With two ensure calls that both pass the "
-    "watermark check (deterministic interleave here), the interleaving "
-    "drop/suppressed-drop/create/create raises a raw duckdb CatalogException "
-    "('FTS index already exists') out of the lexical arm, failing the whole "
-    "search. Expected: racing rebuilds converge without an exception.",
-    strict=True,
-)
+# FINDING 4 (fixed): a concurrent create race converges without an exception
 async def test_two_ensure_calls_race_across_drift(
     gw: DuckDbGateway, monkeypatch: pytest.MonkeyPatch
 ) -> None:
