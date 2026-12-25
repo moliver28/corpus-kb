@@ -83,8 +83,10 @@ class TextbookPlan:
 
     def totals(self) -> dict[str, object]:
         """Node, role, page, and token counts, keyed by name."""
-        roles = dict.fromkeys(ROLES, 0)
-        pages, tokens, llm = (dict.fromkeys(POLICIES, 0) for _ in range(3))
+        roles: dict[str, int] = dict.fromkeys(ROLES, 0)
+        pages: dict[str, int] = dict.fromkeys(POLICIES, 0)
+        tokens: dict[str, int] = dict.fromkeys(POLICIES, 0)
+        llm: dict[str, int] = dict.fromkeys(POLICIES, 0)
         for plan_node in self.nodes:
             roles[plan_node.role] += 1
             tokens[plan_node.policy] += plan_node.est_tokens

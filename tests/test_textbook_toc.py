@@ -179,6 +179,7 @@ def test_dropping_a_short_heading_keeps_later_siblings_parent_links():
         "part one " * 40 + "\nKey Terms\nsmall",
         "section two " * 40 + "\nSummary\n" + "recap " * 60,
     ]
-    nodes = build_toc_tree([OutlineBookmark("1.1 Cell", 1, 0)], pages, frozenset({"key terms", "summary"}))
+    marks = [OutlineBookmark("1.1 Cell", 1, 0)]
+    nodes = build_toc_tree(marks, pages, frozenset({"key terms", "summary"}))
     assert [n.title for n in nodes] == ["1.1 Cell", "Summary"]
     assert (nodes[1].parent, nodes[1].start_page) == (0, 2)

@@ -12,7 +12,7 @@ import json
 import os
 import tempfile
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from corpus_kb.ingestion.strategies.textbook_toc import SEPARATOR, TocNode
 
@@ -37,7 +37,7 @@ def plan_path(cache_dir: Path | str, file_sha256: str) -> Path:
     return Path(cache_dir) / "plans" / f"{file_sha256}.json"
 
 
-def _node_row(plan_node: PlanNode) -> dict[str, object]:
+def _node_row(plan_node: PlanNode) -> dict[str, Any]:
     """The saved JSON row for one node, keys in contract order."""
     node = plan_node.node
     head = (plan_node.path, plan_node.role, plan_node.probability, plan_node.review)
@@ -66,7 +66,7 @@ def save_plan(plan: TextbookPlan, cache_dir: Path | str) -> Path:
     return Path(name).replace(target)
 
 
-def _plan_node(row: dict[str, object], path: list[str], parent: int | None) -> PlanNode:
+def _plan_node(row: dict[str, Any], path: list[str], parent: int | None) -> PlanNode:
     """Rebuild one PlanNode from a saved row."""
     kind = "heading" if parent is not None else "bookmark"
     start, end = int(row["start_page"]), int(row["end_page"])

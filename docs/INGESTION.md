@@ -760,6 +760,15 @@ SHA-256, and the window index.
 bookmarks are the exception. The strategy reads the pypdf outline and
 uses bookmark titles on pages where Docling labels are thin.
 
+**Plan a book.** `corpus-kb textbook plan <pdf>` reads the outline and the
+heading lines, then prints one row per block: pages, role, policy, and
+estimated tokens. Seven labeling functions vote on each block's role.
+`deep` runs the full pipeline, `shallow` stores and embeds only, and
+`skip` drops the block. Save the plan with `--write`, then edit any
+`override` value in the saved file. Set `textbook.plan_enabled: true`
+and ingest the book again. The file digest keys the plan, so a changed
+book never reads stale overrides.
+
 **The seam, stated plainly.** When a window starts mid-section, the
 previous window's open section title carries. A section that spans many
 windows keeps its opening title. A header Docling missed inside a later

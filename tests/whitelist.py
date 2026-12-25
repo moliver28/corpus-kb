@@ -797,24 +797,13 @@ forget_device_check
 forget_all
 KEEP_ALIVE_CONFIG_KEY
 
-# Textbook weak supervision (planner): build_toc_tree, CANDIDATE_HEADINGS,
-# label_roles, and the plan API (PLAN_SCHEMA, AGGRESSIVE_POLICY, make_plan,
-# apply_budget, plan_path, save_plan, load_plan, overrides_from,
-# summary_dict) gain src callers in the plan CLI (Task 5) and in Lane B.
+# Textbook weak supervision (planner): the decorated `plan` command never
+# gains a direct call site (typer registers it), and TextbookSettings.
+# plan_enabled is a config surface Lane B reads through settings_from.
 # strip_numbering and path_key are Lane C's read surface: the eval dump
 # prints block paths built from them.
 strip_numbering
-build_toc_tree
 path_key
-CANDIDATE_HEADINGS
-label_roles
+plan_command
+plan_enabled
 by_path
-PLAN_SCHEMA
-AGGRESSIVE_POLICY
-make_plan
-apply_budget
-plan_path
-save_plan
-load_plan
-overrides_from
-summary_dict
