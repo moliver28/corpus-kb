@@ -1,0 +1,243 @@
+# Textbook weak supervision: eval evidence (2026-12-25)
+
+Lane C evidence for plan tasks 10 to 12. Task 13 adds the end-to-end
+run on a real book after the lanes merge.
+
+## Role labels (task 11)
+
+The gold file holds 735 hand labels over the three golden books. The
+labels were made blind, from the dumped block paths and the codebook in
+the plan, before any automatic label was read. Doubted paths, kept in
+the gold file's `doubt` lists: Introductory Statistics 21, Concepts of
+Biology 0, Chemistry 2e 3.
+
+Role gate: FAIL. The pooled macro-F1 is 0.769, under
+the 0.90 floor. The second gate holds: zero gold `concept` blocks carry
+the `skip` policy. Per the plan, the failure is recorded; no label and
+no lexicon was edited to move the number.
+
+| Book | Blocks | Macro-F1 | Review | Concept to skip | Gate | Doubted | Misses |
+|---|---|---|---|---|---|---|---|
+| Chemistry 2e | 270 | 0.789 | 153 | 0 | FAIL | 3 | 35 |
+| Concepts of Biology | 243 | 0.822 | 104 | 0 | FAIL | 0 | 27 |
+| Introductory Statistics | 222 | 0.593 | 123 | 0 | FAIL | 21 | 73 |
+| Pooled | 735 | 0.769 | 380 | 0 | FAIL | — | 135 |
+
+Pooled per-role scores:
+
+| Role | TP | FP | FN | Precision | Recall | F1 |
+|---|---|---|---|---|---|---|
+| concept | 301 | 93 | 11 | 0.764 | 0.965 | 0.853 |
+| summary | 42 | 1 | 2 | 0.977 | 0.955 | 0.966 |
+| key_terms | 111 | 25 | 0 | 0.816 | 1.000 | 0.899 |
+| exercises | 103 | 10 | 68 | 0.912 | 0.602 | 0.725 |
+| references | 15 | 1 | 2 | 0.938 | 0.882 | 0.909 |
+| index | 3 | 0 | 0 | 1.000 | 1.000 | 1.000 |
+| front_matter | 3 | 0 | 15 | 1.000 | 0.167 | 0.286 |
+| appendix | 22 | 5 | 37 | 0.815 | 0.373 | 0.512 |
+
+Miss patterns, pooled: 47 gold `exercises` predicted `concept` (the
+answer-key chapter children, the upper-case end-of-chapter blocks), 36
+gold `appendix` predicted `concept` (appendix children with bare
+chapter titles), 21 gold `exercises` predicted `key_terms` (children of
+`Glossary` parents), 9 gold `concept` predicted `exercises` (sections
+whose titles carry words like test, solutions, or examples), 15
+`front_matter` misses (thin two-vote blocks abstain to `concept` or
+pick up a stray text-shape vote), and 7 further scattered misses.
+
+Every miss, as `book | path | gold | predicted`:
+
+| Book | Path | Gold | Predicted |
+|---|---|---|---|
+| Chemistry2e-OP.pdf | Appendix B. Essential Mathematics / B.1. Exponential Arithmetic | appendix | concept |
+| Chemistry2e-OP.pdf | Appendix B. Essential Mathematics / B.2. Significant Figures | appendix | concept |
+| Chemistry2e-OP.pdf | Appendix B. Essential Mathematics / B.3. The Use of Logarithms and Exponential Numbers | appendix | concept |
+| Chemistry2e-OP.pdf | Appendix B. Essential Mathematics / B.4. The Solution of Quadratic Equations | appendix | concept |
+| Chemistry2e-OP.pdf | Appendix B. Essential Mathematics / B.5. Two-Dimensional (x-y) Graphing | appendix | concept |
+| Chemistry2e-OP.pdf | Blank Page | front_matter | summary |
+| Chemistry2e-OP.pdf | Chapter 11. Solutions and Colloids | concept | exercises |
+| Chemistry2e-OP.pdf | Chapter 3. Composition of Substances and Solutions | concept | exercises |
+| Chemistry2e-OP.pdf | Chapter 3. Composition of Substances and Solutions / 3.4. Other Units for Solution Concentrations | concept | exercises |
+| Chemistry2e-OP.pdf | Preface / 1. About OpenStax | front_matter | appendix |
+| Chemistry2e-OP.pdf | Preface / 2. About OpenStax resources | front_matter | appendix |
+| Chemistry2e-OP.pdf | Preface / 3. About Chemistry 2e | front_matter | appendix |
+| Chemistry2e-OP.pdf | Preface / 4. Additional resources | front_matter | appendix |
+| Chemistry2e-OP.pdf | Preface / 5. About the authors | front_matter | appendix |
+| Chemistry2e-OP.pdf | Solutions / Chapter 1 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 10 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 11 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 12 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 13 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 14 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 15 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 16 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 17 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 18 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 19 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 2 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 20 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 21 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 3 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 4 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 5 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 6 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 7 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 8 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 9 | exercises | concept |
+| ConceptsOfBiology-LR.pdf | Appendix A. Appendix / A.3. Geological Time Chart | appendix | concept |
+| ConceptsOfBiology-LR.pdf | Preface / 1. About OpenStax College | front_matter | concept |
+| ConceptsOfBiology-LR.pdf | Preface / 2. About OpenStax College's Resources | front_matter | concept |
+| ConceptsOfBiology-LR.pdf | Preface / 3. About Concepts of Biology | front_matter | concept |
+| ConceptsOfBiology-LR.pdf | Preface / 4. About Our Team | front_matter | concept |
+| ConceptsOfBiology-LR.pdf | Preface / 5. Learning Resources | front_matter | concept |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 1 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 10 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 11 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 12 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 13 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 14 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 15 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 16 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 17 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 18 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 19 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 2 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 20 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 21 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 3 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 4 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 5 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 6 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 7 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 8 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 9 | exercises | key_terms |
+| IntroductoryStatistics-OP.pdf | About Connexions | front_matter | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.1. Chapter 3 | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.10. Chapter 12 | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.11. Chapter 13 | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.12. Solutions | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.13. References | references | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.2. Chapter 4 | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.3. Chapter 5 | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.4. Chapter 6 | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.5. Chapter 7 | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.6. Chapter 8 | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.7. Chapter 9 | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.8. Chapter 10 | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.9. Chapter 11 | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix B. Appendix B: Practice Tests (1-4) and Final Exams | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Appendix B. Appendix B: Practice Tests (1-4) and Final Exams / B.1. Practice Test 1 | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Appendix B. Appendix B: Practice Tests (1-4) and Final Exams / B.10. Practice Final Exam 1 Solutions | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Appendix B. Appendix B: Practice Tests (1-4) and Final Exams / B.11. Practice Final Exam 2 | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Appendix B. Appendix B: Practice Tests (1-4) and Final Exams / B.12. Practice Final Exam 2 Solutions | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Appendix B. Appendix B: Practice Tests (1-4) and Final Exams / B.2. Practice Test 1 Solutions | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Appendix B. Appendix B: Practice Tests (1-4) and Final Exams / B.5. Practice Test 3 | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Appendix B. Appendix B: Practice Tests (1-4) and Final Exams / B.6. Practice Test 3 Solutions | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Appendix B. Appendix B: Practice Tests (1-4) and Final Exams / B.7. Practice Test 4 | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Appendix B. Appendix B: Practice Tests (1-4) and Final Exams / B.8. Practice Test 4 Solutions | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Appendix B. Appendix B: Practice Tests (1-4) and Final Exams / B.9. Practice Final Exam 1 | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Appendix C. Appendix C: Data Sets / C.1. Lap Times | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix C. Appendix C: Data Sets / C.2. Stock Prices | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix C. Appendix C: Data Sets / C.3. References | references | concept |
+| IntroductoryStatistics-OP.pdf | Appendix D. Appendix D: Group and Partner Projects / D.1. Univariate Data | appendix | exercises |
+| IntroductoryStatistics-OP.pdf | Appendix D. Appendix D: Group and Partner Projects / D.2. Continuous Distributions and Central Limit Theorem | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix D. Appendix D: Group and Partner Projects / D.3. Hypothesis Testing-Article | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix D. Appendix D: Group and Partner Projects / D.4. Bivariate Data, Linear Regression, and Univariate Data | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix E. Appendix E: Solution Sheets | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix E. Appendix E: Solution Sheets / E.1. Hypothesis Testing with One Sample | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix E. Appendix E: Solution Sheets / E.2. Hypothesis Testing with Two Samples | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix E. Appendix E: Solution Sheets / E.3. The Chi-Square Distribution | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix E. Appendix E: Solution Sheets / E.4. F Distribution and One-Way ANOVA | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix F. Appendix F: Mathematical Phrases, Symbols, and Formulas / F.1. English Phrases Written Mathematically | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix F. Appendix F: Mathematical Phrases, Symbols, and Formulas / F.2. Formulas | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix F. Appendix F: Mathematical Phrases, Symbols, and Formulas / F.3. Symbols and Their Meanings | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix G. Appendix G: Notes for the TI-83, 83+, 84, 84+ Calculators / G.1. Quick Tips | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix G. Appendix G: Notes for the TI-83, 83+, 84, 84+ Calculators / G.2. Manipulating One-Variable Statistics | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix G. Appendix G: Notes for the TI-83, 83+, 84, 84+ Calculators / G.3. Drawing Histograms | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix G. Appendix G: Notes for the TI-83, 83+, 84, 84+ Calculators / G.4. Linear Regression | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix G. Appendix G: Notes for the TI-83, 83+, 84, 84+ Calculators / G.5. TI-83, 83+, 84, 84+ instructions for distributions and tests | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 1. Sampling and Data / 1.1. Definitions of Statistics, Probability, and Key Terms | concept | key_terms |
+| IntroductoryStatistics-OP.pdf | Chapter 1. Sampling and Data / 1.5. Data Collection Experiment | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 1. Sampling and Data / 1.6. Sampling Experiment | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 11. The Chi-Square Distribution / 11.2. Goodness-of-Fit Test | concept | exercises |
+| IntroductoryStatistics-OP.pdf | Chapter 11. The Chi-Square Distribution / 11.3. Test of Independence | concept | exercises |
+| IntroductoryStatistics-OP.pdf | Chapter 11. The Chi-Square Distribution / 11.4. Test for Homogeneity | concept | exercises |
+| IntroductoryStatistics-OP.pdf | Chapter 11. The Chi-Square Distribution / 11.6. Test of a Single Variance | concept | exercises |
+| IntroductoryStatistics-OP.pdf | Chapter 11. The Chi-Square Distribution / 11.7. Lab 1: Chi-Square Goodness-of-Fit | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 12. Linear Regression and Correlation / 12.7. Regression (Distance from School) | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 13. F Distribution and One-Way ANOVA / 13.4. Test of Two Variances | concept | exercises |
+| IntroductoryStatistics-OP.pdf | Chapter 13. F Distribution and One-Way ANOVA / 13.5. Lab: One-Way ANOVA | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 2. Descriptive Statistics / 2.8. Descriptive Statistics | summary | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 3. Probability Topics / 3.1. Terminology | concept | key_terms |
+| IntroductoryStatistics-OP.pdf | Chapter 3. Probability Topics / 3.6. Probability Topics | summary | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 4. Discrete Random Variables / 4.7. Discrete Distribution (Playing Card Experiment) | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 4. Discrete Random Variables / 4.8. Discrete Distribution (Lucky Dice Experiment) | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 6. The Normal Distribution / 6.3. Normal Distribution (Lap Times) | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 6. The Normal Distribution / 6.4. Normal Distribution (Pinkie Length) | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 7. The Central Limit Theorem / 7.4. Central Limit Theorem (Pocket Change) | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 7. The Central Limit Theorem / 7.5. Central Limit Theorem (Cookie Recipes) | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 8. Confidence Intervals / 8.4. Confidence Interval (Home Costs) | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 8. Confidence Intervals / 8.5. Confidence Interval (Place of Birth) | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 8. Confidence Intervals / 8.6. Confidence Interval (Women's Heights) | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 9. Hypothesis Testing with One Sample / 9.5. Additional Information and Full Hypothesis Test Examples | concept | exercises |
+| IntroductoryStatistics-OP.pdf | Introductory Statistics | front_matter | references |
+| IntroductoryStatistics-OP.pdf | Preface / 1. About Introductory Statistics | front_matter | key_terms |
+| IntroductoryStatistics-OP.pdf | Preface / 2. About Our Team | front_matter | key_terms |
+
+## Candidate recall proxy (lexicon-free)
+
+A page with four or more question marks is exercise dense. The proxy
+asks how many of those pages end inside a block the roles called
+`exercises`. No gate binds to it in this round. The dense-page counts
+match the plan facts sheet exactly, which cross-checks the dump.
+
+| Book | Dense pages | Dense pages in `exercises` blocks | Recall |
+|---|---|---|---|
+| Concepts of Biology | 34 | 30 | 0.882 |
+| Introductory Statistics | 226 | 121 | 0.535 |
+| Chemistry 2e | 132 | 125 | 0.947 |
+
+## Policy savings (task 11)
+
+Estimated tokens use the planner's four characters per token. Model
+spend (deep only, two passes) is the same under both tables because the
+deep roles are the same; the tables move the shallow and skip shares.
+
+Conservative table (the shipped default):
+
+| Book | Deep pages | Shallow pages | Skip pages | Deep tokens | Shallow tokens | Skip tokens |
+|---|---|---|---|---|---|---|
+| Concepts of Biology | 569 | 54 | 15 | 393,823 | 13,575 | 6,741 |
+| Introductory Statistics | 476 | 383 | 4 | 243,009 | 177,663 | 1,870 |
+| Chemistry 2e | 1028 | 293 | 10 | 537,391 | 124,181 | 6,681 |
+
+Aggressive table (eval scenario):
+
+| Book | Deep pages | Shallow pages | Skip pages | Deep tokens | Shallow tokens | Skip tokens |
+|---|---|---|---|---|---|---|
+| Concepts of Biology | 569 | 3 | 66 | 393,823 | 307 | 20,009 |
+| Introductory Statistics | 476 | 44 | 343 | 243,009 | 18,600 | 160,933 |
+| Chemistry 2e | 1028 | 72 | 231 | 537,391 | 19,061 | 111,801 |
+
+## Insight metrics (task 12)
+
+`evaluate_insight`, `probe_query`, and `load_insight_rows` are
+implemented and covered by hermetic tests (100 percent module
+coverage). The real-book arms, plan off and on, run under task 13
+after the lanes merge; no real-book insight numbers exist yet.
+
+## Gate commands (last lines, this worktree)
+
+- `poe lint`: All checks passed!
+- `poe types`: 3 errors, 8 warnings, 0 informations (the three
+  pre-existing missing-import errors; zero findings in lane files)
+- `poe dead-code`: exits 0, no findings
+- `poe complexity`: exits 0, no findings
+- `poe size-ratchet`: Size ratchet: PASS (report-only ratchet;
+  baselines in scripts/quality-baselines.json)
+- `poe ste`: 462 passed in 3.43s
+
+Coverage of the three new modules under this lane's test files, with
+`-W error`: 100 percent (insight), 98 percent (plan eval), 97 percent
+(dump); 27 tests, zero warnings.
