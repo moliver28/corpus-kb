@@ -349,3 +349,56 @@ Limits and honest notes:
   discriminate strongly on this book.
 - The probe set (120 deep blocks of at least 1,500 characters) is
   identical across arms; hits map through stored chunk page ranges.
+
+## Third E2E run (2026-12-25, byte-identical chunks)
+
+The second run's retrieval miss came from the planner re-boundariying
+chunks: `_kept_blocks` merged the pieces of one plan node into one big
+block, so 67 of 358 on-arm chunks carried text no off-arm chunk had.
+The fix makes the flag-on assemble step run the same
+`assign_sections` and `section_blocks` pass as the flag-off path and
+then annotate each block with its owning plan node's path, role, and
+policy. Only a `skip` block loses text now, and the shipped
+conservative table holds no skip cell, so the on arm keeps every
+chunk.
+
+Fresh work dir `e2e-r3`, Concepts of Biology, parser pypdf:
+
+| Metric | Plan off | Plan on |
+|---|---|---|
+| Ingest status | success | success |
+| Chunks stored | 371 | 371 (deep 353, shallow 18) |
+| Chunk chars | 1,674,849 | 1,674,849 |
+| Exact chunk-text overlap | — | 371/371 = 1.000 |
+| Embedding mode | pooled | pooled |
+| Embed prompt tokens | 392,939 | 392,939 |
+| Concepts / mentions | 0 / 0 | 976 / 6,161 |
+| DEPENDS_ON edges | 0 | 0 |
+| Sections | 0 | 132 |
+| Linked section share | 0.0 | 1.000 |
+| Largest component share | 0.0 | 1.109 |
+| Order violations | 0 | 0 |
+| Probe queries | 120 | 120 |
+| probe_hit_at_5 | 0.700 | 0.700 |
+| probe_hit_at_10 | 0.808 | 0.808 |
+
+Gate verdicts, third run:
+
+| Gate | Verdict | Numbers |
+|---|---|---|
+| Retrieval | PASS | probe_hit_at_5 off 0.700, on 0.700; floor 0.680; hit_at_10 equal at 0.808 |
+| Linked sections | PASS | 1.000 (floor 0.80) |
+| Largest component | PASS | 1.109 reported (floor 0.80) |
+| Order | PASS | 0 violations |
+| Embed tokens | PASS | 392,939 off, 392,939 on (equal, as byte identity predicts) |
+
+Notes:
+
+- Chunk texts are byte-identical across arms by measurement, so the
+  embeddings and the lexical index match the off arm exactly and
+  retrieval parity holds by construction, not by chance.
+- The second run's misses (hit_at_5 0.667, hit_at_10 0.700) came from
+  re-boundaried chunks; the graph signal held through the fix (976
+  concepts, 6,161 mentions, 132 sections, linked share 1.000).
+- The index blocks stay embedded under the conservative table as
+  shallow chunks (18 this run) and still feed the section graph.
