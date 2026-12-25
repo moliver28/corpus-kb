@@ -797,11 +797,13 @@ forget_device_check
 forget_all
 KEEP_ALIVE_CONFIG_KEY
 
-# Textbook weak supervision (planner): ROLE_INDEX gains a src caller in
-# textbook_roles (Task 2) and build_toc_tree in the plan CLI (Task 5).
-# strip_numbering and path_key are Lane C's read surface: the eval dump
-# prints block paths built from them.
-ROLE_INDEX
+# Textbook weak supervision (planner): build_toc_tree, CANDIDATE_HEADINGS,
+# RoleLabel, and label_roles gain src callers in the plan module (Task 3)
+# and the plan CLI (Task 5). strip_numbering and path_key are Lane C's
+# read surface: the eval dump prints block paths built from them.
 strip_numbering
 build_toc_tree
 path_key
+CANDIDATE_HEADINGS
+RoleLabel
+label_roles
