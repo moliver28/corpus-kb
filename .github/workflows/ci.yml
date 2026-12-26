@@ -148,6 +148,21 @@ jobs:
               # status, which needs a live embedder.
               - 'tests/test_ingest*.py'
               - 'tests/test_integration_e2e.py'
+              # The routing bench live legs: the embedding-path tests carry
+              # the ollama mark, so a PR touching only this file must open
+              # the gate or silently deselects them (issue #816 audit).
+              - 'tests/test_routing_bench.py'
+              # The routing bench depends on the analysis router, register
+              # data, golden fixture, and live-embed helper; a change to
+              # any of them must open the gate (issue #816 audit).
+              - 'src/corpus_kb/analysis/**'
+              - 'config/analysis_methods.yaml'
+              - 'src/corpus_kb/config/analysis_methods.yaml'
+              - 'tests/fixtures/routing_golden.jsonl'
+              - 'tests/live_embed.py'
+              # This module-level ollama-marked benchmark has live legs, so
+              # a PR touching only it must open the gate (issue #816 audit).
+              - 'tests/test_question_context_prefix_benchmark.py'
               # Gate symmetry (zero-drift F2): the surfaces the gated tests
               # exercise must gate the same way. The old set gated
               # tests/test_retrieval*.py but not research/**, ingest_common

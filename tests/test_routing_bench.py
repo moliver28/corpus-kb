@@ -205,19 +205,11 @@ def test_every_row_resolves_to_its_primary_method() -> None:
 # -- Routing W5: the regret metric and the embedding-path legs. The
 #    phrase path keeps its floor (the canary); the embedding path gains
 #    a regret ceiling, additive in quality-baselines.json. Live legs
-#    skip when Ollama is down, so CI never fails on an outage.
+#    skip when Ollama is down (requires_ollama), so CI never fails on an
+#    outage, and carry the ollama mark so gate-closed PRs deselect them
+#    instead of running them zero-vector (issue #816 audit).
 
 OLLAMA_URL = "http://localhost:11434"
-
-
-def _ollama_up() -> bool:
-    import socket
-
-    try:
-        with socket.create_connection(("localhost", 11434), timeout=2):
-            return True
-    except OSError:
-        return False
 
 
 def _live_embedder() -> OllamaEmbedder:
@@ -270,7 +262,8 @@ def test_phrase_path_regret_is_zero() -> None:
     assert regret_mean(outcomes) == 0.0
 
 
-@pytest.mark.skipif(not _ollama_up(), reason="Ollama not reachable")
+@pytest.mark.ollama
+@pytest.mark.requires_ollama
 def test_embedding_path_regret_meets_the_recorded_ceiling() -> None:
     """The live embedding path must stay at or under the additive ceiling."""
     rows = load_golden_rows()
@@ -280,7 +273,8 @@ def test_embedding_path_regret_meets_the_recorded_ceiling() -> None:
     assert measured <= ceiling, f"embedding-path regret {measured} above the ceiling {ceiling}"
 
 
-@pytest.mark.skipif(not _ollama_up(), reason="Ollama not reachable")
+@pytest.mark.ollama
+@pytest.mark.requires_ollama
 def test_embedding_path_run_is_byte_identical_when_rerun() -> None:
     """Two full embedding-mode runs, fresh register AND embedder: same bytes.
 
