@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -168,6 +169,12 @@ def test_release_pat_scope_preflight_is_loud_and_skips_without_wedging() -> None
 
 
 def test_fallback_body_dry_run_stays_under_the_cap(tmp_path: Path) -> None:
+    if sys.platform == "win32":
+        pytest.skip(
+            "GitHub Windows runners shim bash through WSL with no distro, "
+            "so the subprocess dry-run cannot execute here; the builder is "
+            "covered by test_fallback_body_caps_at_20000_and_links_the_run_summary"
+        )
     if shutil.which("bash") is None:
         pytest.skip("bash unavailable")
     script = _pr_step_script()
