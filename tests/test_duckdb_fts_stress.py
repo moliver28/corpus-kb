@@ -18,7 +18,7 @@ import pytest
 pytest.importorskip("duckdb")
 
 from corpus_kb._setup.migrate import run_migrations
-from corpus_kb.storage.duckdb_fts import ensure_fts_index
+from corpus_kb.storage.duckdb_fts import ensure_fts_index, rebuild_fts_index
 from corpus_kb.storage.duckdb_support import duckdb_path_to_conn_string
 from corpus_kb.storage.gateway import DuckDbGateway
 
@@ -147,6 +147,84 @@ async def test_two_ensure_calls_race_across_drift(
     assert outcomes == [True, True]
     assert sorted(await _lexical_hits(gw, "zzneedle")) == ["c0000000-0000-0000-0000-000000000002"]
     assert sorted(await _lexical_hits(gw, "needle")) == ["c0000000-0000-0000-0000-000000000001"]
+
+
+async def test_rebuild_create_race_loser_keeps_winner_results(gw: DuckDbGateway) -> None:
+    """The CREATE loser verifies the winning index; results match pre-race."""
+    import asyncio
+
+    await _add_chunk(gw, 1, "needle token")
+    await _add_chunk(gw, 2, "second zzneedle token")
+    assert await ensure_fts_index(gw) is True
+    before = {term: await _lexical_hits(gw, term) for term in ("needle", "zzneedle")}
+
+    class _RaceGateway:
+        """Hold the first CREATE until the second CREATE wins the index."""
+
+        def __init__(self, inner: DuckDbGateway) -> None:
+            self.inner = inner
+            self.creates = 0
+            self.winner_created = asyncio.Event()
+
+        async def execute(self, sql: str, *args: Any) -> str:
+            if "create_fts_index" not in sql:
+                return await self.inner.execute(sql, *args)
+            self.creates += 1
+            if self.creates == 1:
+                await self.winner_created.wait()
+            result = await self.inner.execute(sql, *args)
+            if self.creates == 2:
+                self.winner_created.set()
+            return result
+
+        async def fetchval(self, sql: str, *args: Any) -> Any:
+            return await self.inner.fetchval(sql, *args)
+
+    raced = _RaceGateway(gw)
+    await asyncio.gather(rebuild_fts_index(raced), rebuild_fts_index(raced))
+    assert raced.creates == 2
+    after = {term: await _lexical_hits(gw, term) for term in ("needle", "zzneedle")}
+    assert after == before
+
+
+async def test_unrelated_create_catalog_error_still_raises() -> None:
+    """Only the 'already exists' CatalogException is absorbed."""
+    import duckdb
+
+    class _BrokenGateway:
+        def __init__(self) -> None:
+            self.fetch_calls: list[str] = []
+
+        async def execute(self, sql: str, *args: Any) -> str:
+            if "create_fts_index" in sql:
+                raise duckdb.CatalogException("Catalog Error: table main.chunks is locked")
+            return "OK"
+
+        async def fetchval(self, sql: str, *args: Any) -> Any:
+            self.fetch_calls.append(sql)
+            return 0
+
+    broken = _BrokenGateway()
+    with pytest.raises(duckdb.CatalogException, match="is locked"):
+        await rebuild_fts_index(broken)
+    assert broken.fetch_calls == []
+
+
+async def test_already_exists_probe_rejects_stale_docs_count() -> None:
+    """A surviving index whose docs count disagrees with chunks fails the probe."""
+    import duckdb
+
+    class _StaleGateway:
+        async def execute(self, sql: str, *args: Any) -> str:
+            if "create_fts_index" in sql:
+                raise duckdb.CatalogException("FTS index already exists on main.chunks")
+            return "OK"
+
+        async def fetchval(self, sql: str, *args: Any) -> Any:
+            return 2 if "FROM chunks" in sql and "match_bm25" not in sql else 1
+
+    with pytest.raises(RuntimeError, match="docs"):
+        await rebuild_fts_index(_StaleGateway())
 
 
 async def test_zero_chunks_rebuild_is_a_no_op_cycle(gw: DuckDbGateway) -> None:

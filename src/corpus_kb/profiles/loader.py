@@ -71,9 +71,8 @@ KNOWN_TOP_KEYS: frozenset[str] = frozenset(
 
 DEFAULT_PROFILES_DIR = "profiles"
 
-# Profile and seed names are plain file names: letters/digits first, then
-# letters, digits, dots, dashes, underscores. Every part must match; multi-part
-# leaves (a seeds/ subfolder) are fine and the path stays containment-checked.
+# Profile/seed names: letters/digits first, then letters, digits, dots,
+# dashes, underscores; every part matches and containment is checked.
 _SAFE_LEAF_PART = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 
