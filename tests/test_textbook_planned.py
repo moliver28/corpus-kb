@@ -118,11 +118,16 @@ def test_flag_off_plan_is_none_and_metadata_is_unchanged(textbook_pdf: Path) -> 
     }
 
 
-def test_flag_on_chunks_match_flag_off_byte_for_byte(textbook_pdf: Path) -> None:
+def test_flag_on_chunks_keep_flag_off_text_under_the_path_header(
+    textbook_pdf: Path,
+) -> None:
     off = build(textbook_pdf, plan_enabled=False)
     on = build(textbook_pdf, plan_enabled=True)
     assert on.document_text == off.document_text
-    assert [c.text for c in on.chunks] == [c.text for c in off.chunks]
+    for on_chunk, off_chunk in zip(on.chunks, off.chunks, strict=True):
+        path = on_chunk.metadata.get("toc_path")
+        prefix = f"{' > '.join(str(title) for title in path)}\n" if path else ""
+        assert on_chunk.text == prefix + off_chunk.text
 
 
 def test_flag_on_annotates_the_owning_block(textbook_pdf: Path) -> None:
@@ -146,7 +151,9 @@ def test_flag_on_no_outline_matches_flag_off_chunks(
 ) -> None:
     book = textbook_pdf_without_bookmarks
     off, on = build(book, plan_enabled=False), build(book, plan_enabled=True)
-    assert [c.text for c in off.chunks] == [c.text for c in on.chunks]
+    assert on.document_text == off.document_text
+    for on_chunk, off_chunk in zip(on.chunks, off.chunks, strict=True):
+        assert on_chunk.text == "(whole book)\n" + off_chunk.text
 
 
 def test_flag_on_skips_an_overridden_block(textbook_pdf: Path, tmp_path: Path) -> None:

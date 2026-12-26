@@ -105,6 +105,7 @@ def make_chunk(
     units: UnitMap | None = None,
     path: list[str] | None = None,
     extra: dict[str, object] | None = None,
+    header: str | None = None,
 ) -> PlannedChunk:
     """Build one chunk draft over ``document_text[start:end]`` — the one builder.
 
@@ -117,10 +118,15 @@ def make_chunk(
     unit on one of those pages, the metadata gains the sorted ``units``
     list (each name once); a None or empty map keeps the metadata exact.
     A planned block adds ``path`` (the full toc path becomes the heading
-    path) and ``extra`` plan keys on top of the same base metadata.
+    path) and ``extra`` plan keys on top of the same base metadata. A
+    ``header`` is the block's toc path as one line: the stored text
+    reads header, newline, then the exact slice. Spans stay source-true.
     """
     page_start, page_end = page_range(page_map, start, end)
     start_line, end_line = _line_span(document_text, start, end)
+    text = document_text[start:end]
+    if header:
+        text = f"{header}\n{text}"
     metadata: dict[str, object] = {
         "strategy": strategy,
         "section": title,
@@ -140,7 +146,7 @@ def make_chunk(
     if extra:
         metadata.update(extra)
     return PlannedChunk(
-        text=document_text[start:end],
+        text=text,
         index=index,
         metadata=metadata,
         source_type="text",

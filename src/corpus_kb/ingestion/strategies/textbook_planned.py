@@ -4,11 +4,12 @@ The strategy parses its windows as always; this module replaces only
 the annotate step when the flag is on. It joins page texts, builds the
 block tree, labels roles, applies saved overrides, and then rebuilds
 the flag-off block list: the same ``assign_sections`` and
-``section_blocks`` pass over the same items, so chunk texts match the
-flag-off arm byte for byte. Each block maps to the plan node that owns
-its first page and carries that node's toc path, role, and policy in
-metadata; only a ``skip`` block loses its text. Flag off,
-``textbook.py`` runs its own code path unchanged.
+``section_blocks`` pass over the same items, so each chunk keeps the
+flag-off text under a one-line header that holds the block's toc path.
+Each block maps to the plan node that owns its first page and carries
+that node's toc path, role, and policy in metadata; only a ``skip``
+block loses its text. Flag off, ``textbook.py`` runs its own code path
+unchanged.
 """
 
 from __future__ import annotations
@@ -55,11 +56,12 @@ def _annotated_blocks(
     Blocks come from the same ``assign_sections`` and
     ``section_blocks`` pass the flag-off path runs, in the same order
     with the same texts and char spans, so ``plan_chunks`` reproduces
-    the flag-off chunk texts exactly. Each block maps to the plan node
-    that owns its first page (the deepest open block there). That
-    node's path, role, and policy ride in the block fields, and only a
-    block whose node is ``skip`` drops. A block with no owning node
-    keeps its text and carries no plan metadata.
+    the flag-off chunk texts, each under its block's toc path header.
+    Each block maps to the plan node that owns its first page (the
+    deepest open block there). That node's path, role, and policy ride
+    in the block fields, and only a block whose node is ``skip`` drops.
+    A block with no owning node keeps its text and carries no plan
+    metadata, so it gets no header either.
     """
     nodes = [row.node for row in plan.nodes]
     blocks: list[SectionBlock] = []
