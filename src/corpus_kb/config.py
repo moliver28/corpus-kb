@@ -1,12 +1,7 @@
 """Configuration loader — loads YAML config with environment variable overrides.
 
-Priority (config discovery):
-1. Explicit `path` argument
-2. CORPUS_KB_CONFIG env var (absolute path) — set by MCP for config discovery
-3. ./config.yaml (current working directory, dev mode)
-4. Packaged default via importlib.resources (installed mode)
-
-This lets corpus-kb run from any directory and still find its config — the MCP path needs it.
+Discovery order: explicit `path`, CORPUS_KB_CONFIG, ./config.yaml, packaged default.
+This lets corpus-kb run from any directory and still find its config for MCP.
 """
 
 from __future__ import annotations
@@ -74,11 +69,19 @@ def _load_yaml_mapping(path: Path) -> dict[str, object]:
     """One YAML file as a mapping; an empty file yields ``{}``."""
     with path.open() as f:
         try:
-            loaded = yaml.safe_load(f) or {}
+            loaded = yaml.safe_load(f)
         except yaml.YAMLError as parse_error:
-            raise ConfigError(f"{path} is not valid YAML: {parse_error}.") from parse_error
+            raise ConfigError(
+                f"{path} is not valid YAML: {parse_error}.",
+                remediation="Fix the YAML syntax in the config file.",
+            ) from parse_error
+    if loaded is None:
+        loaded = {}
     if not isinstance(loaded, dict):
-        raise ConfigError(f"Config file {path} must hold a YAML mapping of settings.")
+        raise ConfigError(
+            f"Config file {path} must hold a YAML mapping of settings.",
+            remediation="Rewrite the config file as a YAML mapping of keys to values.",
+        )
     return cast(dict[str, object], loaded)
 
 
@@ -273,10 +276,6 @@ def load_config(path: str | None = None) -> dict[str, Any]:
                 "Fix the path in CORPUS_KB_CONFIG_OVERLAY."
             )
         overlay_config = _load_yaml_mapping(overlay_path)
-        if not isinstance(overlay_config, dict):
-            raise ConfigError(
-                f"Config overlay {overlay_path} must hold a YAML mapping of settings."
-            )
         apply_legacy_aliases(overlay_config)
         _deep_update(config, overlay_config)
 

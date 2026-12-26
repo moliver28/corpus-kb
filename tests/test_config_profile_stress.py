@@ -53,8 +53,9 @@ def test_malformed_config_yaml_raises_typed_error(
     config_env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _write(config_env / "bad.yaml", "database: {backend: duckdb\n  broken: [unclosed")
-    with pytest.raises(ConfigError, match="not valid YAML"):
+    with pytest.raises(ConfigError, match="not valid YAML") as excinfo:
         _load(config_env, "bad.yaml", monkeypatch)
+    assert "bad.yaml" in str(excinfo.value)
 
 
 # ---------------------------------------------------------------------------
@@ -66,8 +67,9 @@ def test_malformed_profile_yaml_raises_typed_error(config_env: Path) -> None:
     profiles = config_env / "profiles"
     profiles.mkdir()
     _write(profiles / "broken.yaml", "name: [unclosed\n  - bad\n")
-    with pytest.raises(ValidationError, match="not valid YAML"):
+    with pytest.raises(ValidationError, match="not valid YAML") as excinfo:
         load_profile({"ingestion": {"profile": "broken"}, "profiles": {"dir": str(profiles)}})
+    assert "broken.yaml" in str(excinfo.value)
 
 
 # ---------------------------------------------------------------------------
@@ -79,8 +81,19 @@ def test_non_mapping_config_file_raises_typed_error(
     config_env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _write(config_env / "list.yaml", "- a\n- b\n")
-    with pytest.raises(ConfigError, match="must hold a YAML mapping"):
+    with pytest.raises(ConfigError, match="must hold a YAML mapping") as excinfo:
         _load(config_env, "list.yaml", monkeypatch)
+    assert "list.yaml" in str(excinfo.value)
+
+
+@pytest.mark.parametrize("document", ["[]", "false", "0", '""', "!!set {}"])
+def test_falsy_non_mapping_config_files_raise_typed_error(
+    config_env: Path, monkeypatch: pytest.MonkeyPatch, document: str
+) -> None:
+    _write(config_env / "falsy.yaml", document + "\n")
+    with pytest.raises(ConfigError, match="must hold a YAML mapping") as excinfo:
+        _load(config_env, "falsy.yaml", monkeypatch)
+    assert "falsy.yaml" in str(excinfo.value)
 
 
 # ---------------------------------------------------------------------------
@@ -123,7 +136,9 @@ def test_profile_unknown_keys_fail_loudly_and_typed(config_env: Path) -> None:
         load_profile({"ingestion": {"profile": "unknown"}, "profiles": {"dir": str(profiles)}})
 
 
-def test_missing_overlay_file_raises_typed_error(config_env: Path, monkeypatch: Any) -> None:
+def test_missing_overlay_file_raises_typed_error(
+    config_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     missing = config_env / "no-such-overlay.yaml"
     monkeypatch.setenv("CORPUS_KB_CONFIG_OVERLAY", str(missing))
     config_module.invalidate_config_cache()
