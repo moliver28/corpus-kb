@@ -3,7 +3,8 @@
 ``harvest_terms`` reads Key Terms block text and pulls candidate terms
 two ways: a short line followed by a longer line (the glossary shape),
 and an inline definition (``Homeostasis is ...``). Role headings and
-stop lines never become terms. ``term_matcher`` builds one
+stop lines never become terms. ``harvest_definitions`` returns the
+same lines as term-to-definition pairs. ``term_matcher`` builds one
 longest-first, word-bounded, case-insensitive pattern; ``find_terms``
 lists the canonical terms a text mentions, in first-match order.
 
@@ -84,6 +85,40 @@ def harvest_terms(texts: Sequence[str]) -> list[str]:
                 if key and key not in STOP_LINES and key not in CANDIDATE_HEADINGS:
                     terms.add(key)
     return sorted(terms)[:MAX_TERMS]
+
+
+def harvest_definitions(texts: Sequence[str]) -> dict[str, str]:
+    """Term-to-definition pairs the Key Terms lines carry; first one wins.
+
+    The line rules match :func:`harvest_terms`. A short glossary line
+    keeps the longer line under it as the definition. An inline line
+    keeps the words after the verb (``Homeostasis is balance`` keeps
+    ``balance``); that tail must start with a letter. Lines that name a
+    role heading or a stop word never yield a pair, so every key is a
+    term :func:`harvest_terms` accepts.
+    """
+    pairs: dict[str, str] = {}
+    for text in texts:
+        lines = text.splitlines()
+        for index, line in enumerate(lines):
+            stripped = line.strip()
+            term = _term_line(line)
+            if term is not None and index + 1 < len(lines):
+                nxt = lines[index + 1].strip()
+                if len(nxt) > len(stripped):
+                    pairs.setdefault(term, nxt)
+            inline = _INLINE.match(stripped)
+            if inline is not None:
+                key = inline.group(1).strip().casefold()
+                definition = stripped[inline.end() :].strip()
+                if (
+                    key
+                    and key not in STOP_LINES
+                    and key not in CANDIDATE_HEADINGS
+                    and definition[:1].isalpha()
+                ):
+                    pairs.setdefault(key, definition)
+    return pairs
 
 
 def term_matcher(terms: Sequence[str]) -> re.Pattern[str]:

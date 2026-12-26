@@ -2,22 +2,21 @@
 
 The gazetteer's term list meets the kept chunks. Every non-skip block
 with chunks becomes a ``Section`` entity; every term found in a chunk
-becomes a ``Concept`` entity. One ``MENTIONS`` relation joins a section
-to each term it uses, anchored at the first chunk that carries it. A
+becomes a ``Concept`` entity, carrying its Key Terms definition when
+the book defines it. One ``MENTIONS`` relation joins a section to each
+term it uses, anchored at the first chunk that carries it. A
 ``DEPENDS_ON`` relation runs from a later deep section back to an
 earlier deep section when two or more of the later section's terms
-first appear there — the book order signal, capped and ranked.
-
-Entity types carry the ontology spellings (``Section``, ``Concept``):
-storage compares ``entity_type`` exactly, and nothing in the store
-uppercases, so the casing decides which rows merge.
+first appear there — the book order signal, capped and ranked. Storage
+compares ``entity_type`` exactly, so the ontology spelling decides
+which rows merge.
 """
 
 from __future__ import annotations
 
 import re
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from uuid import uuid4
 
@@ -104,8 +103,10 @@ def build_structural_graph(
     plan: TextbookPlan,
     chunks: list[ChunkRef],
     terms: Sequence[str],
+    definitions: Mapping[str, str] | None = None,
 ) -> StructuralGraph:
     """The plan's sections and concepts, linked by mention and order."""
+    gloss = definitions or {}
     sections = _sections_for(plan, chunks, term_matcher(terms))
     ordered = [sections[index] for index in sorted(sections)]
     entities: list[Entity] = []
@@ -119,7 +120,7 @@ def build_structural_graph(
     for term in concepts:
         entity_id = str(uuid4())
         id_by_term[term] = entity_id
-        entities.append(_concept_entity(entity_id, document_id, term))
+        entities.append(_concept_entity(entity_id, document_id, term, gloss.get(term)))
     relations: list[Relation] = []
     for section in ordered:
         for term in sorted(section.term_chunks):
@@ -155,8 +156,8 @@ def _section_entity(entity_id: str, title: str, document_id: str, section: _Sect
     )
 
 
-def _concept_entity(entity_id: str, document_id: str, term: str) -> Entity:
-    """One ``Concept`` entity for a term the book's chunks mention."""
+def _concept_entity(entity_id: str, document_id: str, term: str, definition: str | None) -> Entity:
+    """One ``Concept`` entity for a term; its gloss rides the metadata."""
     return Entity(
         entity_id=entity_id,
         name=term,
@@ -165,6 +166,7 @@ def _concept_entity(entity_id: str, document_id: str, term: str) -> Entity:
         source_document_id=document_id,
         confidence=1.0,
         extractor_id=EXTRACTOR_ID,
+        metadata={"definition": definition} if definition else {},
     )
 
 
@@ -188,8 +190,8 @@ def _depends_on(ordered: list[_Section], id_by_section: dict[int, str]) -> list[
     """Builds-on edges: a later deep section to where its terms began.
 
     The first appearance of a term is the lowest deep node index that
-    mentions it. Candidates rank by shared count, then by the earlier
-    node index, and the per-section cap keeps the fan-out small.
+    mentions it. Candidates rank by shared count, then earlier index;
+    the per-section cap keeps the fan-out small.
     """
     first_by_term: dict[str, int] = {}
     for section in ordered:
@@ -241,8 +243,4 @@ def _linked_sections(ordered: list[_Section]) -> int:
     for section in ordered:
         for term in section.term_chunks:
             by_term[term].append(section.index)
-    linked: set[int] = set()
-    for members in by_term.values():
-        if len(members) > 1:
-            linked.update(members)
-    return len(linked)
+    return len({i for members in by_term.values() if len(members) > 1 for i in members})

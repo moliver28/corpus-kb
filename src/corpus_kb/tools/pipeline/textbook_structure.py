@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any, cast
 
-from ...ingestion.strategies.textbook_gazetteer import harvest_terms
+from ...ingestion.strategies.textbook_gazetteer import harvest_definitions, harvest_terms
 from ...ingestion.strategies.textbook_graph import ChunkRef, build_structural_graph
 from ...ingestion.strategies.textbook_plan import TextbookPlan
 from ...storage.graph_policy import graph_eligible_relations, graph_policy_mode
@@ -61,7 +61,14 @@ async def _stage_textbook_structure(
         terms = harvest_terms(term_texts)
         if not terms:
             return None
-        graph = build_structural_graph(plan.title, document_id, plan, _chunk_refs(doc, plan), terms)
+        graph = build_structural_graph(
+            plan.title,
+            document_id,
+            plan,
+            _chunk_refs(doc, plan),
+            terms,
+            definitions=harvest_definitions(term_texts),
+        )
         entity_id_map = await ingest_sink.store_entities(graph.entities)
         relations = [
             relation.model_copy(
