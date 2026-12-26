@@ -33,10 +33,11 @@ from ...utils.tracing import (
 from ._facade import _ic
 from .atomize import _stage_atomize
 from .document import IngestDocument
-from .extract import _stage_extract_entities
+from .extract import _stage_extract_entities, _stat_with_note
 from .prepare import _prepare_chunks_for_store
 from .shadow import _stage_shadow_hierarchy
 from .sinks import IngestSink
+from .textbook_structure import _stage_textbook_structure
 
 logger = logging.getLogger(__name__)
 
@@ -113,6 +114,13 @@ async def _produce_artifacts(
         extract_span.set_attribute(ATTR_EXTRACT_BACKEND, extractor_id)
         extract_span.set_attribute(ATTR_ENTITY_COUNT, len(entities))
         extract_span.set_attribute(ATTR_RELATION_COUNT, len(relations))
+
+    if doc.textbook_plan is not None:
+        # Planned textbook ingest: the structural stage runs after
+        # extraction and folds its honesty note into the same stats.
+        note = await _stage_textbook_structure(ingest_sink, doc, document_id, config, errors)
+        if note is not None:
+            stats = _stat_with_note(stats, note)
 
     statements = await _stage_atomize(ingest_sink, doc.chunks, entities, config, tenant_id, errors)
 

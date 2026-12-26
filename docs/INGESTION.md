@@ -760,6 +760,100 @@ SHA-256, and the window index.
 bookmarks are the exception. The strategy reads the pypdf outline and
 uses bookmark titles on pages where Docling labels are thin.
 
+**Plan a book.** `corpus-kb textbook plan <pdf>` reads the outline and the
+heading lines, then prints one row per block: pages, role, policy, and
+estimated tokens. Seven labeling functions vote on each block's role.
+`deep` runs the full pipeline, `shallow` stores and embeds only, and
+`skip` drops the block. Save the plan with `--write`, then edit any
+`override` value in the saved file. Set `textbook.plan_enabled: true`
+and ingest the book again. The file digest keys the plan, so a changed
+book never reads stale overrides.
+
+#### Roles and policies
+
+A block is one bookmark or one structural heading line, such as "Key
+Terms". Each block gets one of eight roles. Seven labeling functions
+vote, and the shared weak-supervision aggregator combines the votes.
+A block with no confident vote keeps the `concept` role and a review
+flag. Its cost then matches the flag-off path.
+
+| Signal | What it reads |
+|--------|---------------|
+| `title_exact` | An exact heading lexicon |
+| `title_starts` | A leading phrase lexicon |
+| `title_keywords` | One role's keywords only |
+| `title_numbering` | Numbered chapters, sections, units, and parts |
+| `book_position` | Pages before the first chapter; appendix and index prefixes |
+| `text_shape` | Question, reference, index, and definition density in the block text |
+| `parent_exact` | The parent block's role |
+
+The role picks a policy. `skip` needs a confident vote and no review
+flag; anything less demotes to `shallow`, so no teaching content
+disappears quietly.
+
+| Role | Conservative table (default) | Aggressive table |
+|------|------------------------------|------------------|
+| `concept`, `summary`, `key_terms` | deep | deep |
+| `exercises`, `appendix`, `front_matter`, `references` | shallow | skip (appendix stays shallow) |
+| `index` | shallow | skip |
+
+Under the shipped conservative table `skip` is reachable only through a
+token budget demotion or an `override` in the saved plan.
+
+A token budget demotes blocks in this order: `front_matter`,
+`appendix`, `references`, `exercises`, `key_terms`, `summary`,
+`concept`. `concept` and `summary` never drop below `shallow`.
+
+#### What the flag changes
+
+With `textbook.plan_enabled: true`, the book keeps only the blocks
+whose policy is not `skip`. Each stored chunk's metadata carries the
+plan, and `heading_path` becomes the full table-of-contents path.
+
+| Metadata key | Value |
+|--------------|-------|
+| `toc_path` | Titles from the root block to this block |
+| `section_role` | The block role |
+| `insight_policy` | `deep` or `shallow` |
+
+The pipeline skips model work on shallow chunks. Contextual blurbs are
+generated for `deep` chunks only. Model extraction runs on `deep`
+chunks only, and the extraction notes report how many shallow chunks
+it skipped.
+
+#### Connected insights
+
+The plan links sections through the book's own glossary. The text of
+each `key_terms` block seeds a term list of at most 2000 terms. That
+list finds concept mentions in every kept chunk. The structural stage
+runs after extraction and writes its rows with the extractor id
+`textbook_plan`.
+
+- `Section MENTIONS Concept`, one row per section and term. The row
+  anchors at the first chunk of the section that mentions the term.
+- `Section DEPENDS_ON Section`, from a later section to an earlier
+  one. The link needs two or more of the later section's terms to
+  first appear in the earlier section. Each section keeps at most
+  five such links, ranked by shared count and then page order.
+
+The graph write policy applies to these rows the same way it applies
+to extracted relations. A failure in the structural stage logs one
+error line and never aborts the ingest.
+
+#### Limits
+
+- A book in another language or an unusual layout makes every
+  function abstain. Abstained blocks stay `deep`, so the cost equals
+  the flag-off path, and the plan reports the review count.
+- A parser that splits a heading line can make a heading block differ
+  from the preview. Overrides for those blocks then report as
+  unmatched.
+- An already-ingested book is skipped as unchanged when the flag
+  changes. Delete the book and ingest it again.
+- `DEPENDS_ON` links are candidates from page order and repeated
+  co-mention. This round proves coverage and order consistency, not
+  semantic correctness. A gold check is the next round.
+
 **The seam, stated plainly.** When a window starts mid-section, the
 previous window's open section title carries. A section that spans many
 windows keeps its opening title. A header Docling missed inside a later
@@ -783,6 +877,7 @@ extra, or below `min_pages`, it falls back to the default plan.
 | `textbook.cache_max_mb` | `2048` | Window-cache size cap in MiB. The oldest files evict first. `0` disables the cap |
 | `textbook.structured_output` | `false` | Keep rich page structure (heading level, page box, table markdown) in the parsed windows. Flag, true or false |
 | `textbook.citations` | `false` | Write a plain-English `citation` string (true pages, section title) into each chunk's metadata. Flag, true or false |
+| `textbook.plan_enabled` | `false` | Plan the book from its outline before ingesting. Each block role picks a policy. Flag, true or false |
 
 **Semantic units.** With `textbook.structured_output` on, each chunk
 also lists the unit kinds on its pages in a `units` metadata key. A

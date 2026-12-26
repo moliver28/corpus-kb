@@ -20,7 +20,7 @@ Pure stdlib; no I/O and no parser imports.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 
 from ...chunking.hierarchy import Segment, split_oversized
 from ..base import PlannedChunk
@@ -73,6 +73,25 @@ def _citation_text(page_start: int, page_end: int, title: str | None) -> str:
     return f"{pages} - {title}" if title else pages
 
 
+def insight_fields(
+    path: tuple[str, ...], role: str | None, policy: str | None
+) -> tuple[list[str] | None, dict[str, object] | None]:
+    """The planned chunk's heading path and plan metadata, or (None, None).
+
+    A block off the plan (role None) passes both through as None, so the
+    flag-off metadata shape stays byte-identical. A planned block hands
+    back its toc path and the three plan keys the pipeline stages read.
+    """
+    if role is None:
+        return None, None
+    toc_path = list(path)
+    return toc_path, {
+        "toc_path": toc_path,
+        "section_role": role,
+        "insight_policy": policy,
+    }
+
+
 def make_chunk(
     document_text: str,
     strategy: str,
@@ -84,6 +103,9 @@ def make_chunk(
     *,
     citation: bool = False,
     units: UnitMap | None = None,
+    path: list[str] | None = None,
+    extra: dict[str, object] | None = None,
+    header: str | None = None,
 ) -> PlannedChunk:
     """Build one chunk draft over ``document_text[start:end]`` — the one builder.
 
@@ -95,9 +117,16 @@ def make_chunk(
     from those same claimed pages. With a ``units`` map that names a
     unit on one of those pages, the metadata gains the sorted ``units``
     list (each name once); a None or empty map keeps the metadata exact.
+    A planned block adds ``path`` (the full toc path becomes the heading
+    path) and ``extra`` plan keys on top of the same base metadata. A
+    ``header`` is the block's toc path as one line: the stored text
+    reads header, newline, then the exact slice. Spans stay source-true.
     """
     page_start, page_end = page_range(page_map, start, end)
     start_line, end_line = _line_span(document_text, start, end)
+    text = document_text[start:end]
+    if header:
+        text = f"{header}\n{text}"
     metadata: dict[str, object] = {
         "strategy": strategy,
         "section": title,
@@ -114,17 +143,33 @@ def make_chunk(
         )
         if names:
             metadata["units"] = names
+    if extra:
+        metadata.update(extra)
     return PlannedChunk(
-        text=document_text[start:end],
+        text=text,
         index=index,
         metadata=metadata,
         source_type="text",
-        heading_path=[title] if title else None,
+        heading_path=path if path is not None else ([title] if title else None),
         start_line=start_line,
         end_line=end_line,
         source_start_char=start,
         source_end_char=end,
     )
+
+
+def strip_header(text: str, path: Sequence[str] | None) -> str:
+    """The chunk text without its toc path header line, when that one is set.
+
+    :func:`make_chunk` prepends ``' > '.join(path)`` as one line for
+    planned chunks; this removes exactly that line again, so graph
+    matching and reference scans see the body text the flag-off path
+    saw. Text without the expected header passes through unchanged.
+    """
+    if not path:
+        return text
+    header = " > ".join(path)
+    return text[len(header) + 1 :] if text.startswith(f"{header}\n") else text
 
 
 def bounded_pieces(segment: Segment, target_tokens: int, budget_chars: int) -> list[Segment]:

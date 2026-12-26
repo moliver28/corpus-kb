@@ -10,8 +10,7 @@ windows.
 Detection note (honest): the registry's ``detect()`` sees only the file
 name and the text head, never the file, so the page-count gate cannot
 run there. ``detect`` claims the ``.pdf`` suffix; ``build_chunks`` runs
-the real page gate and falls back to the default plan — with a recorded
-warning — below ``min_pages``.
+the real page gate, falling back to the default plan below ``min_pages``.
 
 Seam rule: when a window starts mid-section, the previous window's open
 section title carries, and content repeated across a boundary dedupes
@@ -26,10 +25,12 @@ parses windows with pypdf only; without the ``[scan]`` extra, or below
 crash the process on scanned pages, so each window parses in a spawned
 child when ``window_subprocess`` is set; the parent never imports the
 parser. One loaded worker serves the windows by default (#270), so the
-model loads once. A lost window takes the pypdf path (issue #219). The window
-cache evicts its oldest files past ``cache_max_mb``. Every parsed
+model loads once. A lost window takes the pypdf path (issue #219). The
+window cache evicts its oldest files past ``cache_max_mb``. Every parsed
 window leaves a :class:`WindowOutcome` (parser, cache hit, warnings)
-whose fold becomes the conditional ``textbook`` envelope key.
+whose fold becomes the conditional ``textbook`` envelope key. With
+``plan_enabled`` the planned assemble step (``textbook_planned``)
+replaces the block build: chunks come from kept plan blocks only.
 
 The parser registry is the ``_PARSER_SEAMS`` table in ``textbook_registry.py``:
 one row per optional extra, each pointing at that parser's check and
@@ -44,19 +45,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ..base import (
-    TOKEN_BUDGET_CHARS,
-    ChunkPlan,
-    DetectResult,
-    SourceProfile,
-)
+from ..base import TOKEN_BUDGET_CHARS, ChunkPlan, DetectResult, SourceProfile
 from .default import DefaultStrategy
-from .textbook_assemble import (
-    assign_sections,
-    flatten_windows,
-    plan_chunks,
-    section_blocks,
-)
+from .textbook_assemble import assign_sections, flatten_windows, plan_chunks, section_blocks
 from .textbook_cache import (
     CacheKey,
     file_sha256,
@@ -67,13 +58,8 @@ from .textbook_cache import (
 )
 from .textbook_outcomes import WindowOutcome, summarize
 from .textbook_pack import page_units
-from .textbook_pages import (
-    PageItem,
-    WindowRecord,
-    open_pdf,
-    parse_window_pypdf,
-    read_outline,
-)
+from .textbook_pages import PageItem, WindowRecord, open_pdf, parse_window_pypdf, read_outline
+from .textbook_planned import build_planned_chunks, planned_summary
 from .textbook_registry import _PARSER_SEAMS, PARSER_VERSIONS, parser_key
 from .textbook_settings import TextbookSettings, settings_from
 
@@ -133,6 +119,20 @@ class TextbookStrategy:
         items = flatten_windows([outcome.record for outcome in outcomes])
         if not items:
             return self._empty("no text recovered from the pdf", warnings, summarize(outcomes))
+        if settings.plan_enabled:
+            # Flag on: the planned assemble step owns the block build.
+            document_text, chunks, book_plan = build_planned_chunks(
+                items, bookmarks, path.stem, digest, settings, warnings
+            )
+            summary = planned_summary(summarize(outcomes), book_plan)
+            return ChunkPlan(
+                strategy=self.name,
+                chunks=chunks,
+                document_text=document_text,
+                warnings=warnings,
+                textbook_summary=summary,
+                textbook_plan=book_plan,
+            )
         blocks = section_blocks(assign_sections(items, bookmarks))
         document_text, chunks = plan_chunks(
             blocks,

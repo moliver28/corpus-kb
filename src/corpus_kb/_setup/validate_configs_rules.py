@@ -208,7 +208,14 @@ def _textbook_block_errors(textbook: dict[str, Any]) -> list[str]:
     cap = textbook.get("cache_max_mb")
     if cap is not None and _number_out_of_range(cap, 0):
         errors.append(f"textbook.cache_max_mb: must be a non-negative int, got {cap!r}")
-    for key in ("window_subprocess", "structured_output", "citations", "worker_reuse"):
+    bool_keys = (
+        "window_subprocess",
+        "structured_output",
+        "citations",
+        "worker_reuse",
+        "plan_enabled",
+    )
+    for key in bool_keys:
         flag = textbook.get(key)
         if flag is not None and not isinstance(flag, bool):
             errors.append(f"textbook.{key}: must be a bool, got {flag!r}")

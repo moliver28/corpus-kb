@@ -1,0 +1,2654 @@
+{
+ "license": "CC-BY-4.0",
+ "source": "OpenStax",
+ "books": {
+  "ConceptsOfBiology-LR.pdf": {
+   "sha256": "8e02c04952df8a36139a9585a06f5faccd880766c7f4dd63fd8dbfc73d31b678",
+   "pages": 638,
+   "bookmarks": [
+    [
+     7,
+     0,
+     "Preface"
+    ],
+    [
+     7,
+     1,
+     "1.\u00a0About OpenStax College"
+    ],
+    [
+     7,
+     1,
+     "2.\u00a0About OpenStax College's Resources"
+    ],
+    [
+     7,
+     1,
+     "3.\u00a0About Concepts of Biology"
+    ],
+    [
+     9,
+     1,
+     "4.\u00a0About Our Team"
+    ],
+    [
+     10,
+     1,
+     "5.\u00a0Learning Resources"
+    ],
+    [
+     11,
+     0,
+     "Chapter\u00a01.\u00a0Introduction to Biology"
+    ],
+    [
+     11,
+     1,
+     "1.1.\u00a0Themes and Concepts of Biology*"
+    ],
+    [
+     22,
+     1,
+     "1.2.\u00a0The Process of Science*"
+    ],
+    [
+     30,
+     1,
+     "Glossary"
+    ],
+    [
+     33,
+     0,
+     "Chapter\u00a02.\u00a0Chemistry of Life"
+    ],
+    [
+     34,
+     1,
+     "2.1.\u00a0The Building Blocks of Molecules*"
+    ],
+    [
+     41,
+     1,
+     "2.2.\u00a0Water*"
+    ],
+    [
+     46,
+     1,
+     "2.3.\u00a0Biological Molecules*"
+    ],
+    [
+     58,
+     1,
+     "Glossary"
+    ],
+    [
+     63,
+     0,
+     "Chapter\u00a03.\u00a0Cell Structure and Function"
+    ],
+    [
+     64,
+     1,
+     "3.1.\u00a0How Cells Are Studied*"
+    ],
+    [
+     67,
+     1,
+     "3.2.\u00a0Comparing Prokaryotic and Eukaryotic Cells*"
+    ],
+    [
+     69,
+     1,
+     "3.3.\u00a0Eukaryotic Cells*"
+    ],
+    [
+     82,
+     1,
+     "3.4.\u00a0The Cell Membrane*"
+    ],
+    [
+     85,
+     1,
+     "3.5.\u00a0Passive Transport*"
+    ],
+    [
+     89,
+     1,
+     "3.6.\u00a0Active Transport*"
+    ],
+    [
+     93,
+     1,
+     "Glossary"
+    ],
+    [
+     99,
+     0,
+     "Chapter\u00a04.\u00a0How Cells Obtain Energy"
+    ],
+    [
+     100,
+     1,
+     "4.1.\u00a0Energy and Metabolism*"
+    ],
+    [
+     110,
+     1,
+     "4.2.\u00a0Glycolysis*"
+    ],
+    [
+     112,
+     1,
+     "4.3.\u00a0Citric Acid Cycle and Oxidative Phosphorylation*"
+    ],
+    [
+     116,
+     1,
+     "4.4.\u00a0Fermentation*"
+    ],
+    [
+     119,
+     1,
+     "4.5.\u00a0Connections to Other Metabolic Pathways*"
+    ],
+    [
+     121,
+     1,
+     "Glossary"
+    ],
+    [
+     125,
+     0,
+     "Chapter\u00a05.\u00a0Photosynthesis"
+    ],
+    [
+     125,
+     1,
+     "5.1.\u00a0Overview of Photosynthesis*"
+    ],
+    [
+     130,
+     1,
+     "5.2.\u00a0The Light-Dependent Reactions of Photosynthesis*"
+    ],
+    [
+     134,
+     1,
+     "5.3.\u00a0The Calvin Cycle*"
+    ],
+    [
+     140,
+     1,
+     "Glossary"
+    ],
+    [
+     143,
+     0,
+     "Chapter\u00a06.\u00a0Reproduction at the Cellular Level"
+    ],
+    [
+     143,
+     1,
+     "6.1.\u00a0The Genome*"
+    ],
+    [
+     145,
+     1,
+     "6.2.\u00a0The Cell Cycle*"
+    ],
+    [
+     151,
+     1,
+     "6.3.\u00a0Cancer and the Cell Cycle*"
+    ],
+    [
+     153,
+     1,
+     "6.4.\u00a0Prokaryotic Cell Division*"
+    ],
+    [
+     157,
+     1,
+     "Glossary"
+    ],
+    [
+     161,
+     0,
+     "Chapter\u00a07.\u00a0The Cellular Basis of Inheritance"
+    ],
+    [
+     162,
+     1,
+     "7.1.\u00a0Sexual Reproduction*"
+    ],
+    [
+     165,
+     1,
+     "7.2.\u00a0Meiosis*"
+    ],
+    [
+     171,
+     1,
+     "7.3.\u00a0Errors in Meiosis*"
+    ],
+    [
+     178,
+     1,
+     "Glossary"
+    ],
+    [
+     181,
+     0,
+     "Chapter\u00a08.\u00a0Patterns of Inheritance"
+    ],
+    [
+     182,
+     1,
+     "8.1.\u00a0Mendel\u2019s Experiments*"
+    ],
+    [
+     186,
+     1,
+     "8.2.\u00a0Laws of Inheritance*"
+    ],
+    [
+     193,
+     1,
+     "8.3.\u00a0Extensions of the Laws of Inheritance*"
+    ],
+    [
+     202,
+     1,
+     "Glossary"
+    ],
+    [
+     207,
+     0,
+     "Chapter\u00a09.\u00a0Molecular Biology"
+    ],
+    [
+     208,
+     1,
+     "9.1.\u00a0The Structure of DNA*"
+    ],
+    [
+     212,
+     1,
+     "9.2.\u00a0DNA Replication*"
+    ],
+    [
+     218,
+     1,
+     "9.3.\u00a0Transcription*"
+    ],
+    [
+     221,
+     1,
+     "9.4.\u00a0Translation*"
+    ],
+    [
+     224,
+     1,
+     "9.5.\u00a0How Genes Are Regulated*"
+    ],
+    [
+     228,
+     1,
+     "Glossary"
+    ],
+    [
+     233,
+     0,
+     "Chapter\u00a010.\u00a0Biotechnology"
+    ],
+    [
+     233,
+     1,
+     "10.1.\u00a0Cloning and Genetic Engineering*"
+    ],
+    [
+     240,
+     1,
+     "10.2.\u00a0Biotechnology in Medicine and Agriculture*"
+    ],
+    [
+     244,
+     1,
+     "10.3.\u00a0Genomics and Proteomics*"
+    ],
+    [
+     253,
+     1,
+     "Glossary"
+    ],
+    [
+     257,
+     0,
+     "Chapter\u00a011.\u00a0Evolution and Its Processes"
+    ],
+    [
+     258,
+     1,
+     "11.1.\u00a0Discovering How Populations Change*"
+    ],
+    [
+     263,
+     1,
+     "11.2.\u00a0Mechanisms of Evolution*"
+    ],
+    [
+     266,
+     1,
+     "11.3.\u00a0Evidence of Evolution*"
+    ],
+    [
+     270,
+     1,
+     "11.4.\u00a0Speciation*"
+    ],
+    [
+     275,
+     1,
+     "11.5.\u00a0Common Misconceptions about Evolution*"
+    ],
+    [
+     279,
+     1,
+     "Glossary"
+    ],
+    [
+     283,
+     0,
+     "Chapter\u00a012.\u00a0Diversity of Life"
+    ],
+    [
+     283,
+     1,
+     "12.1.\u00a0Organizing Life on Earth*"
+    ],
+    [
+     288,
+     1,
+     "12.2.\u00a0Determining Evolutionary Relationships*"
+    ],
+    [
+     295,
+     1,
+     "Glossary"
+    ],
+    [
+     299,
+     0,
+     "Chapter\u00a013.\u00a0Diversity of Microbes, Fungi, and Protists"
+    ],
+    [
+     300,
+     1,
+     "13.1.\u00a0Prokaryotic Diversity*"
+    ],
+    [
+     310,
+     1,
+     "13.2.\u00a0Eukaryotic Origins*"
+    ],
+    [
+     312,
+     1,
+     "13.3.\u00a0Protists*"
+    ],
+    [
+     319,
+     1,
+     "13.4.\u00a0Fungi*"
+    ],
+    [
+     327,
+     1,
+     "Glossary"
+    ],
+    [
+     333,
+     0,
+     "Chapter\u00a014.\u00a0Diversity of Plants"
+    ],
+    [
+     334,
+     1,
+     "14.1.\u00a0The Plant Kingdom*"
+    ],
+    [
+     340,
+     1,
+     "14.2.\u00a0Seedless Plants*"
+    ],
+    [
+     347,
+     1,
+     "14.3.\u00a0Seed Plants: Gymnosperms*"
+    ],
+    [
+     352,
+     1,
+     "14.4.\u00a0Seed Plants: Angiosperms*"
+    ],
+    [
+     360,
+     1,
+     "Glossary"
+    ],
+    [
+     365,
+     0,
+     "Chapter\u00a015.\u00a0Diversity of Animals"
+    ],
+    [
+     366,
+     1,
+     "15.1.\u00a0Features of the Animal Kingdom*"
+    ],
+    [
+     371,
+     1,
+     "15.2.\u00a0Sponges and Cnidarians*"
+    ],
+    [
+     377,
+     1,
+     "15.3.\u00a0Flatworms, Nematodes, and Arthropods*"
+    ],
+    [
+     384,
+     1,
+     "15.4.\u00a0Mollusks and Annelids*"
+    ],
+    [
+     390,
+     1,
+     "15.5.\u00a0Echinoderms and Chordates*"
+    ],
+    [
+     395,
+     1,
+     "15.6.\u00a0Vertebrates*"
+    ],
+    [
+     405,
+     1,
+     "Glossary"
+    ],
+    [
+     413,
+     0,
+     "Chapter\u00a016.\u00a0The Body\u2019s Systems"
+    ],
+    [
+     414,
+     1,
+     "16.1.\u00a0Homeostasis and Osmoregulation*"
+    ],
+    [
+     418,
+     1,
+     "16.2.\u00a0Digestive System*"
+    ],
+    [
+     424,
+     1,
+     "16.3.\u00a0Circulatory and Respiratory Systems*"
+    ],
+    [
+     430,
+     1,
+     "16.4.\u00a0Endocrine System*"
+    ],
+    [
+     437,
+     1,
+     "16.5.\u00a0Musculoskeletal System*"
+    ],
+    [
+     443,
+     1,
+     "16.6.\u00a0Nervous System*"
+    ],
+    [
+     452,
+     1,
+     "Glossary"
+    ],
+    [
+     463,
+     0,
+     "Chapter\u00a017.\u00a0The Immune System and Disease"
+    ],
+    [
+     464,
+     1,
+     "17.1.\u00a0Viruses*"
+    ],
+    [
+     471,
+     1,
+     "17.2.\u00a0Innate Immunity*"
+    ],
+    [
+     474,
+     1,
+     "17.3.\u00a0Adaptive Immunity*"
+    ],
+    [
+     483,
+     1,
+     "17.4.\u00a0Disruptions in the Immune System*"
+    ],
+    [
+     487,
+     1,
+     "Glossary"
+    ],
+    [
+     493,
+     0,
+     "Chapter\u00a018.\u00a0Animal Reproduction and Development"
+    ],
+    [
+     494,
+     1,
+     "18.1.\u00a0How Animals Reproduce*"
+    ],
+    [
+     499,
+     1,
+     "18.2.\u00a0Development and Organogenesis*"
+    ],
+    [
+     501,
+     1,
+     "18.3.\u00a0Human Reproduction*"
+    ],
+    [
+     512,
+     1,
+     "Glossary"
+    ],
+    [
+     517,
+     0,
+     "Chapter\u00a019.\u00a0Population and Community Ecology"
+    ],
+    [
+     518,
+     1,
+     "19.1.\u00a0Population Demographics and Dynamics*"
+    ],
+    [
+     522,
+     1,
+     "19.2.\u00a0Population Growth and Regulation*"
+    ],
+    [
+     528,
+     1,
+     "19.3.\u00a0The Human Population*"
+    ],
+    [
+     532,
+     1,
+     "19.4.\u00a0Community Ecology*"
+    ],
+    [
+     544,
+     1,
+     "Glossary"
+    ],
+    [
+     549,
+     0,
+     "Chapter\u00a020.\u00a0Ecosystems and the Biosphere"
+    ],
+    [
+     550,
+     1,
+     "20.1.\u00a0Energy Flow through Ecosystems*"
+    ],
+    [
+     557,
+     1,
+     "20.2.\u00a0Biogeochemical Cycles*"
+    ],
+    [
+     567,
+     1,
+     "20.3.\u00a0Terrestrial Biomes*"
+    ],
+    [
+     574,
+     1,
+     "20.4.\u00a0Aquatic and Marine Biomes*"
+    ],
+    [
+     583,
+     1,
+     "Glossary"
+    ],
+    [
+     589,
+     0,
+     "Chapter\u00a021.\u00a0Conservation and Biodiversity"
+    ],
+    [
+     590,
+     1,
+     "21.1.\u00a0Importance of Biodiversity*"
+    ],
+    [
+     597,
+     1,
+     "21.2.\u00a0Threats to Biodiversity*"
+    ],
+    [
+     605,
+     1,
+     "21.3.\u00a0Preserving Biodiversity*"
+    ],
+    [
+     613,
+     1,
+     "Glossary"
+    ],
+    [
+     617,
+     0,
+     "Appendix\u00a0A.\u00a0Appendix*"
+    ],
+    [
+     617,
+     1,
+     "A.1.\u00a0Periodic Table of the Elements"
+    ],
+    [
+     618,
+     1,
+     "A.2.\u00a0Geological Time Clock"
+    ],
+    [
+     618,
+     1,
+     "A.3.\u00a0Geological Time Chart"
+    ],
+    [
+     619,
+     1,
+     "A.4.\u00a0Measurements and the Metric System"
+    ],
+    [
+     621,
+     0,
+     "Solutions"
+    ],
+    [
+     621,
+     1,
+     "Chapter\u00a01"
+    ],
+    [
+     621,
+     1,
+     "Chapter\u00a02"
+    ],
+    [
+     621,
+     1,
+     "Chapter\u00a03"
+    ],
+    [
+     622,
+     1,
+     "Chapter\u00a04"
+    ],
+    [
+     622,
+     1,
+     "Chapter\u00a05"
+    ],
+    [
+     622,
+     1,
+     "Chapter\u00a06"
+    ],
+    [
+     623,
+     1,
+     "Chapter\u00a07"
+    ],
+    [
+     623,
+     1,
+     "Chapter\u00a08"
+    ],
+    [
+     624,
+     1,
+     "Chapter\u00a09"
+    ],
+    [
+     624,
+     1,
+     "Chapter\u00a010"
+    ],
+    [
+     624,
+     1,
+     "Chapter\u00a011"
+    ],
+    [
+     625,
+     1,
+     "Chapter\u00a012"
+    ],
+    [
+     625,
+     1,
+     "Chapter\u00a013"
+    ],
+    [
+     625,
+     1,
+     "Chapter\u00a014"
+    ],
+    [
+     626,
+     1,
+     "Chapter\u00a015"
+    ],
+    [
+     626,
+     1,
+     "Chapter\u00a016"
+    ],
+    [
+     627,
+     1,
+     "Chapter\u00a017"
+    ],
+    [
+     627,
+     1,
+     "Chapter\u00a018"
+    ],
+    [
+     628,
+     1,
+     "Chapter\u00a019"
+    ],
+    [
+     628,
+     1,
+     "Chapter\u00a020"
+    ],
+    [
+     629,
+     1,
+     "Chapter\u00a021"
+    ],
+    [
+     630,
+     1,
+     "Index"
+    ]
+   ]
+  },
+  "IntroductoryStatistics-OP.pdf": {
+   "sha256": "8bd20cdcd376a153580d35e1acfce7bf23f29f39bdd69cc42ba0330bfe07c676",
+   "pages": 863,
+   "bookmarks": [
+    [
+     1,
+     0,
+     "Introductory Statistics"
+    ],
+    [
+     7,
+     0,
+     "Preface"
+    ],
+    [
+     7,
+     1,
+     "1.\u00a0About Introductory Statistics"
+    ],
+    [
+     8,
+     1,
+     "2.\u00a0About Our Team"
+    ],
+    [
+     11,
+     0,
+     "Chapter\u00a01.\u00a0Sampling and Data"
+    ],
+    [
+     11,
+     1,
+     "1.1.\u00a0Definitions of Statistics, Probability, and Key Terms*"
+    ],
+    [
+     15,
+     1,
+     "1.2.\u00a0Data, Sampling, and Variation in Data and Sampling*"
+    ],
+    [
+     32,
+     1,
+     "1.3.\u00a0Frequency, Frequency Tables, and Levels of Measurement*"
+    ],
+    [
+     40,
+     1,
+     "1.4.\u00a0Experimental Design and Ethics*"
+    ],
+    [
+     44,
+     1,
+     "1.5.\u00a0Data Collection Experiment*"
+    ],
+    [
+     46,
+     1,
+     "1.6.\u00a0Sampling Experiment*"
+    ],
+    [
+     50,
+     1,
+     "Glossary"
+    ],
+    [
+     71,
+     0,
+     "Chapter\u00a02.\u00a0Descriptive Statistics"
+    ],
+    [
+     72,
+     1,
+     "2.1.\u00a0Stem-and-Leaf Graphs (Stemplots), Line Graphs, and Bar Graphs*"
+    ],
+    [
+     81,
+     1,
+     "2.2.\u00a0Histograms, Frequency Polygons, and Time Series Graphs*"
+    ],
+    [
+     91,
+     1,
+     "2.3.\u00a0Measures of the Location of the Data*"
+    ],
+    [
+     100,
+     1,
+     "2.4.\u00a0Box Plots*"
+    ],
+    [
+     105,
+     1,
+     "2.5.\u00a0Measures of the Center of the Data*"
+    ],
+    [
+     111,
+     1,
+     "2.6.\u00a0Skewness and the Mean, Median, and Mode*"
+    ],
+    [
+     115,
+     1,
+     "2.7.\u00a0Measures of the Spread of the Data*"
+    ],
+    [
+     125,
+     1,
+     "2.8.\u00a0Descriptive Statistics*"
+    ],
+    [
+     128,
+     1,
+     "Glossary"
+    ],
+    [
+     171,
+     0,
+     "Chapter\u00a03.\u00a0Probability Topics"
+    ],
+    [
+     172,
+     1,
+     "3.1.\u00a0Terminology*"
+    ],
+    [
+     176,
+     1,
+     "3.2.\u00a0Independent and Mutually Exclusive Events*"
+    ],
+    [
+     183,
+     1,
+     "3.3.\u00a0Two Basic Rules of Probability*"
+    ],
+    [
+     188,
+     1,
+     "3.4.\u00a0Contingency Tables*"
+    ],
+    [
+     194,
+     1,
+     "3.5.\u00a0Tree and Venn Diagrams*"
+    ],
+    [
+     203,
+     1,
+     "3.6.\u00a0Probability Topics*"
+    ],
+    [
+     207,
+     1,
+     "Glossary"
+    ],
+    [
+     233,
+     0,
+     "Chapter\u00a04.\u00a0Discrete Random Variables"
+    ],
+    [
+     234,
+     1,
+     "4.1.\u00a0Probability Distribution Function (PDF) for a Discrete Random Variable*"
+    ],
+    [
+     236,
+     1,
+     "4.2.\u00a0Mean or Expected Value and Standard Deviation*"
+    ],
+    [
+     243,
+     1,
+     "4.3.\u00a0Binomial Distribution*"
+    ],
+    [
+     249,
+     1,
+     "4.4.\u00a0Geometric Distribution*"
+    ],
+    [
+     253,
+     1,
+     "4.5.\u00a0Hypergeometric Distribution*"
+    ],
+    [
+     256,
+     1,
+     "4.6.\u00a0Poisson Distribution*"
+    ],
+    [
+     261,
+     1,
+     "4.7.\u00a0Discrete Distribution (Playing Card Experiment)*"
+    ],
+    [
+     264,
+     1,
+     "4.8.\u00a0Discrete Distribution (Lucky Dice Experiment)*"
+    ],
+    [
+     268,
+     1,
+     "Glossary"
+    ],
+    [
+     297,
+     0,
+     "Chapter\u00a05.\u00a0Continuous Random Variables"
+    ],
+    [
+     299,
+     1,
+     "5.1.\u00a0Continuous Probability Functions*"
+    ],
+    [
+     302,
+     1,
+     "5.2.\u00a0The Uniform Distribution*"
+    ],
+    [
+     311,
+     1,
+     "5.3.\u00a0The Exponential Distribution*"
+    ],
+    [
+     322,
+     1,
+     "5.4.\u00a0Continuous Distribution*"
+    ],
+    [
+     326,
+     1,
+     "Glossary"
+    ],
+    [
+     347,
+     0,
+     "Chapter\u00a06.\u00a0The Normal Distribution"
+    ],
+    [
+     348,
+     1,
+     "6.1.\u00a0The Standard Normal Distribution*"
+    ],
+    [
+     353,
+     1,
+     "6.2.\u00a0Using the Normal Distribution*"
+    ],
+    [
+     360,
+     1,
+     "6.3.\u00a0Normal Distribution (Lap Times)*"
+    ],
+    [
+     362,
+     1,
+     "6.4.\u00a0Normal Distribution (Pinkie Length)*"
+    ],
+    [
+     365,
+     1,
+     "Glossary"
+    ],
+    [
+     379,
+     0,
+     "Chapter\u00a07.\u00a0The Central Limit Theorem"
+    ],
+    [
+     380,
+     1,
+     "7.1.\u00a0The Central Limit Theorem for Sample Means (Averages)*"
+    ],
+    [
+     385,
+     1,
+     "7.2.\u00a0The Central Limit Theorem for Sums*"
+    ],
+    [
+     389,
+     1,
+     "7.3.\u00a0Using the Central Limit Theorem*"
+    ],
+    [
+     397,
+     1,
+     "7.4.\u00a0Central Limit Theorem (Pocket Change)*"
+    ],
+    [
+     400,
+     1,
+     "7.5.\u00a0Central Limit Theorem (Cookie Recipes)*"
+    ],
+    [
+     405,
+     1,
+     "Glossary"
+    ],
+    [
+     421,
+     0,
+     "Chapter\u00a08.\u00a0Confidence Intervals"
+    ],
+    [
+     423,
+     1,
+     "8.1.\u00a0A Single Population Mean using the Normal Distribution*"
+    ],
+    [
+     433,
+     1,
+     "8.2.\u00a0A Single Population Mean using the Student t Distribution*"
+    ],
+    [
+     437,
+     1,
+     "8.3.\u00a0A Population Proportion*"
+    ],
+    [
+     444,
+     1,
+     "8.4.\u00a0Confidence Interval (Home Costs)*"
+    ],
+    [
+     446,
+     1,
+     "8.5.\u00a0Confidence Interval (Place of Birth)*"
+    ],
+    [
+     448,
+     1,
+     "8.6.\u00a0Confidence Interval (Women's Heights)*"
+    ],
+    [
+     451,
+     1,
+     "Glossary"
+    ],
+    [
+     479,
+     0,
+     "Chapter\u00a09.\u00a0Hypothesis Testing with One Sample"
+    ],
+    [
+     480,
+     1,
+     "9.1.\u00a0Null and Alternative Hypotheses*"
+    ],
+    [
+     482,
+     1,
+     "9.2.\u00a0Outcomes and the Type I and Type II Errors*"
+    ],
+    [
+     484,
+     1,
+     "9.3.\u00a0Distribution Needed for Hypothesis Testing*"
+    ],
+    [
+     485,
+     1,
+     "9.4.\u00a0Rare Events, the Sample, Decision and Conclusion*"
+    ],
+    [
+     488,
+     1,
+     "9.5.\u00a0Additional Information and Full Hypothesis Test Examples*"
+    ],
+    [
+     504,
+     1,
+     "9.6.\u00a0Hypothesis Testing of a Single Mean and Single Proportion*"
+    ],
+    [
+     508,
+     1,
+     "Glossary"
+    ],
+    [
+     535,
+     0,
+     "Chapter\u00a010.\u00a0Hypothesis Testing with Two Samples"
+    ],
+    [
+     536,
+     1,
+     "10.1.\u00a0Two Population Means with Unknown Standard Deviations*"
+    ],
+    [
+     544,
+     1,
+     "10.2.\u00a0Two Population Means with Known Standard Deviations*"
+    ],
+    [
+     547,
+     1,
+     "10.3.\u00a0Comparing Two Independent Population Proportions*"
+    ],
+    [
+     551,
+     1,
+     "10.4.\u00a0Matched or Paired Samples*"
+    ],
+    [
+     557,
+     1,
+     "10.5.\u00a0Hypothesis Testing for Two Means and Two Proportions*"
+    ],
+    [
+     561,
+     1,
+     "Glossary"
+    ],
+    [
+     587,
+     0,
+     "Chapter\u00a011.\u00a0The Chi-Square Distribution"
+    ],
+    [
+     588,
+     1,
+     "11.1.\u00a0Facts About the Chi-Square Distribution*"
+    ],
+    [
+     589,
+     1,
+     "11.2.\u00a0Goodness-of-Fit Test*"
+    ],
+    [
+     598,
+     1,
+     "11.3.\u00a0Test of Independence*"
+    ],
+    [
+     602,
+     1,
+     "11.4.\u00a0Test for Homogeneity*"
+    ],
+    [
+     605,
+     1,
+     "11.5.\u00a0Comparison of the Chi-Square Tests*"
+    ],
+    [
+     606,
+     1,
+     "11.6.\u00a0Test of a Single Variance*"
+    ],
+    [
+     608,
+     1,
+     "11.7.\u00a0Lab 1: Chi-Square Goodness-of-Fit*"
+    ],
+    [
+     612,
+     1,
+     "11.8.\u00a0Lab 2: Chi-Square Test of Independence*"
+    ],
+    [
+     615,
+     1,
+     "Glossary"
+    ],
+    [
+     643,
+     0,
+     "Chapter\u00a012.\u00a0Linear Regression and Correlation"
+    ],
+    [
+     644,
+     1,
+     "12.1.\u00a0Linear Equations*"
+    ],
+    [
+     646,
+     1,
+     "12.2.\u00a0Scatter Plots*"
+    ],
+    [
+     649,
+     1,
+     "12.3.\u00a0The Regression Equation*"
+    ],
+    [
+     655,
+     1,
+     "12.4.\u00a0Testing the Significance of the Correlation Coefficient*"
+    ],
+    [
+     660,
+     1,
+     "12.5.\u00a0Prediction*"
+    ],
+    [
+     661,
+     1,
+     "12.6.\u00a0Outliers*"
+    ],
+    [
+     669,
+     1,
+     "12.7.\u00a0Regression (Distance from School)*"
+    ],
+    [
+     671,
+     1,
+     "12.8.\u00a0Regression (Textbook Cost)*"
+    ],
+    [
+     673,
+     1,
+     "12.9.\u00a0Regression (Fuel Efficiency)*"
+    ],
+    [
+     676,
+     1,
+     "Glossary"
+    ],
+    [
+     705,
+     0,
+     "Chapter\u00a013.\u00a0F Distribution and One-Way ANOVA"
+    ],
+    [
+     706,
+     1,
+     "13.1.\u00a0One-Way ANOVA*"
+    ],
+    [
+     707,
+     1,
+     "13.2.\u00a0The F Distribution and the F-Ratio*"
+    ],
+    [
+     711,
+     1,
+     "13.3.\u00a0Facts About the F Distribution*"
+    ],
+    [
+     718,
+     1,
+     "13.4.\u00a0Test of Two Variances*"
+    ],
+    [
+     721,
+     1,
+     "13.5.\u00a0Lab: One-Way ANOVA*"
+    ],
+    [
+     724,
+     1,
+     "Glossary"
+    ],
+    [
+     745,
+     0,
+     "Appendix\u00a0A.\u00a0Appendix A: Review Exercises (Ch 3-13)*"
+    ],
+    [
+     745,
+     1,
+     "A.1.\u00a0Chapter 3"
+    ],
+    [
+     746,
+     1,
+     "A.2.\u00a0Chapter 4"
+    ],
+    [
+     749,
+     1,
+     "A.3.\u00a0Chapter 5"
+    ],
+    [
+     750,
+     1,
+     "A.4.\u00a0Chapter 6"
+    ],
+    [
+     751,
+     1,
+     "A.5.\u00a0Chapter 7"
+    ],
+    [
+     753,
+     1,
+     "A.6.\u00a0Chapter 8"
+    ],
+    [
+     756,
+     1,
+     "A.7.\u00a0Chapter 9"
+    ],
+    [
+     758,
+     1,
+     "A.8.\u00a0Chapter 10"
+    ],
+    [
+     759,
+     1,
+     "A.9.\u00a0Chapter 11"
+    ],
+    [
+     761,
+     1,
+     "A.10.\u00a0Chapter 12"
+    ],
+    [
+     761,
+     1,
+     "A.11.\u00a0Chapter 13"
+    ],
+    [
+     764,
+     1,
+     "A.12.\u00a0Solutions"
+    ],
+    [
+     770,
+     1,
+     "A.13.\u00a0References"
+    ],
+    [
+     771,
+     0,
+     "Appendix\u00a0B.\u00a0Appendix B: Practice Tests (1-4) and Final Exams*"
+    ],
+    [
+     771,
+     1,
+     "B.1.\u00a0Practice Test 1"
+    ],
+    [
+     776,
+     1,
+     "B.2.\u00a0Practice Test 1 Solutions"
+    ],
+    [
+     781,
+     1,
+     "B.3.\u00a0Practice Test 2"
+    ],
+    [
+     785,
+     1,
+     "B.4.\u00a0Practice Test 2 Solutions"
+    ],
+    [
+     790,
+     1,
+     "B.5.\u00a0Practice Test 3"
+    ],
+    [
+     795,
+     1,
+     "B.6.\u00a0Practice Test 3 Solutions"
+    ],
+    [
+     800,
+     1,
+     "B.7.\u00a0Practice Test 4"
+    ],
+    [
+     805,
+     1,
+     "B.8.\u00a0Practice Test 4 Solutions"
+    ],
+    [
+     808,
+     1,
+     "B.9.\u00a0Practice Final Exam 1"
+    ],
+    [
+     815,
+     1,
+     "B.10.\u00a0Practice Final Exam 1 Solutions"
+    ],
+    [
+     816,
+     1,
+     "B.11.\u00a0Practice Final Exam 2"
+    ],
+    [
+     823,
+     1,
+     "B.12.\u00a0Practice Final Exam 2 Solutions"
+    ],
+    [
+     825,
+     0,
+     "Appendix\u00a0C.\u00a0Appendix C: Data Sets*"
+    ],
+    [
+     825,
+     1,
+     "C.1.\u00a0Lap Times"
+    ],
+    [
+     826,
+     1,
+     "C.2.\u00a0Stock Prices"
+    ],
+    [
+     827,
+     1,
+     "C.3.\u00a0References"
+    ],
+    [
+     829,
+     0,
+     "Appendix\u00a0D.\u00a0Appendix D: Group and Partner Projects*"
+    ],
+    [
+     829,
+     1,
+     "D.1.\u00a0Univariate Data"
+    ],
+    [
+     830,
+     1,
+     "D.2.\u00a0Continuous Distributions and Central Limit Theorem"
+    ],
+    [
+     832,
+     1,
+     "D.3.\u00a0Hypothesis Testing-Article"
+    ],
+    [
+     833,
+     1,
+     "D.4.\u00a0Bivariate Data, Linear Regression, and Univariate Data"
+    ],
+    [
+     835,
+     0,
+     "Appendix\u00a0E.\u00a0Appendix E: Solution Sheets*"
+    ],
+    [
+     835,
+     1,
+     "E.1.\u00a0Hypothesis Testing with One Sample"
+    ],
+    [
+     836,
+     1,
+     "E.2.\u00a0Hypothesis Testing with Two Samples"
+    ],
+    [
+     837,
+     1,
+     "E.3.\u00a0The Chi-Square Distribution"
+    ],
+    [
+     837,
+     1,
+     "E.4.\u00a0F Distribution and One-Way ANOVA"
+    ],
+    [
+     839,
+     0,
+     "Appendix\u00a0F.\u00a0Appendix F: Mathematical Phrases, Symbols, and Formulas*"
+    ],
+    [
+     839,
+     1,
+     "F.1.\u00a0English Phrases Written Mathematically"
+    ],
+    [
+     839,
+     1,
+     "F.2.\u00a0Formulas"
+    ],
+    [
+     841,
+     1,
+     "F.3.\u00a0Symbols and Their Meanings"
+    ],
+    [
+     845,
+     0,
+     "Appendix\u00a0G.\u00a0Appendix G: Notes for the TI-83, 83+, 84, 84+ Calculators*"
+    ],
+    [
+     845,
+     1,
+     "G.1.\u00a0Quick Tips"
+    ],
+    [
+     846,
+     1,
+     "G.2.\u00a0Manipulating One-Variable Statistics"
+    ],
+    [
+     847,
+     1,
+     "G.3.\u00a0Drawing Histograms"
+    ],
+    [
+     850,
+     1,
+     "G.4.\u00a0Linear Regression"
+    ],
+    [
+     854,
+     1,
+     "G.5.\u00a0TI-83, 83+, 84, 84+ instructions for distributions and tests"
+    ],
+    [
+     857,
+     0,
+     "Appendix\u00a0H.\u00a0Appendix H: Tables*"
+    ],
+    [
+     859,
+     1,
+     "Index"
+    ],
+    [
+     863,
+     0,
+     "About Connexions"
+    ]
+   ]
+  },
+  "Chemistry2e-OP.pdf": {
+   "sha256": "e366abcf27c301993d6c0747892dd3ebd2c247081155d00d7638f64e081ece90",
+   "pages": 1331,
+   "bookmarks": [
+    [
+     11,
+     0,
+     "Preface"
+    ],
+    [
+     11,
+     1,
+     "1.\u00a0About OpenStax"
+    ],
+    [
+     11,
+     1,
+     "2.\u00a0About OpenStax resources"
+    ],
+    [
+     11,
+     1,
+     "3.\u00a0About Chemistry 2e"
+    ],
+    [
+     15,
+     1,
+     "4.\u00a0Additional resources"
+    ],
+    [
+     15,
+     1,
+     "5.\u00a0About the authors"
+    ],
+    [
+     19,
+     0,
+     "Chapter\u00a01.\u00a0Essential Ideas"
+    ],
+    [
+     20,
+     1,
+     "1.1.\u00a0Chemistry in Context*"
+    ],
+    [
+     24,
+     1,
+     "1.2.\u00a0Phases and Classification of Matter*"
+    ],
+    [
+     35,
+     1,
+     "1.3.\u00a0Physical and Chemical Properties*"
+    ],
+    [
+     39,
+     1,
+     "1.4.\u00a0Measurements*"
+    ],
+    [
+     46,
+     1,
+     "1.5.\u00a0Measurement Uncertainty, Accuracy, and Precision*"
+    ],
+    [
+     54,
+     1,
+     "1.6.\u00a0Mathematical Treatment of Measurement Results*"
+    ],
+    [
+     62,
+     1,
+     "Glossary"
+    ],
+    [
+     77,
+     0,
+     "Chapter\u00a02.\u00a0Atoms, Molecules, and Ions"
+    ],
+    [
+     78,
+     1,
+     "2.1.\u00a0Early Ideas in Atomic Theory*"
+    ],
+    [
+     83,
+     1,
+     "2.2.\u00a0Evolution of Atomic Theory*"
+    ],
+    [
+     89,
+     1,
+     "2.3.\u00a0Atomic Structure and Symbolism*"
+    ],
+    [
+     97,
+     1,
+     "2.4.\u00a0Chemical Formulas*"
+    ],
+    [
+     104,
+     1,
+     "2.5.\u00a0The Periodic Table*"
+    ],
+    [
+     108,
+     1,
+     "2.6.\u00a0Molecular and Ionic Compounds*"
+    ],
+    [
+     116,
+     1,
+     "2.7.\u00a0Chemical Nomenclature*"
+    ],
+    [
+     124,
+     1,
+     "Glossary"
+    ],
+    [
+     141,
+     0,
+     "Chapter\u00a03.\u00a0Composition of Substances and Solutions"
+    ],
+    [
+     142,
+     1,
+     "3.1.\u00a0Formula Mass and the Mole Concept*"
+    ],
+    [
+     154,
+     1,
+     "3.2.\u00a0Determining Empirical and Molecular Formulas*"
+    ],
+    [
+     161,
+     1,
+     "3.3.\u00a0Molarity*"
+    ],
+    [
+     169,
+     1,
+     "3.4.\u00a0Other Units for Solution Concentrations*"
+    ],
+    [
+     175,
+     1,
+     "Glossary"
+    ],
+    [
+     185,
+     0,
+     "Chapter\u00a04.\u00a0Stoichiometry of Chemical Reactions"
+    ],
+    [
+     186,
+     1,
+     "4.1.\u00a0Writing and Balancing Chemical Equations*"
+    ],
+    [
+     192,
+     1,
+     "4.2.\u00a0Classifying Chemical Reactions*"
+    ],
+    [
+     207,
+     1,
+     "4.3.\u00a0Reaction Stoichiometry*"
+    ],
+    [
+     212,
+     1,
+     "4.4.\u00a0Reaction Yields*"
+    ],
+    [
+     217,
+     1,
+     "4.5.\u00a0Quantitative Chemical Analysis*"
+    ],
+    [
+     225,
+     1,
+     "Glossary"
+    ],
+    [
+     241,
+     0,
+     "Chapter\u00a05.\u00a0Thermochemistry"
+    ],
+    [
+     242,
+     1,
+     "5.1.\u00a0Energy Basics*"
+    ],
+    [
+     252,
+     1,
+     "5.2.\u00a0Calorimetry*"
+    ],
+    [
+     265,
+     1,
+     "5.3.\u00a0Enthalpy*"
+    ],
+    [
+     280,
+     1,
+     "Glossary"
+    ],
+    [
+     291,
+     0,
+     "Chapter\u00a06.\u00a0Electronic Structure and Periodic Properties of Elements"
+    ],
+    [
+     292,
+     1,
+     "6.1.\u00a0Electromagnetic Energy*"
+    ],
+    [
+     306,
+     1,
+     "6.2.\u00a0The Bohr Model*"
+    ],
+    [
+     310,
+     1,
+     "6.3.\u00a0Development of Quantum Theory*"
+    ],
+    [
+     323,
+     1,
+     "6.4.\u00a0Electronic Structure of Atoms (Electron Configurations)*"
+    ],
+    [
+     333,
+     1,
+     "6.5.\u00a0Periodic Variations in Element Properties*"
+    ],
+    [
+     341,
+     1,
+     "Glossary"
+    ],
+    [
+     353,
+     0,
+     "Chapter\u00a07.\u00a0Chemical Bonding and Molecular Geometry"
+    ],
+    [
+     354,
+     1,
+     "7.1.\u00a0Ionic Bonding*"
+    ],
+    [
+     357,
+     1,
+     "7.2.\u00a0Covalent Bonding*"
+    ],
+    [
+     363,
+     1,
+     "7.3.\u00a0Lewis Symbols and Structures*"
+    ],
+    [
+     373,
+     1,
+     "7.4.\u00a0Formal Charges and Resonance*"
+    ],
+    [
+     377,
+     1,
+     "7.5.\u00a0Strengths of Ionic and Covalent Bonds*"
+    ],
+    [
+     384,
+     1,
+     "7.6.\u00a0Molecular Structure and Polarity*"
+    ],
+    [
+     400,
+     1,
+     "Glossary"
+    ],
+    [
+     421,
+     0,
+     "Chapter\u00a08.\u00a0Advanced Theories of Covalent Bonding"
+    ],
+    [
+     422,
+     1,
+     "8.1.\u00a0Valence Bond Theory*"
+    ],
+    [
+     426,
+     1,
+     "8.2.\u00a0Hybrid Atomic Orbitals*"
+    ],
+    [
+     438,
+     1,
+     "8.3.\u00a0Multiple Bonds*"
+    ],
+    [
+     441,
+     1,
+     "8.4.\u00a0Molecular Orbital Theory*"
+    ],
+    [
+     458,
+     1,
+     "Glossary"
+    ],
+    [
+     467,
+     0,
+     "Chapter\u00a09.\u00a0Gases"
+    ],
+    [
+     468,
+     1,
+     "9.1.\u00a0Gas Pressure*"
+    ],
+    [
+     477,
+     1,
+     "9.2.\u00a0Relating Pressure, Volume, Amount, and Temperature: The Ideal Gas Law*"
+    ],
+    [
+     490,
+     1,
+     "9.3.\u00a0Stoichiometry of Gaseous Substances, Mixtures, and Reactions*"
+    ],
+    [
+     503,
+     1,
+     "9.4.\u00a0Effusion and Diffusion of Gases*"
+    ],
+    [
+     508,
+     1,
+     "9.5.\u00a0The Kinetic-Molecular Theory*"
+    ],
+    [
+     513,
+     1,
+     "9.6.\u00a0Non-Ideal Gas Behavior*"
+    ],
+    [
+     517,
+     1,
+     "Glossary"
+    ],
+    [
+     531,
+     0,
+     "Chapter\u00a010.\u00a0Liquids and Solids"
+    ],
+    [
+     532,
+     1,
+     "10.1.\u00a0Intermolecular Forces*"
+    ],
+    [
+     544,
+     1,
+     "10.2.\u00a0Properties of Liquids*"
+    ],
+    [
+     550,
+     1,
+     "10.3.\u00a0Phase Transitions*"
+    ],
+    [
+     561,
+     1,
+     "10.4.\u00a0Phase Diagrams*"
+    ],
+    [
+     568,
+     1,
+     "10.5.\u00a0The Solid State of Matter*"
+    ],
+    [
+     575,
+     1,
+     "10.6.\u00a0Lattice Structures in Crystalline Solids*"
+    ],
+    [
+     594,
+     1,
+     "Glossary"
+    ],
+    [
+     609,
+     0,
+     "Chapter\u00a011.\u00a0Solutions and Colloids"
+    ],
+    [
+     610,
+     1,
+     "11.1.\u00a0The Dissolution Process*"
+    ],
+    [
+     614,
+     1,
+     "11.2.\u00a0Electrolytes*"
+    ],
+    [
+     617,
+     1,
+     "11.3.\u00a0Solubility*"
+    ],
+    [
+     628,
+     1,
+     "11.4.\u00a0Colligative Properties*"
+    ],
+    [
+     648,
+     1,
+     "11.5.\u00a0Colloids*"
+    ],
+    [
+     657,
+     1,
+     "Glossary"
+    ],
+    [
+     667,
+     0,
+     "Chapter\u00a012.\u00a0Kinetics"
+    ],
+    [
+     668,
+     1,
+     "12.1.\u00a0Chemical Reaction Rates*"
+    ],
+    [
+     673,
+     1,
+     "12.2.\u00a0Factors Affecting Reaction Rates*"
+    ],
+    [
+     676,
+     1,
+     "12.3.\u00a0Rate Laws*"
+    ],
+    [
+     683,
+     1,
+     "12.4.\u00a0Integrated Rate Laws*"
+    ],
+    [
+     694,
+     1,
+     "12.5.\u00a0Collision Theory*"
+    ],
+    [
+     700,
+     1,
+     "12.6.\u00a0Reaction Mechanisms*"
+    ],
+    [
+     704,
+     1,
+     "12.7.\u00a0Catalysis*"
+    ],
+    [
+     713,
+     1,
+     "Glossary"
+    ],
+    [
+     731,
+     0,
+     "Chapter\u00a013.\u00a0Fundamental Equilibrium Concepts"
+    ],
+    [
+     732,
+     1,
+     "13.1.\u00a0Chemical Equilibria*"
+    ],
+    [
+     735,
+     1,
+     "13.2.\u00a0Equilibrium Constants*"
+    ],
+    [
+     745,
+     1,
+     "13.3.\u00a0Shifting Equilibria: Le Ch\u00e2telier\u2019s Principle*"
+    ],
+    [
+     751,
+     1,
+     "13.4.\u00a0Equilibrium Calculations*"
+    ],
+    [
+     760,
+     1,
+     "Glossary"
+    ],
+    [
+     773,
+     0,
+     "Chapter\u00a014.\u00a0Acid-Base Equilibria"
+    ],
+    [
+     774,
+     1,
+     "14.1.\u00a0Br\u00f8nsted-Lowry Acids and Bases*"
+    ],
+    [
+     777,
+     1,
+     "14.2.\u00a0pH and pOH*"
+    ],
+    [
+     783,
+     1,
+     "14.3.\u00a0Relative Strengths of Acids and Bases*"
+    ],
+    [
+     798,
+     1,
+     "14.4.\u00a0Hydrolysis of Salts*"
+    ],
+    [
+     803,
+     1,
+     "14.5.\u00a0Polyprotic Acids*"
+    ],
+    [
+     806,
+     1,
+     "14.6.\u00a0Buffers*"
+    ],
+    [
+     813,
+     1,
+     "14.7.\u00a0Acid-Base Titrations*"
+    ],
+    [
+     820,
+     1,
+     "Glossary"
+    ],
+    [
+     833,
+     0,
+     "Chapter\u00a015.\u00a0Equilibria of Other Reaction Classes"
+    ],
+    [
+     833,
+     1,
+     "15.1.\u00a0Precipitation and Dissolution*"
+    ],
+    [
+     849,
+     1,
+     "15.2.\u00a0Lewis Acids and Bases*"
+    ],
+    [
+     852,
+     1,
+     "15.3.\u00a0Coupled Equilibria*"
+    ],
+    [
+     858,
+     1,
+     "Glossary"
+    ],
+    [
+     871,
+     0,
+     "Chapter\u00a016.\u00a0Thermodynamics"
+    ],
+    [
+     871,
+     1,
+     "16.1.\u00a0Spontaneity*"
+    ],
+    [
+     875,
+     1,
+     "16.2.\u00a0Entropy*"
+    ],
+    [
+     881,
+     1,
+     "16.3.\u00a0The Second and Third Laws of Thermodynamics*"
+    ],
+    [
+     885,
+     1,
+     "16.4.\u00a0Free Energy*"
+    ],
+    [
+     897,
+     1,
+     "Glossary"
+    ],
+    [
+     907,
+     0,
+     "Chapter\u00a017.\u00a0Electrochemistry"
+    ],
+    [
+     908,
+     1,
+     "17.1.\u00a0Review of Redox Chemistry*"
+    ],
+    [
+     911,
+     1,
+     "17.2.\u00a0Galvanic Cells*"
+    ],
+    [
+     915,
+     1,
+     "17.3.\u00a0Electrode and Cell Potentials*"
+    ],
+    [
+     921,
+     1,
+     "17.4.\u00a0Potential, Free Energy, and Equilibrium*"
+    ],
+    [
+     925,
+     1,
+     "17.5.\u00a0Batteries and Fuel Cells*"
+    ],
+    [
+     932,
+     1,
+     "17.6.\u00a0Corrosion*"
+    ],
+    [
+     935,
+     1,
+     "17.7.\u00a0Electrolysis*"
+    ],
+    [
+     942,
+     1,
+     "Glossary"
+    ],
+    [
+     951,
+     0,
+     "Chapter\u00a018.\u00a0Representative Metals, Metalloids, and Nonmetals"
+    ],
+    [
+     952,
+     1,
+     "18.1.\u00a0Periodicity*"
+    ],
+    [
+     962,
+     1,
+     "18.2.\u00a0Occurrence and Preparation of the Representative Metals*"
+    ],
+    [
+     965,
+     1,
+     "18.3.\u00a0Structure and General Properties of the Metalloids*"
+    ],
+    [
+     974,
+     1,
+     "18.4.\u00a0Structure and General Properties of the Nonmetals*"
+    ],
+    [
+     982,
+     1,
+     "18.5.\u00a0Occurrence, Preparation, and Compounds of Hydrogen*"
+    ],
+    [
+     989,
+     1,
+     "18.6.\u00a0Occurrence, Preparation, and Properties of Carbonates*"
+    ],
+    [
+     991,
+     1,
+     "18.7.\u00a0Occurrence, Preparation, and Properties of Nitrogen*"
+    ],
+    [
+     996,
+     1,
+     "18.8.\u00a0Occurrence, Preparation, and Properties of Phosphorus*"
+    ],
+    [
+     998,
+     1,
+     "18.9.\u00a0Occurrence, Preparation, and Compounds of Oxygen*"
+    ],
+    [
+     1013,
+     1,
+     "18.10.\u00a0Occurrence, Preparation, and Properties of Sulfur*"
+    ],
+    [
+     1015,
+     1,
+     "18.11.\u00a0Occurrence, Preparation, and Properties of Halogens*"
+    ],
+    [
+     1021,
+     1,
+     "18.12.\u00a0Occurrence, Preparation, and Properties of the Noble Gases*"
+    ],
+    [
+     1023,
+     1,
+     "Glossary"
+    ],
+    [
+     1039,
+     0,
+     "Chapter\u00a019.\u00a0Transition Metals and Coordination Chemistry"
+    ],
+    [
+     1039,
+     1,
+     "19.1.\u00a0Occurrence, Preparation, and Properties of Transition Metals and Their Compounds*"
+    ],
+    [
+     1054,
+     1,
+     "19.2.\u00a0Coordination Chemistry of Transition Metals*"
+    ],
+    [
+     1069,
+     1,
+     "19.3.\u00a0Spectroscopic and Magnetic Properties of Coordination Compounds*"
+    ],
+    [
+     1079,
+     1,
+     "Glossary"
+    ],
+    [
+     1087,
+     0,
+     "Chapter\u00a020.\u00a0Organic Chemistry"
+    ],
+    [
+     1088,
+     1,
+     "20.1.\u00a0Hydrocarbons*"
+    ],
+    [
+     1106,
+     1,
+     "20.2.\u00a0Alcohols and Ethers*"
+    ],
+    [
+     1110,
+     1,
+     "20.3.\u00a0Aldehydes, Ketones, Carboxylic Acids, and Esters*"
+    ],
+    [
+     1116,
+     1,
+     "20.4.\u00a0Amines and Amides*"
+    ],
+    [
+     1126,
+     1,
+     "Glossary"
+    ],
+    [
+     1137,
+     0,
+     "Chapter\u00a021.\u00a0Nuclear Chemistry"
+    ],
+    [
+     1138,
+     1,
+     "21.1.\u00a0Nuclear Structure and Stability*"
+    ],
+    [
+     1145,
+     1,
+     "21.2.\u00a0Nuclear Equations*"
+    ],
+    [
+     1148,
+     1,
+     "21.3.\u00a0Radioactive Decay*"
+    ],
+    [
+     1159,
+     1,
+     "21.4.\u00a0Transmutation and Nuclear Energy*"
+    ],
+    [
+     1174,
+     1,
+     "21.5.\u00a0Uses of Radioisotopes*"
+    ],
+    [
+     1179,
+     1,
+     "21.6.\u00a0Biological Effects of Radiation*"
+    ],
+    [
+     1188,
+     1,
+     "Glossary"
+    ],
+    [
+     1199,
+     0,
+     "Appendix\u00a0A.\u00a0The Periodic Table*"
+    ],
+    [
+     1201,
+     0,
+     "Appendix\u00a0B.\u00a0Essential Mathematics*"
+    ],
+    [
+     1201,
+     1,
+     "B.1.\u00a0Exponential Arithmetic"
+    ],
+    [
+     1204,
+     1,
+     "B.2.\u00a0Significant Figures"
+    ],
+    [
+     1204,
+     1,
+     "B.3.\u00a0The Use of Logarithms and Exponential Numbers"
+    ],
+    [
+     1205,
+     1,
+     "B.4.\u00a0The Solution of Quadratic Equations"
+    ],
+    [
+     1206,
+     1,
+     "B.5.\u00a0Two-Dimensional (x-y) Graphing"
+    ],
+    [
+     1209,
+     0,
+     "Appendix\u00a0C.\u00a0Units and Conversion Factors*"
+    ],
+    [
+     1211,
+     0,
+     "Appendix\u00a0D.\u00a0Fundamental Physical Constants*"
+    ],
+    [
+     1213,
+     0,
+     "Appendix\u00a0E.\u00a0Water Properties*"
+    ],
+    [
+     1219,
+     0,
+     "Appendix\u00a0F.\u00a0Composition of Commercial Acids and Bases*"
+    ],
+    [
+     1221,
+     0,
+     "Appendix\u00a0G.\u00a0Standard Thermodynamic Properties for Selected Substances*"
+    ],
+    [
+     1235,
+     0,
+     "Appendix\u00a0H.\u00a0Ionization Constants of Weak Acids*"
+    ],
+    [
+     1239,
+     0,
+     "Appendix\u00a0I.\u00a0Ionization Constants of Weak Bases*"
+    ],
+    [
+     1241,
+     0,
+     "Appendix\u00a0J.\u00a0Solubility Products*"
+    ],
+    [
+     1245,
+     0,
+     "Appendix\u00a0K.\u00a0Formation Constants for Complex Ions*"
+    ],
+    [
+     1247,
+     0,
+     "Appendix\u00a0L.\u00a0Standard Electrode (Half-Cell) Potentials*"
+    ],
+    [
+     1253,
+     0,
+     "Appendix\u00a0M.\u00a0Half-Lives for Several Radioactive Isotopes*"
+    ],
+    [
+     1255,
+     0,
+     "Solutions"
+    ],
+    [
+     1255,
+     1,
+     "Chapter\u00a01"
+    ],
+    [
+     1256,
+     1,
+     "Chapter\u00a02"
+    ],
+    [
+     1258,
+     1,
+     "Chapter\u00a03"
+    ],
+    [
+     1259,
+     1,
+     "Chapter\u00a04"
+    ],
+    [
+     1261,
+     1,
+     "Chapter\u00a05"
+    ],
+    [
+     1263,
+     1,
+     "Chapter\u00a06"
+    ],
+    [
+     1266,
+     1,
+     "Chapter\u00a07"
+    ],
+    [
+     1275,
+     1,
+     "Chapter\u00a08"
+    ],
+    [
+     1278,
+     1,
+     "Chapter\u00a09"
+    ],
+    [
+     1281,
+     1,
+     "Chapter\u00a010"
+    ],
+    [
+     1286,
+     1,
+     "Chapter\u00a011"
+    ],
+    [
+     1288,
+     1,
+     "Chapter\u00a012"
+    ],
+    [
+     1291,
+     1,
+     "Chapter\u00a013"
+    ],
+    [
+     1293,
+     1,
+     "Chapter\u00a014"
+    ],
+    [
+     1296,
+     1,
+     "Chapter\u00a015"
+    ],
+    [
+     1301,
+     1,
+     "Chapter\u00a016"
+    ],
+    [
+     1302,
+     1,
+     "Chapter\u00a017"
+    ],
+    [
+     1303,
+     1,
+     "Chapter\u00a018"
+    ],
+    [
+     1310,
+     1,
+     "Chapter\u00a019"
+    ],
+    [
+     1313,
+     1,
+     "Chapter\u00a020"
+    ],
+    [
+     1319,
+     1,
+     "Chapter\u00a021"
+    ],
+    [
+     1323,
+     1,
+     "Index"
+    ],
+    [
+     2,
+     0,
+     "Blank Page"
+    ]
+   ]
+  }
+ }
+}

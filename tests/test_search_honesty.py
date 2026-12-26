@@ -998,10 +998,10 @@ def test_runtime_config_keys_declare_stage3_key() -> None:
         "textbook.worker_reuse": bool,
         "textbook.worker_max_windows": int,
         "textbook.worker_idle_ttl_s": float,
-        # Rich-structure flag (textbook program W1-B).
+        # Rich-structure, citation, and planning flags (textbook program).
         "textbook.structured_output": bool,
-        # Citation flag (textbook program W2-B).
         "textbook.citations": bool,
+        "textbook.plan_enabled": bool,
         "queue.autorun": bool,
         "queue.poll_seconds": int,
         "queue.stale_lease_seconds": int,

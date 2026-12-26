@@ -1,0 +1,547 @@
+# Textbook weak supervision: eval evidence (2026-12-25)
+
+Lane C evidence for plan tasks 10 to 12. Task 13 adds the end-to-end
+run on a real book after the lanes merge.
+
+## Role labels (task 11)
+
+The gold file holds 735 hand labels over the three golden books. The
+labels were made blind, from the dumped block paths and the codebook in
+the plan, before any automatic label was read. Doubted paths, kept in
+the gold file's `doubt` lists: Introductory Statistics 21, Concepts of
+Biology 0, Chemistry 2e 3.
+
+Role gate: FAIL. The pooled macro-F1 is 0.769, under
+the 0.90 floor. The second gate holds: zero gold `concept` blocks carry
+the `skip` policy. Per the plan, the failure is recorded; no label and
+no lexicon was edited to move the number.
+
+| Book | Blocks | Macro-F1 | Review | Concept to skip | Gate | Doubted | Misses |
+|---|---|---|---|---|---|---|---|
+| Chemistry 2e | 270 | 0.789 | 153 | 0 | FAIL | 3 | 35 |
+| Concepts of Biology | 243 | 0.822 | 104 | 0 | FAIL | 0 | 27 |
+| Introductory Statistics | 222 | 0.593 | 123 | 0 | FAIL | 21 | 73 |
+| Pooled | 735 | 0.769 | 380 | 0 | FAIL | — | 135 |
+
+Pooled per-role scores:
+
+| Role | TP | FP | FN | Precision | Recall | F1 |
+|---|---|---|---|---|---|---|
+| concept | 301 | 93 | 11 | 0.764 | 0.965 | 0.853 |
+| summary | 42 | 1 | 2 | 0.977 | 0.955 | 0.966 |
+| key_terms | 111 | 25 | 0 | 0.816 | 1.000 | 0.899 |
+| exercises | 103 | 10 | 68 | 0.912 | 0.602 | 0.725 |
+| references | 15 | 1 | 2 | 0.938 | 0.882 | 0.909 |
+| index | 3 | 0 | 0 | 1.000 | 1.000 | 1.000 |
+| front_matter | 3 | 0 | 15 | 1.000 | 0.167 | 0.286 |
+| appendix | 22 | 5 | 37 | 0.815 | 0.373 | 0.512 |
+
+Miss patterns, pooled: 47 gold `exercises` predicted `concept` (the
+answer-key chapter children, the upper-case end-of-chapter blocks), 36
+gold `appendix` predicted `concept` (appendix children with bare
+chapter titles), 21 gold `exercises` predicted `key_terms` (children of
+`Glossary` parents), 9 gold `concept` predicted `exercises` (sections
+whose titles carry words like test, solutions, or examples), 15
+`front_matter` misses (thin two-vote blocks abstain to `concept` or
+pick up a stray text-shape vote), and 7 further scattered misses.
+
+Every miss, as `book | path | gold | predicted`:
+
+| Book | Path | Gold | Predicted |
+|---|---|---|---|
+| Chemistry2e-OP.pdf | Appendix B. Essential Mathematics / B.1. Exponential Arithmetic | appendix | concept |
+| Chemistry2e-OP.pdf | Appendix B. Essential Mathematics / B.2. Significant Figures | appendix | concept |
+| Chemistry2e-OP.pdf | Appendix B. Essential Mathematics / B.3. The Use of Logarithms and Exponential Numbers | appendix | concept |
+| Chemistry2e-OP.pdf | Appendix B. Essential Mathematics / B.4. The Solution of Quadratic Equations | appendix | concept |
+| Chemistry2e-OP.pdf | Appendix B. Essential Mathematics / B.5. Two-Dimensional (x-y) Graphing | appendix | concept |
+| Chemistry2e-OP.pdf | Blank Page | front_matter | summary |
+| Chemistry2e-OP.pdf | Chapter 11. Solutions and Colloids | concept | exercises |
+| Chemistry2e-OP.pdf | Chapter 3. Composition of Substances and Solutions | concept | exercises |
+| Chemistry2e-OP.pdf | Chapter 3. Composition of Substances and Solutions / 3.4. Other Units for Solution Concentrations | concept | exercises |
+| Chemistry2e-OP.pdf | Preface / 1. About OpenStax | front_matter | appendix |
+| Chemistry2e-OP.pdf | Preface / 2. About OpenStax resources | front_matter | appendix |
+| Chemistry2e-OP.pdf | Preface / 3. About Chemistry 2e | front_matter | appendix |
+| Chemistry2e-OP.pdf | Preface / 4. Additional resources | front_matter | appendix |
+| Chemistry2e-OP.pdf | Preface / 5. About the authors | front_matter | appendix |
+| Chemistry2e-OP.pdf | Solutions / Chapter 1 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 10 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 11 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 12 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 13 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 14 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 15 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 16 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 17 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 18 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 19 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 2 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 20 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 21 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 3 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 4 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 5 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 6 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 7 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 8 | exercises | concept |
+| Chemistry2e-OP.pdf | Solutions / Chapter 9 | exercises | concept |
+| ConceptsOfBiology-LR.pdf | Appendix A. Appendix / A.3. Geological Time Chart | appendix | concept |
+| ConceptsOfBiology-LR.pdf | Preface / 1. About OpenStax College | front_matter | concept |
+| ConceptsOfBiology-LR.pdf | Preface / 2. About OpenStax College's Resources | front_matter | concept |
+| ConceptsOfBiology-LR.pdf | Preface / 3. About Concepts of Biology | front_matter | concept |
+| ConceptsOfBiology-LR.pdf | Preface / 4. About Our Team | front_matter | concept |
+| ConceptsOfBiology-LR.pdf | Preface / 5. Learning Resources | front_matter | concept |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 1 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 10 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 11 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 12 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 13 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 14 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 15 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 16 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 17 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 18 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 19 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 2 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 20 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 21 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 3 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 4 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 5 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 6 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 7 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 8 | exercises | key_terms |
+| ConceptsOfBiology-LR.pdf | Solutions / Chapter 9 | exercises | key_terms |
+| IntroductoryStatistics-OP.pdf | About Connexions | front_matter | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.1. Chapter 3 | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.10. Chapter 12 | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.11. Chapter 13 | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.12. Solutions | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.13. References | references | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.2. Chapter 4 | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.3. Chapter 5 | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.4. Chapter 6 | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.5. Chapter 7 | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.6. Chapter 8 | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.7. Chapter 9 | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.8. Chapter 10 | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix A. Appendix A: Review Exercises (Ch 3-13) / A.9. Chapter 11 | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix B. Appendix B: Practice Tests (1-4) and Final Exams | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Appendix B. Appendix B: Practice Tests (1-4) and Final Exams / B.1. Practice Test 1 | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Appendix B. Appendix B: Practice Tests (1-4) and Final Exams / B.10. Practice Final Exam 1 Solutions | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Appendix B. Appendix B: Practice Tests (1-4) and Final Exams / B.11. Practice Final Exam 2 | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Appendix B. Appendix B: Practice Tests (1-4) and Final Exams / B.12. Practice Final Exam 2 Solutions | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Appendix B. Appendix B: Practice Tests (1-4) and Final Exams / B.2. Practice Test 1 Solutions | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Appendix B. Appendix B: Practice Tests (1-4) and Final Exams / B.5. Practice Test 3 | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Appendix B. Appendix B: Practice Tests (1-4) and Final Exams / B.6. Practice Test 3 Solutions | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Appendix B. Appendix B: Practice Tests (1-4) and Final Exams / B.7. Practice Test 4 | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Appendix B. Appendix B: Practice Tests (1-4) and Final Exams / B.8. Practice Test 4 Solutions | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Appendix B. Appendix B: Practice Tests (1-4) and Final Exams / B.9. Practice Final Exam 1 | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Appendix C. Appendix C: Data Sets / C.1. Lap Times | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix C. Appendix C: Data Sets / C.2. Stock Prices | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix C. Appendix C: Data Sets / C.3. References | references | concept |
+| IntroductoryStatistics-OP.pdf | Appendix D. Appendix D: Group and Partner Projects / D.1. Univariate Data | appendix | exercises |
+| IntroductoryStatistics-OP.pdf | Appendix D. Appendix D: Group and Partner Projects / D.2. Continuous Distributions and Central Limit Theorem | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix D. Appendix D: Group and Partner Projects / D.3. Hypothesis Testing-Article | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix D. Appendix D: Group and Partner Projects / D.4. Bivariate Data, Linear Regression, and Univariate Data | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix E. Appendix E: Solution Sheets | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix E. Appendix E: Solution Sheets / E.1. Hypothesis Testing with One Sample | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix E. Appendix E: Solution Sheets / E.2. Hypothesis Testing with Two Samples | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix E. Appendix E: Solution Sheets / E.3. The Chi-Square Distribution | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix E. Appendix E: Solution Sheets / E.4. F Distribution and One-Way ANOVA | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix F. Appendix F: Mathematical Phrases, Symbols, and Formulas / F.1. English Phrases Written Mathematically | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix F. Appendix F: Mathematical Phrases, Symbols, and Formulas / F.2. Formulas | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix F. Appendix F: Mathematical Phrases, Symbols, and Formulas / F.3. Symbols and Their Meanings | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix G. Appendix G: Notes for the TI-83, 83+, 84, 84+ Calculators / G.1. Quick Tips | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix G. Appendix G: Notes for the TI-83, 83+, 84, 84+ Calculators / G.2. Manipulating One-Variable Statistics | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix G. Appendix G: Notes for the TI-83, 83+, 84, 84+ Calculators / G.3. Drawing Histograms | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix G. Appendix G: Notes for the TI-83, 83+, 84, 84+ Calculators / G.4. Linear Regression | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Appendix G. Appendix G: Notes for the TI-83, 83+, 84, 84+ Calculators / G.5. TI-83, 83+, 84, 84+ instructions for distributions and tests | appendix | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 1. Sampling and Data / 1.1. Definitions of Statistics, Probability, and Key Terms | concept | key_terms |
+| IntroductoryStatistics-OP.pdf | Chapter 1. Sampling and Data / 1.5. Data Collection Experiment | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 1. Sampling and Data / 1.6. Sampling Experiment | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 11. The Chi-Square Distribution / 11.2. Goodness-of-Fit Test | concept | exercises |
+| IntroductoryStatistics-OP.pdf | Chapter 11. The Chi-Square Distribution / 11.3. Test of Independence | concept | exercises |
+| IntroductoryStatistics-OP.pdf | Chapter 11. The Chi-Square Distribution / 11.4. Test for Homogeneity | concept | exercises |
+| IntroductoryStatistics-OP.pdf | Chapter 11. The Chi-Square Distribution / 11.6. Test of a Single Variance | concept | exercises |
+| IntroductoryStatistics-OP.pdf | Chapter 11. The Chi-Square Distribution / 11.7. Lab 1: Chi-Square Goodness-of-Fit | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 12. Linear Regression and Correlation / 12.7. Regression (Distance from School) | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 13. F Distribution and One-Way ANOVA / 13.4. Test of Two Variances | concept | exercises |
+| IntroductoryStatistics-OP.pdf | Chapter 13. F Distribution and One-Way ANOVA / 13.5. Lab: One-Way ANOVA | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 2. Descriptive Statistics / 2.8. Descriptive Statistics | summary | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 3. Probability Topics / 3.1. Terminology | concept | key_terms |
+| IntroductoryStatistics-OP.pdf | Chapter 3. Probability Topics / 3.6. Probability Topics | summary | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 4. Discrete Random Variables / 4.7. Discrete Distribution (Playing Card Experiment) | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 4. Discrete Random Variables / 4.8. Discrete Distribution (Lucky Dice Experiment) | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 6. The Normal Distribution / 6.3. Normal Distribution (Lap Times) | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 6. The Normal Distribution / 6.4. Normal Distribution (Pinkie Length) | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 7. The Central Limit Theorem / 7.4. Central Limit Theorem (Pocket Change) | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 7. The Central Limit Theorem / 7.5. Central Limit Theorem (Cookie Recipes) | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 8. Confidence Intervals / 8.4. Confidence Interval (Home Costs) | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 8. Confidence Intervals / 8.5. Confidence Interval (Place of Birth) | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 8. Confidence Intervals / 8.6. Confidence Interval (Women's Heights) | exercises | concept |
+| IntroductoryStatistics-OP.pdf | Chapter 9. Hypothesis Testing with One Sample / 9.5. Additional Information and Full Hypothesis Test Examples | concept | exercises |
+| IntroductoryStatistics-OP.pdf | Introductory Statistics | front_matter | references |
+| IntroductoryStatistics-OP.pdf | Preface / 1. About Introductory Statistics | front_matter | key_terms |
+| IntroductoryStatistics-OP.pdf | Preface / 2. About Our Team | front_matter | key_terms |
+
+## Candidate recall proxy (lexicon-free)
+
+A page with four or more question marks is exercise dense. The proxy
+asks how many of those pages end inside a block the roles called
+`exercises`. No gate binds to it in this round. The dense-page counts
+match the plan facts sheet exactly, which cross-checks the dump.
+
+| Book | Dense pages | Dense pages in `exercises` blocks | Recall |
+|---|---|---|---|
+| Concepts of Biology | 34 | 30 | 0.882 |
+| Introductory Statistics | 226 | 121 | 0.535 |
+| Chemistry 2e | 132 | 125 | 0.947 |
+
+## Policy savings (task 11)
+
+Estimated tokens use the planner's four characters per token. Model
+spend (deep only, two passes) is the same under both tables because the
+deep roles are the same; the tables move the shallow and skip shares.
+
+Conservative table (the shipped default):
+
+| Book | Deep pages | Shallow pages | Skip pages | Deep tokens | Shallow tokens | Skip tokens |
+|---|---|---|---|---|---|---|
+| Concepts of Biology | 569 | 54 | 15 | 393,823 | 13,575 | 6,741 |
+| Introductory Statistics | 476 | 383 | 4 | 243,009 | 177,663 | 1,870 |
+| Chemistry 2e | 1028 | 293 | 10 | 537,391 | 124,181 | 6,681 |
+
+Aggressive table (eval scenario):
+
+| Book | Deep pages | Shallow pages | Skip pages | Deep tokens | Shallow tokens | Skip tokens |
+|---|---|---|---|---|---|---|
+| Concepts of Biology | 569 | 3 | 66 | 393,823 | 307 | 20,009 |
+| Introductory Statistics | 476 | 44 | 343 | 243,009 | 18,600 | 160,933 |
+| Chemistry 2e | 1028 | 72 | 231 | 537,391 | 19,061 | 111,801 |
+
+## Insight metrics (task 12)
+
+`evaluate_insight`, `probe_query`, and `load_insight_rows` are
+implemented and covered by hermetic tests (100 percent module
+coverage). The real-book arms, plan off and on, run under task 13
+after the lanes merge; no real-book insight numbers exist yet.
+
+## Gate commands (last lines, this worktree)
+
+- `poe lint`: All checks passed!
+- `poe types`: 3 errors, 8 warnings, 0 informations (the three
+  pre-existing missing-import errors; zero findings in lane files)
+- `poe dead-code`: exits 0, no findings
+- `poe complexity`: exits 0, no findings
+- `poe size-ratchet`: Size ratchet: PASS (report-only ratchet;
+  baselines in scripts/quality-baselines.json)
+- `poe ste`: 462 passed in 3.43s
+
+Coverage of the three new modules under this lane's test files, with
+`-W error`: 100 percent (insight), 98 percent (plan eval), 97 percent
+(dump); 27 tests, zero warnings.
+
+
+## End-to-end evidence (task 13)
+
+Book: Concepts of Biology (`ConceptsOfBiology-LR.pdf`, 638 pages).
+Both arms ran on the merged branch with a throwaway DuckDB file each
+(`off.duckdb`, `on.duckdb` under the work dir; both left in place),
+`textbook.parser: pypdf`, `extraction.backend: regex`, and
+`textbook.plan_enabled` set only for the on arm. The run took about
+ten minutes; embedding dominated. Embedding mode: `pooled` on both
+arms (late chunking off).
+
+Two-arm table (first run, conservative table with `index skip`):
+
+| Metric | Plan off | Plan on |
+|---|---|---|
+| Ingest status | success | success |
+| Chunks stored | 371 | 353 (deep 334, shallow 19) |
+| Chunk chars | 1,674,849 | 1,629,845 |
+| Embedding mode | pooled | pooled |
+| Embed prompt tokens | 392,939 | 369,941 |
+| Concepts / mentions | 0 / 0 | 977 / 6,097 |
+| DEPENDS_ON edges | 0 | 0 |
+| Sections | 0 | 137 |
+| Linked section share | 0.0 | 1.000 |
+| Largest component share | 0.0 | 1.151 (see limits) |
+| Order violations | 0 | 0 |
+| Boilerplate char share | 0.017 | 0.017 |
+| Probe queries | 120 | 120 |
+| probe_hit_at_5 | 0.700 | 0.675 |
+| probe_hit_at_10 | 0.808 | 0.700 |
+
+Gate verdicts (plan floors):
+
+| Gate | Verdict | Numbers |
+|---|---|---|
+| Retrieval | **FAIL** | probe_hit_at_5 off 0.700, on 0.675; the floor is off minus 0.02 = 0.680, so the miss is 0.005 |
+| Linked sections | PASS | 1.000 (floor 0.80) |
+| Largest component | PASS | 1.151 reported (floor 0.80); deep-only reading is 1.000 |
+| Order | PASS | 0 violations |
+| Embed tokens | PASS | 392,939 off, 369,941 on (minus 5.9 percent) |
+
+Overall: 4 of 5 gates pass; the retrieval gate misses by 0.005. The
+numbers stand as measured; nothing was tuned.
+
+Second run, after moving `index` from `skip` to `shallow` in the
+conservative table (the index text is now embedded, still with no model
+work; the hypothesis under test was that the dropped index caused the
+retrieval loss):
+
+| Metric | Plan off | Plan on |
+|---|---|---|
+| Ingest status | success | success |
+| Chunks stored | 371 | 358 (deep 334, shallow 24) |
+| Chunk chars | 1,674,849 | 1,656,816 |
+| Embedding mode | pooled | pooled |
+| Embed prompt tokens | 392,939 | 384,801 |
+| Concepts / mentions | 0 / 0 | 977 / 6,587 |
+| DEPENDS_ON edges | 0 | 0 |
+| Sections | 0 | 138 |
+| Linked section share | 0.0 | 1.000 |
+| Largest component share | 0.0 | 1.160 |
+| Order violations | 0 | 0 |
+| Probe queries | 120 | 120 |
+| probe_hit_at_5 | 0.700 | 0.667 |
+| probe_hit_at_10 | 0.808 | 0.700 |
+
+Gate verdicts, second run:
+
+| Gate | Verdict | Numbers |
+|---|---|---|
+| Retrieval | **FAIL** | probe_hit_at_5 off 0.700, on 0.667; floor 0.680, miss 0.013 |
+| Linked sections | PASS | 1.000 (floor 0.80) |
+| Largest component | PASS | 1.160 reported (floor 0.80) |
+| Order | PASS | 0 violations |
+| Embed tokens | PASS | 392,939 off, 384,801 on (minus 2.1 percent) |
+
+Limits and honest notes:
+
+- The retrieval miss hypothesis was falsified: keeping the index
+  embedded did not recover probe_hit_at_5 (0.675 to 0.667, miss 0.013
+  against the 0.680 floor) and left probe_hit_at_10 unchanged at 0.700.
+  The index chunk now competes for top-of-list slots on term queries
+  instead of restoring them. The loss must come from the plan's other
+  effect: the exercise and answer-key blocks that the plan drops or
+  demotes carry dense term-to-section wording that the flag-off index
+  used to match. Locating that loss needs a probe-level diff of the two
+  rankings, which this round did not run.
+- The plan still holds its other benefits on this run: connected
+  sections (1.000), zero order violations, and a 2.1 percent embed
+  token saving.
+- The largest-component metric as implemented divides the size of the
+  largest connected set (all sections) by the deep-section count, so
+  it can exceed 1 when shallow sections join the component. On this
+  run: 137 sections in one component over 119 deep sections gives
+  1.151; counting deep sections only gives 1.000. Either reading
+  passes the 0.80 floor. The metric definition needs one round of
+  cleanup; the section ownership of task 13 kept the file untouched.
+- DEPENDS_ON edges: 0. The strict first-appearance rule (two or more
+  of a later deep section's terms first appearing in one earlier deep
+  section) found no qualifying pairs on this book; the section graph
+  connects through shared concepts alone. Order violations are zero
+  against an empty edge set, which is a weak check this round.
+- Linked-section density is near complete: a probed section connects
+  to about 118 of the other 136 sections, so the 0.80 floors do not
+  discriminate strongly on this book.
+- The probe set (120 deep blocks of at least 1,500 characters) is
+  identical across arms; hits map through stored chunk page ranges.
+
+## Third E2E run (2026-12-25, byte-identical chunks)
+
+The second run's retrieval miss came from the planner re-boundariying
+chunks: `_kept_blocks` merged the pieces of one plan node into one big
+block, so 67 of 358 on-arm chunks carried text no off-arm chunk had.
+The fix makes the flag-on assemble step run the same
+`assign_sections` and `section_blocks` pass as the flag-off path and
+then annotate each block with its owning plan node's path, role, and
+policy. Only a `skip` block loses text now, and the shipped
+conservative table holds no skip cell, so the on arm keeps every
+chunk.
+
+Fresh work dir `e2e-r3`, Concepts of Biology, parser pypdf:
+
+| Metric | Plan off | Plan on |
+|---|---|---|
+| Ingest status | success | success |
+| Chunks stored | 371 | 371 (deep 353, shallow 18) |
+| Chunk chars | 1,674,849 | 1,674,849 |
+| Exact chunk-text overlap | — | 371/371 = 1.000 |
+| Embedding mode | pooled | pooled |
+| Embed prompt tokens | 392,939 | 392,939 |
+| Concepts / mentions | 0 / 0 | 976 / 6,161 |
+| DEPENDS_ON edges | 0 | 0 |
+| Sections | 0 | 132 |
+| Linked section share | 0.0 | 1.000 |
+| Largest component share | 0.0 | 1.109 |
+| Order violations | 0 | 0 |
+| Probe queries | 120 | 120 |
+| probe_hit_at_5 | 0.700 | 0.700 |
+| probe_hit_at_10 | 0.808 | 0.808 |
+
+Gate verdicts, third run:
+
+| Gate | Verdict | Numbers |
+|---|---|---|
+| Retrieval | PASS | probe_hit_at_5 off 0.700, on 0.700; floor 0.680; hit_at_10 equal at 0.808 |
+| Linked sections | PASS | 1.000 (floor 0.80) |
+| Largest component | PASS | 1.109 reported (floor 0.80) |
+| Order | PASS | 0 violations |
+| Embed tokens | PASS | 392,939 off, 392,939 on (equal, as byte identity predicts) |
+
+Notes:
+
+- Chunk texts are byte-identical across arms by measurement, so the
+  embeddings and the lexical index match the off arm exactly and
+  retrieval parity holds by construction, not by chance.
+- The second run's misses (hit_at_5 0.667, hit_at_10 0.700) came from
+  re-boundaried chunks; the graph signal held through the fix (976
+  concepts, 6,161 mentions, 132 sections, linked share 1.000).
+- The index blocks stay embedded under the conservative table as
+  shallow chunks (18 this run) and still feed the section graph.
+
+## Precision round (2026-12-26)
+
+Three upgrades landed on the branch: the ToC path header on planned
+chunk text, Key Terms definitions on concept entities, and in-text
+cross references as a second `DEPENDS_ON` lane. This section records
+their gate reruns. The work dir was `e2e-pr2`, Concepts of Biology,
+parser pypdf, regex extraction, one throwaway DuckDB per arm.
+
+### Role eval rerun
+
+Pooled macro-F1 is 0.977 against the 0.90 gate, and no gold `concept`
+block carries the `skip` policy. Per book: Chemistry 2e 0.998,
+Concepts of Biology 1.000, Introductory Statistics 0.822. The pooled
+gate holds, so the round changed no role outcome.
+
+### Definition coverage per book
+
+| Book | Concepts | Defined | Coverage |
+|---|---|---|---|
+| Chemistry2e-OP.pdf | 648 | 648 | 1.000 |
+| ConceptsOfBiology-LR.pdf | 977 | 977 | 1.000 |
+| IntroductoryStatistics-OP.pdf | 343 | 342 | 0.997 |
+
+Coverage sits near complete because the concept vocabulary is the
+glossary's own term list. Every harvested term carries its line's
+definition. The inline shape with an empty tail is the only gap.
+
+### E2E, fourth run (headered chunks)
+
+The header line adds the full ToC path to every kept chunk's text.
+The graph stage strips that line before matching, so mentions and
+concepts match the third run (977 concepts, 6,162 mentions).
+
+| Metric | Plan off | Plan on |
+|---|---|---|
+| Ingest status | success | success |
+| Chunks stored | 371 | 374 (deep 356, shallow 18) |
+| Chunk chars | 1,674,849 | 1,697,694 |
+| Embedding mode | pooled | pooled |
+| Embed prompt tokens | 392,939 | 399,969 |
+| Concepts / mentions | 0 / 0 | 977 / 6,162 |
+| DEPENDS_ON edges | 0 | 472 (84 crossref, 388 first mention) |
+| Sections | 0 | 132 |
+| Linked section share | 0.0 | 1.000 |
+| Largest component share | 0.0 | 1.109 |
+| Order violations | 0 | 0 |
+| Probe queries | 120 | 120 |
+| probe_hit_at_5 | 0.700 | 0.742 |
+| probe_hit_at_10 | 0.808 | 0.808 |
+
+Gate verdicts, precision round:
+
+| Gate | Verdict | Numbers |
+|---|---|---|
+| Retrieval (on at least off) | PASS | 0.700 off, 0.742 on (+0.042) |
+| Linked sections | PASS | 1.000 (floor 0.80) |
+| Largest component | PASS | 1.109 (floor 0.80) |
+| Depends-on edges | PASS | 472 (must be > 0) |
+| Order | PASS | 0 violations |
+| Definition coverage | PASS | 0.997 to 1.000 (floor 0.50) |
+| Embed tokens (x1.10) | PASS | 392,939 off, 399,969 on (+1.8 percent) |
+
+Header token overhead, measured: 399,969 minus 392,939 is 7,030
+prompt tokens, or 1.8 percent of the off-arm pass. The spec budget is
+10 percent. The chunk count moved from 371 to 374 because the packing
+math reserves the header's tokens, so three blocks repacked.
+
+Cross-reference counts on the whole book: 135 backward pairs, 0
+forward references, and 7 unmapped numberings. The backward pairs map
+to 84 stored edges after the deep-only gate and the per-section cap.
+
+### Loader correction and honest notes
+
+- The third run's `DEPENDS_ON edges 0` was a measurement artifact.
+  Its database held 433 first-mention edges; the eval loader joined
+  relations to chunks on `chunk_id`, and those edges carried none, so
+  the loader dropped them. DEPENDS_ON relations now anchor at their
+  source section's first chunk, which makes them visible and gives
+  graph reads an anchor. The eval loader also no longer lets a
+  depends-on anchor mislabel the target section's path.
+- The retrieval gate improved this round: the header puts the full
+  section title at the top of every chunk, and the probe queries are
+  section titles, so on-arm hits rose to 0.742. This is one book and
+  one probe set; the gain is recorded, not generalized.
+- Order violations stay zero, now against a non-empty edge set, which
+  makes the check meaningful for the first time.
+
+### Graph-walk arm (precision round, task 4)
+
+A personalized PageRank over the section graph now boosts fused
+candidates at query time when `textbook.plan_enabled` is on and the
+document's section graph is non-empty. Seeds are the fused rows'
+sections, weighted by fused rank. One walk covers seed, `MENTIONS`
+concept, mentioning sections, and `DEPENDS_ON` prerequisites. A row's
+score becomes fused score times (1 + 0.5 * walk score), and rows sort
+by score descending, then section id, then fused position. Flag off
+or an empty graph returns the rows untouched, byte for byte.
+
+Fresh work dir `e2e-walk2`, same book and settings as the run above.
+The third arm is the plan-on arm with the walk active.
+
+| Metric | Plan off | Plan on, walk |
+|---|---|---|
+| Ingest status | success | success |
+| Chunks stored | 371 | 374 (deep 356, shallow 18) |
+| Embed prompt tokens | 392,939 | 399,969 (unchanged by the walk) |
+| Concepts / mentions | 0 / 0 | 977 / 6,162 |
+| DEPENDS_ON edges | 0 | 472 |
+| Sections | 0 | 132 |
+| Linked section share | 0.0 | 1.000 |
+| Largest component share | 0.0 | 1.109 |
+| Order violations | 0 | 0 |
+| probe_hit_at_5 | 0.700 | 0.742 |
+| probe_hit_at_10 | 0.808 | 0.808 |
+
+Walk gate verdicts (pre-registered in the precision round):
+
+| Gate | Verdict | Numbers |
+|---|---|---|
+| probe_hit_at_5, walk at least the plan-on arm | PASS | 0.742 = 0.742 |
+| probe_hit_at_10, walk at least the plan-on arm | PASS | 0.808 = 0.808 |
+| Order violations | PASS | 0 |
+| Linked and largest component share | PASS | 1.000 / 1.109, unchanged |
+| Embed tokens equal (the walk adds none) | PASS | 399,969 = 399,969 |
+
+Boost stats, measured by replaying 219 section-title queries through
+the product search with the walk off and on against the stored index:
+1,405 of 2,190 top-10 rows moved rank (64.2 percent); the largest move
+was 9 positions; 67 of 219 queries (30.6 percent) changed their top
+hit. Hit counts held at parity while most rows moved, so on this book
+the walk reorders candidates the fused score had ranked nearly
+arbitrarily without moving the hits.
+
+Honest notes:
+
+- The first walk-arm run (work dir `e2e-walk`) never walked: the
+  wiring grouped rows by a field the handler's rows do not carry, the
+  degrade path returned the rows untouched, and its hit numbers were
+  plain plan-on numbers. The bug is fixed, and a regression test pins
+  the handler row shape.
+- The walk's graph load adds two gateway reads per query on the plan
+  on arm. No gate binds to query latency; nothing else changed.

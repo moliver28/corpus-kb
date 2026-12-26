@@ -796,3 +796,24 @@ pooling_type
 forget_device_check
 forget_all
 KEEP_ALIVE_CONFIG_KEY
+
+# Textbook weak supervision (planner): the decorated `plan` command never
+# gains a direct call site (typer registers it), and TextbookSettings.
+# plan_enabled is a config surface Lane B reads through settings_from.
+# path_key is Lane C's read surface: the eval dump prints block paths.
+path_key
+plan_command
+plan_enabled
+by_path
+
+# Textbook weak supervision Lane B (structural graph): StructuralGraph.
+# linked_sections is the declared data surface Lane C's insight eval reads
+# (Task 12 linked_section_share); the stage's note reads concepts and
+# depends_on, so the vulture src scan sees no reader for this field.
+linked_sections
+# Textbook weak supervision, reserved for task 13 (Lane C, plan task 12):
+# the end-to-end harness calls load_insight_rows and evaluate_insight,
+# and its probe adapter builds ProbeHit rows. No src caller exists yet.
+load_insight_rows
+evaluate_insight
+ProbeHit

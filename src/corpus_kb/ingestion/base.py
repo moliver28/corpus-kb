@@ -13,9 +13,12 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from ..utils.models import Chunk
+
+if TYPE_CHECKING:
+    from .strategies.textbook_plan import TextbookPlan
 
 DEFAULT_STRATEGY_NAME = "default"
 TRANSCRIPT_STRATEGY_NAME = "transcript"
@@ -104,7 +107,10 @@ class ChunkPlan:
     shadow hierarchy). ``warnings`` carries non-fatal notes surfaced in the
     ingest result dict. ``textbook_summary`` is the textbook strategy's
     window-parse fold; it stays None for every other strategy, so the
-    default ingest envelope is byte-identical.
+    default ingest envelope is byte-identical. ``textbook_plan`` is the
+    saved book plan behind ``textbook_summary["plan"]``; it stays None
+    unless ``textbook.plan_enabled`` is on, and the pipeline reads it to
+    skip model work on shallow chunks and to link sections.
     """
 
     strategy: str
@@ -115,6 +121,7 @@ class ChunkPlan:
     empty_reason: str | None = None
     warnings: list[str] = field(default_factory=list)
     textbook_summary: dict[str, object] | None = None
+    textbook_plan: TextbookPlan | None = None
 
 
 class IngestionStrategy(Protocol):
