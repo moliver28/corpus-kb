@@ -19,6 +19,7 @@ import pytest
 from corpus_kb.chunking.hierarchy import CHARS_PER_TOKEN, estimate_tokens
 from corpus_kb.ingestion.base import TOKEN_BUDGET_CHARS, ChunkPlan, validate_plan
 from corpus_kb.ingestion.strategies.textbook_assemble import SectionBlock, plan_chunks
+from corpus_kb.ingestion.strategies.textbook_pack import strip_header
 
 _BODY = "body text " * 400
 
@@ -90,3 +91,12 @@ def test_off_plan_blocks_carry_no_header() -> None:
     _, chunks = plan_chunks([block], "textbook", TOKEN_BUDGET_CHARS, [])
     assert chunks[0].text == "No plan node owns this."
     assert chunks[0].heading_path == ["Free-floating text"]
+
+
+def test_strip_header_removes_only_its_own_line() -> None:
+    path = ["Chapter 2. Cells", "2.1 Membranes"]
+    header = " > ".join(path)
+    assert strip_header(f"{header}\nbody", path) == "body"
+    assert strip_header("body without a header", path) == "body without a header"
+    assert strip_header("body without a header", None) == "body without a header"
+    assert strip_header("body without a header", []) == "body without a header"

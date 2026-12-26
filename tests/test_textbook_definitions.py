@@ -70,7 +70,7 @@ def test_defined_concept_carries_the_definition() -> None:
         plan,
         [ChunkRef("c1", 0, "Osmosis moves water. Homeostasis is balance.")],
         ["homeostasis", "osmosis"],
-        definitions=harvest_definitions([_TEXT]),
+        gloss=harvest_definitions([_TEXT]),
     )
     concepts = {e.name: e for e in graph.entities if e.entity_type == "Concept"}
     assert concepts["osmosis"].metadata["definition"] == "the transport of water through a membrane"

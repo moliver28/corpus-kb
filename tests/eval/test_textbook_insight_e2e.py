@@ -24,7 +24,9 @@ from corpus_kb.ingestion.strategies.textbook_plan import PlanNode, TextbookPlan
 from corpus_kb.ingestion.strategies.textbook_toc import TocNode
 
 
-def metrics(hits: float, linked: float, largest: float, violations: int) -> dict[str, object]:
+def metrics(
+    hits: float, linked: float, largest: float, violations: int, depends: int = 1
+) -> dict[str, object]:
     return {
         "chunks": 1,
         "chunk_chars": 20,
@@ -32,7 +34,7 @@ def metrics(hits: float, linked: float, largest: float, violations: int) -> dict
         "shallow_chunks": 0,
         "concepts": 1,
         "concept_mentions": 1,
-        "depends_on_edges": 0,
+        "depends_on_edges": depends,
         "sections": 1,
         "linked_section_share": linked,
         "largest_component_share": largest,
@@ -56,6 +58,7 @@ def test_gate_verdict_passes_when_everything_holds() -> None:
         "retrieval",
         "linked_sections",
         "largest_component",
+        "depends_on",
         "order",
         "embed_tokens",
     ]
@@ -70,25 +73,26 @@ def test_gate_verdict_retrieval_holds_the_slack() -> None:
 
 def test_gate_verdict_fails_structural_gates_and_order() -> None:
     off = metrics(0.9, 0.0, 0.0, 0)
-    rows = gate_verdict(off, metrics(0.95, 0.5, 0.6, 2), None, None)
+    rows = gate_verdict(off, metrics(0.95, 0.5, 0.6, 2, depends=0), None, None)
     by_gate = {row["gate"]: row for row in rows}
     assert by_gate["retrieval"]["pass"] is True
     assert by_gate["linked_sections"]["pass"] is False
     assert by_gate["largest_component"]["pass"] is False
+    assert by_gate["depends_on"]["pass"] is False
     assert by_gate["order"]["pass"] is False
 
 
 def test_gate_verdict_embed_tokens_only_binds_when_reported() -> None:
     even = metrics(0.9, 0.9, 0.9, 0)
     rows = gate_verdict(even, even, None, None)
-    assert rows[4]["pass"] is True and rows[4]["detail"] == "not reported"
+    assert rows[5]["pass"] is True and rows[5]["detail"] == "not reported"
     grown = gate_verdict(
         even, even, {"embed": {"prompt_tokens": 100}}, {"embed": {"prompt_tokens": 200}}
     )
-    assert grown[4]["pass"] is False
+    assert grown[5]["pass"] is False
     held = gate_verdict(
         even, even, {"embed": {"prompt_tokens": 9}}, {"embed": {"prompt_tokens": 9}}
-    )[4]
+    )[5]
     assert held["pass"] is True
 
 
@@ -257,7 +261,7 @@ def test_main_reports_pass_fail_and_plain(monkeypatch, tmp_path, capsys) -> None
     monkeypatch.setattr(e2e, "run_arm", _fake_run_arm(0.9))
     assert e2e.main(["--pdf", "b.pdf", "--work-dir", str(tmp_path), "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
-    assert payload["passed"] is True and len(payload["gates"]) == 5
+    assert payload["passed"] is True and len(payload["gates"]) == 6
     assert e2e.main(["--pdf", "b.pdf", "--work-dir", str(tmp_path)]) == 0
     plain = capsys.readouterr().out
     assert "overall: PASS" in plain and "retrieval" in plain

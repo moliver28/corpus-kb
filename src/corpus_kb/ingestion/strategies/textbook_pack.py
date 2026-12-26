@@ -20,7 +20,7 @@ Pure stdlib; no I/O and no parser imports.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 
 from ...chunking.hierarchy import Segment, split_oversized
 from ..base import PlannedChunk
@@ -156,6 +156,20 @@ def make_chunk(
         source_start_char=start,
         source_end_char=end,
     )
+
+
+def strip_header(text: str, path: Sequence[str] | None) -> str:
+    """The chunk text without its toc path header line, when that one is set.
+
+    :func:`make_chunk` prepends ``' > '.join(path)`` as one line for
+    planned chunks; this removes exactly that line again, so graph
+    matching and reference scans see the body text the flag-off path
+    saw. Text without the expected header passes through unchanged.
+    """
+    if not path:
+        return text
+    header = " > ".join(path)
+    return text[len(header) + 1 :] if text.startswith(f"{header}\n") else text
 
 
 def bounded_pieces(segment: Segment, target_tokens: int, budget_chars: int) -> list[Segment]:

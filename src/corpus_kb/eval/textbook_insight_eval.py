@@ -65,7 +65,9 @@ def _scan_relations(rows):
     for rel in rows.relations:
         if rel.chunk_id is not None and rel.chunk_id in chunk_paths:
             paths.setdefault(rel.source_id, chunk_paths[rel.chunk_id])
-            paths.setdefault(rel.target_id, chunk_paths[rel.chunk_id])
+            # A DEPENDS_ON anchor is the source's chunk; it must not label the target.
+            if rel.relation_type != "DEPENDS_ON":
+                paths.setdefault(rel.target_id, chunk_paths[rel.chunk_id])
         if rel.relation_type == "MENTIONS":
             mentions[rel.source_id].add(rel.target_id)
             by_concept[rel.target_id].add(rel.source_id)
@@ -174,8 +176,7 @@ async def evaluate_insight(
     keyed = plan.by_path() if plan is not None else {}
     shallow = 0
     for chunk in rows.chunks:
-        path = chunk.path_key
-        row = keyed.get(path) if path is not None else None
+        row = keyed.get(chunk.path_key) if chunk.path_key is not None else None
         if row is not None and row.policy in ("shallow", "skip"):
             shallow += 1
     neighbors, deep_sections, violations, linked, paths, anchors = _section_graph(rows, plan)

@@ -136,6 +136,25 @@ def test_valid_builds_on_edge_connects_sections() -> None:
     assert out["linked_section_share"] == 2 / 3 and out["depends_on_edges"] == 1
 
 
+def test_depends_on_anchor_binds_only_the_source_section() -> None:
+    from corpus_kb.eval.textbook_insight_eval import _scan_relations
+
+    rows = InsightRows(
+        [
+            ChunkRow("c-a", "alpha", 1, 1, "A"),
+            ChunkRow("c-b", "beta", 3, 3, "B"),
+        ],
+        [
+            RelationRow("A", "concept-1", "MENTIONS", "c-a"),
+            RelationRow("B", "concept-2", "MENTIONS", "c-b"),
+            RelationRow("B", "A", "DEPENDS_ON", "c-a"),
+        ],
+    )
+    _, _, _, paths, _ = _scan_relations(rows)
+    assert paths["A"] == "A"
+    assert paths["B"] == "B", "the target section keeps its own chunk path"
+
+
 def test_no_plan_zeroes_structural_metrics() -> None:
     rows = rows_with_sections([("A", 1)], set(), [])
     out = asyncio.run(evaluate_insight(rows, None, no_probe))

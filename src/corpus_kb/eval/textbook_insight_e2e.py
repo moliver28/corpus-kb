@@ -1,8 +1,7 @@
 """End-to-end textbook evidence: one real book, plan off vs on (task 13).
 
 Each arm ingests the book through ``ingest_file`` into a throwaway
-DuckDB file (``textbook.parser: pypdf``, ``extraction.backend:
-regex``) and records status, token usage, and embedding mode.
+DuckDB file and records status, token usage, and embedding mode.
 ``evaluate_insight`` scores the stored document; the probe calls the
 product's own ``search``. Exit 0 only when every gate passes.
 """
@@ -27,6 +26,8 @@ from corpus_kb.eval.textbook_insight_eval import (
 GATE_FLOOR_LINKED = 0.80
 GATE_FLOOR_COMPONENT = 0.80
 GATE_RETRIEVAL_SLACK = 0.02
+#: The on arm may spend ten percent more embed prompt tokens (the header).
+EMBED_TOKEN_BUDGET = 1.10
 #: Seconds to wait for a started ``ollama serve`` to answer the tags call.
 OLLAMA_READY_S = 90.0
 
@@ -50,9 +51,7 @@ def arm_config(
     extraction["backend"] = "regex"
     cfg["extraction"] = extraction
     if ollama_host:
-        embedding = dict(cfg.get("embedding") or {})
-        embedding["base_url"] = ollama_host
-        cfg["embedding"] = embedding
+        cfg["embedding"] = {**(cfg.get("embedding") or {}), "base_url": ollama_host}
     return cfg
 
 
@@ -167,8 +166,11 @@ def gate_verdict(
     on_linked = float(on_metrics.get("linked_section_share") or 0.0)
     on_largest = float(on_metrics.get("largest_component_share") or 0.0)
     on_violations = int(on_metrics.get("builds_on_order_violations") or 0)
+    on_depends = int(on_metrics.get("depends_on_edges") or 0)
     off_prompt, on_prompt = _prompt_tokens(off_tokens), _prompt_tokens(on_tokens)
-    tokens_pass = off_prompt is None or on_prompt is None or on_prompt <= off_prompt
+    tokens_pass = (
+        off_prompt is None or on_prompt is None or on_prompt <= off_prompt * EMBED_TOKEN_BUDGET
+    )
     tokens_detail = (
         "not reported"
         if off_prompt is None or on_prompt is None
@@ -186,6 +188,7 @@ def gate_verdict(
             on_largest >= GATE_FLOOR_COMPONENT,
             f"on={on_largest:.3f} (floor 0.80)",
         ),
+        ("depends_on", on_depends > 0, f"on={on_depends} (must be > 0)"),
         ("order", on_violations == 0, f"on={on_violations} (must be 0)"),
         ("embed_tokens", tokens_pass, tokens_detail),
     )

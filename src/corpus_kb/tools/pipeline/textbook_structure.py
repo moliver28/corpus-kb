@@ -14,6 +14,7 @@ from typing import Any, cast
 
 from ...ingestion.strategies.textbook_gazetteer import harvest_definitions, harvest_terms
 from ...ingestion.strategies.textbook_graph import ChunkRef, build_structural_graph
+from ...ingestion.strategies.textbook_pack import strip_header
 from ...ingestion.strategies.textbook_plan import TextbookPlan
 from ...storage.graph_policy import graph_eligible_relations, graph_policy_mode
 from ..ingest_cfg import _nested_dict
@@ -23,7 +24,11 @@ from .sinks import IngestSink
 
 
 def _chunk_refs(doc: IngestDocument, plan: TextbookPlan) -> list[ChunkRef]:
-    """The kept chunks as graph refs, keyed by their toc path."""
+    """The kept chunks as graph refs, keyed by their toc path.
+
+    The text is the chunk body without its toc path header, so terms
+    and references match the flag-off body text, not the stored header.
+    """
     node_by_path = {row.path_key: index for index, row in enumerate(plan.nodes)}
     refs: list[ChunkRef] = []
     for chunk in doc.chunks:
@@ -34,7 +39,7 @@ def _chunk_refs(doc: IngestDocument, plan: TextbookPlan) -> list[ChunkRef]:
         index = node_by_path.get(key)
         if index is None:
             continue
-        refs.append(ChunkRef(str(chunk.chunk_id), index, chunk.text))
+        refs.append(ChunkRef(str(chunk.chunk_id), index, strip_header(chunk.text, toc_path)))
     return refs
 
 
@@ -67,7 +72,7 @@ async def _stage_textbook_structure(
             plan,
             _chunk_refs(doc, plan),
             terms,
-            definitions=harvest_definitions(term_texts),
+            gloss=harvest_definitions(term_texts),
         )
         entity_id_map = await ingest_sink.store_entities(graph.entities)
         relations = [
@@ -96,7 +101,7 @@ async def _stage_textbook_structure(
         mentions = sum(1 for relation in relations if relation.relation_type == "MENTIONS")
         return (
             f"textbook_plan: {graph.concepts} concepts, {mentions} mentions, "
-            f"{graph.depends_on} builds-on links"
+            f"{graph.depends_on} builds-on links, {graph.forward_refs} forward references"
         )
     except Exception as exc:
         errors.append(f"TextbookPlanError: {exc}")

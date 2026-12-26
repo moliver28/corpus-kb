@@ -118,7 +118,7 @@ async def test_stage_success_returns_the_note_and_stores() -> None:
     )
     errors: list[str] = []
     note = await _stage_textbook_structure(sink, doc, "d1", {}, errors)
-    assert note == "textbook_plan: 2 concepts, 4 mentions, 1 builds-on links"
+    assert note == "textbook_plan: 2 concepts, 4 mentions, 1 builds-on links, 0 forward references"
     assert errors == []
     types = {e.entity_type for e in sink.entities}
     assert types == {"Section", "Concept"}
@@ -158,7 +158,7 @@ async def test_stage_policy_filter_keeps_eligible_relations_only(
     config = {"graph_policy": {"mode": "semantic_only"}, "graph": {"model_version": "v9"}}
     errors: list[str] = []
     note = await _stage_textbook_structure(sink, doc, "d1", config, errors)
-    assert note == "textbook_plan: 2 concepts, 4 mentions, 1 builds-on links"
+    assert note == "textbook_plan: 2 concepts, 4 mentions, 1 builds-on links, 0 forward references"
     assert [r.relation_type for r in sink.relations] == ["DEPENDS_ON"]
     assert sink.kwargs["model_version"] == "v9"
 
@@ -207,7 +207,7 @@ async def test_stage_skips_unmappable_chunks_but_keeps_the_rest() -> None:
     doc = doc_with_plan([planless, mapped, stray])
     errors: list[str] = []
     note = await _stage_textbook_structure(sink, doc, "d1", {}, errors)
-    assert note == "textbook_plan: 2 concepts, 2 mentions, 0 builds-on links"
+    assert note == "textbook_plan: 2 concepts, 2 mentions, 0 builds-on links, 0 forward references"
 
 
 async def test_produce_folds_the_structural_note_into_stats(
@@ -247,5 +247,7 @@ async def test_produce_folds_the_structural_note_into_stats(
 
     artifacts = await produce._produce_artifacts(sink, doc, {}, None, "tenant", "d1", [])
 
-    assert artifacts.stats.notes[-1] == "textbook_plan: 2 concepts, 4 mentions, 1 builds-on links"
+    assert artifacts.stats.notes[-1] == (
+        "textbook_plan: 2 concepts, 4 mentions, 1 builds-on links, 0 forward references"
+    )
     assert artifacts.stats.notes[0] == "extraction ran"
