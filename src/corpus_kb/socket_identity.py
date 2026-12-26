@@ -68,41 +68,53 @@ def token_path(cfg: dict[str, Any]) -> Path:
 def _restrict_windows_acl(path: Path) -> None:
     """Make the token file owner-only on Windows (issue #671 F3a residue).
 
-    ``icacls`` drops inherited ACEs and grants only the current user full
-    control. POSIX hosts do nothing here: ``os.fchmod`` already set 0600.
+    ``icacls /reset`` clears explicit ACEs for other principals. Then
+    ``/inheritance:r`` drops inherited ACEs and ``/grant:r`` grants only
+    the current user full control. POSIX hosts do nothing here:
+    ``os.fchmod`` already set 0600.
     """
     if not _WINDOWS:
         return
     user = os.environ.get("USERNAME", "").strip()
     if not user:
         raise OSError("USERNAME is not set; cannot lock the token file ACL.")
-    subprocess.run(
+    for args in (
+        ["icacls", str(path), "/reset"],
         ["icacls", str(path), "/inheritance:r", "/grant:r", f"{user}:F"],
-        check=True,
-        capture_output=True,
-    )
+    ):
+        subprocess.run(args, check=True, capture_output=True)
 
 
 def write_token(cfg: dict[str, Any]) -> str:
     """Create the server's random token file (mode 0600) and return it.
 
     Every start writes a fresh token, so a stale file from a crashed
-    server never authenticates a new one. The mode is enforced AFTER the
-    open too (``os.fchmod``): a pre-existing looser-mode file is tightened
-    before the fresh token lands in it. Windows ignores the POSIX mode
-    (chmod is a documented no-op there); there the file gets an explicit
-    owner-only ACL after it is written.
+    server never authenticates a new one. The mode is enforced at the
+    temp file's open (``os.open`` plus ``os.fchmod`` on POSIX). Windows
+    ignores the POSIX mode (chmod is a documented no-op there); there the
+    temp file gets an owner-only ACL before the token lands, and the new
+    file replaces the old one atomically. A failed write or ACL step
+    removes the temp file.
     """
     path = token_path(cfg)
     token = secrets.token_hex(32)
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    fchmod = getattr(os, "fchmod", None)  # POSIX only; chmod is a no-op on Windows
-    if fchmod is not None:
-        fchmod(fd, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        handle.write(token)
-    _restrict_windows_acl(path)
+    temp = path.with_name(f".{path.name}.tmp")
+    try:
+        temp.unlink(missing_ok=True)
+        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        fchmod = getattr(os, "fchmod", None)  # POSIX only; chmod is a no-op on Windows
+        try:
+            if fchmod is not None:
+                fchmod(fd, 0o600)
+        finally:
+            os.close(fd)
+        _restrict_windows_acl(temp)
+        temp.write_text(token, encoding="utf-8")
+        temp.replace(path)
+    except BaseException:
+        temp.unlink(missing_ok=True)
+        raise
     return token
 
 

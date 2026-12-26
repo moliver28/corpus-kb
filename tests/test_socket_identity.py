@@ -148,7 +148,7 @@ def test_write_token_tightens_a_pre_existing_loose_file(
 def test_write_token_locks_windows_acl_to_the_current_user(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Windows: write_token drops inherited ACEs and grants only the user."""
+    """Windows: the temp file clears other ACEs and grants only the user."""
     import corpus_kb.socket_identity as socket_identity_module
 
     calls: list[tuple[list[str], dict[str, object]]] = []
@@ -168,12 +168,62 @@ def test_write_token_locks_windows_acl_to_the_current_user(
     write_token(cfg)
 
     path = token_path(cfg)
+    temp = path.with_name(f".{path.name}.tmp")
+    kwargs = {"check": True, "capture_output": True}
     assert calls == [
+        (["icacls", str(temp), "/reset"], kwargs),
         (
-            ["icacls", str(path), "/inheritance:r", "/grant:r", "corpus-user:F"],
-            {"check": True, "capture_output": True},
-        )
+            ["icacls", str(temp), "/inheritance:r", "/grant:r", "corpus-user:F"],
+            kwargs,
+        ),
     ]
+    assert not temp.exists()
+    assert path.exists()
+
+
+def test_write_token_windows_acl_failure_cleans_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows: icacls failure leaves no token file on disk."""
+    import corpus_kb.socket_identity as socket_identity_module
+
+    def fail_run(args: list[str], **kwargs: object) -> object:
+        raise OSError("icacls failed")
+
+    monkeypatch.setattr(socket_identity_module, "_WINDOWS", True)
+    monkeypatch.setattr(socket_identity_module.subprocess, "run", fail_run)
+    monkeypatch.setenv("USERNAME", "corpus-user")
+    home = tmp_path / "home"
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("HOME", str(home))
+    cfg = {"server": {"port": 8126}}
+
+    with pytest.raises(OSError, match="icacls failed"):
+        write_token(cfg)
+
+    path = token_path(cfg)
+    temp = path.with_name(f".{path.name}.tmp")
+    assert not path.exists()
+    assert not temp.exists()
+
+
+def test_write_token_windows_requires_username(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows: a missing USERNAME refuses before any token lands."""
+    import corpus_kb.socket_identity as socket_identity_module
+
+    monkeypatch.setattr(socket_identity_module, "_WINDOWS", True)
+    monkeypatch.delenv("USERNAME", raising=False)
+    home = tmp_path / "home"
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("HOME", str(home))
+    cfg = {"server": {"port": 8127}}
+
+    with pytest.raises(OSError, match="USERNAME"):
+        write_token(cfg)
+
+    assert not token_path(cfg).exists()
 
 
 def test_identity_method_is_reserved_name() -> None:
