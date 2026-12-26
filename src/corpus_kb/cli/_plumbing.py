@@ -11,13 +11,16 @@ from __future__ import annotations
 
 import enum
 from collections.abc import Awaitable, Callable
-from typing import Any, TypedDict
+from typing import TYPE_CHECKING, Any, TypedDict
 
 import typer
 
 from corpus_kb.contracts.model import DEFAULT_TENANT_ID
 from corpus_kb.telemetry import emit as emit_event
 from corpus_kb.telemetry.attribution import method_id_for_op
+
+if TYPE_CHECKING:
+    from corpus_kb.errors import CorpusError
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -84,6 +87,13 @@ def exit_for(result: dict[str, object], ok_statuses: tuple[str, ...] = _OK_STATU
     return EXIT_FAILED
 
 
+def _report_failure(exc: CorpusError) -> int:
+    """Print one typed failure the taxonomy's way and return its exit code."""
+    print(f"ERROR: {exc}")
+    print(f"Fix: {exc.remediation}")
+    return exc.cli_exit
+
+
 async def flow(
     module_name: str,
     op_name: str,
@@ -121,9 +131,7 @@ async def flow(
         # A routed failure is a server-side failure: the taxonomy's
         # message, Fix line, and class exit survive the socket (the same
         # contract the routed ingest front doors use).
-        print(f"ERROR: {exc}")
-        print(f"Fix: {exc.remediation}")
-        return exc.cli_exit
+        return _report_failure(exc)
     if routed is not None:
         emit(routed, json_output)
         return exit_for(routed, ok_statuses)
@@ -139,9 +147,9 @@ async def flow(
     try:
         result = await emit_event(call, method_id=method_id_for_op(op_name, kwargs), config=cfg)
     except CorpusError as exc:
-        print(f"ERROR: {exc}")
-        print(f"Fix: {exc.remediation}")
-        return EXIT_FAILED
+        # One failure class keeps one exit code and one printed pair on
+        # both the routed and the in-process paths.
+        return _report_failure(exc)
     finally:
         await pool.close()
     emit(result, json_output)

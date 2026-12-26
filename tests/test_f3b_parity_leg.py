@@ -295,17 +295,17 @@ async def test_flow_failure_shape_is_the_same_routed_or_in_process(
         return None
 
     monkeypatch.setattr(_plumbing, "_routed_result", _no_route)
-    await flow("statements_tools", "statements_list", {}, True, lambda _r, _j: None)
+    in_code = await flow("statements_tools", "statements_list", {}, True, lambda _r, _j: None)
     in_process = capsys.readouterr().out
 
     async def _raise_route(_cfg: dict[str, object], _op: str, _kwargs: dict[str, object]) -> None:
         raise failure
 
     monkeypatch.setattr(_plumbing, "_routed_result", _raise_route)
-    await flow("statements_tools", "statements_list", {}, True, lambda _r, _j: None)
+    routed_code = await flow("statements_tools", "statements_list", {}, True, lambda _r, _j: None)
     routed = capsys.readouterr().out
 
-    assert in_process == routed
+    assert in_process == routed and in_code == routed_code == failure.cli_exit == 3
 
 
 @pytest.mark.asyncio
