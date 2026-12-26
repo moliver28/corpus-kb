@@ -32,8 +32,22 @@
 # The pull request is created with the RELEASE_PAT token. GitHub starts
 # workflow runs for events made with that token, so the PR's checks run
 # natively; a person merges when green. If the push or the pull request
-# creation fails, the workflow opens an issue that carries the rendered
-# section and the steps for a person to run.
+# creation fails, the workflow opens an issue that carries a capped
+# excerpt of the rendered section. The full section always goes to the
+# workflow run summary (GITHUB_STEP_SUMMARY).
+#
+# RELEASE_PAT is a repository secret owned by the repository owner. The
+# workflow cannot change its permissions. It needs contents: write and
+# pull_requests: write so it can push the branch and open the PR. The
+# preflight step reads the token scopes with a HEAD request to the user
+# endpoint. If the scopes are missing, the step prints the missing scope
+# names and a plain-language owner action, then skips the PR step with a
+# green run instead of wedging the release. The owner must update the
+# secret (an owner-side change), then re-run the workflow.
+#
+# Fallback issue bodies are capped at 20000 characters, well below
+# GitHub's 65536-character limit. The full rendered section lives in the
+# workflow run summary, and the issue body links back to that summary.
 
 name: Changelog
 
@@ -92,6 +106,15 @@ jobs:
           sed -n '/^## v[0-9]/,$p' /tmp/section.md > /tmp/release-section.md
           test -s /tmp/release-section.md
 
+      - name: Publish the full rendered section to the run summary
+        run: |
+          set -euo pipefail
+          {
+            echo "## Changelog section for ${GITHUB_REF_NAME}"
+            echo
+            cat /tmp/release-section.md
+          } >> "${GITHUB_STEP_SUMMARY}"
+
       - name: Insert the section into CHANGELOG.md
         run: |
           set -euo pipefail
@@ -112,16 +135,68 @@ jobs:
           ' CHANGELOG.md > CHANGELOG.md.next
           mv CHANGELOG.md.next CHANGELOG.md
 
+      - name: Check RELEASE_PAT scopes
+        id: release_pat_scope
+        env:
+          RELEASE_PAT: ${{ secrets.RELEASE_PAT }}
+        run: |
+          set -u
+          if [[ -z "${RELEASE_PAT}" ]]; then
+            echo "::warning::RELEASE_PAT is not set. The changelog PR needs a token with contents:write and pull_requests:write. Ask the repository owner to update the secret. This is an owner-side secret change. Skipping the pull request step."
+            echo "can_open_pr=false" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          echo "::add-mask::${RELEASE_PAT}"
+          HEADERS="$(mktemp)"
+          # HEAD /user returns the token's scopes in x-oauth-scopes.
+          HTTP_CODE="$(curl -sS -o /dev/null -D "${HEADERS}" -w '%{http_code}' -I \
+            -H "Authorization: Bearer ${RELEASE_PAT}" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/user || true)"
+          SCOPES="$(awk 'BEGIN { IGNORECASE = 1 } /^x-oauth-scopes:/ { sub(/^[^:]*:[[:space:]]*/, ""); gsub(/\r/, ""); print; exit }' "${HEADERS}")"
+          rm -f "${HEADERS}"
+          echo "RELEASE_PAT (masked) scopes: ${SCOPES:-<none reported>} (HTTP ${HTTP_CODE:-000})"
+          if [[ "${HTTP_CODE}" != 2* ]]; then
+            echo "::warning::The RELEASE_PAT scope check failed (HTTP ${HTTP_CODE:-000}). The PR needs contents:write and pull_requests:write. Ask the repository owner to update the RELEASE_PAT secret. This is an owner-side secret change. Skipping the pull request step."
+            echo "can_open_pr=false" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          HAS_REPO=no
+          if [[ ",${SCOPES// /}," == *,repo,* ]]; then
+            HAS_REPO=yes
+          fi
+          HAS_CONTENTS=no
+          HAS_PULL_REQUESTS=no
+          if [[ "${HAS_REPO}" == yes || "${SCOPES}" == *"contents:write"* ]]; then
+            HAS_CONTENTS=yes
+          fi
+          if [[ "${HAS_REPO}" == yes || "${SCOPES}" == *"pull_requests:write"* || "${SCOPES}" == *"pull-requests:write"* ]]; then
+            HAS_PULL_REQUESTS=yes
+          fi
+          MISSING=()
+          [[ "${HAS_CONTENTS}" == yes ]] || MISSING+=("contents:write")
+          [[ "${HAS_PULL_REQUESTS}" == yes ]] || MISSING+=("pull_requests:write")
+          if (( ${#MISSING[@]} > 0 )); then
+            echo "::warning::RELEASE_PAT is missing these scopes: ${MISSING[*]}. Ask the repository owner to add contents:write and pull_requests:write to the RELEASE_PAT secret. This is an owner-side secret change. Skipping the pull request step."
+            echo "can_open_pr=false" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          echo "RELEASE_PAT has the required scopes: contents:write, pull_requests:write."
+          echo "can_open_pr=true" >> "${GITHUB_OUTPUT}"
+
       - name: Open a pull request with the changelog update
+        if: steps.release_pat_scope.outputs.can_open_pr == 'true'
         env:
           NEW_TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ secrets.RELEASE_PAT }}
           GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
           # branch-validate.yml allows only [-a-zA-Z0-9] in the slug.
           # Package tags are semver (v0.12.6), so dots are the only
-          # banned character.
+          # banned character. Dots are also rejected by GitHub on
+          # PR-from-ref paths, so replace them with hyphens.
           SAFE_TAG="${NEW_TAG//./-}"
           BRANCH="chore/changelog-${SAFE_TAG}"
           git config user.name "github-actions[bot]"
@@ -153,13 +228,20 @@ jobs:
           fi
           if [[ -n "${ISSUE_REASON}" ]]; then
             echo "Push or pull request failed: ${ISSUE_REASON}. Falling back to an issue."
+            # GitHub rejects issue bodies over 65536 characters. This
+            # fallback hard-caps the body at 20000 characters. The full
+            # rendered section is already in the workflow run summary
+            # (GITHUB_STEP_SUMMARY), linked from the issue body below.
+            ISSUE_BODY_CAP=20000
             cat > /tmp/changelog-pr/issue.md <<ISSUE
           ## Changelog update needed for ${NEW_TAG}
 
           The release workflow could not open the changelog pull request
           itself. Reason: ${ISSUE_REASON}.
 
-          The rendered ${NEW_TAG} section is at the bottom of this issue.
+          The full rendered ${NEW_TAG} section is in the workflow run
+          summary: ${RUN_URL}
+
           To finish the update:
 
           1. Create a branch from the ${NEW_TAG} tag.
@@ -171,26 +253,31 @@ jobs:
           The rendered section:
 
           ISSUE
-            # GitHub rejects issue bodies over 65536 characters. Reserve
-            # room for the header and the fence, then cut at a line
-            # boundary. The budget counts bytes, which is never less
-            # than characters, so the cap always holds.
-            ISSUE_BODY_CAP=65536
-            SECTION_BUDGET=$(( ISSUE_BODY_CAP - 6000 ))
+            # Reserve room for the header, the fence, and the truncation
+            # note. The budget counts bytes, which is never less than
+            # characters, so the 20000-character cap always holds.
+            SECTION_BUDGET=$(( ISSUE_BODY_CAP - 4000 ))
             if [[ "$(wc -c < /tmp/release-section.md)" -gt "${SECTION_BUDGET}" ]]; then
-              awk -v budget="${SECTION_BUDGET}" '
+              LC_ALL=C awk -v budget="${SECTION_BUDGET}" '
                 { line = length($0) + 1
                   if (used + line > budget) { exit }
                   used += line
                   print
                 }' /tmp/release-section.md > /tmp/changelog-pr/section-issue.md
-              printf '\n... section truncated at the %s-character issue body cap ...\n' "${ISSUE_BODY_CAP}" >> /tmp/changelog-pr/section-issue.md
+              cat >> /tmp/changelog-pr/section-issue.md <<TRUNCATED
+
+          ... section truncated to keep this issue under the ${ISSUE_BODY_CAP}-character fallback cap. Read the full rendered section in the [workflow run summary](${RUN_URL}).
+          TRUNCATED
             else
               cp /tmp/release-section.md /tmp/changelog-pr/section-issue.md
             fi
             printf '```markdown\n' >> /tmp/changelog-pr/issue.md
             cat /tmp/changelog-pr/section-issue.md >> /tmp/changelog-pr/issue.md
             printf '```\n' >> /tmp/changelog-pr/issue.md
+            if [[ "$(wc -c < /tmp/changelog-pr/issue.md)" -gt "${ISSUE_BODY_CAP}" ]]; then
+              echo "Fallback issue body exceeded ${ISSUE_BODY_CAP} characters; refusing to call the issue API." >&2
+              exit 1
+            fi
             ISSUE_URL="$(gh issue create --title "Changelog update needed for ${NEW_TAG}" --body-file /tmp/changelog-pr/issue.md)"
             echo "Hand-off issue opened: ${ISSUE_URL}"
             exit 0
