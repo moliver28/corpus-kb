@@ -30,6 +30,7 @@ from corpus_kb.rag.reranker import build_reranker, create_reranker
 from corpus_kb.research.multi_query_settings import MultiQuerySettings
 from corpus_kb.research.retrieval_settings import RetrievalSettings
 from corpus_kb.research.search_settings import HnswSettings
+from corpus_kb.research.textbook_walk import boost_results
 from corpus_kb.storage.duckdb_gateway import DuckDbGateway
 from corpus_kb.storage.duckdb_search import DuckDbSearchBackend
 from corpus_kb.storage.gateway import SqlGateway
@@ -232,6 +233,9 @@ async def search_with_meta(
         final_results = await post_fusion(
             reranker, rerank_settings, pool, retrieval_settings, outcome, run, extra_outcomes
         )
+        # The textbook graph walk (plan on + non-empty section graph)
+        # rescores and reorders here; every other path passes through.
+        final_results = await boost_results(pool, config, final_results, str(query.tenant_id))
         return final_envelope(
             outcome,
             final_results,
