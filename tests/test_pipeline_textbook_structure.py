@@ -103,8 +103,8 @@ class BoomSink:
 async def test_stage_failure_is_isolated() -> None:
     errors: list[str] = []
     doc = doc_with_plan([chunk("c1", ["Chapter 1", "1.1 Water"], "Osmosis moves water.")])
-    note = await _stage_textbook_structure(BoomSink(), doc, "d1", {}, errors)
-    assert note is None
+    note, relations = await _stage_textbook_structure(BoomSink(), doc, "d1", {}, errors)
+    assert note is None and relations == []
     assert errors[0].startswith("TextbookPlanError:")
 
 
@@ -117,8 +117,9 @@ async def test_stage_success_returns_the_note_and_stores() -> None:
         ]
     )
     errors: list[str] = []
-    note = await _stage_textbook_structure(sink, doc, "d1", {}, errors)
+    note, relations = await _stage_textbook_structure(sink, doc, "d1", {}, errors)
     assert note == "textbook_plan: 2 concepts, 4 mentions, 1 builds-on links, 0 forward references"
+    assert len(relations) == 5
     assert errors == []
     types = {e.entity_type for e in sink.entities}
     assert types == {"Section", "Concept"}
@@ -132,7 +133,7 @@ async def test_stage_without_a_plan_returns_none() -> None:
     doc = doc_with_plan([chunk("c1", ["Chapter 1", "1.1 Water"], "text")], plan=None)
     doc.textbook_plan = None
     errors: list[str] = []
-    assert await _stage_textbook_structure(sink, doc, "d1", {}, errors) is None
+    assert await _stage_textbook_structure(sink, doc, "d1", {}, errors) == (None, [])
     assert sink.entities == [] and errors == []
 
 
@@ -157,8 +158,9 @@ async def test_stage_policy_filter_keeps_eligible_relations_only(
     )
     config = {"graph_policy": {"mode": "semantic_only"}, "graph": {"model_version": "v9"}}
     errors: list[str] = []
-    note = await _stage_textbook_structure(sink, doc, "d1", config, errors)
+    note, relations = await _stage_textbook_structure(sink, doc, "d1", config, errors)
     assert note == "textbook_plan: 2 concepts, 4 mentions, 1 builds-on links, 0 forward references"
+    assert len(relations) == 5
     assert [r.relation_type for r in sink.relations] == ["DEPENDS_ON"]
     assert sink.kwargs["model_version"] == "v9"
 
@@ -176,7 +178,7 @@ async def test_stage_without_key_terms_returns_none() -> None:
     )
     doc = doc_with_plan([chunk("c1", ["Chapter 1", "1.1 Water"], "text")], plan=plan)
     errors: list[str] = []
-    assert await _stage_textbook_structure(sink, doc, "d1", {}, errors) is None
+    assert await _stage_textbook_structure(sink, doc, "d1", {}, errors) == (None, [])
     assert sink.entities == []
 
 
@@ -193,7 +195,7 @@ async def test_stage_without_terms_returns_none() -> None:
     )
     doc = doc_with_plan([chunk("c1", ["Chapter 1", "Key Terms"], "text")], plan=plan)
     errors: list[str] = []
-    assert await _stage_textbook_structure(sink, doc, "d1", {}, errors) is None
+    assert await _stage_textbook_structure(sink, doc, "d1", {}, errors) == (None, [])
     assert sink.entities == []
 
 
@@ -206,8 +208,9 @@ async def test_stage_skips_unmappable_chunks_but_keeps_the_rest() -> None:
     stray = chunk("c9", ["Chapter 9", "9.9 Nope"], "Osmosis and homeostasis here too.")
     doc = doc_with_plan([planless, mapped, stray])
     errors: list[str] = []
-    note = await _stage_textbook_structure(sink, doc, "d1", {}, errors)
+    note, relations = await _stage_textbook_structure(sink, doc, "d1", {}, errors)
     assert note == "textbook_plan: 2 concepts, 2 mentions, 0 builds-on links, 0 forward references"
+    assert len(relations) == 2
 
 
 async def test_produce_folds_the_structural_note_into_stats(
@@ -251,3 +254,4 @@ async def test_produce_folds_the_structural_note_into_stats(
         "textbook_plan: 2 concepts, 4 mentions, 1 builds-on links, 0 forward references"
     )
     assert artifacts.stats.notes[0] == "extraction ran"
+    assert len(artifacts.structural_relations) == 5

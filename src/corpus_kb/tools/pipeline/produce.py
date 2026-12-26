@@ -12,7 +12,7 @@ lands in the stage error list, it never aborts the run.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -68,6 +68,9 @@ class StageArtifacts:
     extractor_id: str
     stats: ExtractStats
     statements: dict[str, Any]
+    # The structural stage's stored edges (planned textbook ingests only;
+    # empty otherwise). The result envelope's saturation report reads them.
+    structural_relations: list[Relation] = field(default_factory=list)
 
 
 async def _produce_artifacts(
@@ -115,10 +118,13 @@ async def _produce_artifacts(
         extract_span.set_attribute(ATTR_ENTITY_COUNT, len(entities))
         extract_span.set_attribute(ATTR_RELATION_COUNT, len(relations))
 
+    structural_relations: list[Relation] = []
     if doc.textbook_plan is not None:
         # Planned textbook ingest: the structural stage runs after
         # extraction and folds its honesty note into the same stats.
-        note = await _stage_textbook_structure(ingest_sink, doc, document_id, config, errors)
+        note, structural_relations = await _stage_textbook_structure(
+            ingest_sink, doc, document_id, config, errors
+        )
         if note is not None:
             stats = _stat_with_note(stats, note)
 
@@ -140,6 +146,7 @@ async def _produce_artifacts(
         extractor_id=extractor_id,
         stats=stats,
         statements=statements,
+        structural_relations=structural_relations,
     )
 
 
