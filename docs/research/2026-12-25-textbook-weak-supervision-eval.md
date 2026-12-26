@@ -489,3 +489,59 @@ to 84 stored edges after the deep-only gate and the per-section cap.
   one probe set; the gain is recorded, not generalized.
 - Order violations stay zero, now against a non-empty edge set, which
   makes the check meaningful for the first time.
+
+### Graph-walk arm (precision round, task 4)
+
+A personalized PageRank over the section graph now boosts fused
+candidates at query time when `textbook.plan_enabled` is on and the
+document's section graph is non-empty. Seeds are the fused rows'
+sections, weighted by fused rank. One walk covers seed, `MENTIONS`
+concept, mentioning sections, and `DEPENDS_ON` prerequisites. A row's
+score becomes fused score times (1 + 0.5 * walk score), and rows sort
+by score descending, then section id, then fused position. Flag off
+or an empty graph returns the rows untouched, byte for byte.
+
+Fresh work dir `e2e-walk2`, same book and settings as the run above.
+The third arm is the plan-on arm with the walk active.
+
+| Metric | Plan off | Plan on, walk |
+|---|---|---|
+| Ingest status | success | success |
+| Chunks stored | 371 | 374 (deep 356, shallow 18) |
+| Embed prompt tokens | 392,939 | 399,969 (unchanged by the walk) |
+| Concepts / mentions | 0 / 0 | 977 / 6,162 |
+| DEPENDS_ON edges | 0 | 472 |
+| Sections | 0 | 132 |
+| Linked section share | 0.0 | 1.000 |
+| Largest component share | 0.0 | 1.109 |
+| Order violations | 0 | 0 |
+| probe_hit_at_5 | 0.700 | 0.742 |
+| probe_hit_at_10 | 0.808 | 0.808 |
+
+Walk gate verdicts (pre-registered in the precision round):
+
+| Gate | Verdict | Numbers |
+|---|---|---|
+| probe_hit_at_5, walk at least the plan-on arm | PASS | 0.742 = 0.742 |
+| probe_hit_at_10, walk at least the plan-on arm | PASS | 0.808 = 0.808 |
+| Order violations | PASS | 0 |
+| Linked and largest component share | PASS | 1.000 / 1.109, unchanged |
+| Embed tokens equal (the walk adds none) | PASS | 399,969 = 399,969 |
+
+Boost stats, measured by replaying 219 section-title queries through
+the product search with the walk off and on against the stored index:
+1,405 of 2,190 top-10 rows moved rank (64.2 percent); the largest move
+was 9 positions; 67 of 219 queries (30.6 percent) changed their top
+hit. Hit counts held at parity while most rows moved, so on this book
+the walk reorders candidates the fused score had ranked nearly
+arbitrarily without moving the hits.
+
+Honest notes:
+
+- The first walk-arm run (work dir `e2e-walk`) never walked: the
+  wiring grouped rows by a field the handler's rows do not carry, the
+  degrade path returned the rows untouched, and its hit numbers were
+  plain plan-on numbers. The bug is fixed, and a regression test pins
+  the handler row shape.
+- The walk's graph load adds two gateway reads per query on the plan
+  on arm. No gate binds to query latency; nothing else changed.

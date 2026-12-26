@@ -170,6 +170,7 @@ Real book, plan off against plan on:
 | New catalogue operation | Reject | Lifecycle CLI command matches the `textbook scan` precedent |
 | LLM labels for all blocks | Reject | Cost grows with book size, and rules already label most titles |
 | LLM-written chunk context (contextual retrieval) | Reject | Deterministic ToC headers cost zero LLM tokens and reuse structure the book already has |
+| Personalized graph walk at query time | Adopt | Seeds from fused candidates, one walk over mentions and prerequisites, zero new config |
 
 ## Risks
 
