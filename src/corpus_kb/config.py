@@ -1,13 +1,7 @@
 """Configuration loader — loads YAML config with environment variable overrides.
 
-Priority (config discovery):
-1. Explicit `path` argument
-2. CORPUS_KB_CONFIG env var (absolute path) — set by MCP for config discovery
-3. ./config.yaml (current working directory, dev mode)
-4. Packaged default via importlib.resources (installed mode)
-
-This allows corpus-kb to be called from any directory and still find its config,
-which is critical for MCP integration where the working directory is unpredictable.
+Discovery order: explicit `path`, CORPUS_KB_CONFIG, ./config.yaml, packaged default.
+This lets corpus-kb run from any directory and still find its config for MCP.
 """
 
 from __future__ import annotations
@@ -22,8 +16,7 @@ import yaml
 
 # Re-exports (graph_factory and tests import these from corpus_kb.config).
 # The ``x as x`` spelling marks each name as an intentional re-export, so
-# one string bank can serve both import surfaces (ruff isort keeps
-# them as one import per statement).
+# one string bank serves both import surfaces (ruff isort: one import each).
 from corpus_kb.backend_gates import (
     AGE_ON_DUCKDB_ERROR as AGE_ON_DUCKDB_ERROR,
 )
@@ -75,18 +68,30 @@ def _deep_update(base: dict[str, object], overlay: dict[str, object]) -> None:
 def _load_yaml_mapping(path: Path) -> dict[str, object]:
     """One YAML file as a mapping; an empty file yields ``{}``."""
     with path.open() as f:
-        return cast(dict[str, object], yaml.safe_load(f) or {})
+        try:
+            loaded = yaml.safe_load(f)
+        except yaml.YAMLError as parse_error:
+            raise ConfigError(
+                f"{path} is not valid YAML: {parse_error}.",
+                remediation="Fix the YAML syntax in the config file.",
+            ) from parse_error
+    if loaded is None:
+        loaded = {}
+    if not isinstance(loaded, dict):
+        raise ConfigError(
+            f"Config file {path} must hold a YAML mapping of settings.",
+            remediation="Rewrite the config file as a YAML mapping of keys to values.",
+        )
+    return cast(dict[str, object], loaded)
 
 
 # The verify badge's "verified" bar (UI SPA program Task 3): at or above this
-# groundedness the judge entailed every claim it checked; below it the answer
-# is "partial". Hoisted from ui/view_models.py BEFORE that file's deletion so
-# the policy keeps one source. Task 4 codegens thresholds.generated.ts from it.
+# groundedness the judge entailed every claim; below it the answer is "partial".
+# Hoisted from ui/view_models.py so one source stays; Task 4 codegens thresholds.
 VERIFY_FULL_GROUNDEDNESS = 0.99
 
-# ui.spa.* defaults (the lifecycle SPA at /app; ui/spa.py is the mount)
-# moved to config_defaults_features.py with the defaults tree (W5-1 split);
-# they are imported above and re-exported for the SPA module and tools.
+# ui.spa.* defaults (the lifecycle SPA at /app; ui/spa.py is the mount) moved to
+# config_defaults_features.py (W5-1); the SPA module and tools import them here.
 
 
 #: One row per checked ui.spa.* value: key, default, low, high, a
@@ -262,9 +267,8 @@ def load_config(path: str | None = None) -> dict[str, Any]:
     apply_legacy_aliases(file_config)
     _deep_update(config, file_config)
 
-    # Issue #348 overlays: deep-merge IN ORDER after the main file, before
-    # the env layer; each overlay got the same alias pass. `file_config`
-    # stays the MAIN file's tree for the operator-choose question below.
+    # Issue #348 overlays: deep-merge IN ORDER after the main file, before the
+    # env layer; `file_config` stays the MAIN file's tree (operator-choose rule).
     for overlay_path in config_overlay_paths():
         if not overlay_path.is_file():
             raise ConfigError(
@@ -272,10 +276,6 @@ def load_config(path: str | None = None) -> dict[str, Any]:
                 "Fix the path in CORPUS_KB_CONFIG_OVERLAY."
             )
         overlay_config = _load_yaml_mapping(overlay_path)
-        if not isinstance(overlay_config, dict):
-            raise ConfigError(
-                f"Config overlay {overlay_path} must hold a YAML mapping of settings."
-            )
         apply_legacy_aliases(overlay_config)
         _deep_update(config, overlay_config)
 

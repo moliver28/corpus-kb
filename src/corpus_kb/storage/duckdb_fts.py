@@ -74,17 +74,44 @@ async def ensure_table_fts_index(
     return True
 
 
+async def _verify_chunks_fts_index(gateway: Any) -> None:
+    """Prove the surviving chunks index matches chunks and answers match_bm25."""
+    total = await gateway.fetchval("SELECT count(*) FROM chunks")
+    indexed = await gateway.fetchval(f"SELECT count(*) FROM {fts_schema('chunks')}.docs")
+    if int(indexed or 0) != int(total or 0):
+        raise RuntimeError(f"FTS index on chunks has {indexed} docs for {int(total or 0)} chunks.")
+    schema = fts_schema("chunks")
+    await gateway.fetchval(
+        f"SELECT count(*) FROM (SELECT chunks.chunk_id,"
+        f" {schema}.match_bm25(chunks.chunk_id, ?) AS score FROM chunks)"
+        " scored WHERE scored.score IS NOT NULL",
+        "__fts_probe__",
+    )
+
+
 async def rebuild_fts_index(gateway: Any) -> None:
     """Drop and recreate the fts index over chunks(chunk_id, text).
 
     FTS indexes have no ALTER on DuckDB (W0 spike 6): rebuild means
     DROP + CREATE. A missing index makes the DROP raise CatalogException;
-    that state is the CREATE's own precondition, so it is suppressed.
+    only that state is suppressed. The interleaved two-ensure race (Wave-3
+    finding 4) can create the index between this call's DROP and CREATE,
+    so the CREATE raises 'already exists'. That race outcome is success
+    only after the probe verifies the winning index serves chunks: docs
+    count matches chunks and match_bm25 runs. Every other error propagates.
     """
     import duckdb
 
     with suppress(Exception):  # autoload may have it already; the CREATE is the arbiter
         await gateway.execute("LOAD fts")
-    with suppress(duckdb.CatalogException):
+    try:
         await gateway.execute("PRAGMA drop_fts_index('main.chunks')")
-    await gateway.execute("PRAGMA create_fts_index('main.chunks', 'chunk_id', 'text')")
+    except duckdb.CatalogException as drop_error:
+        if "does not exist" not in str(drop_error).lower():
+            raise
+    try:
+        await gateway.execute("PRAGMA create_fts_index('main.chunks', 'chunk_id', 'text')")
+    except duckdb.CatalogException as create_error:
+        if "already exists" not in str(create_error).lower():
+            raise
+        await _verify_chunks_fts_index(gateway)
