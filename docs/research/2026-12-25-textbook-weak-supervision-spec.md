@@ -134,8 +134,10 @@ chunk byte-identical.
 - `Section MENTIONS Concept`, one per section and term, anchored at the first chunk that
   mentions the term.
 - `Section DEPENDS_ON Section`, from a later section to an earlier one, when at least two of
-  the later section's concepts first appear in the earlier section. Each section keeps at most
-  five such edges, ranked by shared count then page order.
+  the later section's concepts first appear in the earlier section. A backward in-text cross
+  reference (`see Section 4.2`) also names a candidate on its own. Each section keeps at most
+  five such edges, ranked cross reference first, then shared count, then page order. A forward
+  reference to a later section is a count in the stats, never an edge.
 
 ### Verification gates (pre-registered)
 
@@ -149,9 +151,13 @@ Real book, plan off against plan on:
 - `probe_hit_at_5` with the plan on is at least the plan-off value minus 0.02.
 - `linked_section_share` with the plan on is at least 0.80.
 - `largest_component_share` with the plan on is at least 0.80.
+- `depends_on_edges` is greater than zero with the plan on.
 - `builds_on_order_violations` equals zero.
-- Embedding prompt tokens with the plan on are at most the plan-off value, when the provider
-  reports them.
+- Definition coverage, the share of concept entities that carry a definition, is at least
+  0.50 per book.
+- Embedding prompt tokens with the plan on stay within 1.10 times the plan-off value, when
+  the provider reports them. The planned header line adds 8 to 15 prompt tokens per chunk.
+  The budget absorbs that small cost.
 
 ## Decisions and rejected options
 
@@ -163,6 +169,7 @@ Real book, plan off against plan on:
 | New `PREREQUISITE` relation type | Reject | `DEPENDS_ON` is in the ontology |
 | New catalogue operation | Reject | Lifecycle CLI command matches the `textbook scan` precedent |
 | LLM labels for all blocks | Reject | Cost grows with book size, and rules already label most titles |
+| LLM-written chunk context (contextual retrieval) | Reject | Deterministic ToC headers cost zero LLM tokens and reuse structure the book already has |
 
 ## Risks
 
