@@ -402,3 +402,90 @@ Notes:
   concepts, 6,161 mentions, 132 sections, linked share 1.000).
 - The index blocks stay embedded under the conservative table as
   shallow chunks (18 this run) and still feed the section graph.
+
+## Precision round (2026-12-26)
+
+Three upgrades landed on the branch: the ToC path header on planned
+chunk text, Key Terms definitions on concept entities, and in-text
+cross references as a second `DEPENDS_ON` lane. This section records
+their gate reruns. The work dir was `e2e-pr2`, Concepts of Biology,
+parser pypdf, regex extraction, one throwaway DuckDB per arm.
+
+### Role eval rerun
+
+Pooled macro-F1 is 0.977 against the 0.90 gate, and no gold `concept`
+block carries the `skip` policy. Per book: Chemistry 2e 0.998,
+Concepts of Biology 1.000, Introductory Statistics 0.822. The pooled
+gate holds, so the round changed no role outcome.
+
+### Definition coverage per book
+
+| Book | Concepts | Defined | Coverage |
+|---|---|---|---|
+| Chemistry2e-OP.pdf | 648 | 648 | 1.000 |
+| ConceptsOfBiology-LR.pdf | 977 | 977 | 1.000 |
+| IntroductoryStatistics-OP.pdf | 343 | 342 | 0.997 |
+
+Coverage sits near complete because the concept vocabulary is the
+glossary's own term list. Every harvested term carries its line's
+definition. The inline shape with an empty tail is the only gap.
+
+### E2E, fourth run (headered chunks)
+
+The header line adds the full ToC path to every kept chunk's text.
+The graph stage strips that line before matching, so mentions and
+concepts match the third run (977 concepts, 6,162 mentions).
+
+| Metric | Plan off | Plan on |
+|---|---|---|
+| Ingest status | success | success |
+| Chunks stored | 371 | 374 (deep 356, shallow 18) |
+| Chunk chars | 1,674,849 | 1,697,694 |
+| Embedding mode | pooled | pooled |
+| Embed prompt tokens | 392,939 | 399,969 |
+| Concepts / mentions | 0 / 0 | 977 / 6,162 |
+| DEPENDS_ON edges | 0 | 472 (84 crossref, 388 first mention) |
+| Sections | 0 | 132 |
+| Linked section share | 0.0 | 1.000 |
+| Largest component share | 0.0 | 1.109 |
+| Order violations | 0 | 0 |
+| Probe queries | 120 | 120 |
+| probe_hit_at_5 | 0.700 | 0.742 |
+| probe_hit_at_10 | 0.808 | 0.808 |
+
+Gate verdicts, precision round:
+
+| Gate | Verdict | Numbers |
+|---|---|---|
+| Retrieval (on at least off) | PASS | 0.700 off, 0.742 on (+0.042) |
+| Linked sections | PASS | 1.000 (floor 0.80) |
+| Largest component | PASS | 1.109 (floor 0.80) |
+| Depends-on edges | PASS | 472 (must be > 0) |
+| Order | PASS | 0 violations |
+| Definition coverage | PASS | 0.997 to 1.000 (floor 0.50) |
+| Embed tokens (x1.10) | PASS | 392,939 off, 399,969 on (+1.8 percent) |
+
+Header token overhead, measured: 399,969 minus 392,939 is 7,030
+prompt tokens, or 1.8 percent of the off-arm pass. The spec budget is
+10 percent. The chunk count moved from 371 to 374 because the packing
+math reserves the header's tokens, so three blocks repacked.
+
+Cross-reference counts on the whole book: 135 backward pairs, 0
+forward references, and 7 unmapped numberings. The backward pairs map
+to 84 stored edges after the deep-only gate and the per-section cap.
+
+### Loader correction and honest notes
+
+- The third run's `DEPENDS_ON edges 0` was a measurement artifact.
+  Its database held 433 first-mention edges; the eval loader joined
+  relations to chunks on `chunk_id`, and those edges carried none, so
+  the loader dropped them. DEPENDS_ON relations now anchor at their
+  source section's first chunk, which makes them visible and gives
+  graph reads an anchor. The eval loader also no longer lets a
+  depends-on anchor mislabel the target section's path.
+- The retrieval gate improved this round: the header puts the full
+  section title at the top of every chunk, and the probe queries are
+  section titles, so on-arm hits rose to 0.742. This is one book and
+  one probe set; the gain is recorded, not generalized.
+- Order violations stay zero, now against a non-empty edge set, which
+  makes the check meaningful for the first time.
