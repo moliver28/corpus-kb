@@ -37,6 +37,9 @@ async def test_postgres_backend_roundtrip(pg_pool: Any) -> None:
     # Halves are exact in halfvec (float16), so approx() compares the wire
     # format, not a rounding error.
     vector = [(i % 8) / 8.0 for i in range(_DIM)]
+    # Per-test reset, then cleanup in finally: this key starts with no rows
+    # even if an earlier interrupted run left some behind.
+    await pg_pool.execute("DELETE FROM embedding_cache_2560 WHERE sha256 = $1", key)
     try:
         await cache.store([key], [vector])
         assert (await cache.lookup([key]))[key] == pytest.approx(vector)
@@ -45,5 +48,11 @@ async def test_postgres_backend_roundtrip(pg_pool: Any) -> None:
         await other.store([key], [[0.25] * _DIM])
         assert (await other.lookup([key]))[key] == pytest.approx([0.25] * _DIM)
         assert (await cache.lookup([key]))[key] == pytest.approx(vector)
+        assert (
+            await pg_pool.fetchval(
+                "SELECT count(*) FROM embedding_cache_2560 WHERE sha256 = $1", key
+            )
+            == 2
+        )
     finally:
         await pg_pool.execute("DELETE FROM embedding_cache_2560 WHERE sha256 = $1", key)

@@ -63,13 +63,11 @@ PINNED_2560_LINES = frozenset(
         # issue #548): the table name carries the fixed width by design (the
         # 046 entry above explains why this cache is not primary-width DDL);
         # the rebuild restates 046's vector column verbatim.
-        "ALTER TABLE embedding_cache_2560",
-        "DROP CONSTRAINT embedding_cache_2560_pkey;",
-        "WHERE c.conrelid = 'embedding_cache_2560'::regclass",
-        "CREATE TEMP TABLE tmp_embedding_cache AS SELECT * FROM embedding_cache_2560;",
+        "FROM embedding_cache_2560",
+        "SELECT sha256, model, vector, created_at FROM embedding_cache_2560;",
         "DROP TABLE embedding_cache_2560;",
         "CREATE TABLE embedding_cache_2560 (",
-        "INSERT INTO embedding_cache_2560 SELECT * FROM tmp_embedding_cache;",
+        "INSERT INTO embedding_cache_2560 (sha256, model, vector, created_at)",
     }
 )
 

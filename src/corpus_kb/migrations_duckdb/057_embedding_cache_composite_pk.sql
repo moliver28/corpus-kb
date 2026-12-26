@@ -12,13 +12,36 @@
 -- old table with its rows stays. Rows copy to the temp table BEFORE the
 -- drop, so every row is preserved exactly.
 --
--- Column list mirrors 046; the rebuild keeps the (sha256, model) key. 046
--- now declares that key directly, so a fresh install is a same-shape rebuild.
--- Constraint-only: no rollback mirror (the 047 precedent; rollback =
--- revert this migration).
+-- Backfill safety: if any row has a NULL sha256 or a NULL or empty model,
+-- or if a (sha256, model) pair has duplicate rows, this file raises an
+-- error and the runner rolls back. Fix those rows and run the migration
+-- again. The migration never drops a row silently. A direct rerun over an
+-- already-rebuilt table is safe: it copies the same rows to the same shape.
+-- The rollback mirror is rollback_057_embedding_cache_composite_pk.sql.
 -- ============================================================================
 
-CREATE TEMP TABLE tmp_embedding_cache AS SELECT * FROM embedding_cache_2560;
+SELECT CASE
+    WHEN COUNT(*) > 0 THEN error(
+        'Migration 057 failed: some rows have a NULL sha256 or a NULL or empty model. Fix those rows and run migration 057 again.'
+    )
+END
+FROM embedding_cache_2560
+WHERE sha256 IS NULL OR model IS NULL OR trim(model) = '';
+
+SELECT CASE
+    WHEN COUNT(*) > 0 THEN error(
+        'Migration 057 failed: some (sha256, model) pairs have duplicate rows. Fix those rows and run migration 057 again.'
+    )
+END
+FROM (
+    SELECT 1
+    FROM embedding_cache_2560
+    GROUP BY sha256, model
+    HAVING count(*) > 1
+) AS duplicates;
+
+CREATE TEMP TABLE tmp_embedding_cache AS
+    SELECT sha256, model, vector, created_at FROM embedding_cache_2560;
 
 DROP TABLE embedding_cache_2560;
 
@@ -30,6 +53,7 @@ CREATE TABLE embedding_cache_2560 (
     PRIMARY KEY (sha256, model)
 );
 
-INSERT INTO embedding_cache_2560 SELECT * FROM tmp_embedding_cache;
+INSERT INTO embedding_cache_2560 (sha256, model, vector, created_at)
+    SELECT sha256, model, vector, created_at FROM tmp_embedding_cache;
 
 DROP TABLE tmp_embedding_cache;
