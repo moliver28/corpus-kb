@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     import asyncpg
 
 from corpus_kb.contracts.model import DEFAULT_TENANT_ID
-from corpus_kb.errors import NotFoundError
+from corpus_kb.errors import InternalError, NotFoundError
 
 logger = logging.getLogger(__name__)
 
@@ -76,17 +76,54 @@ def snapshot(run_id: str) -> IngestRun | None:
     return _RUNS.get(run_id)
 
 
+def _failure_frame(exc: BaseException) -> str:
+    """One line naming the failure class and its reason (never empty)."""
+    reason = str(exc).strip()
+    return f"{type(exc).__name__}: {reason}" if reason else type(exc).__name__
+
+
+async def _isolate_failure(
+    factory: Callable[[], Awaitable[dict[str, Any]]],
+) -> dict[str, Any]:
+    """Await one ingest arm; keep non-Exception BaseExceptions in the worker.
+
+    Ordinary ``Exception`` failures (typed CorpusError included) pass
+    through unchanged, so the error taxonomy keeps its status. A
+    non-Exception ``BaseException`` such as ``SystemExit(127)`` raised
+    inside a dependency must not escape a task: asyncio re-raises it out
+    of the event loop and ends the server process silently (#775). It
+    becomes a typed InternalError naming the original class and reason;
+    the original is logged with its traceback so the bug stays visible.
+    """
+    try:
+        return await factory()
+    except (Exception, asyncio.CancelledError, KeyboardInterrupt, GeneratorExit):
+        raise
+    except BaseException as exc:
+        frame = _failure_frame(exc)
+        logger.error("Ingest pipeline stopped by %s", frame, exc_info=exc)
+        raise InternalError(f"The ingest pipeline stopped: {frame}.") from exc
+
+
 async def _execute(run: IngestRun, factory: Callable[[], Awaitable[dict[str, Any]]]) -> None:
     """Run the pipeline task body: record state, never leak an exception."""
     run.state = RUNNING
     try:
         run.result = await factory()
         run.state = SUCCEEDED if str(run.result.get("status")) in ("success", "partial") else FAILED
-    except Exception as exc:
+    except (asyncio.CancelledError, KeyboardInterrupt, GeneratorExit):
+        raise
+    except BaseException as exc:
         run.state = FAILED
-        run.error = f"{type(exc).__name__}: {exc}"
+        run.error = _failure_frame(exc)
         run.result = {"status": "error", "message": run.error}
-        logger.warning("Async ingest run %s failed: %s", run.run_id, run.error)
+        isolated = not isinstance(exc, Exception)
+        logger.warning(
+            "Async ingest run %s failed: %s",
+            run.run_id,
+            run.error,
+            exc_info=exc if isolated else None,
+        )
 
 
 async def start_ingest_run(factory: Callable[[], Awaitable[dict[str, Any]]]) -> dict[str, Any]:
@@ -142,9 +179,13 @@ async def maybe_async_run(
     wait: bool, factory: Callable[[], Awaitable[dict[str, Any]]]
 ) -> dict[str, Any]:
     """The ops' wait seam: inline when waiting, a background run when not."""
+
+    async def isolated() -> dict[str, Any]:
+        return await _isolate_failure(factory)
+
     if wait:
-        return await factory()
-    return await start_ingest_run(factory)
+        return await isolated()
+    return await start_ingest_run(isolated)
 
 
 __all__ = [

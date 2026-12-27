@@ -9,6 +9,7 @@ catch-all 400). Kept dependency-light so both ``http.py`` and
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from functools import wraps
@@ -187,10 +188,13 @@ def error_response(
         mapped = ERROR_MAP.get(name)
         if mapped is None:
             logger.error("Unhandled route exception: %s", exc_or_type, exc_info=exc_or_type)
+            detail = str(exc_or_type)
+            if not isinstance(exc_or_type, Exception):
+                detail = f"{name}: {detail}" if detail else name
             return JSONResponse(
                 {
                     "status": "error",
-                    "error": str(exc_or_type),
+                    "error": detail,
                     "error_type": DEFAULT_ERROR_TYPE,
                 },
                 status_code=DEFAULT_HTTP_STATUS,
@@ -224,7 +228,9 @@ def route_errors(
     async def wrapper(request: Request) -> Response:
         try:
             return await fn(request)
-        except Exception as exc:
+        except (asyncio.CancelledError, KeyboardInterrupt, GeneratorExit):
+            raise
+        except BaseException as exc:
             return error_response(exc)
 
     return wrapper
