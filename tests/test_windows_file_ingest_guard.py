@@ -146,9 +146,7 @@ def test_windows_async_file_ingest_system_exit_marks_run_failed(
     _stub_pool(monkeypatch)
 
     with TestClient(create_http_app()) as client:
-        accepted = client.post(
-            "/api/ingest/file", json={"file_path": str(target), "wait": False}
-        )
+        accepted = client.post("/api/ingest/file", json={"file_path": str(target), "wait": False})
         assert accepted.status_code == 200
         payload = accepted.json()
         assert payload["status"] == "accepted"
