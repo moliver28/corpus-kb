@@ -11,9 +11,10 @@ round's gates):
 * ``residual_bands`` — the generalized exhaustiveness residual: each
   chunk's best cosine against the concept prototypes, with P10/P50/P90
   bands plus the share of chunks above the PROPOSED tau candidates.
-* ``saturation_curve`` — the concept-discovery curve: distinct concepts
-  accumulate over section order; the slope and the plateau verdict say
-  whether new concepts still land at the book's end.
+* ``saturation_curve`` — the concept-discovery verdict, re-based on
+  2026-12-27 to the per-step rate series (Ruling 5 of the scoreboard
+  gate). The old cumulative slope was positive by construction and its
+  plateau could never honestly fire (AM-1103); that path is deleted.
 
 The math reuses the coding-research primitives (``exhaustiveness``) and
 the int8 kernel's own quantizer (``kernels.arena_scan_int8``); this
@@ -22,9 +23,9 @@ module adds only the textbook wiring and never touches the database.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
-from itertools import accumulate
-from typing import cast
+from typing import Any, cast
 
 import numpy as np
 
@@ -33,12 +34,18 @@ from corpus_kb.research.exhaustiveness import (
     coverage_curve_slope,
     max_cos_by_id,
     percentile_bands,
-    plateau_detected,
     unit_rows,
 )
 
 #: The residual shares this round records as PROPOSED gates for later.
 PROPOSED_TAUS = (0.30, 0.40, 0.50)
+
+#: The plateau window is never shorter than this many rate steps.
+SATURATION_WINDOW_MIN = 10
+#: The plateau window is this share of the series, rounded up.
+SATURATION_WINDOW_SHARE = 0.05
+#: PROPOSED plateau epsilon in concepts per step (never a gate this round).
+SATURATION_EPSILON = 0.05
 
 
 def _tau_key(tau: float) -> str:
@@ -99,17 +106,65 @@ def residual_bands(
     return out
 
 
-def saturation_curve(new_per_step: Sequence[int]) -> dict[str, float | bool | int]:
-    """Slope and plateau verdict over the cumulative discovery curve.
+def first_mention_counts(anchors: Sequence[tuple[Any, Any, int]]) -> list[int]:
+    """Concepts first seen per section, in section order.
+
+    Each anchor is (concept, section, chunk position). A concept counts
+    once, in the section where its earliest anchor sits; sections order
+    by their own earliest anchor. The result is the per-step rate series
+    :func:`saturation_curve` reads.
+    """
+    first_concept: dict[Any, tuple[int, Any]] = {}
+    section_first: dict[Any, int] = {}
+    for concept, section, position in anchors:
+        if concept not in first_concept or position < first_concept[concept][0]:
+            first_concept[concept] = (position, section)
+        if section not in section_first or position < section_first[section]:
+            section_first[section] = position
+    ordered = sorted(section_first, key=lambda section: section_first[section])
+    counts = dict.fromkeys(ordered, 0)
+    for _position, section in first_concept.values():
+        counts[section] += 1
+    return [counts[section] for section in ordered]
+
+
+def saturation_curve(new_per_step: Sequence[int]) -> dict[str, float | bool | int | str]:
+    """Plateau verdict over the per-step discovery rate (Ruling 5).
 
     ``new_per_step`` holds the concepts first mentioned in each section,
-    in section order. A flat slope means the book stopped teaching new
-    concepts; a positive slope means discovery still ran at the end.
+    in section order — the per-step rate series itself. The verdict
+    reads only the trailing window of that series, never a cumulative
+    sum: the cumulative slope was positive by construction (AM-1103).
+
+    The window is ``max(SATURATION_WINDOW_MIN, ceil(SATURATION_WINDOW_SHARE
+    * steps))``. A plateau needs three guards, all reported: the window
+    must be full, the series must hold at least twice the window so the
+    window is a trailing slice and not the whole story, and the window
+    slope must sit at or under epsilon with the window mean rate under
+    epsilon too — a flat rate that still lands concepts every step is
+    discovery, not saturation. Epsilon is PROPOSED and never a gate.
     """
-    cumulative = list(accumulate(new_per_step))
-    slope = coverage_curve_slope(cumulative)
+    steps = len(new_per_step)
+    window = max(SATURATION_WINDOW_MIN, math.ceil(SATURATION_WINDOW_SHARE * steps))
+    window_full = steps >= window
+    min_steps_met = steps >= 2 * window
+    tail = list(new_per_step[-window:]) if window_full else []
+    slope = coverage_curve_slope(tail) if tail else 0.0
+    mean_rate = (sum(tail) / len(tail)) if tail else 0.0
+    plateau = bool(
+        window_full
+        and min_steps_met
+        and slope <= SATURATION_EPSILON
+        and mean_rate <= SATURATION_EPSILON
+    )
     return {
-        "slope": round(slope, 6),
-        "plateau": plateau_detected(slope),
-        "steps": len(cumulative),
+        "window_slope": round(slope, 6),
+        "window_mean_rate": round(mean_rate, 6),
+        "window": window,
+        "steps": steps,
+        "window_full": window_full,
+        "min_steps_met": min_steps_met,
+        "plateau": plateau,
+        "epsilon": SATURATION_EPSILON,
+        "epsilon_status": "PROPOSED",
     }

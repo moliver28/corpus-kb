@@ -7,12 +7,10 @@ the round proposes stay PROPOSED, so nothing here gates.
 
 from __future__ import annotations
 
-from corpus_kb.eval.textbook_saturation_run import (
-    _concept_prototypes,
-    _first_mention_counts,
-)
+from corpus_kb.eval.textbook_saturation_cover import concept_prototypes
 from corpus_kb.research.textbook_saturation import (
     PROPOSED_TAUS,
+    first_mention_counts,
     int8_fidelity,
     residual_bands,
     saturation_curve,
@@ -72,25 +70,43 @@ def test_residual_bands_empty_inputs_are_zero() -> None:
     assert residual_bands([[1.0, 0.0]], [])["n"] == 0
 
 
-def test_saturation_curve_stopped_discovery_is_a_plateau() -> None:
-    out = saturation_curve([9, 0, 0, 0])
-    # The cumulative curve stops growing, so the slope is flat.
-    assert out["slope"] == 0.0
+def test_saturation_curve_plateau_fires_on_a_stopped_rate_series() -> None:
+    out = saturation_curve([2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2] + [0] * 20)
+    # 32 steps: the trailing window of 10 is all zeros, so discovery
+    # stopped; both guards hold.
+    assert out["steps"] == 32
+    assert out["window_full"] is True
+    assert out["min_steps_met"] is True
+    assert out["window_slope"] == 0.0
+    assert out["window_mean_rate"] == 0.0
     assert out["plateau"] is True
-    assert out["steps"] == 4
 
 
-def test_saturation_curve_steady_discovery_is_no_plateau() -> None:
-    out = saturation_curve([1, 1, 1, 1])
-    assert out["slope"] == 1.0
-    assert out["plateau"] is False
+def test_saturation_curve_positive_rate_is_no_plateau() -> None:
+    steady = saturation_curve([1] * 40)
+    # A flat rate of one concept per step still lands concepts: the
+    # window slope is 0 but the mean rate is above epsilon.
+    assert steady["window_slope"] == 0.0
+    assert steady["window_mean_rate"] == 1.0
+    assert steady["plateau"] is False
+    growing = saturation_curve([1] * 35 + [2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+    assert growing["window_slope"] > 0.0
+    assert growing["plateau"] is False
 
 
-def test_saturation_curve_needs_two_steps() -> None:
-    out = saturation_curve([5])
-    assert out["slope"] == 0.0
-    assert out["plateau"] is True
-    assert out["steps"] == 1
+def test_saturation_curve_guards_short_series() -> None:
+    one = saturation_curve([5])
+    assert one["steps"] == 1
+    assert one["window"] == 10
+    assert one["window_full"] is False
+    assert one["min_steps_met"] is False
+    assert one["plateau"] is False
+    mid = saturation_curve([5] * 15)
+    # The window is full but is the whole series: the minimum-steps
+    # guard keeps the verdict off.
+    assert mid["window_full"] is True
+    assert mid["min_steps_met"] is False
+    assert mid["plateau"] is False
 
 
 def test_concept_prototypes_average_their_anchor_chunks() -> None:
@@ -100,7 +116,7 @@ def test_concept_prototypes_average_their_anchor_chunks() -> None:
         ("k1", 1),
         ("k2", 2),
     ]
-    prototypes = _concept_prototypes(vectors, relations)
+    prototypes = concept_prototypes(vectors, relations)
     assert len(prototypes) == 2
     k1 = prototypes["k1"]
     assert abs(k1[0] - 1.0) < 1e-6 and abs(k1[1]) < 1e-6
@@ -109,7 +125,7 @@ def test_concept_prototypes_average_their_anchor_chunks() -> None:
 
 def test_concept_prototypes_skip_unseen_chunks() -> None:
     vectors = {0: [1.0, 0.0]}
-    out = _concept_prototypes(vectors, [("k1", 7)])
+    out = concept_prototypes(vectors, [("k1", 7)])
     assert out == {}
 
 
@@ -119,9 +135,9 @@ def test_first_mention_counts_order_sections_by_first_appearance() -> None:
         ("c2", "sB", 2),
         ("c3", "sA", 1),
     ]
-    counts = _first_mention_counts(anchors)
+    counts = first_mention_counts(anchors)
     assert counts == [2, 1]
 
 
 def test_first_mention_counts_empty() -> None:
-    assert _first_mention_counts([]) == []
+    assert first_mention_counts([]) == []

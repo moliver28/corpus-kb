@@ -615,3 +615,196 @@ Honest notes:
   `textbook_shares` 100 percent, pipeline `coverage` 99 percent,
   `textbook_saturation` 98 percent line coverage; 43 tests across the
   four touched test files, zero warnings.
+
+## Scoreboard round (2026-12-27)
+
+The scoreboard answers the owner question: does the traversal identify
+all concepts, and does it encode them into the fewest units? One
+runner, `python -m corpus_kb.eval.textbook_saturation_run`, now carries
+one row per measure. The athena gate findings AM-1101..AM-1106 and
+Rulings 1-8 bind every row. All new rows are PROPOSED and record-only.
+The only gate this round stays the existing `linked >= 0.80` floor
+(`GATE_FLOOR_LINKED`). No row promotes to a gate without a calibration
+round on at least two golden books, and CI never gates on a row that
+needs a golden book.
+
+### Manifest (AM-1102, Ruling 1)
+
+The report pins the plan state, so no row is readable without it:
+
+- `policy_table`: the policy table in force. The runner rebuilds the
+  plan with the pipeline's own defaults, so the name is
+  `conservative`. That table holds no skip cell; skip is reachable
+  only through budget demotions.
+- `budget_tokens`: the budget state. None means no budget cap ran.
+- `plan_version`: the plan schema, `textbook-plan/1`.
+- `book_digest`: the sha256 of the ingested book.
+- `blocks_by_role` and `block_policy_counts`: block counts, so a
+  "policy != skip" row always has its traversal context.
+- `reference_book_digest` and `reference_digest_matches`: the digest
+  the index reference was parsed from, and whether it matches the book.
+
+A run without a plan sets every field to None with reason code
+`no_plan`.
+
+### Concept universe (Ruling 2, AM-1104)
+
+The universe is the union of three sources: index headwords from the
+parsed reference, Key Terms from the plan's key_terms blocks (all of
+them, skipped or not), and graph Concept entity names. The normal form
+is exact: Unicode NFKC, then casefold, then runs of whitespace
+collapse to one space, then strip. One normalized key is one concept.
+Sub-entries are own concepts with the parent key recorded. Cross
+references (`see`, `see also`) are not concepts: they are excluded and
+counted as a separate class. Multi-page entries are one concept with
+the page span kept. Every concept row records its sources and its raw
+index spellings, so a merge is never silent. The universe is a sample
+frame, not ground truth: concepts absent from all three sources are
+invisible to every row, so recall carries the frame label below.
+
+### Rows
+
+| Row | Definition | Label | PROPOSED threshold and rationale | Cost class |
+|---|---|---|---|---|
+| `concept_recall` | Matchable index entries found in Key Terms or graph concepts, over matchable entries | index+KeyTerms frame recall | >= 0.85 on a golden book; the frame misses concepts outside index + Key Terms, so the floor stays below 1.0 | frame only: O(concepts) |
+| `encoding_recall` | Concepts whose gloss block is traversed (policy != skip), over concepts with a gloss block | encoding recall: the gloss block is traversed | >= 0.95; the conservative table skips nothing, so demotions and overrides are the only losses | plan only: O(concepts + blocks) |
+| `minimum_cover` | Greedy cover of gloss blocks; counting bound ceil(C / r_max); `optimal` only on equality, else the Chvatal band | minimum encoding cover | cover_size <= 1.5 x counting_bound on a golden book; measures how far the book is from one block per concept | plan only: O(concepts + blocks) |
+| `traversal_efficiency` | Non-skip blocks over cover size | traversal efficiency | >= 0.5 on a golden book; the book spends at least half its traversal on gloss-bearing blocks | plan only: O(blocks) |
+| `completeness_curve` | Blocks to reach 95 / 99 / 100 percent of the matchable universe, reading order and greedy best-first | completeness per traversed block | reading_order blocks_to_95 <= 0.4 x non-skip blocks; checks whether a few blocks carry most concepts | plan only: O(concepts + blocks) |
+| `richness` | Per-concept mean cosine of mentioning chunk vectors to the concept's own centroid; bands over concepts | PROPOSED_UNCALIBRATED, record-only | none this round; a threshold needs the calibration round first | vectors loaded: O(mention vectors x dim) |
+| `saturation_curve` | Plateau verdict on the per-step first-mention rate (re-based, see below) | record-only | none; a gate needs one curve convention across books first | no vectors: O(steps) |
+
+### Matchability audit (Ruling 8(i))
+
+The recall row carries the unmatched-by-construction counts:
+
+- `crossrefs`: excluded `see`/`see also` lines, counted separately.
+- `symbol_headwords`: entries whose key starts without a letter. No
+  harvest rule can produce them, so they cannot match by construction.
+- `normalization_collisions`: index lines that merged into another
+  entry's normalized key. Each extra raw spelling counts once.
+
+The matchable denominator is entries minus symbols minus collision
+extras. The unmatched list is bounded at 100 and sorted. Recall is
+null with reason code `no_matchable_entries` when nothing matchable
+remains.
+
+### The encoding test (Ruling 3, AM-1105)
+
+A concept is encoded exactly when its gloss-bearing block has policy
+!= skip. The gloss-bearing block is the first key_terms block whose
+text yields the term in `harvest_definitions`, over all key_terms
+blocks, skipped ones included. Two record-only columns ride with the
+row: `mentioned_outside_gloss` (concepts mentioned in a block other
+than their gloss block) and `skip_elsewhere_failures` (gloss block
+skipped, concept mentioned in a traversed block elsewhere). The second
+case is the informative failure: the pipeline uses the concept but
+never encodes its gloss.
+
+### Minimum cover (AM-1101, Ruling 6)
+
+The cover is greedy over the gloss-block partition, ties broken by
+block id. The lower bound is the counting bound ceil(C / r_max), never
+called an LP relaxation. When greedy equals the bound, the report
+claims optimality. When greedy exceeds it, the row reports the Chvatal
+band on the true optimum: lower = max(counting bound,
+ceil(greedy / H(r_max))), upper = greedy, where H(r_max) = 1 + 1/2 +
+... + 1/r_max (Chvatal 1979). On this partition greedy always equals
+the number of distinct gloss blocks, so the band is the honest report
+when block sizes differ.
+
+### Completeness-per-unit curve (Ruling 5)
+
+The curve runs over the matchable universe: concepts with a gloss
+block. Two deterministic orders: reading order (block id ascending)
+and greedy best-first (most uncovered concepts first, ties by block
+id). Each order reports the blocks needed to reach 95, 99, and 100
+percent, with integer math. Universe entries without a gloss block are
+reported alongside as `unmatchable_no_gloss_block`, never dropped
+silently.
+
+### Re-based saturation_curve (Ruling 5, AM-1103)
+
+The old row OLS-sloped the cumulative first-mention series, which is
+positive by construction on any real book, so `plateau` could never
+honestly fire. That cumulative path is deleted. The row now reads the
+per-step rate series directly (the counts are already per section):
+
+- Trailing window `w = max(10, ceil(0.05 * steps))`.
+- A plateau needs the window full, the series to hold at least `2 * w`
+  steps (the minimum-steps guard, so the window is a trailing slice
+  and not the whole story), the window slope at or under epsilon, and
+  the window mean rate at or under epsilon.
+- epsilon is 0.05 concepts per step, PROPOSED, never a gate.
+
+One note on the ruling's letter: Ruling 5 says "window slope <=
+epsilon". A flat positive rate (one new concept every section, to the
+end) has zero slope but is still discovery, so the window-mean guard
+was added to keep it out of the plateau. The row reports both
+`window_slope` and `window_mean_rate`, so either reading can be
+recomputed from the same numbers. The round's test contract pins the
+same rule: the verdict fires on a stopped rate series and stays off on
+a positive-rate series.
+
+### Richness (Ruling 4, all six labels in force)
+
+- Status label `PROPOSED_UNCALIBRATED`; never a gate.
+- The embedder and model are named: `embedder_model` holds the config
+  model string, `model_sha256_16` holds its 16-hex sha256 digest, and
+  `dimensions` rides along.
+- The conflation caveat ships in the row: residuals mix noise, chunk
+  length, and polysemy.
+- Bands (P10/P50/P90), concept count, and vector count are on every
+  row, plus the bootstrap CI below.
+- `not_recall` is true and stated: richness never merges with, or
+  reads as, recall.
+
+The per-concept value is the mean cosine of the concept's mentioning
+chunk vectors against that concept's own centroid prototype
+(`exhaustiveness.unit_rows` and `max_cos_by_id`). Zero-vector fallback
+concepts have no prototype and are skipped with the counts honest.
+
+### Bootstrap CI (Ruling 8(ii))
+
+Every CI is a percentile bootstrap of the median: seed 20261227,
+1000 resamples, one `numpy.random.default_rng(seed)` stream, band at
+2.5 and 97.5 percent. The same values give the same interval, byte for
+byte. The seed and resample count ride in the row
+(`bootstrap_seed`, `bootstrap_resamples`).
+
+### Frozen reference (AM-1106)
+
+The reference parse freezes with `format_version`
+`textbook-index-reference/1` and the book digest inside. The PDF never
+enters the repository. Regenerate and freeze the reference for one
+golden book with:
+
+```bash
+python -m corpus_kb.eval.golden_fetch
+PYTHONUTF8=1 python -c "from pathlib import Path; from corpus_kb.eval.textbook_index_reference import index_reference_from_pdf; print(index_reference_from_pdf(Path('concepts-of-biology.pdf')).to_json())" > cob-index-reference.json
+```
+
+The runner re-derives the same parse from the same bytes when the PDF
+is present; pass the frozen file with `--index-reference` when it is
+not. A `from_json` round-trip reproduces every field, and a foreign
+format version is an error, never a silent reuse.
+
+### Degradation and determinism (Ruling 7, Ruling 8(v))
+
+No golden book means the reference rows emit explicit nulls with
+reason code `no_golden_book`, never zeros. No plan means the plan rows
+emit nulls with `no_plan`. An unparsable frozen file stops the run
+with exit 2 and a plain message. Every list in the report sorts with
+explicit tiebreakers: universe by key, unmatched list sorted, greedy
+ties by block id, bootstrap seeded. The same run twice gives the same
+bytes.
+
+### Gate evidence
+
+New modules: `eval/textbook_index_reference.py`,
+`eval/textbook_saturation_frame.py`,
+`eval/textbook_saturation_cover.py`,
+`eval/textbook_saturation_scoreboard.py`; the re-based
+`research/textbook_saturation.saturation_curve`; the wired
+`eval/textbook_saturation_run.py`. Tests live beside them in
+`tests/eval/` plus the updated runner and probe tests.

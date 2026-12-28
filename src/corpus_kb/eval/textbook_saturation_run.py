@@ -1,14 +1,14 @@
-"""Offline saturation probes over one stored textbook index (2026-12-26).
+"""Offline saturation probes over one stored textbook index.
 
 The runner ingests the book once with the plan on (the precision-round
-arm), reads the coverage rows off the run envelope, and then scores the
-stored vectors: int8 quantization fidelity, exhaustiveness residuals
-against concept prototypes, and the concept-discovery curve. Record
-only: every threshold is PROPOSED; exit 0 means the probes all ran.
-
-The DuckDB file is this runner's own throwaway index; the vector read
-uses the DuckDB ``chunks_vectors`` projection (one file, one backend
-this round), the same way the insight E2E runner owns its arms.
+arm), reads the coverage rows off the run envelope, then scores the
+stored vectors: int8 fidelity, exhaustiveness residuals, the re-based
+discovery curve, and the 2026-12-27 scoreboard rows. Record only:
+every threshold is PROPOSED; exit 0 means the probes all ran. The
+DuckDB file is this runner's throwaway index (one file, one backend).
+The index reference comes from ``--index-reference`` or the book's own
+back-of-book index; with neither, reference rows are null with reason
+code ``no_golden_book``, never zeros.
 """
 
 from __future__ import annotations
@@ -17,66 +17,33 @@ import argparse
 import asyncio
 import json
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-
+from corpus_kb.eval.textbook_index_reference import IndexReference, normalize_headword, parse_index
 from corpus_kb.eval.textbook_insight_e2e import arm_config, ensure_ollama
 from corpus_kb.eval.textbook_insight_eval import load_insight_rows
-from corpus_kb.research.exhaustiveness import unit_rows
+from corpus_kb.eval.textbook_saturation_cover import concept_prototypes
+from corpus_kb.eval.textbook_saturation_frame import ConceptEntity
+from corpus_kb.eval.textbook_saturation_scoreboard import build_scoreboard, print_scoreboard
 from corpus_kb.research.textbook_saturation import (
+    first_mention_counts,
     int8_fidelity,
     residual_bands,
     saturation_curve,
 )
 
 
-def _concept_prototypes(
-    vectors_by_id: Mapping[Any, Sequence[float]],
-    mentions: Sequence[tuple[Any, Any]],
-) -> dict[Any, list[float]]:
-    """One centroid per concept: the mean of its mentioning chunk vectors.
-
-    ``mentions`` holds (concept, chunk key) pairs. Anchors without a
-    stored vector cannot feed a centroid and are skipped, so a concept
-    with no vectors gets no prototype.
-    """
-    groups: dict[Any, list[Sequence[float]]] = {}
-    for concept, key in mentions:
-        vector = vectors_by_id.get(key)
-        if vector is not None:
-            groups.setdefault(concept, []).append(vector)
-    if not groups:
-        return {}
-    prototypes: dict[Any, list[float]] = {}
-    for concept, group in groups.items():
-        centroid = unit_rows(group).mean(axis=0)
-        norm = float(np.linalg.norm(centroid))
-        prototypes[concept] = (centroid / norm if norm else centroid).tolist()
-    return prototypes
-
-
-def _first_mention_counts(anchors: Sequence[tuple[Any, Any, int]]) -> list[int]:
-    """Concepts first seen per section, in section order.
-
-    Each anchor is (concept, section, chunk position). A concept counts
-    once, in the section where its earliest anchor sits; sections order
-    by their own earliest anchor.
-    """
-    first_concept: dict[Any, tuple[int, Any]] = {}
-    section_first: dict[Any, int] = {}
-    for concept, section, position in anchors:
-        if concept not in first_concept or position < first_concept[concept][0]:
-            first_concept[concept] = (position, section)
-        if section not in section_first or position < section_first[section]:
-            section_first[section] = position
-    ordered = sorted(section_first, key=lambda section: section_first[section])
-    counts = dict.fromkeys(ordered, 0)
-    for _position, section in first_concept.values():
-        counts[section] += 1
-    return [counts[section] for section in ordered]
+async def _load_concept_rows(store: Any, tenant_id: str, document_id: str) -> list[tuple[str, str]]:
+    """The document's Concept entities: (entity_id, name) pairs."""
+    rows = await store.fetch(
+        "SELECT entity_id, name FROM entities"
+        " WHERE tenant_id = $1 AND source_document_id = $2 AND entity_type = 'Concept'",
+        tenant_id,
+        document_id,
+    )
+    return [(str(row["entity_id"]), str(row["name"])) for row in rows]
 
 
 async def _saturation_report(
@@ -84,8 +51,12 @@ async def _saturation_report(
     tenant_id: str,
     document_id: str,
     coverage: Mapping[str, Any],
+    *,
+    plan: Any = None,
+    reference: IndexReference | None = None,
+    embedder: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Run the three probes over the stored index."""
+    """Run the three probes and the scoreboard over the stored index."""
     rows = await store.fetch(
         "SELECT v.chunk_id, v.embedding FROM chunks_vectors v"
         " JOIN chunks c ON v.chunk_id = c.chunk_id"
@@ -96,8 +67,13 @@ async def _saturation_report(
     vectors_by_chunk = {str(row["chunk_id"]): [float(x) for x in row["embedding"]] for row in rows}
     positions = {chunk_id: index for index, chunk_id in enumerate(vectors_by_chunk)}
     insight = await load_insight_rows(store, tenant_id, document_id)
+    concept_rows = await _load_concept_rows(store, tenant_id, document_id)
+    name_by_entity = dict(concept_rows)
     mentions = [
-        (relation.target_id, relation.chunk_id)
+        (
+            normalize_headword(name_by_entity.get(relation.target_id, relation.target_id)),
+            relation.chunk_id,
+        )
         for relation in insight.relations
         if relation.relation_type == "MENTIONS" and relation.chunk_id is not None
     ]
@@ -106,9 +82,19 @@ async def _saturation_report(
         for relation in insight.relations
         if relation.relation_type == "MENTIONS" and relation.chunk_id in positions
     ]
-    prototypes = _concept_prototypes(vectors_by_chunk, mentions)
+    prototypes = concept_prototypes(vectors_by_chunk, mentions)
     chunk_vectors = list(vectors_by_chunk.values())
-    counts = _first_mention_counts(anchors)
+    counts = first_mention_counts(anchors)
+    scoreboard = build_scoreboard(
+        plan,
+        insight.chunks,
+        insight.relations,
+        [ConceptEntity(entity_id, name) for entity_id, name in concept_rows],
+        vectors_by_chunk,
+        reference=reference,
+        prototypes=prototypes,
+        embedder=embedder,
+    )
     return {
         "chunks_with_vectors": len(chunk_vectors),
         "concepts_prototyped": len(prototypes),
@@ -118,7 +104,108 @@ async def _saturation_report(
         "saturation_curve": saturation_curve(counts),
         "first_mention_counts": counts,
         "coverage": dict(coverage),
+        "scoreboard": scoreboard,
     }
+
+
+def _load_frozen_reference(path: Path) -> IndexReference:
+    """Read a frozen index reference; a bad file stops the run with exit 2."""
+    try:
+        return IndexReference.from_json(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        print(f"the index reference did not load: {exc}", file=sys.stderr)
+        raise SystemExit(2) from None
+
+
+def _clean_work_dir(work_dir: Path) -> Path:
+    """A fresh DuckDB path; stale files from an earlier run go."""
+    work_dir.mkdir(parents=True, exist_ok=True)
+    db_path = work_dir / "saturation.duckdb"
+    for stale in (db_path, work_dir / "saturation.duckdb.wal"):
+        if stale.exists():
+            stale.unlink()
+    return db_path
+
+
+def _arm(args: argparse.Namespace, db_path: Path) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The pooled arm config and the embedder facts the report names."""
+    # The pooled arm is the recorded baseline (399,969 prompt tokens);
+    # the late_chunking key stays off whether or not the extra installs.
+    cfg = arm_config(True, db_path, args.parser, args.ollama_host)
+    cfg["embedding"] = {**(cfg.get("embedding") or {}), "late_chunking": False}
+    embedding_cfg = cfg.get("embedding") or {}
+    embedder = {"model": embedding_cfg.get("model"), "dimensions": embedding_cfg.get("dimensions")}
+    return cfg, embedder
+
+
+def _book_plan_and_reference(
+    pdf: Path, frozen_reference: IndexReference | None
+) -> tuple[Any, IndexReference | None]:
+    """The rebuilt plan and index reference; one page read feeds both.
+
+    A book that does not open degrades both to None.
+    """
+    from corpus_kb.eval.textbook_plan_eval import build_plan
+    from corpus_kb.eval.textbook_plan_golden_dump import book_page_texts
+
+    opened = book_page_texts(pdf)
+    if opened is None:
+        return None, frozen_reference
+    sha, bookmarks, texts = opened
+    plan = build_plan(pdf.stem, sha, texts, bookmarks)
+    if frozen_reference is not None:
+        return plan, frozen_reference
+    return plan, parse_index(bookmarks, texts, sha)
+
+
+async def _run_once(
+    pdf: Path, cfg: dict[str, Any], embedder: Mapping[str, Any], reference: IndexReference | None
+) -> dict[str, Any]:
+    """Migrate, ingest once, and score the report; ran False on failure."""
+    from corpus_kb._setup.migrate import run_migrations
+    from corpus_kb.storage.connect import config_conn_str, open_pool_typed_store
+    from corpus_kb.tools.ingest_common import DEFAULT_TENANT_ID
+    from corpus_kb.tools.ingest_tools import ingest_file
+
+    await run_migrations(config_conn_str(cfg))
+    store = await open_pool_typed_store(config_conn_str(cfg))
+    try:
+        result = await ingest_file(str(pdf), store, cfg)
+        tenant = str(result.get("tenant_id") or DEFAULT_TENANT_ID)
+        document_id = str(result.get("document_id"))
+        coverage = result.get("coverage")
+        if result.get("status") != "success" or not isinstance(coverage, dict):
+            return {"ran": False, "result": result}
+        plan, reference = _book_plan_and_reference(pdf, reference)
+        report = await _saturation_report(
+            store,
+            tenant,
+            document_id,
+            coverage,
+            plan=plan,
+            reference=reference,
+            embedder=embedder,
+        )
+        return {
+            "ran": True,
+            "pdf": str(pdf),
+            "status": result.get("status"),
+            "embedding_mode": result.get("embedding_mode"),
+            "report": report,
+        }
+    finally:
+        await store.close()
+
+
+def _print_plain(outcome: Mapping[str, Any]) -> None:
+    """The plain report: one line per probe, then the scoreboard."""
+    inner = outcome["report"]
+    print(f"chunks with vectors: {inner['chunks_with_vectors']}")
+    print(f"concepts prototyped: {inner['concepts_prototyped']}")
+    print(f"int8 fidelity: {inner['int8_fidelity']}")
+    print(f"residual bands: {inner['residual_bands']}")
+    print(f"saturation curve: {inner['saturation_curve']}")
+    print_scoreboard(inner["scoreboard"])
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -130,49 +217,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--work-dir", type=Path, required=True, help="DuckDB file directory.")
     parser.add_argument("--parser", default="pypdf", help="The page parser (default pypdf).")
     parser.add_argument("--ollama-host", default=None, help="Override embedding.base_url.")
+    parser.add_argument(
+        "--index-reference",
+        type=Path,
+        default=None,
+        help="Frozen index reference JSON; else parse the book's own index.",
+    )
     parser.add_argument("--json", action="store_true", help="Print the JSON report.")
     args = parser.parse_args(argv)
-    work_dir = args.work_dir.expanduser()
-    work_dir.mkdir(parents=True, exist_ok=True)
-    db_path = work_dir / "saturation.duckdb"
-    for stale in (db_path, work_dir / "saturation.duckdb.wal"):
-        if stale.exists():
-            stale.unlink()
-    cfg = arm_config(True, db_path, args.parser, args.ollama_host)
-    # The recorded baseline arm is the pooled embedder (per-chunk vectors,
-    # 399,969 prompt tokens on this book). Pin the existing late_chunking
-    # key off so the arm stays pooled whether or not the latechunk extra
-    # is installed on this machine.
-    cfg["embedding"] = {**(cfg.get("embedding") or {}), "late_chunking": False}
+    frozen = (
+        _load_frozen_reference(args.index_reference.expanduser())
+        if args.index_reference is not None
+        else None
+    )
+    db_path = _clean_work_dir(args.work_dir.expanduser())
+    cfg, embedder = _arm(args, db_path)
     ensure_ollama(cfg)
-
-    from corpus_kb._setup.migrate import run_migrations
-    from corpus_kb.storage.connect import config_conn_str, open_pool_typed_store
-    from corpus_kb.tools.ingest_common import DEFAULT_TENANT_ID
-    from corpus_kb.tools.ingest_tools import ingest_file
-
-    async def run() -> dict[str, Any]:
-        await run_migrations(config_conn_str(cfg))
-        store = await open_pool_typed_store(config_conn_str(cfg))
-        try:
-            result = await ingest_file(str(args.pdf.expanduser()), store, cfg)
-            tenant = str(result.get("tenant_id") or DEFAULT_TENANT_ID)
-            document_id = str(result.get("document_id"))
-            coverage = result.get("coverage")
-            if result.get("status") != "success" or not isinstance(coverage, dict):
-                return {"ran": False, "result": result}
-            report = await _saturation_report(store, tenant, document_id, coverage)
-            return {
-                "ran": True,
-                "pdf": str(args.pdf),
-                "status": result.get("status"),
-                "embedding_mode": result.get("embedding_mode"),
-                "report": report,
-            }
-        finally:
-            await store.close()
-
-    outcome = asyncio.run(run())
+    outcome = asyncio.run(_run_once(args.pdf.expanduser(), cfg, embedder, frozen))
     if not outcome.get("ran"):
         print("the ingest did not complete; no probes ran", file=sys.stderr)
         print(json.dumps(outcome.get("result", {}), indent=2, sort_keys=True, ensure_ascii=False))
@@ -180,12 +241,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         print(json.dumps(outcome, indent=2, sort_keys=True, ensure_ascii=False))
     else:
-        inner = outcome["report"]
-        print(f"chunks with vectors: {inner['chunks_with_vectors']}")
-        print(f"concepts prototyped: {inner['concepts_prototyped']}")
-        print(f"int8 fidelity: {inner['int8_fidelity']}")
-        print(f"residual bands: {inner['residual_bands']}")
-        print(f"saturation curve: {inner['saturation_curve']}")
+        _print_plain(outcome)
     return 0
 
 
