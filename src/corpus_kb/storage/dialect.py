@@ -55,12 +55,8 @@ def sanitize_fts_query(query: str) -> str:
     never binds an empty query. Safe on both engines; Postgres
     ``plainto_tsquery`` repeats the work server-side at no cost.
     """
-    tokens = [
-        token
-        for token in _FTS_PUNCT_RE.sub(" ", query).split()
-        if token.lower() not in _FTS_STOPWORDS
-    ]
-    return " ".join(tokens)
+    tokens = [token.strip("-") for token in _FTS_PUNCT_RE.sub(" ", query).split()]
+    return " ".join(token for token in tokens if token and token.lower() not in _FTS_STOPWORDS)
 
 
 @dataclass(frozen=True)

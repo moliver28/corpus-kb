@@ -86,7 +86,10 @@ def upload_cap_mb(config: dict[str, object] | None = None) -> int:
 
 def sanitize_filename(raw: str | None) -> str:
     """The basename of the client filename; junk names are a typed 400."""
-    name = Path(raw or "").name.strip()
+    candidate = (raw or "").replace("\\", "/")
+    if "\x00" in candidate:
+        raise ValidationError("The upload filename contains a NUL byte.")
+    name = Path(candidate).name.strip()
     if not name or name in {".", ".."}:
         raise ValidationError("The upload needs a file with a real name.")
     return name

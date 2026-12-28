@@ -20,9 +20,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from ..errors import ValidationError
+from ..utils.yaml_safe import load_yaml_document
 from .blocks import CoderPromptSpec, parse_coder, parse_extraction, parse_ingestion
 from .calibrate_spec import CalibrateSpec, parse_calibrate
 
@@ -159,7 +158,7 @@ def load_profile(config: dict[str, Any], override: str | None = None) -> Ingesti
             f"Profile {name!r} not found at {path}.",
             remediation="Create the profile file, or point ingestion.profile at an existing one.",
         )
-    raw = yaml.safe_load(profile_file.read_text(encoding="utf-8"))
+    raw = load_yaml_document(profile_file, ValidationError)
     return parse_profile(raw, name, path)
 
 

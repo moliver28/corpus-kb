@@ -35,7 +35,7 @@ def parse_dsn(dsn: str) -> DsnParts:
     """Parse a URL-form postgres DSN; raise ValueError when unusable."""
     parsed = urlparse(dsn)
     if parsed.scheme not in ("postgresql", "postgres") or not parsed.hostname:
-        raise ValueError(f"Not a postgresql:// URL DSN: {dsn!r}")
+        raise ValueError("Not a postgresql:// URL DSN.")
     return DsnParts(
         user=unquote(parsed.username or "corpus_user"),
         password=unquote(parsed.password or ""),
@@ -61,7 +61,7 @@ def _dsn_for_database(superuser_dsn: str, database: str) -> str:
     """
     parsed = urlparse(superuser_dsn)
     if parsed.scheme not in ("postgresql", "postgres") or not parsed.hostname:
-        raise ValueError(f"Not a postgresql:// URL DSN: {superuser_dsn!r}")
+        raise ValueError("Not a postgresql:// URL DSN.")
     return urlunparse(parsed._replace(path="/" + quote(database, "")))
 
 

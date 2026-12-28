@@ -29,6 +29,7 @@ from corpus_kb.errors import (
     ValidationError,
     error_status,
 )
+from corpus_kb.storage.connect import redact_text
 
 logger = logging.getLogger(__name__)
 
@@ -177,33 +178,35 @@ def error_response(
         return JSONResponse(
             {
                 "status": "error",
-                "error": str(exc_or_type),
+                "error": redact_text(str(exc_or_type)),
                 "error_type": exc_or_type.error_type,
             },
             status_code=exc_or_type.http_status,
         )
     if isinstance(exc_or_type, BaseException):
         name = type(exc_or_type).__name__
+        raw = str(exc_or_type)
+        safe = redact_text(raw)
         mapped = ERROR_MAP.get(name)
         if mapped is None:
-            logger.error("Unhandled route exception: %s", exc_or_type, exc_info=exc_or_type)
+            logger.error(
+                "Unhandled route exception: %s",
+                safe,
+                exc_info=exc_or_type if safe == raw else False,
+            )
             return JSONResponse(
-                {
-                    "status": "error",
-                    "error": str(exc_or_type),
-                    "error_type": DEFAULT_ERROR_TYPE,
-                },
+                {"status": "error", "error": safe, "error_type": DEFAULT_ERROR_TYPE},
                 status_code=DEFAULT_HTTP_STATUS,
             )
         return JSONResponse(
-            {"status": "error", "error": str(exc_or_type), "error_type": name},
+            {"status": "error", "error": safe, "error_type": name},
             status_code=mapped[0],
         )
     error_type = str(exc_or_type)
     return JSONResponse(
         {
             "status": "error",
-            "error": message if message is not None else error_type,
+            "error": redact_text(message if message is not None else error_type),
             "error_type": error_type,
         },
         status_code=error_status(error_type),

@@ -85,7 +85,12 @@ async def _serve_stdio() -> None:
     from corpus_kb._setup.version_guard import assert_store_supported
     from corpus_kb.config import load_config
     from corpus_kb.socket_client import resolve_route
-    from corpus_kb.storage.connect import config_conn_str, open_pool_typed_store
+    from corpus_kb.storage.connect import (
+        config_conn_str,
+        open_pool_typed_store,
+        redact_dsn,
+        redact_text,
+    )
 
     cfg = load_config()
     conn_str = config_conn_str(cfg)
@@ -109,7 +114,7 @@ async def _serve_stdio() -> None:
             pool = await open_pool_typed_store(conn_str)
         except Exception as exc:
             raise DatabaseUnavailableError(
-                f"Failed to connect to the database at {conn_str}: {exc}",
+                redact_text(f"Failed to connect to the database at {redact_dsn(conn_str)}: {exc}"),
                 remediation="Run corpus-kb setup. Check the DSN and credentials.",
             ) from exc
     try:

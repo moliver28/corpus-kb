@@ -12,15 +12,17 @@ from corpus_kb.research.transcript_parser import SPEAKER_LINE
 VTT_CUE_TIME = re.compile(r"^\s*(\d{1,2}:)?\d{2}:\d{2}[.,]\d{3}\s*-->\s*")
 VTT_SPEAKER = re.compile(r"<v\s+([^>]+)>")
 
-EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+EMAIL_RE = re.compile(r"(?<![\w.+-])[\w.+-]+@(?:[\w-]+\.)+[\w-]+")
 _NAME_EMAIL = re.compile(
-    r"(?P<name>[^<>()\n,;:]{1,80}?)\s*[<(]\s*(?P<email>[\w.+-]+@[\w-]+(?:\.[\w-]+)+)\s*[>)]"
+    r"(?<![^<>()\n,;:])(?P<name>[^<>()\n,;:]{1,80}?)\s*[<(]\s*"
+    r"(?P<email>[\w.+-]+@(?:[\w-]+\.)+[\w-]+)\s*[>)]"
 )
 _ATTENDEE_LABEL = re.compile(
     r"^\s*[-*]?\s*(?:attendees?|participants?|present|invitees?|organi[sz]er)\s*[:=-]",
     re.IGNORECASE,
 )
 _MAX_HEADER_LINES = 120
+_MAX_HEADER_LINE_CHARS = 2000
 
 
 def header_identity_pairs(raw: str) -> list[tuple[str, str]]:
@@ -36,6 +38,7 @@ def header_identity_pairs(raw: str) -> list[tuple[str, str]]:
         header_lines.append(line)
     out: list[tuple[str, str]] = []
     for line in header_lines:
+        line = line[:_MAX_HEADER_LINE_CHARS]
         for match in _NAME_EMAIL.finditer(line):
             name = match.group("name").strip(" \t-*:,")
             if not name or name.lower().endswith(("attendees", "participants", "present")):

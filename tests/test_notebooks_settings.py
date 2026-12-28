@@ -91,7 +91,8 @@ def test_load_config_rejects_non_bool_enabled(tmp_path: Path) -> None:
     base = (REPO / "config.yaml").read_text(encoding="utf-8")
     assert base.count("notebooks:\n  enabled: true") == 1  # only the block pins it
     cfg_file = tmp_path / "config.yaml"
-    cfg_file.write_text(base.replace("notebooks:\n  enabled: true", 'notebooks:\n  enabled: "yes"'))
+    patched = base.replace("notebooks:\n  enabled: true", 'notebooks:\n  enabled: "yes"')
+    cfg_file.write_text(patched, encoding="utf-8", newline="\n")
     with pytest.raises(ValueError, match=r"notebooks\.enabled"):
         load_config(str(cfg_file))
 
@@ -99,7 +100,8 @@ def test_load_config_rejects_non_bool_enabled(tmp_path: Path) -> None:
 def test_load_config_rejects_empty_directory(tmp_path: Path) -> None:
     base = (REPO / "config.yaml").read_text(encoding="utf-8")
     cfg_file = tmp_path / "config.yaml"
-    cfg_file.write_text(base.replace("directory: notebooks", 'directory: ""'))
+    patched = base.replace("directory: notebooks", 'directory: ""')
+    cfg_file.write_text(patched, encoding="utf-8", newline="\n")
     with pytest.raises(ValueError, match=r"notebooks\.directory"):
         load_config(str(cfg_file))
 

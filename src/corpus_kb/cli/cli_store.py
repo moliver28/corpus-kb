@@ -79,7 +79,7 @@ async def wired_store(
     # The reported DSN is the OPENED one: config_conn_str prefixes a bare
     # path when the backend is duckdb, so app/event-store resolution and
     # the handler DSNs follow the same file the store opened (issue #330).
-    from corpus_kb.storage.connect import config_conn_str
+    from corpus_kb.storage.connect import config_conn_str, redact_dsn
     from corpus_kb.utils.pg_driver import require_asyncpg
 
     conn_str = config_conn_str(cfg)
@@ -101,7 +101,7 @@ async def wired_store(
             # now raises the taxonomy (issue #229 wave 2), and the friendly
             # master translation (exit 3) must keep applying to it.
             raise ConfigError(
-                f"Connection string {conn_str!r} is not a usable duckdb:/// DSN."
+                f"Connection string {redact_dsn(conn_str)!r} is not a usable duckdb:/// DSN."
                 " Use the form duckdb:///C:/data/x.duckdb."
             ) from exc
         except CorpusError:
@@ -122,7 +122,7 @@ async def wired_store(
             pool: asyncpg.Pool = await pg_driver.create_pool(conn_str)
         except ValueError as exc:  # asyncpg's DSN parse failures are ValueErrors
             raise ConfigError(
-                f"Connection string {conn_str!r} is not a usable postgresql:// DSN."
+                f"Connection string {redact_dsn(conn_str)!r} is not a usable postgresql:// DSN."
             ) from exc
         except Exception as exc:
             raise DatabaseUnavailableError(

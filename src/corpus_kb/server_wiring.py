@@ -82,7 +82,7 @@ async def initialize_postgres_pool(connection_string: str) -> asyncpg.Pool:
         )
     except Exception as exc:
         raise DatabaseUnavailableError(
-            f"Failed to connect to Postgres at {connection_string}: {exc}",
+            _connect.pg_connect_error(connection_string, exc),
             remediation="Run corpus-kb setup. Check the DSN and credentials.",
         ) from exc
     logger.info("asyncpg pool created")

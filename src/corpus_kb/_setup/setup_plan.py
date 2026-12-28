@@ -15,6 +15,7 @@ from corpus_kb._setup.config_writeback import config_write_target
 from corpus_kb._setup.deps_install import package_install_command
 from corpus_kb._setup.install_state import INSTALL_PHASES
 from corpus_kb._setup.setup_steps import SETUP_REQUIRED_MODELS
+from corpus_kb.storage.connect import dsn_fingerprint
 
 
 @dataclass
@@ -107,7 +108,7 @@ def _print_stack_step(
             print("  image: ghcr.io/moliver28/corpus-kb-postgres:0.1.0-pg17")
     else:
         print("  command: not found; install Docker to proceed")
-    print(f"  services: postgres ({conn_str})")
+    print(f"  services: postgres ({dsn_fingerprint(conn_str)})")
 
 
 def _print_phase_steps(
@@ -133,7 +134,7 @@ def _print_phase_steps(
         total,
         "Create database/user and apply migrations",
         False,
-        f"run migrations on {conn_str}",
+        f"run migrations on {dsn_fingerprint(conn_str)}",
     )
     if "database" in completed:
         print("  status: already completed; will be skipped")

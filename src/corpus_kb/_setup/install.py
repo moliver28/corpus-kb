@@ -97,6 +97,7 @@ from corpus_kb._setup.setup_steps import (
     setup_update_config,
     write_config,
 )
+from corpus_kb.storage.connect import redact_dsn
 
 
 def detect_profile() -> dict[str, Any]:
@@ -255,7 +256,7 @@ def _print_setup_banner(plan: _SetupPlan) -> None:
     print("\n=== Corpus-KB One-Line Setup ===")
     print(f"Detected profile: {plan.profile}")
     print(f"Recommended embedding model: {plan.recommended_model}")
-    print(f"Database connection string: {plan.conn_str}")
+    print(f"Database connection string: {redact_dsn(plan.conn_str)}")
     if plan.completed:
         print(f"Checkpoint: {len(plan.completed)}/{len(INSTALL_PHASES)} phases completed")
         print(f"  Completed: {', '.join(plan.completed)}")

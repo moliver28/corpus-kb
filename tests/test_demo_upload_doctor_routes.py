@@ -28,6 +28,7 @@ from starlette.requests import Request
 from starlette.testclient import TestClient
 
 from corpus_kb.api.http import create_http_app
+from corpus_kb.errors import ValidationError
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -413,7 +414,11 @@ async def test_upload_suffix_is_clamped_to_safe_characters(
     monkeypatch.setattr(upload_tools, "ingest_file", stub_ingest_file)
 
     hostile = _OnceUpload("x.a:b\x00c", b"# hi")
-    result = await upload_tools.ingest_upload(hostile, _FakePool(), max_upload_mb=1)
+    # Hardened contract: NUL never reaches mkstemp; it is a typed 400.
+    with pytest.raises(ValidationError):
+        await upload_tools.ingest_upload(hostile, _FakePool(), max_upload_mb=1)
+    colon_name = _OnceUpload("x.a:b:c", b"# hi")
+    result = await upload_tools.ingest_upload(colon_name, _FakePool(), max_upload_mb=1)
     assert result == {"status": "success", "chunk_count": 1}
     assert seen["suffix"] == ".abc"
     assert not Path(str(seen["path"])).exists()
