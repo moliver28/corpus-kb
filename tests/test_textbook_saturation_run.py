@@ -13,7 +13,10 @@ import asyncio
 import json
 from typing import Any
 
+import pytest
+
 from corpus_kb.eval import textbook_saturation_run as runner
+from corpus_kb.eval.textbook_index_reference import FORMAT_VERSION, IndexEntry, IndexReference
 from corpus_kb.eval.textbook_insight_eval import InsightRows
 from corpus_kb.ingestion.strategies.textbook_shares import RelationRow
 
@@ -24,18 +27,25 @@ VECTOR_ROWS = [
     {"chunk_id": "c2", "embedding": [0.6, 0.8]},
 ]
 
+ENTITY_ROWS = [
+    {"entity_id": "k1", "name": "k1"},
+    {"entity_id": "k3", "name": "k3"},
+    {"entity_id": "k2", "name": "k2"},
+    {"entity_id": "k9", "name": "k9"},
+]
+
 
 class FakeStore:
-    """The gateway double: canned vector rows, recorded calls."""
+    """The gateway double: canned vector and entity rows, recorded calls."""
 
     def __init__(self) -> None:
         self.rows: list[dict[str, Any]] = VECTOR_ROWS
-        self.fetch_args: tuple[str, tuple[Any, ...]] | None = None
+        self.fetch_log: list[tuple[str, tuple[Any, ...]]] = []
         self.closed = False
 
     async def fetch(self, sql: str, *params: Any) -> list[dict[str, Any]]:
-        self.fetch_args = (sql, params)
-        return self.rows
+        self.fetch_log.append((sql, params))
+        return ENTITY_ROWS if "FROM entities" in sql else self.rows
 
     async def close(self) -> None:
         self.closed = True
@@ -77,10 +87,11 @@ def test_saturation_report_assembles_the_three_probes(monkeypatch: Any) -> None:
     assert out["residual_bands"]["n"] == 2
     assert out["saturation_curve"]["steps"] == 2
     assert out["coverage"] == COVERAGE
-    # The vector read is the DuckDB projection, keyed by tenant and doc.
-    assert store.fetch_args is not None
-    assert "chunks_vectors" in store.fetch_args[0]
-    assert store.fetch_args[1] == ("t1", "d1")
+    # The vector read and the concept read both key on tenant and doc.
+    assert store.fetch_log[0][0] is not None
+    assert any("chunks_vectors" in sql for sql, _ in store.fetch_log)
+    assert any("FROM entities" in sql for sql, _ in store.fetch_log)
+    assert all(params == ("t1", "d1") for _, params in store.fetch_log)
 
 
 def install_runner_fakes(monkeypatch: Any, seen: dict[str, Any]) -> None:
@@ -121,6 +132,49 @@ def install_runner_fakes(monkeypatch: Any, seen: dict[str, Any]) -> None:
         "embedding_mode": "pooled",
         "coverage": COVERAGE,
     }
+
+
+def test_saturation_report_scores_the_scoreboard_rows(monkeypatch: Any) -> None:
+    store = FakeStore()
+
+    async def fake_loader(store: Any, tenant_id: str, document_id: str) -> InsightRows:
+        return insight_rows()
+
+    monkeypatch.setattr(runner, "load_insight_rows", fake_loader)
+    out = asyncio.run(runner._saturation_report(store, "t1", "d1", COVERAGE))
+    scoreboard = out["scoreboard"]
+    assert scoreboard["manifest"]["reason_code"] == "no_plan"
+    assert scoreboard["concept_recall"]["value"] is None
+    assert scoreboard["concept_recall"]["reason_code"] == "no_golden_book"
+    assert scoreboard["minimum_cover"]["reason_code"] == "no_plan"
+    # The graph concept names ride the entity read and key the prototypes.
+    assert out["concepts_prototyped"] == 2
+    assert scoreboard["richness"]["n_concepts"] == 2
+
+
+def test_saturation_report_uses_a_frozen_reference(monkeypatch: Any) -> None:
+    store = FakeStore()
+
+    async def fake_loader(store: Any, tenant_id: str, document_id: str) -> InsightRows:
+        return insight_rows()
+
+    monkeypatch.setattr(runner, "load_insight_rows", fake_loader)
+    reference = IndexReference(
+        format_version=FORMAT_VERSION,
+        book_digest="sha",
+        entries=(
+            IndexEntry(key="k1", raws=("k1",), pages=(1,), parent=None),
+            IndexEntry(key="zzz", raws=("zzz",), pages=(2,), parent=None),
+        ),
+        crossref_count=1,
+        crossrefs=("q, see r",),
+    )
+    out = asyncio.run(runner._saturation_report(store, "t1", "d1", COVERAGE, reference=reference))
+    recall = out["scoreboard"]["concept_recall"]
+    assert recall["label"] == "index+KeyTerms frame recall"
+    assert recall["value"] == 0.5
+    assert recall["unmatched_list"] == ["zzz"]
+    assert recall["unmatched_causes"]["crossrefs"] == 1
 
 
 def test_main_happy_path_writes_json(monkeypatch: Any, tmp_path: Any, capsys: Any) -> None:
@@ -169,6 +223,69 @@ def test_main_prints_plain_lines(monkeypatch: Any, tmp_path: Any, capsys: Any) -
     assert "int8 fidelity:" in out
     assert "residual bands:" in out
     assert "saturation curve:" in out
+    assert "policy table: None budget: None" in out
+    assert "concept recall: None reason: no_golden_book" in out
+    assert "minimum cover:" in out
+    assert "richness p50:" in out
+
+
+def test_main_scores_recall_from_a_frozen_reference(
+    monkeypatch: Any, tmp_path: Any, capsys: Any
+) -> None:
+    pdf = tmp_path / "book.pdf"
+    pdf.write_text("book bytes", encoding="utf-8")
+    reference = IndexReference(
+        format_version=FORMAT_VERSION,
+        book_digest="sha",
+        entries=(
+            IndexEntry(key="k1", raws=("k1",), pages=(1,), parent=None),
+            IndexEntry(key="zzz", raws=("zzz",), pages=(2,), parent=None),
+        ),
+        crossref_count=0,
+        crossrefs=(),
+    )
+    frozen = tmp_path / "index.json"
+    frozen.write_text(reference.to_json(), encoding="utf-8")
+    seen: dict[str, Any] = {}
+    install_runner_fakes(monkeypatch, seen)
+
+    code = runner.main(
+        [
+            "--pdf",
+            str(pdf),
+            "--work-dir",
+            str(tmp_path),
+            "--index-reference",
+            str(frozen),
+            "--json",
+        ]
+    )
+
+    assert code == 0
+    out = json.loads(capsys.readouterr().out)
+    recall = out["report"]["scoreboard"]["concept_recall"]
+    assert recall["value"] == 0.5
+    assert recall["matched"] == 1
+    manifest = out["report"]["scoreboard"]["manifest"]
+    assert manifest["reference_book_digest"] == "sha"
+    assert manifest["reason_code"] == "no_plan"
+
+
+def test_main_stops_on_a_bad_frozen_reference(monkeypatch: Any, tmp_path: Any, capsys: Any) -> None:
+    pdf = tmp_path / "book.pdf"
+    pdf.write_text("book bytes", encoding="utf-8")
+    seen: dict[str, Any] = {}
+    install_runner_fakes(monkeypatch, seen)
+    frozen = tmp_path / "bad.json"
+    frozen.write_text('{"format_version": "alien/9"}', encoding="utf-8")
+
+    with pytest.raises(SystemExit) as exc:
+        runner.main(
+            ["--pdf", str(pdf), "--work-dir", str(tmp_path), "--index-reference", str(frozen)]
+        )
+
+    assert exc.value.code == 2
+    assert "did not load" in capsys.readouterr().err
 
 
 def test_main_reports_an_incomplete_ingest(monkeypatch: Any, tmp_path: Any, capsys: Any) -> None:
