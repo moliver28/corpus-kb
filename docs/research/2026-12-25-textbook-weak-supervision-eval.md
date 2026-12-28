@@ -733,9 +733,11 @@ per-step rate series directly (the counts are already per section):
 - Trailing window `w = max(10, ceil(0.05 * steps))`.
 - A plateau needs the window full, the series to hold at least `2 * w`
   steps (the minimum-steps guard, so the window is a trailing slice
-  and not the whole story), the window slope at or under epsilon, and
-  the window mean rate at or under epsilon.
-- epsilon is 0.05 concepts per step, PROPOSED, never a gate.
+  and not the whole story), the window slope at or under
+  `epsilon_slope`, and the window mean rate at or under `epsilon_rate`.
+- Both thresholds are 0.05 concepts per step, separately named and
+  reported in every row, PROPOSED, never a gate (gate-owner ruling:
+  the AND-rule is the binding plateau definition).
 
 One note on the ruling's letter: Ruling 5 says "window slope <=
 epsilon". A flat positive rate (one new concept every section, to the

@@ -44,8 +44,12 @@ PROPOSED_TAUS = (0.30, 0.40, 0.50)
 SATURATION_WINDOW_MIN = 10
 #: The plateau window is this share of the series, rounded up.
 SATURATION_WINDOW_SHARE = 0.05
-#: PROPOSED plateau epsilon in concepts per step (never a gate this round).
-SATURATION_EPSILON = 0.05
+#: PROPOSED plateau epsilon for the window slope, in concepts per step
+#: (never a gate this round).
+SATURATION_EPSILON_SLOPE = 0.05
+#: PROPOSED plateau epsilon for the window mean rate, in concepts per
+#: step (never a gate this round).
+SATURATION_EPSILON_RATE = 0.05
 
 
 def _tau_key(tau: float) -> str:
@@ -154,8 +158,8 @@ def saturation_curve(new_per_step: Sequence[int]) -> dict[str, float | bool | in
     plateau = bool(
         window_full
         and min_steps_met
-        and slope <= SATURATION_EPSILON
-        and mean_rate <= SATURATION_EPSILON
+        and slope <= SATURATION_EPSILON_SLOPE
+        and mean_rate <= SATURATION_EPSILON_RATE
     )
     return {
         "window_slope": round(slope, 6),
@@ -165,6 +169,7 @@ def saturation_curve(new_per_step: Sequence[int]) -> dict[str, float | bool | in
         "window_full": window_full,
         "min_steps_met": min_steps_met,
         "plateau": plateau,
-        "epsilon": SATURATION_EPSILON,
+        "epsilon_slope": SATURATION_EPSILON_SLOPE,
+        "epsilon_rate": SATURATION_EPSILON_RATE,
         "epsilon_status": "PROPOSED",
     }
