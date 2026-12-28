@@ -25,7 +25,7 @@ from corpus_kb.domain.models import DEFAULT_TENANT_ID, SearchQuery
 from corpus_kb.rag.embedder import OllamaEmbedder
 from corpus_kb.tools.ingest_common import ingest_text
 
-pytestmark = pytest.mark.requires_postgres
+pytestmark = [pytest.mark.requires_postgres, pytest.mark.requires_ollama, pytest.mark.ollama]
 
 SOURCE_OFF = "test-matryoshka-off"
 SOURCE_ON = "test-matryoshka-on"
