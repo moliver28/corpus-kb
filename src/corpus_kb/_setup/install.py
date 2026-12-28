@@ -64,7 +64,7 @@ from corpus_kb._setup.profiles import (
     load_installer_profiles,
 )
 from corpus_kb._setup.setup_common import DEFAULT_OLLAMA_URL
-from corpus_kb._setup.setup_plan import _SetupPlan, setup_print_dry_run_steps
+from corpus_kb._setup.setup_plan import _SetupPlan, redact_dsn, setup_print_dry_run_steps
 from corpus_kb._setup.setup_pull_pair import _run_pull_pair, _verify_image_before_pulls
 from corpus_kb._setup.setup_pulls import (
     collect_model_consents,
@@ -255,7 +255,7 @@ def _print_setup_banner(plan: _SetupPlan) -> None:
     print("\n=== Corpus-KB One-Line Setup ===")
     print(f"Detected profile: {plan.profile}")
     print(f"Recommended embedding model: {plan.recommended_model}")
-    print(f"Database connection string: {plan.conn_str}")
+    print(f"Database connection string: {redact_dsn(plan.conn_str)}")
     if plan.completed:
         print(f"Checkpoint: {len(plan.completed)}/{len(INSTALL_PHASES)} phases completed")
         print(f"  Completed: {', '.join(plan.completed)}")

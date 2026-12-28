@@ -16,9 +16,43 @@ keeps those signatures unchanged during the port.
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any, cast
+from urllib.parse import urlsplit, urlunsplit
 
 from corpus_kb.errors import ConfigError, DatabaseUnavailableError
+
+_SECRET_URL_RE = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*://[^/\s:@]+):[^@\s]*@")
+
+
+def redact_text(value: str) -> str:
+    """Mask password segments in URL-form connection strings inside text."""
+    return _SECRET_URL_RE.sub(r"\1:***@", value)
+
+
+def pg_connect_error(conn_str: str, exc: BaseException) -> str:
+    """One redacted Postgres connect failure message for every opener."""
+    return redact_text(f"Failed to connect to Postgres at {redact_dsn(conn_str)}: {exc}")
+
+
+def redact_dsn(value: str) -> str:
+    """Return a safe display form of a connection string."""
+    try:
+        parts = urlsplit(value)
+        port = parts.port
+    except ValueError:
+        return "<redacted DSN>"
+    if parts.scheme == "duckdb":
+        return value
+    if parts.scheme not in ("postgresql", "postgres") or not parts.netloc:
+        return "<redacted DSN>"
+    host = parts.hostname or ""
+    if port is not None:
+        host = f"{host}:{port}"
+    user = parts.username or ""
+    netloc = f"{user}:***@{host}" if user else f"***@{host}"
+    return urlunsplit((parts.scheme, netloc, parts.path, "", ""))
+
 
 if TYPE_CHECKING:
     import asyncpg
@@ -113,7 +147,7 @@ async def open_store(conn_str: str) -> asyncpg.Pool | DuckDbGateway:
         )
     except Exception as exc:
         raise DatabaseUnavailableError(
-            f"Failed to connect to Postgres at {conn_str}: {exc}",
+            pg_connect_error(conn_str, exc),
             remediation="Run corpus-kb setup. Check the DSN and credentials.",
         ) from exc
 

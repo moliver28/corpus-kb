@@ -50,6 +50,20 @@ def write_themes(root: Path, text: str) -> Path:
     return themes
 
 
+def _safe_leaf(name: str) -> str:
+    """Refuse an artifact name that could leave its target directory."""
+    if (
+        not name
+        or name in {".", ".."}
+        or "/" in name
+        or "\\" in name
+        or "\x00" in name
+        or Path(name).name != name
+    ):
+        raise ValueError(f"Unsafe artifact name: {name!r}")
+    return name
+
+
 def write_stubs(root: Path, sources: list[dict], today: str) -> list[Path]:
     """One ``sources/corpus/<slug>.md`` per source. Never overwrite."""
     root = Path(root)
@@ -58,6 +72,7 @@ def write_stubs(root: Path, sources: list[dict], today: str) -> list[Path]:
         slug = str(source.get("slug") or "")
         if not slug:
             continue
+        slug = _safe_leaf(slug)
         target = root / "sources" / "corpus" / f"{slug}.md"
         if target.exists():
             continue
@@ -104,6 +119,7 @@ def apply_summaries(root: Path, blocks: dict[str, list[str]]) -> list[str]:
     root = Path(root)
     actions: list[str] = []
     for session in sorted(blocks):
+        session = _safe_leaf(session)
         summary = root / "interviews" / f"{session}-summary.md"
         if not summary.is_file():
             actions.append(f"missing: interviews/{session}-summary.md")

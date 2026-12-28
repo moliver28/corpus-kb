@@ -22,6 +22,7 @@ from corpus_kb._setup.quickstart_types import (
     STATE_SKIP,
     RouteRunner,
 )
+from corpus_kb.storage.connect import redact_dsn
 
 if TYPE_CHECKING:
     from corpus_kb._setup.quickstart_types import DsnParts
@@ -74,7 +75,7 @@ async def _resolve(runner: RouteRunner, dsn: str, label: str) -> None:
 def _adopt(runner: RouteRunner, dsn: str, detail: str) -> None:
     runner._adopted = dsn
     runner.outcome.adopted_dsn = dsn
-    runner._add("postgres", STATE_OK, f"{detail}; using {dsn}")
+    runner._add("postgres", STATE_OK, f"{detail}; using {redact_dsn(dsn)}")
 
 
 def _hints(runner: RouteRunner) -> tuple[str, ...]:

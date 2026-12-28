@@ -189,7 +189,8 @@ async def test_setup_dry_run_uses_default_dsn_when_missing(monkeypatch: pytest.M
 
     assert result == 0
     output = stdout_capture.getvalue()
-    assert "postgresql://corpus_user:corpus_pass@localhost:5433/corpus_kb" in output
+    assert "postgresql://corpus_user:***@localhost:5433/corpus_kb" in output
+    assert "corpus_pass" not in output
 
 
 @pytest.mark.asyncio

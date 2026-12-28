@@ -18,8 +18,6 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, cast
 
-import yaml
-
 # Re-exports (graph_factory and tests import these from corpus_kb.config).
 # The ``x as x`` spelling marks each name as an intentional re-export, so
 # one string bank can serve both import surfaces (ruff isort keeps
@@ -57,6 +55,7 @@ from corpus_kb.config_defaults_features import (
     SPA_REQUEST_TIMEOUT_S_DEFAULT,
 )
 from corpus_kb.errors import ConfigError
+from corpus_kb.utils.yaml_safe import load_yaml_document
 
 
 def _deep_update(base: dict[str, object], overlay: dict[str, object]) -> None:
@@ -74,8 +73,7 @@ def _deep_update(base: dict[str, object], overlay: dict[str, object]) -> None:
 
 def _load_yaml_mapping(path: Path) -> dict[str, object]:
     """One YAML file as a mapping; an empty file yields ``{}``."""
-    with path.open() as f:
-        return cast(dict[str, object], yaml.safe_load(f) or {})
+    return cast(dict[str, object], load_yaml_document(path, ConfigError) or {})
 
 
 # The verify badge's "verified" bar (UI SPA program Task 3): at or above this
