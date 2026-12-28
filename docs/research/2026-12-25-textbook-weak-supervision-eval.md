@@ -545,3 +545,21 @@ Honest notes:
   the handler row shape.
 - The walk's graph load adds two gateway reads per query on the plan
   on arm. No gate binds to query latency; nothing else changed.
+
+## Metric correction (issue #824)
+
+The `largest_component_share` metric counted the largest connected set
+over all sections but divided by the deep-section count. A component
+can hold shallow sections, so the share could exceed 1.0. The
+denominator is now the section total (`sections`), which matches the
+numerator and bounds the metric to [0, 1] by construction.
+
+Recorded runs read under the corrected definition, all 1.000:
+
+- First e2e run: 137 of 137 sections in the largest component.
+- Second e2e run: 138 of 138 sections.
+- Third e2e run: 132 of 132 sections.
+- Fourth e2e run: 132 of 132 sections.
+- Walk arm: 132 of 132 sections.
+
+The gate floor (>= 0.80) still passes and no recorded decision changes.

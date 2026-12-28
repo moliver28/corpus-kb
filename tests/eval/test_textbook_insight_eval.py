@@ -136,6 +136,61 @@ def test_valid_builds_on_edge_connects_sections() -> None:
     assert out["linked_section_share"] == 2 / 3 and out["depends_on_edges"] == 1
 
 
+def test_shallow_section_in_component_keeps_share_bounded() -> None:
+    plan = node_plan(
+        plan_node("A", 1, 2),
+        plan_node("B", 3, 4),
+        plan_node("S", 5, 6, policy="shallow"),
+    )
+    rows = rows_with_sections(
+        [("A", 1), ("B", 3), ("S", 5)],
+        shared={("A", "S"), ("B", "S")},
+        depends=[],
+    )
+    out = asyncio.run(evaluate_insight(rows, plan, no_probe))
+    assert out["sections"] == 3
+    assert 0.0 <= out["largest_component_share"] <= 1.0
+    assert out["largest_component_share"] == 1.0
+
+
+def test_share_bounded_with_isolates_and_duplicate_relations() -> None:
+    plan = node_plan(
+        plan_node("A", 1, 2),
+        plan_node("B", 3, 4),
+        plan_node("S", 5, 6, policy="shallow"),
+        plan_node("C", 7, 8),
+        plan_node("D", 9, 10, policy="shallow"),
+    )
+    rows = InsightRows(
+        [
+            ChunkRow("c-a", "alpha", 1, 1, "A"),
+            ChunkRow("c-b", "beta", 3, 3, "B"),
+            ChunkRow("c-s", "sigma", 5, 5, "S"),
+            ChunkRow("c-c", "gamma", 7, 7, "C"),
+            ChunkRow("c-d", "delta", 9, 9, "D"),
+        ],
+        [
+            RelationRow("A", "concept-1", "MENTIONS", "c-a"),
+            RelationRow("A", "concept-1", "MENTIONS", "c-a"),
+            RelationRow("B", "concept-1", "MENTIONS", "c-b"),
+            RelationRow("B", "concept-1", "MENTIONS", "c-b"),
+            RelationRow("S", "concept-1", "MENTIONS", "c-s"),
+            RelationRow("A", "concept-2", "MENTIONS", "c-a"),
+            RelationRow("B", "concept-2", "MENTIONS", "c-b"),
+            RelationRow("C", "concept-3", "MENTIONS", "c-c"),
+            RelationRow("D", "concept-4", "MENTIONS", "c-d"),
+            RelationRow("B", "A", "DEPENDS_ON", "c-b"),
+            RelationRow("B", "A", "DEPENDS_ON", "c-b"),
+        ],
+    )
+    out = asyncio.run(evaluate_insight(rows, plan, no_probe))
+    assert out["sections"] == 5 and out["depends_on_edges"] == 2
+    assert out["builds_on_order_violations"] == 0
+    assert out["linked_section_share"] == 3 / 5
+    assert out["largest_component_share"] == 3 / 5
+    assert 0.0 <= out["largest_component_share"] <= 1.0
+
+
 def test_depends_on_anchor_binds_only_the_source_section() -> None:
     from corpus_kb.eval.textbook_insight_eval import _scan_relations
 

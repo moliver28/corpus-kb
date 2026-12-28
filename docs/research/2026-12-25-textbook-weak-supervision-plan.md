@@ -626,7 +626,7 @@ Metric keys, in this order: `chunks`, `chunk_chars`, `deep_chunks`, `shallow_chu
 Rules:
 - `probe_query` strips numbering from the node title and returns `None` for fewer than two words.
 - A probe hits when a returned chunk's page range meets the node's `[start_page, end_page]`.
-- Two sections connect when they share a concept or hold a `DEPENDS_ON` edge in either direction. `largest_component_share` is the share of `deep` sections in the largest connected set.
+- Two sections connect when they share a concept or hold a `DEPENDS_ON` edge in either direction. `largest_component_share` is the share of all sections in the largest connected set (bounded to [0, 1] by construction).
 - A violation is a `DEPENDS_ON` edge whose target start page is not before its source start page.
 - A boilerplate line appears in `BOILERPLATE_MIN_CHUNKS` or more chunks and in `BOILERPLATE_MIN_SHARE` or more of the chunks. Lines are normalized and at least 12 characters.
 - `related_sections_*` are the median and the 25th percentile of other `deep` sections connected to the first hit's section.

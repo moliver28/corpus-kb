@@ -197,7 +197,7 @@ async def evaluate_insight(
         "depends_on_edges": sum(1 for r in rows.relations if r.relation_type == "DEPENDS_ON"),
         "sections": len(neighbors),
         "linked_section_share": linked,
-        "largest_component_share": (largest / len(deep_sections)) if deep_sections else 0.0,
+        "largest_component_share": (largest / len(neighbors)) if neighbors else 0.0,
         "builds_on_order_violations": violations,
         "boilerplate_char_share": _boilerplate_share(rows.chunks),
         "probe_count": probe_count,
