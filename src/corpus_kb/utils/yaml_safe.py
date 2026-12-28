@@ -82,8 +82,8 @@ def load_yaml_document(path: Path, error_cls: type[_ErrorT]) -> object:
         ) from exc
     except (OSError, UnicodeDecodeError) as exc:
         raise error_cls(
-            f"YAML file {path.name} is not a valid bounded mapping.",
-            remediation="Fix the YAML syntax and remove aliases and deep nesting.",
+            f"YAML file {path.name} could not be read as UTF-8 text.",
+            remediation="Ensure the file is UTF-8 text and readable.",
         ) from exc
     _check_depth(document, path, error_cls)
     return document
