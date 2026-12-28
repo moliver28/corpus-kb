@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .coverage import coverage_block
 from .document import IngestDocument
 from .produce import StageArtifacts
 from .result import _stage_result_dict
@@ -140,4 +141,11 @@ def _envelope_from(
         title=title,
         project_slug=project_slug,
         project_scope=project_scope,
+        coverage=coverage_block(
+            doc.document,
+            doc.chunks,
+            doc.textbook_plan,
+            artifacts.embed_meta,
+            artifacts.structural_relations,
+        ),
     )

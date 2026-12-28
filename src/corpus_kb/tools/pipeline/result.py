@@ -1,4 +1,11 @@
-"""Stage 5b: the run result envelope."""
+"""Stage 5b: the run result envelope.
+
+The envelope assembly keeps its shape; the one addition is the always-on
+``coverage`` block: the ingest-end saturation report the 2026-12-26
+round added. The caller (``envelope._envelope_from``) computes it with
+``textbook_structure.coverage_block`` and this module only attaches it,
+so the envelope stays a plain assembly of stage outcomes.
+"""
 
 from __future__ import annotations
 
@@ -38,6 +45,7 @@ def _stage_result_dict(
     title: str | None = None,
     project_slug: str | None = None,
     project_scope: str = "none",
+    coverage: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Stage 5: the run result dict (nothing reports success on a partial).
 
@@ -46,7 +54,8 @@ def _stage_result_dict(
     the flag-off result dict stays byte-identical to the pre-U48 shape.
     ``pg_chunk_total`` is the document's whole stored count; it stays
     honest when a re-run writes nothing (issue #222). ``title`` appears
-    only when the per-book config carried one.
+    only when the per-book config carried one. ``coverage`` is the
+    saturation report; the envelope attaches it to every completed run.
     """
     result: dict[str, Any] = {
         "status": "success" if not errors else "partial",
@@ -84,6 +93,9 @@ def _stage_result_dict(
         # Guaranteed keys, not conditional ones: scope is "project" or "none".
         "project_slug": project_slug,
         "project_scope": project_scope,
+        # Saturation report (2026-12-26): record-only this round; no gate
+        # binds to it at ingest. The caller passes the assembled block.
+        "coverage": coverage if coverage is not None else {},
     }
     if embed_note is not None:
         result["embed_note"] = embed_note

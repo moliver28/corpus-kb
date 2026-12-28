@@ -5,7 +5,8 @@ the plan's ``key_terms`` blocks, finds them in the kept chunks, and
 stores ``Section``/``Concept`` entities plus ``MENTIONS`` and
 ``DEPENDS_ON`` relations. The graph policy applies exactly as the
 extraction stage applies it. Every failure lands one line in the stage
-error list; the ingest run never aborts.
+error list; the ingest run never aborts. Its stored edges feed the
+saturation report in ``pipeline.coverage``.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from ...ingestion.strategies.textbook_graph import ChunkRef, build_structural_gr
 from ...ingestion.strategies.textbook_pack import strip_header
 from ...ingestion.strategies.textbook_plan import TextbookPlan
 from ...storage.graph_policy import graph_eligible_relations, graph_policy_mode
+from ...utils.models import Relation
 from ..ingest_cfg import _nested_dict
 from ._facade import _ic
 from .document import IngestDocument
@@ -49,23 +51,26 @@ async def _stage_textbook_structure(
     document_id: str,
     config: dict[str, Any],
     errors: list[str],
-) -> str | None:
-    """Harvest, link, and store the structural graph; return the note.
+) -> tuple[str | None, list[Relation]]:
+    """Harvest, link, and store the structural graph; return note and edges.
 
-    Returns None when there is no plan, no key_terms block, or no
-    terms — an honest no-op, not a failure. Any exception appends one
-    ``TextbookPlanError`` line and returns None, so ingest continues.
+    The relations come back so the ingest-end saturation report can score
+    the section graph without a second database read. The note is None,
+    with an empty edge list, when there is no plan, no key_terms block,
+    or no terms — an honest no-op, not a failure. Any exception appends
+    one ``TextbookPlanError`` line and returns the same no-op pair, so
+    ingest continues.
     """
     try:
         plan = doc.textbook_plan
         if plan is None:
-            return None
+            return None, []
         term_texts = [
             row.node.text for row in plan.nodes if row.role == "key_terms" and row.policy != "skip"
         ]
         terms = harvest_terms(term_texts)
         if not terms:
-            return None
+            return None, []
         graph = build_structural_graph(
             plan.title,
             document_id,
@@ -99,10 +104,11 @@ async def _stage_textbook_structure(
                 prompt_version=cast("str | None", graph_cfg.get("prompt_version")),
             )
         mentions = sum(1 for relation in relations if relation.relation_type == "MENTIONS")
-        return (
+        note = (
             f"textbook_plan: {graph.concepts} concepts, {mentions} mentions, "
             f"{graph.depends_on} builds-on links, {graph.forward_refs} forward references"
         )
+        return note, relations
     except Exception as exc:
         errors.append(f"TextbookPlanError: {exc}")
-        return None
+        return None, []

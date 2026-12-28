@@ -123,6 +123,15 @@ TEXTBOOK_KEYS = frozenset({"textbook"})
 # sections stay absent until a backend reports them.
 TOKEN_KEYS = frozenset({"token_usage"})
 
+# Ingest-end saturation report (2026-12-26 round): the ``coverage`` key rides
+# EVERY completed ingest envelope, on every backend and every strategy. Value:
+# {raw_word_count, embedded_prompt_tokens, compression_ratio,
+# compression_ratio_unit, drop_ledger, near_dup_share, near_dup_sampled,
+# boilerplate_share, linked_section_share, component_count,
+# largest_component_share}. Record-only this round: no gate binds to it at
+# ingest; the proposed thresholds live in the eval evidence doc.
+COVERAGE_KEYS = frozenset({"coverage"})
+
 # Declared visibility (ingest_url only): the ``visibility`` key appears on
 # the aggregate envelope ONLY when the caller declared one. Value: the
 # stamped value itself ("public" or "internal"), so every surface answers

@@ -545,3 +545,73 @@ Honest notes:
   the handler row shape.
 - The walk's graph load adds two gateway reads per query on the plan
   on arm. No gate binds to query latency; nothing else changed.
+
+
+## Saturation round (2026-12-26)
+
+The ingest result now carries a `coverage` block on every completed
+run, on every ingest surface and both storage backends. It holds the
+run's compression, drop ledger, duplicate share, and section-graph
+cohesion rows. One module owns the share math
+(`ingestion.strategies.textbook_shares`), so this eval and the
+envelope read the same implementation. The block is record-only: no
+gate binds to it at ingest. The linked-section floor stays an eval
+gate, unchanged.
+
+One run produced the stored index: Concepts of Biology, plan on,
+parser pypdf, one throwaway DuckDB under `e2e-sat`. The runner is
+`python -m corpus_kb.eval.textbook_saturation_run`. The ingest result
+matched the precision-round arm exactly: 374 chunks, 977 concepts,
+132 sections, 399,969 embed prompt tokens, embedding mode pooled.
+The three bit-level probes then ran offline over the stored vectors.
+
+| Group | Metric | Value |
+|---|---|---|
+| Compression | raw words | 260,966 |
+| Compression | embed prompt tokens | 399,969 |
+| Compression | compression ratio | 1.5326 prompt tokens per raw word |
+| Compression | drop ledger (243 plan rows) | 148 kept, 95 kept for review, 0 skipped |
+| Compression | near-duplicate share (cosine >= 0.98) | 0.0 (all-pairs, not sampled) |
+| Compression | boilerplate char share | 0.0173 |
+| Cohesion | linked section share | 1.000 |
+| Cohesion | component count | 1 |
+| Cohesion | largest component share | 1.109 |
+| Bit level | int8 fidelity min / mean / p5 | 0.99990 / 0.99996 / 0.99994 |
+| Bit level | residual P10 / P50 / P90 | 0.640 / 0.786 / 1.000 |
+| Bit level | chunks at cosine >= 0.30 / 0.40 / 0.50 | 1.000 / 1.000 / 0.987 |
+| Bit level | discovery slope | 7.25 concepts per section |
+| Bit level | plateau verdict | no (132 sections) |
+
+PROPOSED thresholds for the next round's gates. All stay proposed
+until distributions land on more books:
+
+- Near-duplicate share ceiling at the 0.98 cosine. This book
+  measured 0.0.
+- Residual floor: the share of chunks within cosine 0.50 of a concept
+  centroid. This book measured 0.987; a 0.95 floor is the candidate.
+- int8 fidelity floor at p5 >= 0.995. This book measured 0.999936.
+  The floor guards what issue #811's two-stage fix protects.
+- The plateau verdict stays a record. A gate needs one curve
+  convention across books first.
+
+Honest notes:
+
+- The largest component share exceeds 1.0 because the neighbor graph
+  holds shallow sections too. That is bug #824. The round records the
+  number and fixes nothing.
+- `drop_ledger` reads the plan rows only; nothing re-classifies. The
+  conservative policy table holds no skip cell, so every row lands in
+  kept or kept for review.
+- The runner pins the existing `embedding.late_chunking` key off. The
+  recorded arm is the pooled embedder. With the latechunk extra
+  present, the default true would run a full-document CPU forward
+  pass instead.
+- int8 fidelity reuses the arena kernel's own quantizer. The stored
+  float32 index stays the exact reference.
+- The residual is each chunk's best cosine against one centroid per
+  concept. The near-1.0 P90 is expected here: the concept vocabulary
+  is the glossary's own term list.
+- Gate evidence for the three new modules, with `-W error`:
+  `textbook_shares` 100 percent, pipeline `coverage` 99 percent,
+  `textbook_saturation` 98 percent line coverage; 43 tests across the
+  four touched test files, zero warnings.

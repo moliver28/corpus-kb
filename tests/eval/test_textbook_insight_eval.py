@@ -6,19 +6,21 @@ import asyncio
 import json
 
 from corpus_kb.eval.textbook_insight_eval import (
-    BOILERPLATE_MIN_CHUNKS,
-    BOILERPLATE_MIN_SHARE,
     PROBE_KS,
     PROBE_MIN_CHARS,
     ChunkRow,
     InsightRows,
     ProbeHit,
-    RelationRow,
     evaluate_insight,
     load_insight_rows,
     probe_query,
 )
 from corpus_kb.ingestion.strategies.textbook_plan import PlanNode, TextbookPlan
+from corpus_kb.ingestion.strategies.textbook_shares import (
+    BOILERPLATE_MIN_CHUNKS,
+    BOILERPLATE_MIN_SHARE,
+    RelationRow,
+)
 from corpus_kb.ingestion.strategies.textbook_toc import TocNode
 
 METRIC_KEYS = [
@@ -137,7 +139,7 @@ def test_valid_builds_on_edge_connects_sections() -> None:
 
 
 def test_depends_on_anchor_binds_only_the_source_section() -> None:
-    from corpus_kb.eval.textbook_insight_eval import _scan_relations
+    from corpus_kb.ingestion.strategies.textbook_shares import _scan_relations
 
     rows = InsightRows(
         [
@@ -150,7 +152,7 @@ def test_depends_on_anchor_binds_only_the_source_section() -> None:
             RelationRow("B", "A", "DEPENDS_ON", "c-a"),
         ],
     )
-    _, _, _, paths, _ = _scan_relations(rows)
+    _, _, _, paths, _ = _scan_relations(rows.chunks, rows.relations)
     assert paths["A"] == "A"
     assert paths["B"] == "B", "the target section keeps its own chunk path"
 

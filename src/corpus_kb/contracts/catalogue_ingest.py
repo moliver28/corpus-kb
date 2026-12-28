@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from corpus_kb.contracts.envelopes import (
     AGGREGATE_EXTRA,
+    COVERAGE_KEYS,
     DEDUP_KEYS,
     INGEST_ENVELOPE,
     TEXTBOOK_KEYS,
@@ -38,10 +39,10 @@ _TENANT = ParamSpec("tenant_id", default=DEFAULT_TENANT_ID)
 
 # Additive HTTP/socket key sets for the ingest rows. The aggregate rows add
 # the audit aggregate; the directory row wraps per-file envelopes instead.
-_AGGREGATE_INGEST_EXTRA = (
-    AGGREGATE_EXTRA | VALIDATION_KEYS | DEDUP_KEYS | TITLE_KEYS | TEXTBOOK_KEYS | TOKEN_KEYS
-)
-_INGEST_EXTRA = VALIDATION_KEYS | DEDUP_KEYS | TITLE_KEYS | TEXTBOOK_KEYS | TOKEN_KEYS
+# COVERAGE_KEYS: the saturation report rides every completed run envelope.
+_BASE_INGEST_KEYS = VALIDATION_KEYS | DEDUP_KEYS | TITLE_KEYS | TEXTBOOK_KEYS | TOKEN_KEYS
+_AGGREGATE_INGEST_EXTRA = _BASE_INGEST_KEYS | AGGREGATE_EXTRA | COVERAGE_KEYS
+_INGEST_EXTRA = _BASE_INGEST_KEYS | COVERAGE_KEYS
 
 INGEST_OPERATIONS: tuple[Operation, ...] = (
     Operation(
@@ -149,8 +150,8 @@ INGEST_OPERATIONS: tuple[Operation, ...] = (
             _TENANT,
         ),
         envelope_keys=("status", "pages", "total_documents"),
-        http_extra=VALIDATION_KEYS | TOKEN_KEYS | VISIBILITY_KEYS,
-        socket_extra=VALIDATION_KEYS | TOKEN_KEYS | VISIBILITY_KEYS,
+        http_extra=VALIDATION_KEYS | TOKEN_KEYS | VISIBILITY_KEYS | COVERAGE_KEYS,
+        socket_extra=VALIDATION_KEYS | TOKEN_KEYS | VISIBILITY_KEYS | COVERAGE_KEYS,
         surfaces=(
             SurfaceSpec(MCP, "ingest_url"),
             SurfaceSpec(CLI, "ingest-url"),
