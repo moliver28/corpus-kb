@@ -180,16 +180,19 @@ def concept_rows(
     for key in sorted(universe):
         row = universe[key]
         block = gloss.get(key) if plan is not None else None
+        encoded: bool | None = None
+        mentioned: bool | None = None
+        if plan is not None and block is not None:
+            encoded = plan.nodes[block].policy != "skip"
+            mentioned = bool(mention_blocks.get(key, set()) - {block})
         rows.append(
             {
                 "key": key,
                 "sources": sorted(row.sources),
                 "raws": row.raws[:MAX_CONCEPT_RAWS],
                 "gloss_block": block,
-                "encoded": ((plan.nodes[block].policy != "skip") if block is not None else None),
-                "mentioned_outside_gloss": (
-                    bool(mention_blocks.get(key, set()) - {block}) if block is not None else None
-                ),
+                "encoded": encoded,
+                "mentioned_outside_gloss": mentioned,
             }
         )
     return rows
