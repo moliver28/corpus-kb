@@ -64,7 +64,8 @@ from corpus_kb._setup.profiles import (
     load_installer_profiles,
 )
 from corpus_kb._setup.setup_common import DEFAULT_OLLAMA_URL
-from corpus_kb._setup.setup_plan import _SetupPlan, redact_dsn, setup_print_dry_run_steps
+from corpus_kb._setup.setup_plan import _SetupPlan, setup_print_dry_run_steps
+from corpus_kb.storage.connect import redact_dsn
 from corpus_kb._setup.setup_pull_pair import _run_pull_pair, _verify_image_before_pulls
 from corpus_kb._setup.setup_pulls import (
     collect_model_consents,
