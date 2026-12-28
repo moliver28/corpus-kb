@@ -65,7 +65,6 @@ from corpus_kb._setup.profiles import (
 )
 from corpus_kb._setup.setup_common import DEFAULT_OLLAMA_URL
 from corpus_kb._setup.setup_plan import _SetupPlan, setup_print_dry_run_steps
-from corpus_kb.storage.connect import redact_dsn
 from corpus_kb._setup.setup_pull_pair import _run_pull_pair, _verify_image_before_pulls
 from corpus_kb._setup.setup_pulls import (
     collect_model_consents,
@@ -98,6 +97,7 @@ from corpus_kb._setup.setup_steps import (
     setup_update_config,
     write_config,
 )
+from corpus_kb.storage.connect import redact_dsn
 
 
 def detect_profile() -> dict[str, Any]:
