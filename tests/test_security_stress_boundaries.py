@@ -69,6 +69,10 @@ async def gateway(tmp_path: Path) -> Any:
         await gw.close()
 
 
+def _dummy_graph_getter():
+    return _DummyGraphHandler()
+
+
 async def test_nul_bytes_survive_ingest_byte_for_byte(
     gateway: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -130,7 +134,7 @@ def test_graph_routes_refuse_oversize_params(
 ) -> None:
     from corpus_kb.handlers import graph_handler
 
-    monkeypatch.setattr(graph_handler, "get_graph_handler", lambda: _DummyGraphHandler())
+    monkeypatch.setattr(graph_handler, "get_graph_handler", _dummy_graph_getter)
     client = TestClient(create_http_app(), raise_server_exceptions=False)
     response = client.post(path, json=body)
     assert response.status_code == 400

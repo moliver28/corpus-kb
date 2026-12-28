@@ -148,4 +148,5 @@ def test_setup_dry_run_redacts_connection_string_password(
     setup_print_dry_run_steps("docker compose", dsn, "mid")
     output = capsys.readouterr().out
     assert SECRET not in output
-    assert "user:***@localhost:5433/corpus_kb" in output
+    assert "user:" not in output and "localhost" not in output
+    assert "redacted-dsn#" in output

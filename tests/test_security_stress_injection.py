@@ -49,6 +49,10 @@ def fts_con() -> Iterator[duckdb.DuckDBPyConnection]:
         con.close()
 
 
+def _guard_getter():
+    return _GuardHandler()
+
+
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [
@@ -148,7 +152,7 @@ def test_sql_route_returns_typed_refusal_without_echoing_sql(
 ) -> None:
     from corpus_kb.handlers import query_handler
 
-    monkeypatch.setattr(query_handler, "get_query_handler", lambda: _GuardHandler())
+    monkeypatch.setattr(query_handler, "get_query_handler", _guard_getter)
     client = TestClient(create_http_app(), raise_server_exceptions=False)
     response = client.post("/api/query/sql", json={"sql": "SELECT 1; DROP TABLE chunks"})
     assert response.status_code == 400

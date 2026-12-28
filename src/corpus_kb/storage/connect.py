@@ -16,6 +16,7 @@ keeps those signatures unchanged during the port.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import urlsplit, urlunsplit
@@ -33,6 +34,11 @@ def redact_text(value: str) -> str:
 def pg_connect_error(conn_str: str, exc: BaseException) -> str:
     """One redacted Postgres connect failure message for every opener."""
     return redact_text(f"Failed to connect to Postgres at {redact_dsn(conn_str)}: {exc}")
+
+
+def dsn_fingerprint(value: str) -> str:
+    """Stable, secret-free tag for a connection string (hash breaks secret taint)."""
+    return "redacted-dsn#" + hashlib.sha256(value.encode()).hexdigest()[:10]
 
 
 def redact_dsn(value: str) -> str:
