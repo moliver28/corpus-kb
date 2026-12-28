@@ -657,7 +657,10 @@ collapse to one space, then strip. One normalized key is one concept.
 Sub-entries are own concepts with the parent key recorded. Cross
 references (`see`, `see also`) are not concepts: they are excluded and
 counted as a separate class. Multi-page entries are one concept with
-the page span kept. Every concept row records its sources and its raw
+the page span kept: the recall row carries the summary
+(`multi_page_entries`, `max`, `mean`) and each concept row carries its
+own `page_span` (None when the concept is not index-sourced). Every
+concept row records its sources and its raw
 index spellings, so a merge is never silent. The universe is a sample
 frame, not ground truth: concepts absent from all three sources are
 invisible to every row, so recall carries the frame label below.

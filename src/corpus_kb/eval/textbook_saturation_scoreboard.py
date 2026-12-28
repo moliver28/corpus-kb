@@ -30,53 +30,19 @@ from corpus_kb.eval.textbook_saturation_frame import (
     concept_rows,
     coverage_by_block,
     gloss_blocks,
-    is_symbol,
-    mention_chunk_ids,
+    mention_maps,
     source_counts,
 )
+from corpus_kb.eval.textbook_saturation_recall import FRAME_LABEL, reference_recall
 from corpus_kb.ingestion.strategies.textbook_plan import PLAN_SCHEMA, TextbookPlan
 from corpus_kb.ingestion.strategies.textbook_shares import RelationRow
 
 __all__ = ["FRAME_LABEL", "ConceptEntity", "build_scoreboard", "gloss_blocks"]
 
-FRAME_LABEL = "index+KeyTerms frame recall"
-#: Bound on the unmatched-by-construction list the report carries.
-MAX_UNMATCHED_LIST = 100
 REASON_NO_BOOK = "no_golden_book"
 REASON_NO_PLAN = "no_plan"
 ENCODING_LABEL = "encoding recall: the gloss block is traversed"
 EFFICIENCY_LABEL = "traversal efficiency: non-skip blocks over cover size"
-
-
-def _reference_recall(
-    universe: Mapping[str, UniverseRow], reference: IndexReference
-) -> dict[str, Any]:
-    """The frame-qualified recall row over the parsed index reference."""
-    found = {
-        key for key, row in universe.items() if "key_terms" in row.sources or "graph" in row.sources
-    }
-    entries = reference.entries
-    symbols = sum(1 for entry in entries if is_symbol(entry.key))
-    collision_extras = sum(len(set(entry.raws)) - 1 for entry in entries)
-    matchable = len(entries) - symbols - collision_extras
-    matched = sum(1 for entry in entries if not is_symbol(entry.key) and entry.key in found)
-    unmatched = sorted(
-        entry.key for entry in entries if not is_symbol(entry.key) and entry.key not in found
-    )[:MAX_UNMATCHED_LIST]
-    return {
-        "label": FRAME_LABEL,
-        "value": round(matched / matchable, 6) if matchable else None,
-        "index_entries": len(entries),
-        "matchable_entries": matchable,
-        "matched": matched,
-        "unmatched_causes": {
-            "crossrefs": reference.crossref_count,
-            "symbol_headwords": symbols,
-            "normalization_collisions": collision_extras,
-        },
-        "unmatched_list": unmatched,
-        "reason_code": None if matchable else "no_matchable_entries",
-    }
 
 
 def _encoding_row(
@@ -179,17 +145,12 @@ def build_scoreboard(
     """Every scoreboard row over one plan run; degraded rows stay null."""
     name_by_entity = {concept.entity_id: concept.name for concept in concepts}
     universe = build_universe(plan, [concept.name for concept in concepts], reference)
+    page_spans = {entry.key: entry.page_span for entry in reference.entries} if reference else None
     gloss = gloss_blocks(plan) if plan is not None else {}
     block_map = chunk_blocks(plan, chunks) if plan is not None else {}
-    blocks_by_key: dict[str, set[int]] = {}
-    vectors_by_key: dict[str, list[Sequence[float]]] = {}
-    for key, chunk_ids in mention_chunk_ids(relations, name_by_entity).items():
-        blocks = {block_map[cid] for cid in chunk_ids if cid in block_map}
-        if blocks:
-            blocks_by_key[key] = blocks
-        vectors = [vectors_by_chunk[cid] for cid in chunk_ids if cid in vectors_by_chunk]
-        if vectors:
-            vectors_by_key[key] = vectors
+    blocks_by_key, vectors_by_key = mention_maps(
+        relations, name_by_entity, block_map, vectors_by_chunk
+    )
     coverage = coverage_by_block(gloss, universe) if plan is not None else {}
     cover = cover_row(coverage) if plan is not None else _degraded(None)
     curve = _curve_row(coverage, universe) if plan is not None else _degraded(None)
@@ -200,7 +161,7 @@ def build_scoreboard(
     )
     efficiency = _efficiency_row(plan, cover) if plan is not None else _degraded(EFFICIENCY_LABEL)
     recall = (
-        _reference_recall(universe, reference)
+        reference_recall(universe, reference)
         if reference is not None
         else {"label": FRAME_LABEL, "value": None, "reason_code": REASON_NO_BOOK}
     )
@@ -210,7 +171,7 @@ def build_scoreboard(
         "concept_universe": {
             "size": len(universe),
             "by_source": source_counts(universe),
-            "concepts": concept_rows(universe, gloss, blocks_by_key, plan),
+            "concepts": concept_rows(universe, gloss, blocks_by_key, plan, page_spans),
         },
         "concept_recall": recall,
         "encoding_recall": encoding,

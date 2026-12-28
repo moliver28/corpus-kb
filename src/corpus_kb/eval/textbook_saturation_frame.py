@@ -33,6 +33,7 @@ __all__ = [
     "gloss_blocks",
     "is_symbol",
     "mention_chunk_ids",
+    "mention_maps",
     "source_counts",
 ]
 
@@ -170,12 +171,16 @@ def concept_rows(
     gloss: Mapping[str, int],
     mention_blocks: Mapping[str, set[int]],
     plan: TextbookPlan | None,
+    page_spans: Mapping[str, int] | None = None,
 ) -> list[dict[str, Any]]:
     """The per-concept audit rows, sorted by key, raws bounded.
 
     ``encoded`` and ``mentioned_outside_gloss`` stay None for concepts
     without a gloss block or without a plan; a None is never a zero.
+    ``page_span`` rides along for index-sourced concepts (Ruling 2),
+    None otherwise.
     """
+    spans = page_spans or {}
     rows: list[dict[str, Any]] = []
     for key in sorted(universe):
         row = universe[key]
@@ -193,6 +198,31 @@ def concept_rows(
                 "gloss_block": block,
                 "encoded": encoded,
                 "mentioned_outside_gloss": mentioned,
+                "page_span": spans.get(key),
             }
         )
     return rows
+
+
+def mention_maps(
+    relations: Sequence[RelationRow],
+    name_by_entity: Mapping[str, str],
+    block_map: Mapping[str, int],
+    vectors_by_chunk: Mapping[str, Sequence[float]],
+) -> tuple[dict[str, set[int]], dict[str, list[Sequence[float]]]]:
+    """Concept -> mentioning blocks and concept -> mentioning vectors.
+
+    Groups the MENTIONS anchors through ``mention_chunk_ids`` and the
+    chunk-to-block map; a concept enters a map only when it holds at
+    least one mapped block or vector.
+    """
+    by_key_blocks: dict[str, set[int]] = {}
+    by_key_vectors: dict[str, list[Sequence[float]]] = {}
+    for key, chunk_ids in mention_chunk_ids(relations, name_by_entity).items():
+        blocks = {block_map[cid] for cid in chunk_ids if cid in block_map}
+        if blocks:
+            by_key_blocks[key] = blocks
+        vectors = [vectors_by_chunk[cid] for cid in chunk_ids if cid in vectors_by_chunk]
+        if vectors:
+            by_key_vectors[key] = vectors
+    return by_key_blocks, by_key_vectors

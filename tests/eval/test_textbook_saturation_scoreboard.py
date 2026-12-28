@@ -54,7 +54,7 @@ def _reference() -> IndexReference:
         entries=(
             IndexEntry(key="alpha", raws=("Alpha",), pages=(1,), parent=None),
             IndexEntry(key="delta", raws=("delta",), pages=(5,), parent=None),
-            IndexEntry(key="+fe", raws=("+Fe",), pages=(9,), parent=None),
+            IndexEntry(key="+fe", raws=("+Fe",), pages=(9, 10, 11), parent=None),
         ),
         crossref_count=1,
         crossrefs=("flux, see flow",),
@@ -140,6 +140,11 @@ def test_concept_recall_is_frame_qualified_with_the_audit() -> None:
         "normalization_collisions": 0,
     }
     assert recall["unmatched_list"] == ["delta"]
+    assert recall["page_span"] == {
+        "multi_page_entries": 1,
+        "max": 3,
+        "mean": round((1 + 1 + 3) / 3, 3),
+    }
 
 
 def test_encoding_recall_uses_the_minimal_test_and_reports_failures() -> None:
@@ -163,6 +168,9 @@ def test_per_concept_rows_carry_the_gloss_and_failure_columns() -> None:
     assert gamma["encoded"] is False
     assert delta["encoded"] is None
     assert delta["mentioned_outside_gloss"] is None
+    assert alpha["page_span"] == 1
+    assert delta["page_span"] == 1
+    assert gamma["page_span"] is None
 
 
 def test_minimum_cover_hits_the_counting_bound() -> None:
