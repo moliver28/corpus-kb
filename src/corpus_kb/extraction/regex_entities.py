@@ -20,6 +20,13 @@ MARKDOWN_HEADING_PATTERN = re.compile(r"^(#{1,6})\s+(.+?)(?:\s*\{.*\})?$", re.MU
 # CamelCase pattern: UserService, AuthManager, etc.
 CAMEL_CASE_PATTERN = re.compile(r"\b([A-Z][a-z]+(?:[A-Z][a-z]+)*)\b")
 
+# Multi-word capitalized phrase: "Cell Biology", "United States". Two or
+# more consecutive capitalized words on one line. Text chunks hold
+# prose, so single capitalized words are noise (sentence starts, place
+# names); only phrases carry concept signal. Spaces and tabs only, never
+# a line break: an entity name never spans lines.
+CAPITALIZED_PHRASE_PATTERN = re.compile(r"\b[A-Z][a-z]+(?:[ \t]+[A-Z][a-z]+)+\b")
+
 # Code-like identifiers: function_name, variable_name
 SNAKE_CASE_PATTERN = re.compile(r"\b([a-z_][a-z0-9_]*)\b")
 
@@ -162,16 +169,18 @@ def _extract_text_entities(
     """Extract entities from plain text (concepts, named entities)."""
     entities: dict[str, Entity] = {}
 
-    # Extract CamelCase identifiers
-    for match in CAMEL_CASE_PATTERN.finditer(text):
-        name = match.group(1)
+    # Extract multi-word capitalized phrases ("Cell Biology"). One line
+    # per name: runs of spaces collapse, so "United  States" and
+    # "United States" dedupe to the same name.
+    for match in CAPITALIZED_PHRASE_PATTERN.finditer(text):
+        name = " ".join(match.group(0).split())
         if len(name) > 2 and name not in entities:
             entity = Entity(
                 name=name,
                 entity_type="CONCEPT",
                 source_type="text",
                 source_document_id=source_document_id,
-                metadata={"pattern": "CamelCase"},
+                metadata={"pattern": "CapitalizedPhrase"},
             )
             entities[name] = entity
 
