@@ -75,6 +75,16 @@ class DuckDbGraphStore(GraphStore):
         self._pgq_active: bool | None = None if traversal_engine == "duckpgq" else False
         self._pgq_warned = False
 
+    def for_tenant(self, tenant_id: str) -> DuckDbGraphStore:
+        """A view over the same connection and locks, bound to ``tenant_id``."""
+        scoped = DuckDbGraphStore(self._conn, tenant_id=tenant_id)
+        scoped._stmt_lock = self._stmt_lock
+        scoped._tx_lock = self._tx_lock
+        scoped._tx_depth = self._tx_depth
+        scoped._pgq_active = self._pgq_active
+        scoped._pgq_warned = self._pgq_warned
+        return scoped
+
     # -- duckpgq branch ------------------------------------------------------
 
     def _ensure_duckpgq(self) -> None:

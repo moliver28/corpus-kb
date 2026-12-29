@@ -43,35 +43,83 @@ async def ensure_fts_index(gateway: Any) -> bool:
     )
 
 
+_FTS_STATE_TABLE = "_corpus_fts_state"
+_CREATE_FTS_STATE = (
+    f"CREATE TABLE IF NOT EXISTS {_FTS_STATE_TABLE} "
+    "(table_name VARCHAR PRIMARY KEY, signature VARCHAR NOT NULL)"
+)
+_READ_FTS_STATE = f"SELECT signature FROM {_FTS_STATE_TABLE} WHERE table_name = $1"
+_WRITE_FTS_STATE = (
+    f"INSERT INTO {_FTS_STATE_TABLE} (table_name, signature) VALUES ($1, $2) "
+    "ON CONFLICT (table_name) DO UPDATE SET signature = excluded.signature"
+)
+_CLEAR_FTS_STATE = f"DELETE FROM {_FTS_STATE_TABLE} WHERE table_name = $1"
+
+
+async def _fts_signature(gateway: Any, table: str, key_column: str) -> tuple[int, str]:
+    """The table's row count and a content signature over (key, text)."""
+    table_id = check_identifier(table)
+    key_id = check_identifier(key_column)
+    row = await gateway.fetchrow(
+        f"SELECT count(*) AS total, coalesce(md5(string_agg("
+        f"CAST({key_id} AS VARCHAR) || ':' || coalesce(text, ''), '|' ORDER BY {key_id})), '') "
+        f"AS signature FROM {table_id}"
+    )
+    if row is None:
+        return 0, ""
+    return int(row["total"] or 0), str(row["signature"] or "")
+
+
 async def ensure_table_fts_index(
     gateway: Any,
     table: str,
     rebuild: Callable[[], Awaitable[None]],
     *,
     force: bool = False,
+    key_column: str = "chunk_id",
 ) -> bool:
     """Rebuild one table's fts index when it is missing or stale. True when rebuilt.
 
-    The watermark is the table's row count against the index's ``docs``
-    count. A missing index raises ``CatalogException`` on that read, so a
-    dropped index always rebuilds. Only a missing catalog entry takes the
-    rebuild path silently; every other read error propagates (a locked
-    file must fail loudly, not rebuild). ``force=True`` skips the
-    watermark: the index is static, so a same-count text replacement must
-    still rebuild or the old terms survive.
+    Two watermarks: the table's row count against the index's ``docs``
+    count, and a content signature (md5 over the ordered key:text pairs)
+    stored in ``_corpus_fts_state``. The signature catches in-place text
+    rewrites with a stable count (RB-04). A missing index raises
+    ``CatalogException`` on that read, so a dropped index always rebuilds.
+    Only a missing catalog entry takes the rebuild path silently; every
+    other read error propagates (a locked file must fail loudly, not
+    rebuild). ``force=True`` skips both checks: the index is static, so a
+    same-count text replacement must still rebuild or the old terms survive.
     """
     import duckdb
 
     if not force:
-        total = await gateway.fetchval(f"SELECT count(*) FROM {check_identifier(table)}")
+        total, signature = await _fts_signature(gateway, table, key_column)
         try:
             indexed = await gateway.fetchval(f"SELECT count(*) FROM {fts_schema(table)}.docs")
         except duckdb.CatalogException:
             indexed = None
-        if indexed is not None and int(indexed) == int(total or 0):
-            return False
+        if indexed is not None and int(indexed) == total:
+            await gateway.execute(_CREATE_FTS_STATE)
+            stored = await gateway.fetchval(_READ_FTS_STATE, table)
+            if stored is not None and str(stored) == signature:
+                return False
     await rebuild()
+    _total, signature = await _fts_signature(gateway, table, key_column)
+    await gateway.execute(_CREATE_FTS_STATE)
+    await gateway.execute(_WRITE_FTS_STATE, table, signature)
     return True
+
+
+async def mark_chunks_fts_dirty(gateway: Any) -> None:
+    """Mark the chunks fts index stale so the next search rebuilds it.
+
+    The COUNT watermark cannot see an in-place text or context rewrite.
+    The chunk write paths call this after any rewrite; the content
+    signature in ``ensure_table_fts_index`` then detects the change even
+    if this best-effort marker cannot run.
+    """
+    with suppress(Exception):
+        await gateway.execute(_CLEAR_FTS_STATE, "chunks")
 
 
 async def rebuild_fts_index(gateway: Any) -> None:

@@ -157,6 +157,19 @@ class PayloadTooLargeError(CorpusError):
     remediation = "Upload a smaller file, or raise ui.spa.max_upload_mb in config.yaml."
 
 
+class OversizedContentError(ValidationError, PayloadTooLargeError):
+    """The decompressed or parsed content is over a safety limit.
+
+    A ValidationError (caller input) whose wire triple matches the 413
+    payload_too_large row, so archive bombs and chunk fan-out are typed
+    refusals on every surface (RED-A-03).
+    """
+
+    error_type = "payload_too_large"
+    http_status, socket_code, cli_exit = ERROR_MAP["payload_too_large"]
+    remediation = "Upload a smaller file, or raise ui.spa.max_upload_mb in config.yaml."
+
+
 class UnsupportedMediaTypeError(CorpusError):
     """The request body is not a multipart form upload."""
 

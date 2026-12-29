@@ -186,7 +186,7 @@ async def update_chunks_values(tx: SqlGateway, rows: list[tuple[object, ...]]) -
 
 async def rewrite_chunk_row(
     tx: SqlGateway, tenant_id: str, chunk: Chunk, chunk_index: int, needs_embedding: set[str]
-) -> None:
+) -> bool:
     """The per-row write branch for repeated chunk_index inputs.
 
     A document never hits this: every (doc_id, chunk_index) pair is
@@ -194,7 +194,8 @@ async def rewrite_chunk_row(
     repeated pair used to resolve through the loop's sequential
     probe-and-write visibility (the first write lands, the repeat probes
     it and rewrites), so each repeat goes back through that exact
-    per-row sequence inside the same scope.
+    per-row sequence inside the same scope. Returns True when an existing
+    chunk row was rewritten (the FTS dirty signal).
     """
     existing = await tx.fetchrow(_PROBE_ROW_SQL, tenant_id, chunk.document_id, chunk_index)
     if existing is None:
@@ -219,7 +220,8 @@ async def rewrite_chunk_row(
         )
         if row is not None:
             needs_embedding.add(str(row["chunk_id"]))
-    elif existing["chunk_hash"] != chunk.chunk_hash:
+        return False
+    if existing["chunk_hash"] != chunk.chunk_hash:
         await tx.execute(
             UPDATE_ROW_SQL,
             chunk.text,
@@ -232,5 +234,6 @@ async def rewrite_chunk_row(
         )
         chunk.chunk_id = str(existing["chunk_id"])
         needs_embedding.add(str(existing["chunk_id"]))
-    else:
-        chunk.chunk_id = str(existing["chunk_id"])
+        return True
+    chunk.chunk_id = str(existing["chunk_id"])
+    return False

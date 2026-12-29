@@ -316,6 +316,21 @@ curl -X POST http://localhost:8010/api/query/sql \
   -d '{"sql": "SELECT * FROM chunks WHERE source_type = $1 LIMIT 10", "params": {"1": "code"}}'
 ```
 
+The route reads only corpus data. On DuckDB, the route connection turns off
+external access (`enable_external_access=false`). The guard also refuses
+file and table functions such as `read_text`, `read_csv`, `read_parquet`,
+`glob`, and `query`. On Postgres, the route runs in a READ ONLY transaction.
+The guard refuses `pg_read_file`, `pg_read_binary_file`, `lo_import`,
+`lo_export`, `dblink`, `COPY`, and system relations (`pg_catalog`,
+`information_schema`, `pg_authid`, and other `pg_*` catalogs). Refused
+statements answer the typed `write_refused` error.
+
+For DOCX and other ZIP-based office files, the parser checks the archive before
+parsing. A file whose decompressed size is over the limit, or whose element or
+chunk count is over the limit, answers the typed `payload_too_large` error
+(HTTP 413). The decompressed limit is the smaller of 16 MiB and
+`ui.spa.max_upload_mb`.
+
 ---
 
 ## Graph

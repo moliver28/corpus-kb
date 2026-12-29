@@ -14,7 +14,7 @@ Public methods remain unchanged; internals delegate to the injected store:
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from corpus_kb.errors import ValidationError
@@ -81,6 +81,19 @@ class GraphHandler:
         self._graph_store = graph_store
         self._max_hops = configured_max_hops(config)
 
+    def _store_for(self, tenant_id: UUID) -> GraphStore:
+        """The store view scoped to the caller's tenant (RB-03).
+
+        The wiring builds one store; each read scopes it to the caller's
+        tenant so tenant B can never read tenant A's graph. Stores with
+        per-tenant data implement ``for_tenant``; tenant-agnostic doubles
+        inherit the base identity view.
+        """
+        scoped = getattr(self._graph_store, "for_tenant", None)
+        if callable(scoped):
+            return cast("GraphStore", scoped(str(tenant_id)))
+        return self._graph_store
+
     async def handle_search_graph(
         self,
         tenant_id: UUID,
@@ -89,7 +102,8 @@ class GraphHandler:
         limit: int = 100,
     ) -> list[dict[str, Any]]:
         """Search entities by name (case-insensitive contains)."""
-        entities = await self._graph_store.search_entities(query, entity_type)
+        store = self._store_for(tenant_id)
+        entities = await store.search_entities(query, entity_type)
         return [_entity_to_response(entity) for entity in entities[:limit]]
 
     async def handle_bfs(
@@ -97,11 +111,12 @@ class GraphHandler:
     ) -> list[dict[str, Any]]:
         """BFS traversal from a starting entity; result shape preserved via get_entity."""
         depth = _int_field("max_depth", max_depth, 1, BFS_MAX_DEPTH)
-        result = await self._graph_store.bfs(str(start_entity_id), depth)
+        store = self._store_for(tenant_id)
+        result = await store.bfs(str(start_entity_id), depth)
         visited = result.get("visited", {})
         response: list[dict[str, Any]] = []
         for entity_id, depth in visited.items():
-            entity = await self._graph_store.get_entity(entity_id)
+            entity = await store.get_entity(entity_id)
             if entity is None:
                 entity = Entity(
                     entity_id=entity_id,
@@ -127,8 +142,9 @@ class GraphHandler:
         ``limit=None`` keeps the uncapped read the original route had; an
         integer caps the row count without changing the order.
         """
-        relations = await self._graph_store.get_entity_relations(str(entity_id))
-        rows = [await _relation_to_response(self._graph_store, rel) for rel in relations]
+        store = self._store_for(tenant_id)
+        relations = await store.get_entity_relations(str(entity_id))
+        rows = [await _relation_to_response(store, rel) for rel in relations]
         if limit is None:
             return rows
         capped = _int_field("limit", limit, 1, 10_000)
@@ -149,7 +165,8 @@ class GraphHandler:
         if direction not in DIRECTIONS:
             raise ValidationError("direction must be one of: in, out, both.")
         max_limit = _int_field("limit", limit, 1, 10_000)
-        rows = await self._graph_store.neighbors(
+        store = self._store_for(tenant_id)
+        rows = await store.neighbors(
             str(entity_id),
             hop_count,
             direction,
@@ -179,8 +196,9 @@ class GraphHandler:
             else _int_field("max_depth", max_depth, MIN_TRAVERSE_DEPTH, self._max_hops)
         )
         max_limit = _int_field("limit", limit, 1, 10_000)
+        store = self._store_for(tenant_id)
         if depth <= MAX_NEIGHBOR_HOPS:
-            rows = await self._graph_store.neighbors(
+            rows = await store.neighbors(
                 str(entity_id),
                 depth,
                 "both",
@@ -189,7 +207,7 @@ class GraphHandler:
                 max_limit + 1,
             )
         else:
-            rows = await self._graph_store.traverse(
+            rows = await store.traverse(
                 str(entity_id),
                 depth,
                 _name_list(relation_types),

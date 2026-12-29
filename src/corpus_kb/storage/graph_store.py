@@ -79,6 +79,14 @@ class GraphStore(ABC):
             result.append(rid)
         return result
 
+    def for_tenant(self, tenant_id: str) -> GraphStore:
+        """Return a view of this store scoped to ``tenant_id``.
+
+        Backends that keep tenant data must override this method. The base
+        identity view exists for tenant-agnostic stores and test doubles.
+        """
+        return self
+
     @abstractmethod
     async def get_entity(self, entity_id: str) -> Entity | None:
         """Get an entity by ID."""
@@ -179,6 +187,10 @@ class PostgresGraphStore(GraphStore):
         self._pool = pool
         self._tenant_id = tenant_id
         self._conn: asyncpg.Connection | None = None
+
+    def for_tenant(self, tenant_id: str) -> PostgresGraphStore:
+        """A store view over the same pool, bound to ``tenant_id``."""
+        return PostgresGraphStore(self._pool, tenant_id=tenant_id)
 
     async def _get_conn(self) -> asyncpg.Connection:
         """Return the current transaction connection, or acquire one from the pool."""

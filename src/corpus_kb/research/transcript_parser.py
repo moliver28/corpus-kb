@@ -230,6 +230,9 @@ def _parse_csv(raw: str) -> list[TurnSpec] | None:
 
 
 def _docx_lines(path: Path) -> list[str]:
+    from corpus_kb.content_limits import enforce_zip_limits
+
+    enforce_zip_limits(path)
     try:
         from docx import Document as DocxDocument
     except ImportError:

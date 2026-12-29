@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from ..content_limits import (
+    MAX_CHUNKS_PER_DOCUMENT,
+    MAX_ELEMENT_CHARS,
+)
+from ..errors import OversizedContentError
 from ..partitioning import ElementProxy
 from ..utils.models import Chunk
 
@@ -64,6 +69,10 @@ def chunk_elements(
         text = element.text
         if not text:
             continue
+        if len(text) > MAX_ELEMENT_CHARS:
+            raise OversizedContentError(
+                f"One element has {len(text)} characters. The limit is {MAX_ELEMENT_CHARS}."
+            )
 
         start = original_text.find(text, cursor)
         if start == -1:
@@ -86,6 +95,10 @@ def chunk_elements(
                 piece_start = cursor
             piece_end = piece_start + len(piece)
             cursor = piece_end
+            if len(chunks) >= MAX_CHUNKS_PER_DOCUMENT:
+                raise OversizedContentError(
+                    f"The document produced more than {MAX_CHUNKS_PER_DOCUMENT} chunks."
+                )
             start_line, end_line = _line_numbers(original_text, piece_start, piece_end)
             chunks.append(
                 Chunk(

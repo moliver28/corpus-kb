@@ -120,7 +120,7 @@ class DuckDbRagBackend:
             f"CREATE INDEX IF NOT EXISTS idx_rag_source ON {self._table}(source_id)"
         )
         await self._gw.execute("LOAD fts")
-        await ensure_table_fts_index(self._gw, self._table, self._rebuild_fts)
+        await ensure_table_fts_index(self._gw, self._table, self._rebuild_fts, key_column="node_id")
         self._ready = True
 
     async def ingest(self, source_id: str, chunks: list[dict]) -> None:
@@ -146,7 +146,9 @@ class DuckDbRagBackend:
                 vector_literal(list(embedding)),
                 json.dumps(dict(chunk.get("metadata") or {}), default=str),
             )
-        await ensure_table_fts_index(self._gw, self._table, self._rebuild_fts, force=True)
+        await ensure_table_fts_index(
+            self._gw, self._table, self._rebuild_fts, force=True, key_column="node_id"
+        )
         logger.info("Indexed %d rag nodes for source %s", len(chunks), source_id)
 
     async def retrieve(

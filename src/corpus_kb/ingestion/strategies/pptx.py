@@ -21,6 +21,7 @@ chunking can engage for decks when the activation contract holds.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ...errors import DependencyMissingError
@@ -69,6 +70,11 @@ class PptxStructureStrategy:
                 "PPTX parsing needs the pptx extra: pip install 'corpus-kb[pptx]'.",
                 remediation="Install the [pptx] extra: pip install '.[pptx]'. Then retry.",
             ) from exc
+        from ...content_limits import decompressed_cap_for_config, enforce_zip_limits
+
+        enforce_zip_limits(
+            Path(profile.path), max_total_bytes=decompressed_cap_for_config(profile.config)
+        )
         try:
             deck = Presentation(profile.path)
         except Exception as exc:
