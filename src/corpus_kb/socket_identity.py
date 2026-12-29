@@ -15,6 +15,7 @@ cap answers a typed ``payload_too_large`` frame; it never dies silently.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 import secrets
@@ -60,26 +61,50 @@ def token_path(cfg: dict[str, Any]) -> Path:
     return data_home() / f"server-{port}.token"
 
 
-def write_token(cfg: dict[str, Any]) -> str:
+def new_token() -> str:
+    """A fresh random socket token (64 hex characters)."""
+    return secrets.token_hex(32)
+
+
+def write_token(cfg: dict[str, Any], token: str | None = None) -> str:
     """Create the server's random token file (mode 0600) and return it.
 
-    Every start writes a fresh token, so a stale file from a crashed
-    server never authenticates a new one. The mode is enforced AFTER the
-    open too (``os.fchmod``): a pre-existing looser-mode file is tightened
-    before the fresh token lands in it. Windows ignores the POSIX mode
-    (chmod is a documented no-op there); the file still lands under the
-    user profile, and the TCP endpoint is loopback-only.
+    The data home is tightened to mode 0700. The token is written to a
+    fresh temp file (``O_CREAT|O_EXCL|O_NOFOLLOW``, mode 0600) and then
+    atomically renamed into place, so a symlink at the token path is
+    refused instead of followed and no reader sees a partial token. Every
+    start writes a fresh token unless the caller supplies the one it
+    already generated for a successful bind.
     """
     path = token_path(cfg)
-    token = secrets.token_hex(32)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    fchmod = getattr(os, "fchmod", None)  # POSIX only; chmod is a no-op on Windows
-    if fchmod is not None:
-        fchmod(fd, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        handle.write(token)
-    return token
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name != "nt":
+        path.parent.chmod(0o700)
+    if path.is_symlink():
+        raise OSError(f"Refusing to write the socket token through a symlink: {path}")
+    value = new_token() if token is None else token
+    temp = path.with_name(f".{path.name}.{os.getpid()}.{new_token()[:16]}.tmp")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(temp, flags, 0o600)
+    try:
+        try:
+            fchmod = getattr(os, "fchmod", None)  # POSIX only
+            if fchmod is not None:
+                fchmod(fd, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                fd = -1
+                handle.write(value)
+                handle.flush()
+                os.fsync(handle.fileno())
+        finally:
+            if fd != -1:
+                os.close(fd)
+        temp.replace(path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            temp.unlink()
+        raise
+    return value
 
 
 def read_token(cfg: dict[str, Any]) -> str | None:
@@ -189,6 +214,7 @@ __all__ = [
     "data_home",
     "identity_of",
     "identity_response",
+    "new_token",
     "read_token",
     "refuse_unknown_payload",
     "store_fingerprint",
