@@ -27,13 +27,13 @@ from corpus_kb.errors import InternalError, ValidationError
 
 from ..utils.models import Chunk, Document, Entity, Relation
 from .entity_aliases import resolve_conn
+from .graph_frontier import AGE_BFS_NEIGHBORS, DEFAULT_WORK_BUDGET, MAX_BFS_DEPTH, parse_bfs_depth
 from .graph_sql import MAX_NEIGHBOR_HOPS
 from .graph_store import DEFAULT_TENANT_ID, GraphStore
 
 logger = logging.getLogger(__name__)
 
 GRAPH_NAME = "corpus_kb"
-MAX_BFS_DEPTH = 25
 
 _ENTITY_COLUMNS = (  # the cypher() result contract for entity reads
     "entity_id agtype, name agtype, entity_type agtype, metadata agtype, source_document_id agtype"
@@ -100,12 +100,6 @@ _BFS_START = """
 MATCH (a:Entity)
 WHERE a.entity_id = $start_id AND a.tenant_id = $tenant_id
 RETURN a.entity_id AS eid
-"""
-
-_BFS_TRAVERSE = """
-MATCH p = (a:Entity)-[:REL*1..{depth}]-(b:Entity)
-WHERE a.entity_id = $start_id AND a.tenant_id = $tenant_id AND b.tenant_id = $tenant_id
-RETURN b.entity_id AS eid, min(length(p)) AS depth
 """
 
 _NEIGHBOR_COLUMNS = (
@@ -417,13 +411,8 @@ class AgeGraphStore(GraphStore):
             await self._release_conn(conn)
 
     async def bfs(self, start_entity_id: str, max_depth: int = 5) -> dict[str, Any]:
-        """BFS via a variable-length cypher MATCH (alias ids resolve first)."""
-        try:
-            depth = int(max_depth)
-        except (TypeError, ValueError) as exc:
-            raise ValidationError(f"max_depth must be an integer, got {max_depth!r}") from exc
-        if not 1 <= depth <= MAX_BFS_DEPTH:
-            raise ValidationError(f"max_depth must be between 1 and {MAX_BFS_DEPTH}, got {depth}")
+        """Level-frontier BFS with one-hop cypher expansions (alias ids resolve first)."""
+        depth = parse_bfs_depth(max_depth, MAX_BFS_DEPTH)
         conn = await self._get_conn()
         try:
             start_entity_id = await resolve_conn(conn, self._tenant_id, start_entity_id)
@@ -431,22 +420,30 @@ class AgeGraphStore(GraphStore):
             start_rows = await self._run_cypher(conn, _CypherSpec(_BFS_START, "eid agtype"), params)
             visited: dict[str, int] = {}
             if not start_rows:
-                return {
-                    "start_entity_id": start_entity_id,
-                    "max_depth": depth,
-                    "visited": visited,
-                }
+                return {"start_entity_id": start_entity_id, "max_depth": depth, "visited": visited}
             visited[start_entity_id] = 0
-            rows = await self._run_cypher(
-                conn,
-                _CypherSpec(_BFS_TRAVERSE.format(depth=depth), "eid agtype, depth agtype"),
-                params,
-            )
-            for row in rows:
-                eid = str(_ag(row["eid"]))
-                row_depth = int(str(_ag(row["depth"])))
-                if eid not in visited or row_depth < visited[eid]:
-                    visited[eid] = row_depth
+            frontier = [start_entity_id]
+            for level in range(1, depth + 1):
+                if not frontier or len(visited) >= DEFAULT_WORK_BUDGET:
+                    break
+                budget = max(1, DEFAULT_WORK_BUDGET - len(visited))
+                rows = await self._run_cypher(
+                    conn,
+                    _CypherSpec(AGE_BFS_NEIGHBORS.format(budget=budget), "eid agtype"),
+                    {
+                        "start_id": start_entity_id,
+                        "tenant_id": self._tenant_id,
+                        "frontier": frontier,
+                        "visited": sorted(visited),
+                    },
+                )
+                next_frontier: list[str] = []
+                for row in rows:
+                    eid = str(_ag(row["eid"]))
+                    if eid not in visited:
+                        visited[eid] = level
+                        next_frontier.append(eid)
+                frontier = next_frontier
             return {
                 "start_entity_id": start_entity_id,
                 "max_depth": depth,
