@@ -15,7 +15,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any, cast
 
-from ...ingestion.strategies.textbook_gazetteer import harvest_definitions, harvest_terms
+from ...ingestion.strategies.textbook_gazetteer import (
+    dual_form_terms,
+    harvest_definitions,
+    harvest_terms,
+)
 from ...ingestion.strategies.textbook_graph import ChunkRef, build_structural_graph
 from ...ingestion.strategies.textbook_pack import strip_header
 from ...ingestion.strategies.textbook_plan import TextbookPlan
@@ -99,11 +103,16 @@ async def _stage_textbook_structure(
         terms = merge_terms(harvest_terms(term_texts), plan.bold_terms)
         if not terms:
             return None, []
+        refs = _chunk_refs(doc, plan)
+        corpus = "\n".join(ref.text for ref in refs)
+        extras = dual_form_terms(terms, corpus)
+        if extras:
+            terms = (terms + sorted(set(extras) - set(terms)))[:_PLAN_TERM_CAP]
         graph = build_structural_graph(
             plan.title,
             document_id,
             plan,
-            _chunk_refs(doc, plan),
+            refs,
             terms,
             gloss=harvest_definitions(term_texts),
         )
