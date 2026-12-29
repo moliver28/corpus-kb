@@ -23,6 +23,7 @@ from typing import Any
 
 from ..errors import ConfigError
 from ..utils.models import Chunk
+from ..utils.text_identity import normalize_text
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +31,7 @@ DEDUP_MODE = "minhash"
 DEFAULT_THRESHOLD = 0.9
 NUM_PERM = 128
 
-_WORD_RE = re.compile(r"[a-z0-9]+")
+_WORD_RE = re.compile(r"\w+", re.UNICODE)
 
 
 def dedup_config(config: Mapping[str, Any] | None) -> dict[str, float] | None:
@@ -78,7 +79,8 @@ def _load_datasketch() -> tuple[Any, Any]:
 
 
 def _word_set(text: str) -> set[str]:
-    return set(_WORD_RE.findall(text.lower()))
+    """Unicode-aware word set over NFC-normalized, casefolded text."""
+    return set(_WORD_RE.findall(normalize_text(text).casefold()))
 
 
 def _find_root(parent: list[int], x: int) -> int:

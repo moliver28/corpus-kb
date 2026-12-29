@@ -140,6 +140,9 @@ def fit_setfit(train_texts: list[str], train_labels: list[str]) -> SetfitFit:
     """
     module = load_setfit()
     torch = cast(_TorchModule, _load_torch())
+    from corpus_kb.utils.text_identity import normalize_text
+
+    normalized_labels = [normalize_text(label) for label in train_labels]
     params: dict[str, object] = {
         "tier": "setfit",
         "model": SETFIT_MODEL_ID,
@@ -148,7 +151,7 @@ def fit_setfit(train_texts: list[str], train_labels: list[str]) -> SetfitFit:
         "torch_seed": TORCH_SEED,
         "sklearn_version": sklearn_version(),
         "n_train": len(train_labels),
-        "classes": sorted(set(train_labels)),
+        "classes": sorted(set(normalized_labels)),
         "sample_policy": SAMPLE_POLICY,
     }
     _pin_torch(torch, params)
@@ -156,8 +159,8 @@ def fit_setfit(train_texts: list[str], train_labels: list[str]) -> SetfitFit:
     params["torch_version"] = str(getattr(torch, "__version__", "unknown"))
     factory = cast(_SetfitFactory, module.SetFitModel)
     model = factory.from_pretrained(SETFIT_MODEL_ID, device=DEVICE)
-    model.fit(list(train_texts), list(train_labels), end_to_end=False)
-    return SetfitFit(model=model, classes=sorted(set(train_labels)), params=params)
+    model.fit(list(train_texts), normalized_labels, end_to_end=False)
+    return SetfitFit(model=model, classes=sorted(set(normalized_labels)), params=params)
 
 
 def _pin_torch(torch: _TorchModule, params: dict[str, object]) -> None:

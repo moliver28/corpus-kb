@@ -110,10 +110,13 @@ def fit_head(features: np.ndarray, labels: np.ndarray) -> HeadFit:
     Build-level keys (seed file hash, corpus counts) are merged by the
     orchestrator; the fit records its own tier, solver, and versions.
     """
-    classes = sorted({str(label) for label in labels})
+    from corpus_kb.utils.text_identity import normalize_text
+
+    normalized = [normalize_text(str(label)) for label in labels]
+    classes = sorted(set(normalized))
     model = head_estimator()
     with thread_pin():
-        model.fit(features, [str(label) for label in labels])
+        model.fit(features, normalized)
     params: dict[str, object] = {
         "tier": "head",
         "solver": HEAD_SOLVER,

@@ -10,20 +10,36 @@ maps every seed to its stored vector, naming the missing ids.
 from __future__ import annotations
 
 import json
+import os
+import stat
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
+from corpus_kb.errors import ValidationError
+from corpus_kb.utils.text_identity import normalize_text
+
 from .engine import StoredVector
 
-__all__ = ["SEED_SCHEMA_REMEDY", "SeedSet", "parse_seed_file", "resolve"]
+__all__ = [
+    "MAX_SEED_FILE_BYTES",
+    "SEED_SCHEMA_REMEDY",
+    "SeedFileRejectedError",
+    "SeedSet",
+    "parse_seed_file",
+    "read_seed_bytes",
+    "resolve",
+]
 
 SEED_SCHEMA_REMEDY = (
     "Write a JSON list of objects, each with a 'chunk_id' (a stored chunk "
     "uuid) and a 'label' (the class name). Pass the file path as seed_file."
 )
+
+#: Size cap for a seed file, matching the gold dev-set cap (1 MiB).
+MAX_SEED_FILE_BYTES = 1_048_576
 
 _ERROR_LIMIT = 5
 
@@ -31,6 +47,15 @@ _RESOLVE_REMEDY = (
     "Seed chunk ids must match embedded chunks of this tenant. Re-ingest "
     "the seed documents, or pick ids from the stored corpus."
 )
+
+
+class SeedFileRejectedError(ValueError, ValidationError):
+    """A seed file fails the regular-file or size-cap safety check.
+
+    Subclasses ``ValueError`` (the parse contract every caller already
+    handles) and the taxonomy ``ValidationError`` so surfaces map it as
+    a typed validation failure.
+    """
 
 
 @dataclass(frozen=True)
@@ -42,7 +67,7 @@ class SeedSet:
     @property
     def classes(self) -> list[str]:
         """The distinct labels, sorted (the stable class order)."""
-        return sorted({label for _chunk_id, label in self.pairs})
+        return sorted({normalize_text(label) for _chunk_id, label in self.pairs})
 
     @property
     def class_counts(self) -> dict[str, int]:
@@ -59,7 +84,7 @@ def parse_seed_file(path: str) -> SeedSet:
     The message names the first problem (and up to five offenders), so the
     caller can answer an honest envelope without re-reading the file.
     """
-    raw = _read_bytes(path)
+    raw = read_seed_bytes(path)
     payload: object = _decode(raw, path)
     if not isinstance(payload, list) or not payload:
         raise ValueError(
@@ -113,15 +138,55 @@ def resolve(seed_set: SeedSet, vectors: list[StoredVector]) -> tuple[np.ndarray,
             f"{_RESOLVE_REMEDY}"
         )
     matrix = np.stack([by_id[chunk_id] for chunk_id, _label in seed_set.pairs])
-    labels = np.asarray([label for _chunk_id, label in seed_set.pairs])
+    labels = np.asarray([normalize_text(label) for _chunk_id, label in seed_set.pairs])
     return matrix.astype(np.float32), labels
 
 
-def _read_bytes(path: str) -> bytes:
+def read_seed_bytes(path: str) -> bytes:
+    """Read a seed file safely: regular file only, capped at 1 MiB.
+
+    The check runs on the open descriptor (``O_NONBLOCK`` so a FIFO can
+    never block the caller) before any bytes are read. The cap is enforced
+    both from the stat size and from the bytes actually read.
+    """
+    name = Path(path).name
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
     try:
-        return Path(path).read_bytes()
+        fd = os.open(path, flags)
     except OSError as exc:
         raise ValueError(f"seed file {path!r} is not readable: {exc.strerror}") from exc
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise SeedFileRejectedError(
+                f"seed file {name!r} is not a regular file. {SEED_SCHEMA_REMEDY}"
+            )
+        if info.st_size > MAX_SEED_FILE_BYTES:
+            raise _too_large(name)
+        pieces: list[bytes] = []
+        remaining = MAX_SEED_FILE_BYTES + 1
+        while remaining > 0:
+            piece = os.read(fd, min(remaining, 65536))
+            if not piece:
+                break
+            pieces.append(piece)
+            remaining -= len(piece)
+        raw = b"".join(pieces)
+        if len(raw) > MAX_SEED_FILE_BYTES:
+            raise _too_large(name)
+        return raw
+    except OSError as exc:
+        raise ValueError(f"seed file {path!r} is not readable: {exc.strerror}") from exc
+    finally:
+        os.close(fd)
+
+
+def _too_large(name: str) -> SeedFileRejectedError:
+    return SeedFileRejectedError(
+        f"seed file {name!r} is over the seed-file cap "
+        f"({MAX_SEED_FILE_BYTES // 1048576} MiB, {MAX_SEED_FILE_BYTES} bytes). "
+        f"{SEED_SCHEMA_REMEDY}"
+    )
 
 
 def _decode(raw: bytes, path: str) -> object:
@@ -148,4 +213,4 @@ def _parse_entry(item: object, position: int, path: str) -> tuple[str | None, st
         raise ValueError(
             f"seed file {name!r} entry {position} misses a 'label' string. {SEED_SCHEMA_REMEDY}"
         )
-    return chunk_id, label.strip()
+    return chunk_id, normalize_text(label.strip())

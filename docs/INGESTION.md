@@ -407,7 +407,8 @@ At query time, the FTS expression uses
 `to_tsvector('english', coalesce(context_blurb,'') || ' ' || text)`, so
 chunks without a blurb still match. Migration `009_contextual_blurb.sql`
 adds the `context_blurb` column and a GIN index on the contextual
-expression.
+expression. On DuckDB the FTS index covers the same two columns (`text`
+and `context_blurb`).
 
 - **File**: `src/corpus_kb/rag/contextualizer.py`
 - **Config block**: `ingest.contextualize`

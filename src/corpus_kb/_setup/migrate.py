@@ -100,8 +100,6 @@ def run_duckdb_migrations(
     """
     import importlib.resources as resources
 
-    import duckdb
-
     dims = embedding_dims if embedding_dims is not None else configured_embedding_dims()
 
     ref = resources.files("corpus_kb") / "migrations_duckdb"
@@ -116,8 +114,10 @@ def run_duckdb_migrations(
             if p.is_file() and p.suffix == ".sql" and re.match(r"^\d+_", p.name)
         )
 
+        from corpus_kb._setup.duckdb_connect import connect_duckdb_for_migration
+
         path = duckdb_dsn_to_path(dsn)
-        con: duckdb.DuckDBPyConnection = duckdb.connect(path)
+        con: duckdb.DuckDBPyConnection = connect_duckdb_for_migration(path)
         try:
             _ensure_duckdb_migrations_table(con)
             done = _applied_duckdb_migrations(con)
