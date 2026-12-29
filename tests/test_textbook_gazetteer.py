@@ -45,6 +45,24 @@ def test_harvest_terms_caps_line_length_and_word_count() -> None:
     assert harvest_terms([one_char, seven_words, sixty_one]) == []
 
 
+def test_harvest_terms_rejects_definition_and_quiz_shapes() -> None:
+    """Short definitions, review options, and numbered lines are not terms.
+
+    The golden book's two-column glossary extracts as term lines first,
+    then definition lines, so a short definition passes the shape rule
+    when a longer line follows. The three junk shapes reject cleanly;
+    real lowercase multi-word terms still harvest.
+    """
+    text = (
+        "interferon\na cytokine that inhibits viral replication\n"
+        "A cytokine that inhibits viral replication\nlonger definition line follows\n"
+        "a. cardiac\nlonger quiz option line follows\n"
+        "2 fatty acids\nlonger numbered line follows\n"
+        "acid rain\nlonger definition line follows\n"
+    )
+    assert harvest_terms([text]) == ["acid rain", "interferon"]
+
+
 def test_harvest_terms_dedupes_and_sorts_across_texts() -> None:
     first = "Osmosis\nthe transport of water"
     second = "osmosis\nthe transport of water\nDiffusion\nthe spread of particles"

@@ -2,8 +2,9 @@
 
 ``harvest_terms`` reads Key Terms block text and pulls candidate terms
 two ways: a short line followed by a longer line (the glossary shape),
-and an inline definition (``Homeostasis is ...``). Role headings and
-stop lines never become terms. ``harvest_definitions`` returns the
+and an inline definition (``Homeostasis is ...``). Role headings, stop
+lines, definition sentences (article-initial), review-option lines, and
+numbered lines never become terms. ``harvest_definitions`` returns the
 same lines as term-to-definition pairs. ``term_matcher`` builds one
 longest-first, word-bounded, case-insensitive pattern; ``find_terms``
 lists the canonical terms a text mentions, in first-match order.
@@ -58,6 +59,14 @@ def _term_line(line: str) -> str | None:
     if len(stripped.split()) > _MAX_WORDS or stripped.endswith(_END_PUNCT):
         return None
     key = stripped.casefold()
+    # A two-column glossary extracts as all term lines first, then all
+    # definition lines, so a short definition passes the shape rule when
+    # a longer line follows it. Definitions open with an article, review
+    # options carry a "x. " prefix, and numbered lines are prose. Real
+    # glossary terms never start that way (verified against the index
+    # headwords of the golden book), so the shapes reject cleanly.
+    if key.startswith(("a ", "an ", "the ")) or key[0].isdigit() or re.match(r"[a-z]\.", key):
+        return None
     if key in STOP_LINES or key in CANDIDATE_HEADINGS:
         return None
     return key
