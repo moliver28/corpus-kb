@@ -17,11 +17,17 @@ from __future__ import annotations
 
 import importlib
 import logging
+import threading
 from dataclasses import dataclass
 
 from corpus_kb.errors import ValidationError
 
-from .base import DEFAULT_STRATEGY_NAME, DETECT_ADOPT_CONFIDENCE, DetectResult, IngestionStrategy
+from .base import DETECT_ADOPT_CONFIDENCE, DetectResult, IngestionStrategy
+from .registry_config import (
+    _config_strategy_name,
+    _default_strategy_name,
+    _profile_strategy_name,
+)
 from .source_types import resolve_source_type
 
 logger = logging.getLogger(__name__)
@@ -52,10 +58,11 @@ _BUILTINS: tuple[tuple[str, str, str], ...] = (
 _BUILTIN_NAMES = frozenset(name for name, _, _ in _BUILTINS)
 _DEFERRED: dict[str, tuple[str, str]] = {}
 _ready = False
+_LOCK = threading.Lock()
 
 
-def register_strategy(strategy: IngestionStrategy) -> None:
-    """Register under ``name`` (idempotent overwrite); the ladder order stays fixed."""
+def _register_unlocked(strategy: IngestionStrategy) -> None:
+    """Register under ``name``; caller holds ``_LOCK``."""
     name = getattr(strategy, "name", None)
     if not isinstance(name, str) or not name:
         raise ValidationError("Ingestion strategy must expose a non-empty string 'name'")
@@ -69,40 +76,52 @@ def register_strategy(strategy: IngestionStrategy) -> None:
     _REGISTRY[name] = strategy
 
 
+def register_strategy(strategy: IngestionStrategy) -> None:
+    """Register under ``name`` (idempotent overwrite); the ladder order stays fixed."""
+    with _LOCK:
+        _register_unlocked(strategy)
+
+
 def strategy_names() -> list[str]:
     """All registered strategy names (built-ins + discovered plugins)."""
     _ensure_ready()
-    names = [name for name, _, _ in _BUILTINS if name in _REGISTRY or name in _DEFERRED]
-    names.extend(name for name in _REGISTRY if name not in _BUILTIN_NAMES)
-    return names
+    with _LOCK:
+        names = [name for name, _, _ in _BUILTINS if name in _REGISTRY or name in _DEFERRED]
+        names.extend(name for name in _REGISTRY if name not in _BUILTIN_NAMES)
+        return names
 
 
 def get_strategy(name: str) -> IngestionStrategy:
     """Look up a registered strategy; unknown names raise with the valid set."""
     _ensure_ready()
-    if name not in _REGISTRY and name in _DEFERRED:
-        module_name, class_name = _DEFERRED.pop(name)
-        module = importlib.import_module(module_name)
-        register_strategy(getattr(module, class_name)())
-    if name not in _REGISTRY:
-        valid = ", ".join(sorted(strategy_names()))
-        raise UnknownStrategyError(
-            f"Unknown ingestion strategy '{name}'. Valid strategies: {valid}"
-        )
-    return _REGISTRY[name]
+    with _LOCK:
+        if name not in _REGISTRY and name in _DEFERRED:
+            deferred = _DEFERRED.pop(name)
+            try:
+                module_name, class_name = deferred
+                module = importlib.import_module(module_name)
+                _register_unlocked(getattr(module, class_name)())
+            except Exception:
+                _DEFERRED[name] = deferred
+                raise
+        if name in _REGISTRY:
+            return _REGISTRY[name]
+    valid = ", ".join(sorted(strategy_names()))
+    raise UnknownStrategyError(f"Unknown ingestion strategy '{name}'. Valid strategies: {valid}")
 
 
 def _ensure_ready() -> None:
     """Queue built-ins for per-strategy lazy import and discover plugins (once)."""
     global _ready
-    if _ready:
-        return
-    _ready = True
-    _DEFERRED.clear()
-    for name, module_name, class_name in _BUILTINS:
-        if name not in _REGISTRY:
-            _DEFERRED[name] = (module_name, class_name)
-    _discover_entry_points()
+    with _LOCK:
+        if _ready:
+            return
+        _DEFERRED.clear()
+        for name, module_name, class_name in _BUILTINS:
+            if name not in _REGISTRY:
+                _DEFERRED[name] = (module_name, class_name)
+        _discover_entry_points()
+        _ready = True
 
 
 def _discover_entry_points() -> list[str]:
@@ -122,7 +141,7 @@ def _discover_entry_points() -> list[str]:
         try:
             factory = plugin.load()
             strategy = factory() if isinstance(factory, type) else factory
-            register_strategy(strategy)
+            _register_unlocked(strategy)
             loaded.append(str(getattr(strategy, "name", plugin.name)))
         except Exception as exc:
             logger.warning("Skipping broken ingestion-strategy plugin %r: %s", plugin.name, exc)
@@ -190,15 +209,6 @@ def resolve_strategy(
     )
 
 
-def _profile_strategy_name(source_type: str, profile: object | None) -> str | None:
-    """The strategy name the active profile maps for this source type."""
-    raw = getattr(profile, "strategies", None)
-    if not isinstance(raw, dict):
-        return None
-    value = raw.get(source_type)
-    return value if isinstance(value, str) and value else None
-
-
 def _detect_best(
     source_type: str, filename: str, raw_head: str
 ) -> tuple[IngestionStrategy | None, DetectResult | None]:
@@ -217,32 +227,3 @@ def _detect_best(
         if best is None or result.confidence > best[0]:
             best = (result.confidence, strategy, result)
     return (best[1], best[2]) if best is not None else (None, None)
-
-
-def _ingestion_config(config: dict[str, object]) -> dict[str, object]:
-    value = config.get("ingestion")
-    return value if isinstance(value, dict) else {}
-
-
-def _config_strategy_name(source_type: str, config: dict[str, object]) -> str | None:
-    """The strategy name mapped for this document source_type, if any."""
-    strategies = _ingestion_config(config).get("strategies")
-    if not isinstance(strategies, dict):
-        return None
-    raw = strategies.get(source_type)
-    if raw is None:
-        return None
-    if not isinstance(raw, str) or not raw:
-        raise UnknownStrategyError(
-            f"ingestion.strategies[{source_type!r}] must name a strategy, got {raw!r}"
-        )
-    return raw
-
-
-def _default_strategy_name(config: dict[str, object], profile: object | None = None) -> str:
-    if profile is not None:
-        raw = getattr(profile, "default_strategy", None)
-        if isinstance(raw, str) and raw:
-            return raw
-    raw = _ingestion_config(config).get("default")
-    return raw if isinstance(raw, str) and raw else DEFAULT_STRATEGY_NAME
