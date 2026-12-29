@@ -813,3 +813,30 @@ New modules: `eval/textbook_index_reference.py`,
 `research/textbook_saturation.saturation_curve`; the wired
 `eval/textbook_saturation_run.py`. Tests live beside them in
 `tests/eval/` plus the updated runner and probe tests.
+
+## Scoreboard v2 (2026-12-29, AM-25/AM-28)
+
+Artifact `scoreboard_version` bumps 1 to 2 (AM-25c). Changes:
+
+- The traversal-efficiency ratio row is retired (AM-25). Under the
+  shipped conservative table it is a policy constant over the cover
+  size, so it measures nothing the construct needs. The completeness
+  curve, redundancy rows, and the new precision row carry the
+  efficiency story instead.
+- New precision row (AM-25a, `status: PROPOSED`, record only): junk
+  share of the pipeline-emitted term list, with per-class counts. One
+  shared classifier (`eval/textbook_saturation_recall.miss_cause`)
+  serves both the miss causes (AM-28) fully auditable per entry, so
+  the same defect never scores two ways.
+- The unmatched list is uncapped (AM-28): every miss carries a cause
+  class plus per-class counts.
+- The merged term-list cap moves 1500 to 3000 (AM-28). The old value
+  bound the W2 evidence arms exactly (richness n_concepts hit 1500 in
+  both). Junk admitted past the cap is what the precision row makes
+  visible.
+- `near_dup_share` renders null when fewer than two vectors carry
+  embeddings (AM-25b). Not measured never looks like measured zero.
+
+AM-26/AM-27 (reference v2 hygiene, storage ladder) stay pending the
+owner blessing and the ladder implementation round.
+

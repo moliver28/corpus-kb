@@ -33,7 +33,7 @@ from corpus_kb.eval.textbook_saturation_frame import (
     mention_maps,
     source_counts,
 )
-from corpus_kb.eval.textbook_saturation_recall import FRAME_LABEL, reference_recall
+from corpus_kb.eval.textbook_saturation_recall import FRAME_LABEL, miss_cause, reference_recall
 from corpus_kb.ingestion.strategies.textbook_plan import PLAN_SCHEMA, TextbookPlan
 from corpus_kb.ingestion.strategies.textbook_shares import RelationRow
 
@@ -42,7 +42,8 @@ __all__ = ["FRAME_LABEL", "ConceptEntity", "build_scoreboard", "gloss_blocks"]
 REASON_NO_BOOK = "no_golden_book"
 REASON_NO_PLAN = "no_plan"
 ENCODING_LABEL = "encoding recall: the gloss block is traversed"
-EFFICIENCY_LABEL = "traversal efficiency: non-skip blocks over cover size"
+#: Scoreboard artifact version; the AM-25 row changes bump 1 to 2.
+SCOREBOARD_VERSION = "2"
 
 
 def _encoding_row(
@@ -76,6 +77,7 @@ def _manifest(plan: TextbookPlan | None, reference: IndexReference | None) -> di
     """The AM-1102 manifest: table, budget, plan version, digest, roles."""
     if plan is None:
         return {
+            "scoreboard_version": SCOREBOARD_VERSION,
             "policy_table": None,
             "budget_tokens": None,
             "plan_version": None,
@@ -92,6 +94,7 @@ def _manifest(plan: TextbookPlan | None, reference: IndexReference | None) -> di
         policies[node.policy] = policies.get(node.policy, 0) + 1
         roles[node.role] = roles.get(node.role, 0) + 1
     return {
+        "scoreboard_version": SCOREBOARD_VERSION,
         "policy_table": plan.policy_name,
         "budget_tokens": plan.budget_tokens,
         "plan_version": PLAN_SCHEMA,
@@ -106,16 +109,22 @@ def _manifest(plan: TextbookPlan | None, reference: IndexReference | None) -> di
     }
 
 
-def _efficiency_row(plan: TextbookPlan, cover: Mapping[str, Any]) -> dict[str, Any]:
-    """Traversal efficiency: non-skip blocks over the minimum cover size."""
-    non_skip = sum(1 for node in plan.nodes if node.policy != "skip")
-    size = int(cover.get("cover_size") or 0)
+def _precision_row(universe: Mapping[str, UniverseRow]) -> dict[str, Any]:
+    """Junk share of the pipeline-emitted term list (AM-25a, record-only)."""
+    emitted = sorted(key for key, row in universe.items() if "graph" in row.sources)
+    counts: dict[str, int] = {}
+    for term in emitted:
+        klass = miss_cause(term)
+        if klass != "unharvested":
+            counts[klass] = counts.get(klass, 0) + 1
+    junk = sum(counts.values())
     return {
-        "label": EFFICIENCY_LABEL,
-        "non_skip_blocks": non_skip,
-        "cover_size": size,
-        "value": round(non_skip / size, 6) if size else None,
-        "reason_code": None if size else "no_cover",
+        "label": "junk share of the emitted term list (AM-25a, proposed, record only)",
+        "value": round(junk / len(emitted), 6) if emitted else None,
+        "emitted": len(emitted),
+        "junk_by_class": {name: counts[name] for name in sorted(counts)},
+        "status": "PROPOSED",
+        "reason_code": None if emitted else "no_emitted_terms",
     }
 
 
@@ -159,7 +168,6 @@ def build_scoreboard(
         if plan is not None
         else _degraded(ENCODING_LABEL)
     )
-    efficiency = _efficiency_row(plan, cover) if plan is not None else _degraded(EFFICIENCY_LABEL)
     recall = (
         reference_recall(universe, reference)
         if reference is not None
@@ -176,7 +184,7 @@ def build_scoreboard(
         "concept_recall": recall,
         "encoding_recall": encoding,
         "minimum_cover": cover,
-        "traversal_efficiency": efficiency,
+        "precision": _precision_row(universe),
         "completeness_curve": curve,
         "richness": richness,
     }
@@ -195,7 +203,7 @@ def print_scoreboard(scoreboard: Mapping[str, Any]) -> None:
     manifest = scoreboard["manifest"]
     print(f"policy table: {manifest.get('policy_table')} budget: {manifest.get('budget_tokens')}")
     print(f"plan version: {manifest.get('plan_version')} blocks: {manifest.get('blocks_by_role')}")
-    for name in ("concept_recall", "encoding_recall", "traversal_efficiency"):
+    for name in ("concept_recall", "encoding_recall", "precision"):
         row = scoreboard[name]
         reason = f" reason: {row['reason_code']}" if row.get("reason_code") else ""
         print(f"{name.replace('_', ' ')}: {row.get('value')}{reason}")

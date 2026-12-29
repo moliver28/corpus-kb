@@ -106,6 +106,7 @@ def _scoreboard() -> dict:
 
 def test_manifest_pins_table_budget_version_digest_and_roles() -> None:
     manifest = _scoreboard()["manifest"]
+    assert manifest["scoreboard_version"] == "2"
     assert manifest["policy_table"] == "conservative"
     assert manifest["budget_tokens"] is None
     assert manifest["plan_version"] == "textbook-plan/1"
@@ -140,6 +141,8 @@ def test_concept_recall_is_frame_qualified_with_the_audit() -> None:
         "normalization_collisions": 0,
     }
     assert recall["unmatched_list"] == ["delta"]
+    assert recall["unmatched_cause_by_key"] == {"delta": "unharvested"}
+    assert recall["unmatched_cause_counts"] == {"unharvested": 1}
     assert recall["page_span"] == {
         "multi_page_entries": 1,
         "max": 3,
@@ -182,11 +185,31 @@ def test_minimum_cover_hits_the_counting_bound() -> None:
     assert cover["optimal"] is True
 
 
-def test_traversal_efficiency_is_non_skip_blocks_over_cover() -> None:
-    efficiency = _scoreboard()["traversal_efficiency"]
-    assert efficiency["non_skip_blocks"] == 3
-    assert efficiency["cover_size"] == 2
-    assert abs(efficiency["value"] - 1.5) < 1e-6
+def test_precision_row_junk_classes_the_emitted_terms() -> None:
+    precision = _scoreboard()["precision"]
+    assert precision["emitted"] == 3
+    assert precision["value"] == 0.0
+    assert precision["status"] == "PROPOSED"
+    assert precision["junk_by_class"] == {}
+
+
+def test_precision_row_counts_junk_classes() -> None:
+    concepts = [
+        *_concepts(),
+        ConceptEntity("id-x", "a cytokine that inhibits viral replication"),
+    ]
+    out = build_scoreboard(
+        _plan(),
+        _chunks(),
+        _relations(),
+        concepts,
+        VECTORS,
+        reference=_reference(),
+        prototypes=PROTOTYPES,
+        embedder=EMBEDDER,
+    )
+    assert out["precision"]["junk_by_class"] == {"article": 1}
+    assert abs(out["precision"]["value"] - 1 / 4) < 1e-6
 
 
 def test_completeness_curve_reports_milestones_and_unmatchable() -> None:
@@ -231,7 +254,8 @@ def test_no_plan_degrades_to_nulls_with_reason_codes() -> None:
     assert out["encoding_recall"]["value"] is None
     assert out["encoding_recall"]["reason_code"] == "no_plan"
     assert out["minimum_cover"]["value"] is None
-    assert out["traversal_efficiency"]["value"] is None
+    assert out["precision"]["value"] is None
+    assert out["precision"]["reason_code"] == "no_emitted_terms"
     assert out["completeness_curve"]["value"] is None
     assert out["richness"]["n_concepts"] == 0
 

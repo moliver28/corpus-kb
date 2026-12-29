@@ -130,9 +130,9 @@ def test_near_dup_counts_exact_twin_vectors() -> None:
     assert abs(share - 2 / 3) < 1e-6
 
 
-def test_near_dup_without_vectors_is_zero() -> None:
+def test_near_dup_without_vectors_is_none() -> None:
     share, sampled = _near_dup([chunk("c1", "a"), chunk("c2", "b")])
-    assert share == 0.0 and sampled is False
+    assert share is None and sampled is False
 
 
 def test_near_dup_samples_past_the_all_pairs_cap(monkeypatch: Any) -> None:
@@ -153,7 +153,7 @@ def test_coverage_zeros_when_no_graph_was_built() -> None:
     assert out["linked_section_share"] == 0.0
     assert out["component_count"] == 0
     assert out["largest_component_share"] == 0.0
-    assert out["near_dup_share"] == 0.0
+    assert out["near_dup_share"] is None
     assert out["near_dup_sampled"] is False
     assert out["embedded_prompt_tokens"] is None
     assert out["compression_ratio"] is None

@@ -266,13 +266,13 @@ def test_merge_terms_adds_normalized_bold_terms() -> None:
 
 
 def test_merge_terms_caps_the_total_only_when_bold_terms_exist() -> None:
-    """The 1500 cap binds the merged list; a no-bold book keeps its harvest."""
+    """The 3000 cap binds the merged list; a no-bold book keeps its harvest."""
     from corpus_kb.tools.pipeline.textbook_structure import merge_terms
 
-    harvested = [f"term {index:04d}" for index in range(1600)]
+    harvested = [f"term {index:04d}" for index in range(3200)]
     merged = merge_terms(harvested, ["saturated fatty acids"])
     # Harvest-first: the over-cap drop hits bold-only terms, not harvest.
-    assert merged == harvested[:1500]
+    assert merged == harvested[:3000]
     assert merge_terms(harvested, []) == harvested
 
 
