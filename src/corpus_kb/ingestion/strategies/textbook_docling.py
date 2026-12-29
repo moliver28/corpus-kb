@@ -28,8 +28,8 @@ from corpus_kb.errors import InternalError
 class PageItem:
     """One parsed block: its 1-based page, its parser label, its text.
 
-    The rich fields are keyword-only and default to None, so the
-    positional ``(page, label, text)`` construction keeps working.
+    The rich fields are keyword-only and default to empty or None, so
+    the positional ``(page, label, text)`` construction keeps working.
     """
 
     page: int
@@ -38,6 +38,7 @@ class PageItem:
     level: int | None = field(default=None, kw_only=True)
     table_markdown: str | None = field(default=None, kw_only=True)
     bbox: tuple[float, float, float, float] | None = field(default=None, kw_only=True)
+    bold_terms: tuple[str, ...] = field(default=(), kw_only=True)
 
 
 @dataclass(frozen=True)
@@ -47,13 +48,14 @@ class RichFields:
     level: int | None = None
     table_markdown: str | None = None
     bbox: tuple[float, float, float, float] | None = None
+    bold_terms: tuple[str, ...] = ()
 
 
 def load_docling_converter() -> Any | None:
     """A DocumentConverter, or None when the ``[docling]`` extra is absent.
 
-    Dynamic import on purpose: the extra is optional and CI never
-    installs it, so the import edge stays invisible to static checks.
+    The extra is optional and CI never installs it, so the dynamic
+    import edge stays invisible to static checks.
     """
     try:
         module = importlib.import_module("docling.document_converter")
@@ -67,9 +69,8 @@ def parse_window_docling(
 ) -> list[PageItem]:
     """One window through Docling: per-page items with their labels.
 
-    ``page_range`` is a 1-based inclusive ``(start, end)`` tuple, one
-    range per ``convert`` call (the docling 2.x contract). ``structured``
-    adds the table markdown export per item.
+    ``page_range`` is a 1-based inclusive ``(start, end)`` tuple;
+    ``structured`` adds the table markdown export per item.
     """
     result = converter.convert(source=str(path), page_range=(start, end))
     return items_from_convert_result(result, structured)
@@ -78,11 +79,9 @@ def parse_window_docling(
 def items_from_convert_result(result: object, structured: bool = False) -> list[PageItem]:
     """Per-page items from one docling convert result.
 
-    The one extraction rule for both parse surfaces: the in-process
-    converter and the isolated child both call this, so their windows
-    carry identical items. ``level`` and ``bbox`` fill on every item
-    from the walk; ``table_markdown`` fills only when ``structured`` is
-    set.
+    The one extraction rule for both parse surfaces: both call this, so
+    their windows carry identical items. ``level`` and ``bbox`` fill on
+    every item; ``table_markdown`` fills only when ``structured`` is set.
     """
     items: list[PageItem] = []
     document = getattr(result, "document", None)
@@ -100,9 +99,8 @@ def _item_from_walk(
 ) -> PageItem | None:
     """One walk row as a PageItem, or None when the item drops.
 
-    Items without a page number or without content drop; a structured
-    table without text carries its markdown instead. An item that spans
-    several provenances keeps the first one.
+    Rows without a page number or content drop; a structured table
+    without text carries its markdown; provenance keeps the first.
     """
     prov = getattr(node, "prov", None)
     page = getattr(prov[0], "page_no", None) if prov else None
@@ -147,8 +145,7 @@ def _bbox_from(prov: object) -> tuple[float, float, float, float] | None:
 def _table_markdown(node: object, document: object) -> str | None:
     """The node's exported markdown, or None (not a table, or it failed).
 
-    A failed export never fails the window: the item just carries no
-    table markdown.
+    A failed export never fails the window; the item just loses the markdown.
     """
     export = getattr(node, "export_to_markdown", None)
     if not callable(export):
@@ -168,11 +165,7 @@ def _table_markdown(node: object, document: object) -> str | None:
 
 
 def page_row(item: PageItem) -> dict[str, object]:
-    """The serialized row for one item; rich keys appear only when set.
-
-    One row rule for both carriers: a pypdf row holds three keys, and a
-    docling row also carries level/bbox once the walk provides them.
-    """
+    """The serialized row for one item; rich keys appear only when set."""
     row: dict[str, object] = {"page": item.page, "label": item.label, "text": item.text}
     if item.level is not None:
         row["level"] = item.level
@@ -180,6 +173,8 @@ def page_row(item: PageItem) -> dict[str, object]:
         row["table_markdown"] = item.table_markdown
     if item.bbox is not None:
         row["bbox"] = list(item.bbox)
+    if item.bold_terms:
+        row["bold_terms"] = list(item.bold_terms)
     return row
 
 
@@ -229,13 +224,27 @@ def _bbox_in(row: Mapping[str, object]) -> tuple[float, float, float, float] | N
     return (numbers[0], numbers[1], numbers[2], numbers[3])
 
 
+def _bold_in(row: Mapping[str, object]) -> tuple[str, ...]:
+    """The row's bold terms, or () when absent; a bad shape raises."""
+    raw = row.get("bold_terms")
+    if raw is None:
+        return ()
+    if not isinstance(raw, list) or any(not isinstance(term, str) for term in raw):
+        raise _MalformedRowError
+    return tuple(raw)
+
+
 def rich_fields_from_row(row: Mapping[str, object]) -> RichFields | None:
     """Rich fields from one serialized row; None on any malformed value.
 
-    A missing key parses as None; one malformed value rejects the row
-    shape, and each caller decides skip (child payload) or miss (cache).
+    One malformed value rejects the row shape; each caller picks skip or miss.
     """
     try:
-        return RichFields(level=_level_in(row), table_markdown=_table_in(row), bbox=_bbox_in(row))
+        return RichFields(
+            level=_level_in(row),
+            table_markdown=_table_in(row),
+            bbox=_bbox_in(row),
+            bold_terms=_bold_in(row),
+        )
     except _MalformedRowError:
         return None

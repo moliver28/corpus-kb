@@ -141,6 +141,7 @@ def load_window_cache(
                 level=rich.level,
                 table_markdown=rich.table_markdown,
                 bbox=rich.bbox,
+                bold_terms=rich.bold_terms,
             )
         )
     return WindowRecord(start_page=start, end_page=end, items=items)

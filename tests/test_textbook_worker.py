@@ -643,3 +643,37 @@ def test_live_docling_worker_serves_two_windows_from_one_process(tmp_path: Path)
     assert [item.page for item in first] == [1]
     assert second
     assert [item.page for item in second] == [2]
+
+
+def test_bold_terms_survive_the_row_handoff() -> None:
+    """The child's rows carry bold terms; they rebuild as a tuple.
+
+    The payload passes through JSON first, because the queue payload is
+    plain data: tuples must arrive as lists and leave as a tuple.
+    """
+    import json
+
+    from corpus_kb.ingestion.strategies.textbook_docling import page_row
+    from corpus_kb.ingestion.strategies.textbook_worker import _items_from_rows
+
+    item = PageItem(120, "text", "body", bold_terms=("Saturated fatty acids",))
+    rows: list[dict[str, object]] = [page_row(item)]
+    payload = json.loads(json.dumps(rows))
+    items = _items_from_rows(payload)
+    assert [(item.page, item.bold_terms) for item in items] == [(120, ("Saturated fatty acids",))]
+
+
+def test_rows_without_bold_terms_rebuild_empty() -> None:
+    """A plain three-key row rebuilds with empty bold terms."""
+    from corpus_kb.ingestion.strategies.textbook_worker import _items_from_rows
+
+    items = _items_from_rows([{"page": 1, "label": "text", "text": "body"}])
+    assert [(item.page, item.bold_terms) for item in items] == [(1, ())]
+
+
+def test_a_malformed_bold_value_skips_the_row() -> None:
+    """A bold value of the wrong shape rejects the row, like other rich values."""
+    from corpus_kb.ingestion.strategies.textbook_worker import _items_from_rows
+
+    rows: WindowPayload = [{"page": 1, "label": "text", "text": "body", "bold_terms": "nope"}]
+    assert _items_from_rows(rows) == []

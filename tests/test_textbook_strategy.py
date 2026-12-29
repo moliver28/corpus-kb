@@ -591,7 +591,8 @@ class _ExtractPage:
         self.text = text
         self.broken = broken
 
-    def extract_text(self) -> str:
+    def extract_text(self, visitor_text: object = None) -> str:
+        del visitor_text
         if self.broken:
             raise OSError("font table blew up")
         return self.text
@@ -613,6 +614,112 @@ def test_a_failing_page_extraction_warns_and_keeps_the_rest() -> None:
     items = parse_window_pypdf(_Reader(), 1, 3, warnings)
     assert [(item.page, item.text) for item in items] == [(1, "first"), (3, "third")]
     assert warnings == ["pages 2 did not extract; skipped"]
+    assert all(item.bold_terms == () for item in items)
+
+
+# pypdf bold-serif spans: the book's own emphasis becomes candidate terms
+# ---------------------------------------------------------------------------
+
+
+SERIF_BOLD = "/LiberationSerif,Bold"
+SERIF_PLAIN = "/LiberationSerif"
+SANS_BOLD = "/LiberationSans,Bold"
+
+
+class _BoldFontPage:
+    """A pypdf page double: replays ``(font, text)`` fragments to the visitor."""
+
+    def __init__(self, body: str, fragments: list[tuple[str, str]] | None = None) -> None:
+        self.body = body
+        self.fragments = fragments or []
+
+    def extract_text(self, visitor_text: object = None) -> str:
+        if callable(visitor_text):
+            for font, text in self.fragments:
+                visitor_text(text, None, None, {"/BaseFont": font}, 12.0)
+        return self.body
+
+
+def _bold_reader(pages: list[_BoldFontPage]) -> object:
+    """A reader double holding only the ``pages`` seam."""
+
+    class _Reader:
+        def __init__(self) -> None:
+            self.pages = pages
+
+    return _Reader()
+
+
+def test_bold_fragments_reassemble_into_term_spans() -> None:
+    """Consecutive bold fragments join; a non-bold fragment ends the span."""
+    from corpus_kb.ingestion.strategies.textbook_pages import parse_window_pypdf
+
+    page = _BoldFontPage(
+        "plain words Saturated fatty acids and unsaturated fatty acid.",
+        [
+            (SERIF_PLAIN, "plain words "),
+            (SERIF_BOLD, " Saturated"),
+            (SERIF_BOLD, " fatty acids"),
+            (SERIF_PLAIN, " and "),
+            (SERIF_BOLD, " unsaturated fatty acid"),
+            (SERIF_PLAIN, "."),
+        ],
+    )
+    items = parse_window_pypdf(_bold_reader([page]), 1, 1, [])
+    assert items[0].bold_terms == ("Saturated fatty acids", "unsaturated fatty acid")
+    assert "Saturated" in items[0].text
+
+
+def test_bold_term_filters_drop_non_terms() -> None:
+    """Short, labeled, and punctuated spans never become terms."""
+    from corpus_kb.ingestion.strategies.textbook_pages import parse_window_pypdf
+
+    page = _BoldFontPage(
+        "body text",
+        [
+            (SERIF_BOLD, "AT"),
+            (SERIF_PLAIN, " "),
+            (SERIF_BOLD, "figure caption"),
+            (SERIF_PLAIN, " "),
+            (SERIF_BOLD, "Section review"),
+            (SERIF_PLAIN, " "),
+            (SERIF_BOLD, "ATP synthase"),
+            (SERIF_PLAIN, " "),
+            (SERIF_BOLD, "very, punctuated"),
+        ],
+    )
+    items = parse_window_pypdf(_bold_reader([page]), 1, 1, [])
+    assert items[0].bold_terms == ("ATP synthase",)
+
+
+def test_bold_terms_dedup_by_casefold_per_page() -> None:
+    """The first spelling wins; a later casefold twin drops."""
+    from corpus_kb.ingestion.strategies.textbook_pages import parse_window_pypdf
+
+    page = _BoldFontPage(
+        "body text",
+        [(SERIF_BOLD, "Osmosis"), (SERIF_PLAIN, " gap "), (SERIF_BOLD, "OSMOSIS")],
+    )
+    items = parse_window_pypdf(_bold_reader([page]), 1, 1, [])
+    assert items[0].bold_terms == ("Osmosis",)
+
+
+def test_sans_bold_fragments_never_count_as_terms() -> None:
+    """Sans-bold text is figure-label markup, never a term span."""
+    from corpus_kb.ingestion.strategies.textbook_pages import parse_window_pypdf
+
+    page = _BoldFontPage("body text", [(SANS_BOLD, "Figure 2.19"), (SERIF_BOLD, "homeostasis")])
+    items = parse_window_pypdf(_bold_reader([page]), 1, 1, [])
+    assert items[0].bold_terms == ("homeostasis",)
+
+
+def test_a_book_without_bold_fonts_yields_empty_terms() -> None:
+    """No bold fragments means ``bold_terms`` stays empty: honest degrade."""
+    from corpus_kb.ingestion.strategies.textbook_pages import parse_window_pypdf
+
+    page = _BoldFontPage("plain body only", [(SERIF_PLAIN, "plain body only")])
+    items = parse_window_pypdf(_bold_reader([page]), 1, 1, [])
+    assert items[0].bold_terms == ()
 
 
 # structured_output flag: the rich parse caches under its own tag

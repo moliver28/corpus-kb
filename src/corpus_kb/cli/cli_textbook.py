@@ -203,6 +203,8 @@ def plan_command(
         cache_dir = _textbook_cache_dir()
         saved = load_plan(cache_dir, digest)
         overrides = overrides_from(saved) if saved is not None else {}
+        # No explicit budget pins the gloss cover's spend, the same
+        # budget the ingest builds, so the preview matches the ingest.
         plan = make_plan(
             title,
             digest,
@@ -213,6 +215,7 @@ def plan_command(
             table=table,
             budget_tokens=budget_tokens,
             overrides=overrides,
+            pin_cover=True,
         )
         saved_path = save_plan(plan, cache_dir) if write else None
     except CorpusError as exc:

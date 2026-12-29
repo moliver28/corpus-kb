@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 
 from corpus_kb.chunking.hierarchy import estimate_tokens
+from corpus_kb.ingestion.strategies import textbook_plan
+from corpus_kb.ingestion.strategies.textbook_cover import cover_spend
 from corpus_kb.ingestion.strategies.textbook_plan import (
     AGGRESSIVE_POLICY,
     DEFAULT_POLICY,
@@ -95,23 +97,17 @@ def test_make_plan_reports_est_llm_tokens_and_the_aggressive_table():
     assert [p.policy for p in hard.nodes] == ["deep", "skip"]
 
 
-def test_budget_demotes_low_priority_first(tmp_path):
-    nodes = [
-        PlanNode(
-            TocNode("A", 0, "bookmark", 1, 1, None, ""),
-            ["A"],
-            "front_matter",
-            0.99,
-            False,
-            "shallow",
-            100,
-        ),
-        PlanNode(
-            TocNode("B", 0, "bookmark", 2, 2, None, ""), ["B"], "concept", 0.99, False, "deep", 100
-        ),
-    ]
-    out = apply_budget(nodes, 150)
-    assert [p.policy for p in out] == ["skip", "shallow"]
+def test_budget_demotes_low_priority_roles_first():
+    exercises = PlanNode(
+        TocNode("A", 0, "bookmark", 1, 1, None, ""), ["A"], "exercises", 0.99, False, "deep", 100
+    )
+    index = PlanNode(
+        TocNode("B", 0, "bookmark", 2, 2, None, ""), ["B"], "index", 0.99, False, "deep", 100
+    )
+    out = apply_budget([exercises, index], 250)
+    # One demotion fits the budget; exercises sits lower in the role
+    # order than index, so it loses deep first.
+    assert [p.policy for p in out] == ["shallow", "deep"]
 
 
 def test_budget_never_pushes_concept_or_summary_below_shallow():
@@ -143,7 +139,9 @@ def test_budget_never_pushes_concept_or_summary_below_shallow():
         50,
     )
     out = apply_budget([one, two, three], 10)
-    assert [p.policy for p in out] == ["shallow", "shallow", "skip"]
+    # Every deep block demotes first; the shallow front-matter block never
+    # reaches skip while a deep alternative exists.
+    assert [p.policy for p in out] == ["shallow", "shallow", "shallow"]
 
 
 def test_budget_prefers_the_larger_block_within_one_role():
@@ -153,7 +151,7 @@ def test_budget_prefers_the_larger_block_within_one_role():
         "exercises",
         0.99,
         False,
-        "shallow",
+        "deep",
         25,
     )
     large = PlanNode(
@@ -162,14 +160,16 @@ def test_budget_prefers_the_larger_block_within_one_role():
         "exercises",
         0.99,
         False,
-        "shallow",
+        "deep",
         75,
     )
     deep = PlanNode(
         TocNode("c", 0, "bookmark", 3, 3, None, "c" * 40), ["c"], "index", 0.99, False, "deep", 10
     )
-    out = apply_budget([small, large, deep], 5)
-    assert [p.policy for p in out] == ["skip", "skip", "shallow"]
+    out = apply_budget([small, large, deep], 30)
+    # Both exercises blocks carry no unique term; the larger demotes first,
+    # so the small exercises block loses deep before the tiny index block.
+    assert [p.policy for p in out] == ["shallow", "shallow", "deep"]
 
 
 def test_save_load_round_trip_and_corrupt_file(tmp_path):
@@ -322,3 +322,76 @@ def test_textbook_plan_by_default_has_no_budget_and_no_warnings():
     )
     assert plan.budget_tokens is None and plan.warnings == ()
     assert plan.totals()["pages"] == {"deep": 0, "shallow": 0, "skip": 0}
+
+
+def _budget_row(title: str, role: str, policy: str, est_tokens: int, text: str) -> PlanNode:
+    node = TocNode(title, 0, "bookmark", 1, 1, None, text)
+    return PlanNode(node, [title], role, 0.99, False, policy, est_tokens)
+
+
+def test_budget_demotes_non_cover_blocks_first():
+    gloss = _budget_row("Key Terms", "key_terms", "deep", 100, "osmosis\nwater through a wall")
+    concept = _budget_row("Cells", "concept", "deep", 100, "Osmosis is water transport.")
+    exercises = _budget_row("Drills", "exercises", "shallow", 50, "Osmosis review questions.")
+    out = apply_budget([gloss, concept, exercises], 200)
+    # The gloss block owns the only term, so it is the cover: it stays deep
+    # while the zero-unique concept block demotes to shallow first. The
+    # shallow exercises block never reaches skip while a deep block remains.
+    assert [p.policy for p in out] == ["deep", "shallow", "shallow"]
+
+
+def test_budget_at_cover_spend_keeps_the_gloss_block_deep():
+    pages = ["p" * 400, "c" * 400, "q" * 400]
+    nodes = [
+        TocNode("Key Terms", 0, "bookmark", 1, 1, None, "osmosis\nwater through a wall"),
+        TocNode("Cells", 0, "bookmark", 2, 2, None, "Osmosis is water transport."),
+        TocNode("Drills", 0, "bookmark", 3, 3, None, "Osmosis review questions."),
+    ]
+    labels = [
+        RoleLabel("key_terms", 0.99, False, False),
+        RoleLabel("concept", 0.99, False, False),
+        RoleLabel("exercises", 0.99, False, False),
+    ]
+    base = make_plan("Book", "abc", pages, nodes, labels)
+    pinned = cover_spend(base.nodes)
+    assert pinned == base.nodes[0].est_tokens * LLM_CALLS_PER_DEEP_CHUNK
+    demoted = make_plan("Book", "abc", pages, nodes, labels, budget_tokens=pinned)
+    assert demoted.budget_tokens == pinned
+    assert [p.policy for p in demoted.nodes] == ["deep", "shallow", "shallow"]
+    deep_spend = sum(
+        p.est_tokens * LLM_CALLS_PER_DEEP_CHUNK for p in demoted.nodes if p.policy == "deep"
+    )
+    assert deep_spend == pinned
+
+
+def test_budget_below_cover_spend_demotes_cover_blocks_by_role_priority():
+    small = _budget_row("Key Terms", "key_terms", "deep", 50, "osmosis\nwater through a wall")
+    large = _budget_row("Glossary", "key_terms", "deep", 80, "diffusion\nthe spread of particles")
+    out = apply_budget([small, large], 100)
+    # Both blocks carry one unique term, so both sit in the cover; the
+    # larger token estimate demotes first inside the shared role.
+    assert [p.policy for p in out] == ["deep", "shallow"]
+
+
+def test_cover_spend_counts_only_deep_cover_blocks():
+    deep = _budget_row("Key Terms", "key_terms", "deep", 100, "osmosis\nwater through a wall")
+    mention = _budget_row("Cells", "concept", "deep", 40, "Osmosis is water transport.")
+    shallow = _budget_row("Extra", "key_terms", "shallow", 30, "osmosis\nmore gloss text")
+    assert cover_spend([deep, mention, shallow]) == 200
+    assert cover_spend([shallow]) == 0
+
+
+def test_budget_none_never_runs_the_demotion_pass(monkeypatch):
+    def boom(nodes, budget_tokens):
+        raise AssertionError("apply_budget ran without a budget")
+
+    monkeypatch.setattr(textbook_plan, "apply_budget", boom)
+    plan = make_plan(
+        "Book",
+        "abc",
+        ["x" * 400],
+        [TocNode("Ch 1", 0, "bookmark", 1, 1, None, "x" * 400)],
+        [RoleLabel("concept", 0.99, False, False)],
+    )
+    assert plan.budget_tokens is None
+    assert [p.policy for p in plan.nodes] == ["deep"]

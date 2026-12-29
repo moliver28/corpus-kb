@@ -46,6 +46,8 @@ def arm_config(
     textbook = dict(cfg.get("textbook") or {})
     textbook["parser"] = parser
     textbook["plan_enabled"] = plan_enabled
+    # Private cache: the user cache must not diverge the scored plan.
+    textbook["cache_dir"] = str(db_path.parent)
     cfg["textbook"] = textbook
     extraction = dict(cfg.get("extraction") or {})
     extraction["backend"] = "regex"
@@ -70,10 +72,7 @@ def _tags_up(url: str) -> bool:
 
 
 def ensure_ollama(cfg: dict[str, Any]) -> str:
-    """The tags endpoint, up; start ``ollama serve`` when nothing answers.
-
-    A server this call started is never stopped; a found server stays.
-    """
+    """The tags endpoint, up; start ``ollama serve`` when nothing answers."""
     url = _tags_url(cfg)
     if _tags_up(url):
         return url
@@ -93,7 +92,7 @@ def ensure_ollama(cfg: dict[str, Any]) -> str:
 
 def probe_plan(pdf: Path):
     """The probe-target plan, built once: identical probe sets per arm."""
-    from corpus_kb.eval.textbook_plan_eval import build_plan
+    from corpus_kb.eval.textbook_plan_build import build_plan
     from corpus_kb.eval.textbook_plan_golden_dump import book_page_texts
 
     opened = book_page_texts(pdf)

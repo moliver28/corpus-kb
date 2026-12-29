@@ -255,3 +255,89 @@ async def test_produce_folds_the_structural_note_into_stats(
     )
     assert artifacts.stats.notes[0] == "extraction ran"
     assert len(artifacts.structural_relations) == 5
+
+
+def test_merge_terms_adds_normalized_bold_terms() -> None:
+    """Bold terms arrive stripped and casefolded; twins collapse."""
+    from corpus_kb.tools.pipeline.textbook_structure import merge_terms
+
+    merged = merge_terms(["osmosis"], ["  Saturated Fatty Acids ", "OSMOSIS", "  "])
+    assert merged == ["osmosis", "saturated fatty acids"]
+
+
+def test_merge_terms_caps_the_total_only_when_bold_terms_exist() -> None:
+    """The 1500 cap binds the merged list; a no-bold book keeps its harvest."""
+    from corpus_kb.tools.pipeline.textbook_structure import merge_terms
+
+    harvested = [f"term {index:04d}" for index in range(1600)]
+    merged = merge_terms(harvested, ["saturated fatty acids"])
+    # Harvest-first: the over-cap drop hits bold-only terms, not harvest.
+    assert merged == harvested[:1500]
+    assert merge_terms(harvested, []) == harvested
+
+
+def test_merge_terms_keeps_the_harvest_under_the_cap() -> None:
+    """Harvested terms sort first; the bold term fills the last slot."""
+    from corpus_kb.tools.pipeline.textbook_structure import merge_terms
+
+    harvested = [f"term {index:04d}" for index in range(1499)]
+    merged = merge_terms(harvested, ["saturated fatty acids"])
+    assert merged[:1499] == harvested and merged[1499] == "saturated fatty acids"
+
+
+async def test_stage_bold_terms_join_the_concepts() -> None:
+    """A bold term found in a chunk becomes a Concept entity."""
+    sink = RecordingSink()
+    plan = section_plan()
+    plan.bold_terms = ("Saturated fatty acids",)
+    doc = doc_with_plan(
+        [chunk("c1", ["Chapter 1", "1.1 Water"], "Saturated fatty acids store energy.")],
+        plan=plan,
+    )
+    errors: list[str] = []
+    note, relations = await _stage_textbook_structure(sink, doc, "d1", {}, errors)
+    assert note is not None and errors == []
+    concepts = {e.name for e in sink.entities if e.entity_type == "Concept"}
+    assert "saturated fatty acids" in concepts
+    assert any(r.relation_type == "MENTIONS" for r in relations)
+
+
+async def test_stage_bold_terms_work_without_key_terms_blocks() -> None:
+    """A plan with bold terms and no key_terms block still builds the graph."""
+    sink = RecordingSink()
+    plan = TextbookPlan(
+        "Book",
+        "sha",
+        2,
+        "conservative",
+        None,
+        [plan_row(["Chapter 1", "1.1 Water"], "concept", "deep", "plain text")],
+        (),
+    )
+    plan.bold_terms = ("Saturated fatty acids",)
+    doc = doc_with_plan(
+        [chunk("c1", ["Chapter 1", "1.1 Water"], "Saturated fatty acids store energy.")],
+        plan=plan,
+    )
+    errors: list[str] = []
+    note, relations = await _stage_textbook_structure(sink, doc, "d1", {}, errors)
+    assert note is not None and errors == []
+    assert relations
+
+
+async def test_stage_without_terms_and_without_bold_returns_none() -> None:
+    """No harvested terms and no bold terms stays the honest no-op."""
+    sink = RecordingSink()
+    plan = TextbookPlan(
+        "Book",
+        "sha",
+        2,
+        "conservative",
+        None,
+        [plan_row(["Chapter 1", "1.1 Water"], "concept", "deep", "plain text")],
+        (),
+    )
+    doc = doc_with_plan([chunk("c1", ["Chapter 1", "1.1 Water"], "text")], plan=plan)
+    errors: list[str] = []
+    assert await _stage_textbook_structure(sink, doc, "d1", {}, errors) == (None, [])
+    assert sink.entities == []

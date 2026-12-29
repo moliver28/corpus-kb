@@ -173,3 +173,63 @@ def test_flag_on_skips_an_overridden_block(textbook_pdf: Path, tmp_path: Path) -
     assert saved.by_path()["Index"].policy == "skip"
     pages = (again.textbook_summary or {}).get("plan", {}).get("pages", {})
     assert pages.get("skip") == 2
+
+
+def _bold_pdf(path: Path) -> Path:
+    """A one-page book whose body carries one bold-serif term span.
+
+    Hand-assembled like ``_minimal_pdf`` but with two fonts: the plain
+    Helvetica body and a ``LiberationSerif,Bold`` run pypdf reports as
+    the bold-serif markup the harvest reads.
+    """
+    pytest.importorskip("pypdf")
+    from pypdf import PdfReader, PdfWriter
+
+    content = (
+        b"BT /F1 12 Tf 72 720 Td (plain body words) Tj ET "
+        b"BT /F2 12 Tf 72 700 Td (Saturated fatty acids) Tj ET"
+    )
+    objects: list[bytes] = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /Contents 4 0 R "
+        b"/Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>",
+        f"<< /Length {len(content)} >>\nstream\n".encode() + content + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /LiberationSerif,Bold >>",
+    ]
+    out = bytearray(b"%PDF-1.4\n")
+    offsets: list[int] = []
+    for i, obj in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n".encode() + obj + b"\nendobj\n"
+    xref_at = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n".encode() + b"0000000000 65535 f \n"
+    for offset in offsets:
+        out += f"{offset:010d} 00000 n \n".encode()
+    out += (
+        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
+        f"startxref\n{xref_at}\n%%EOF\n".encode()
+    )
+    path.write_bytes(bytes(out))
+    reader = PdfReader(io.BytesIO(bytes(out)))
+    writer = PdfWriter()
+    writer.append(reader)
+    with path.open("wb") as handle:
+        writer.write(handle)
+    return path
+
+
+def test_a_bold_serif_span_reaches_plan_bold_terms(tmp_path: Path) -> None:
+    """The bold-serif span rides the parse into the plan's term list."""
+    book = _bold_pdf(tmp_path / "bold.pdf")
+    plan = build(book, plan_enabled=True).textbook_plan
+    assert plan is not None
+    assert plan.bold_terms == ("Saturated fatty acids",)
+
+
+def test_a_plain_book_keeps_plan_bold_terms_empty(textbook_pdf: Path) -> None:
+    """A book with no bold markup plans exactly as develop did."""
+    plan = build(textbook_pdf, plan_enabled=True).textbook_plan
+    assert plan is not None
+    assert plan.bold_terms == ()

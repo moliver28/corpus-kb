@@ -19,38 +19,19 @@ from pathlib import Path
 from typing import Any
 
 from corpus_kb.eval.golden_fetch import GoldenBook, default_dir, load_manifest
+from corpus_kb.eval.textbook_plan_build import build_plan as build_plan
 from corpus_kb.eval.textbook_plan_golden_dump import book_page_texts, load_gold
-from corpus_kb.ingestion.strategies.textbook_pages import OutlineBookmark
 from corpus_kb.ingestion.strategies.textbook_plan import (
     AGGRESSIVE_POLICY,
     DEFAULT_POLICY,
     TextbookPlan,
-    make_plan,
 )
-from corpus_kb.ingestion.strategies.textbook_roles import CANDIDATE_HEADINGS, label_roles
-from corpus_kb.ingestion.strategies.textbook_toc import ROLES, build_toc_tree
+from corpus_kb.ingestion.strategies.textbook_toc import ROLES
 
 # Gate floor, the question-mark dense floor, and the two reported tables.
 ROLE_GATE_MACRO_F1 = 0.90
 DENSE_QUESTIONS = 4
 TABLES = {"conservative": DEFAULT_POLICY, "aggressive": AGGRESSIVE_POLICY}
-
-
-def build_plan(
-    title: str,
-    file_sha256: str,
-    page_texts: list[str],
-    bookmarks: list[OutlineBookmark],
-    *,
-    policy_name: str = "conservative",
-    table: dict[str, str] | None = None,
-) -> TextbookPlan:
-    """Build one book's plan: block tree, roles, policies, page attribution."""
-    nodes = build_toc_tree(bookmarks, page_texts, CANDIDATE_HEADINGS)
-    labels = label_roles(nodes)
-    return make_plan(
-        title, file_sha256, page_texts, nodes, labels, policy_name=policy_name, table=table
-    )
 
 
 def _role_report(

@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from corpus_kb.eval.textbook_plan_eval import build_plan
+from corpus_kb.eval.textbook_plan_build import build_plan
 from corpus_kb.ingestion.strategies.textbook_gazetteer import (
     harvest_definitions,
     harvest_terms,
