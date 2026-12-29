@@ -3,13 +3,11 @@
 Composition root: builds the FastAPI app from the per-family route modules.
 Thin adapters: parse JSON → Pydantic command/query → handler → JSONResponse.
 Every route is wrapped in ``@route_errors`` (api._body): ONE error path; a
-``CorpusError`` answers with its own status; anything else is a 500
-``internal_error`` with envelope ``{status, error, error_type}``.
+``CorpusError`` answers its own status; anything else is a 500 ``internal_error``.
 
 Route families (the Route order below is the original single-file order):
-  api/routes_ingest.py         POST /api/ingest/{file,text,directory,url}
-                               GET /api/ingest/status POST reembed
-                               GET /api/ingest/runs/{run_id}
+  api/routes_ingest.py         POST /api/ingest/{file,text,directory,url,reembed}
+                               GET /api/ingest/status /api/ingest/runs/{run_id}
   api/routes_search.py         POST /api/search /similar /context /verify
                                /api/query /sql /embed, lexical-similar/duplicates
   api/routes_ask.py            POST /api/ask
@@ -44,6 +42,7 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import BaseRoute, Route
 
 from corpus_kb.api._ingest_async import ingest_run_status_route
+from corpus_kb.api.request_guard import RequestGuardMiddleware
 from corpus_kb.api.research_http import research_routes
 from corpus_kb.api.routes_analysis import (
     analysis_backfill_dates_route,
@@ -314,4 +313,5 @@ def create_http_app() -> FastAPI:
         allow_methods=["GET", "POST"],
         allow_headers=["*"],
     )
+    app.add_middleware(RequestGuardMiddleware)
     return app
