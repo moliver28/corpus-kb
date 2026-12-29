@@ -49,7 +49,7 @@ def test_round_trip_keeps_rich_fields(tmp_path: Path) -> None:
 
 def test_plain_parser_key_resolves_the_version_tag() -> None:
     assert CacheKey("docling", _SHA, 0).parser_version == "docling-v2"
-    assert CacheKey("pypdf", _SHA, 0).parser_version == "pypdf-v1"
+    assert CacheKey("pypdf", _SHA, 0).parser_version == "pypdf-v2"
 
 
 def test_plain_items_serialize_the_legacy_payload_bytes(tmp_path: Path) -> None:

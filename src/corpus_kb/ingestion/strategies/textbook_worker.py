@@ -73,8 +73,7 @@ def _stop(proc: BaseProcess) -> None:
 def _items_from_rows(rows: WindowPayload) -> list[PageItem]:
     """PageItems from the child's dicts; malformed rows are skipped.
 
-    A malformed rich value marks the whole row bad, the same shape rule
-    the window cache applies.
+    A malformed rich value marks the whole row bad, as the cache rule does.
     """
     items: list[PageItem] = []
     for row in rows:
@@ -95,6 +94,7 @@ def _items_from_rows(rows: WindowPayload) -> list[PageItem]:
                 page,
                 label,
                 text,
+                bold_terms=rich.bold_terms,
                 level=rich.level,
                 table_markdown=rich.table_markdown,
                 bbox=rich.bbox,

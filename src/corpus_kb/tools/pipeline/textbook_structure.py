@@ -1,7 +1,8 @@
 """The structural stage: the book plan's terms become graph edges.
 
 Runs after extraction on planned ingests only. It harvests terms from
-the plan's ``key_terms`` blocks, finds them in the kept chunks, and
+the plan's ``key_terms`` blocks plus the book's bold-serif terms, finds
+them in the kept chunks, and
 stores ``Section``/``Concept`` entities plus ``MENTIONS`` and
 ``DEPENDS_ON`` relations. The graph policy applies exactly as the
 extraction stage applies it. Every failure lands one line in the stage
@@ -11,6 +12,7 @@ saturation report in ``pipeline.coverage``.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any, cast
 
 from ...ingestion.strategies.textbook_gazetteer import harvest_definitions, harvest_terms
@@ -23,6 +25,31 @@ from ..ingest_cfg import _nested_dict
 from ._facade import _ic
 from .document import IngestDocument
 from .sinks import IngestSink
+
+#: The merged term list cap: harvested terms plus bold terms, sorted.
+_PLAN_TERM_CAP = 1500
+
+
+def merge_terms(terms: Sequence[str], bold_terms: Sequence[str]) -> list[str]:
+    """The harvested terms plus the plan's bold terms, sorted and capped.
+
+    Bold terms normalize with the gazetteer's term rule: strip and
+    casefold. An empty bold list returns the harvest untouched, so a
+    book without bold markup keeps its exact prior term list. The
+    harvest comes first in the sort order, so the cap can drop only a
+    bold-only term while the harvest fits under it.
+    """
+    if not bold_terms:
+        return list(terms)
+    merged = set(terms)
+    bold_only = set()
+    for term in bold_terms:
+        stripped = term.strip()
+        if stripped:
+            normalized = stripped.casefold()
+            if normalized not in merged:
+                bold_only.add(normalized)
+    return (sorted(merged) + sorted(bold_only))[:_PLAN_TERM_CAP]
 
 
 def _chunk_refs(doc: IngestDocument, plan: TextbookPlan) -> list[ChunkRef]:
@@ -56,10 +83,11 @@ async def _stage_textbook_structure(
 
     The relations come back so the ingest-end saturation report can score
     the section graph without a second database read. The note is None,
-    with an empty edge list, when there is no plan, no key_terms block,
-    or no terms — an honest no-op, not a failure. Any exception appends
-    one ``TextbookPlanError`` line and returns the same no-op pair, so
-    ingest continues.
+    with an empty edge list, when there is no plan or no terms — an
+    honest no-op, not a failure. The plan's bold terms join the
+    harvested Key Terms, so a book with only bold markup still builds.
+    Any exception appends one ``TextbookPlanError`` line and returns the
+    same no-op pair, so ingest continues.
     """
     try:
         plan = doc.textbook_plan
@@ -68,7 +96,7 @@ async def _stage_textbook_structure(
         term_texts = [
             row.node.text for row in plan.nodes if row.role == "key_terms" and row.policy != "skip"
         ]
-        terms = harvest_terms(term_texts)
+        terms = merge_terms(harvest_terms(term_texts), plan.bold_terms)
         if not terms:
             return None, []
         graph = build_structural_graph(

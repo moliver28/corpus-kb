@@ -39,6 +39,7 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
+from .textbook_bold import bold_spans, bold_visitor
 from .textbook_docling import (
     PageItem,
     load_docling_converter,
@@ -160,19 +161,31 @@ def read_outline(reader: Any) -> list[OutlineBookmark]:
     return bookmarks
 
 
+#: The bold-span filter and visitor live in ``textbook_bold``; the parse
+#: captures the fragments here and hands them over for reassembly.
+
+
 def parse_window_pypdf(reader: Any, start: int, end: int, warnings: list[str]) -> list[PageItem]:
-    """Page-window text items (label ``text``); unreadable pages warn once."""
+    """Page-window text items (label ``text``); unreadable pages warn once.
+
+    Each item also carries the page's bold-serif term spans in
+    ``bold_terms``, in visitor order. The visitor only observes, so the
+    extracted text matches a plain ``extract_text`` call byte for byte;
+    a page with no bold faces yields no terms.
+    """
     items: list[PageItem] = []
     failed: list[int] = []
     with hush_pdf_logs():
         for page in range(start, end + 1):
+            fragments: list[tuple[bool, str]] = []
             try:
-                text = reader.pages[page - 1].extract_text() or ""
+                visit = bold_visitor(fragments)
+                text = reader.pages[page - 1].extract_text(visitor_text=visit) or ""
             except Exception:
                 failed.append(page)
                 continue
             if text.strip():
-                items.append(PageItem(page, "text", text))
+                items.append(PageItem(page, "text", text, bold_terms=bold_spans(fragments)))
     if failed:
         skipped = ", ".join(str(page) for page in failed)
         warnings.append(f"pages {skipped} did not extract; skipped")

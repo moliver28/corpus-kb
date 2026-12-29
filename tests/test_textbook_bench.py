@@ -263,7 +263,8 @@ class _FakePage:
     def __init__(self, text: str) -> None:
         self._text = text
 
-    def extract_text(self) -> str:
+    def extract_text(self, visitor_text: object = None) -> str:
+        del visitor_text
         return self._text
 
 
