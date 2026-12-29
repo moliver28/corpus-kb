@@ -29,6 +29,7 @@ from corpus_kb._setup.migrate_postgres import (
 # EXTENSION_GATED_MIGRATIONS is re-exported for existing readers (issue #508);
 # its owning definition lives in migrate_report.
 from corpus_kb._setup.migrate_report import EXTENSION_GATED_MIGRATIONS
+from corpus_kb._setup.migration_lock import migration_lock
 from corpus_kb._setup.store_width import (
     configured_embedding_dims,
     record_applied_width_pg,
@@ -96,33 +97,34 @@ async def apply_schema(
     result = SchemaApplyResult()
     conn = await asyncpg.connect(connection_string)
     try:
-        base_applied = await needs_base_schema(conn)
-        if base_applied:
-            await conn.execute(substitute_dims(schema.read_text(encoding="utf-8"), dims))
-        await ensure_migrations_table(conn)
-        done = await applied_migrations(conn)
-        for path in _numbered_sql(migrations_dir or packaged_migrations_dir()):
-            if path.name in EXTENSION_GATED_MIGRATIONS:
-                logger.warning(
-                    "Skipping extension-gated migration %s "
-                    "(needs AGE/pgml; the docker-compose stack ships both)",
-                    path.name,
-                )
-                result.skipped.append(path.name)
-                continue
-            if path.name in done:
-                continue
-            async with conn.transaction():
-                await conn.execute(substitute_dims(path.read_text(encoding="utf-8"), dims))
-                await conn.execute(
-                    "INSERT INTO corpus.schema_migrations (filename) VALUES ($1)",
-                    path.name,
-                )
-            result.applied.append(path.name)
-        if base_applied or result.applied:
-            recorded = await record_applied_width_pg(conn)
-            if recorded is not None:
-                logger.info("Recorded the store embedding width: %d", recorded)
+        async with migration_lock(conn):
+            base_applied = await needs_base_schema(conn)
+            if base_applied:
+                await conn.execute(substitute_dims(schema.read_text(encoding="utf-8"), dims))
+            await ensure_migrations_table(conn)
+            done = await applied_migrations(conn)
+            for path in _numbered_sql(migrations_dir or packaged_migrations_dir()):
+                if path.name in EXTENSION_GATED_MIGRATIONS:
+                    logger.warning(
+                        "Skipping extension-gated migration %s "
+                        "(needs AGE/pgml; the docker-compose stack ships both)",
+                        path.name,
+                    )
+                    result.skipped.append(path.name)
+                    continue
+                if path.name in done:
+                    continue
+                async with conn.transaction():
+                    await conn.execute(substitute_dims(path.read_text(encoding="utf-8"), dims))
+                    await conn.execute(
+                        "INSERT INTO corpus.schema_migrations (filename) VALUES ($1)",
+                        path.name,
+                    )
+                result.applied.append(path.name)
+            if base_applied or result.applied:
+                recorded = await record_applied_width_pg(conn)
+                if recorded is not None:
+                    logger.info("Recorded the store embedding width: %d", recorded)
     finally:
         await conn.close()
     return result

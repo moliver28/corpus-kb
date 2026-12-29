@@ -17,9 +17,11 @@ from corpus_kb._setup.migrate_admin import (
     apply_session_settings,
     dsn_role,
     hand_over_to_app_role,
+    prepare_age_session,
     refuse_025_with_embeddings,
 )
 from corpus_kb._setup.migrate_report import GATED_MIGRATION_EXTENSIONS, MigrateReport
+from corpus_kb._setup.migration_lock import lock_migrations_transaction, migration_lock
 from corpus_kb._setup.store_width import (
     configured_embedding_dims,
     record_applied_width_pg,
@@ -35,38 +37,19 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-async def prepare_age_session(conn: asyncpg.Connection) -> bool:
-    """Put a live connection into the session state AGE DDL needs.
-
-    Apache AGE resolves its graphid_ops operator class through the caller's
-    search_path (apache/age#2504), so migration 004 fails without this
-    ritual even when the extension is installed. ag_catalog sits LAST on
-    the path on purpose: unqualified migration DDL must keep creating in
-    ``public``, while the opclass, cypher() and agtype still resolve
-    through the path. Returns False when the AGE shared library is
-    absent or the role may not load it, leaving the connection untouched.
-    """
-    import asyncpg
-
-    try:
-        await conn.execute("LOAD 'age'")
-    except (asyncpg.UndefinedFileError, asyncpg.InsufficientPrivilegeError):
-        return False
-    await conn.execute('SET search_path = "$user", public, ag_catalog')
-    return True
-
-
 async def ensure_migrations_table(conn: asyncpg.Connection) -> None:
     """Create the schema_migrations tracking table if it does not exist."""
-    await conn.execute(
-        """
-        CREATE SCHEMA IF NOT EXISTS corpus;
-        CREATE TABLE IF NOT EXISTS corpus.schema_migrations (
-            filename TEXT PRIMARY KEY,
-            applied_at TIMESTAMPTZ DEFAULT now()
-        );
-        """
-    )
+    async with conn.transaction():
+        await lock_migrations_transaction(conn)
+        await conn.execute(
+            """
+            CREATE SCHEMA IF NOT EXISTS corpus;
+            CREATE TABLE IF NOT EXISTS corpus.schema_migrations (
+                filename TEXT PRIMARY KEY,
+                applied_at TIMESTAMPTZ DEFAULT now()
+            );
+            """
+        )
 
 
 async def applied_migrations(conn: asyncpg.Connection) -> set[str]:
@@ -160,34 +143,68 @@ async def run_postgres_migrations(
 
         conn = await asyncpg.connect(connection_string)
         try:
-            await prepare_age_session(conn)
-            if await needs_base_schema(conn):
-                raise ConfigError(
-                    "This database has no corpus base schema. "
-                    "Run `corpus-kb quickstart` or `corpus-kb setup` first. "
-                    "Then run `corpus-kb migrate` again."
-                )
-            await ensure_migrations_table(conn)
-            done = await applied_migrations(conn)
-            missing = await _missing_gated_extensions(conn)
-            pending, skipped = _split_pending(sql_files, done, missing)
-            if dry_run:
-                return MigrateReport(
-                    "postgres",
-                    sorted(done),
-                    pending,
-                    [],
-                    True,
-                    skipped_extension_gated=skipped,
-                )
-            await refuse_025_with_embeddings(conn, pending, reset_embeddings)
-            if superuser_dsn is None:
-                await apply_session_settings(conn, session_settings)
-                applied_now, applied_skipped = await _apply_pending(conn, sql_files, missing, dims)
-                if applied_now:
-                    recorded = await record_applied_width_pg(conn)
-                    if recorded is not None:
-                        logger.info("Recorded the store embedding width: %d", recorded)
+            async with migration_lock(conn):
+                await prepare_age_session(conn)
+                if await needs_base_schema(conn):
+                    raise ConfigError(
+                        "This database has no corpus base schema. "
+                        "Run `corpus-kb quickstart` or `corpus-kb setup` first. "
+                        "Then run `corpus-kb migrate` again."
+                    )
+                await ensure_migrations_table(conn)
+                done = await applied_migrations(conn)
+                missing = await _missing_gated_extensions(conn)
+                pending, skipped = _split_pending(sql_files, done, missing)
+                if dry_run:
+                    return MigrateReport(
+                        "postgres",
+                        sorted(done),
+                        pending,
+                        [],
+                        True,
+                        skipped_extension_gated=skipped,
+                    )
+                await refuse_025_with_embeddings(conn, pending, reset_embeddings)
+                if superuser_dsn is None:
+                    await apply_session_settings(conn, session_settings)
+                    applied_now, applied_skipped = await _apply_pending(
+                        conn, sql_files, missing, dims
+                    )
+                    if applied_now:
+                        recorded = await record_applied_width_pg(conn)
+                        if recorded is not None:
+                            logger.info("Recorded the store embedding width: %d", recorded)
+                    logger.info("Migrations complete")
+                    return MigrateReport(
+                        "postgres",
+                        sorted(done),
+                        pending,
+                        applied_now,
+                        False,
+                        skipped_extension_gated=applied_skipped,
+                    )
+
+                # Privileged path: run the pending migrations as the superuser,
+                # then hand ownership and grants to the app role (issue #348).
+                su_conn = await asyncpg.connect(superuser_dsn)
+                try:
+                    await prepare_age_session(su_conn)
+                    await ensure_migrations_table(su_conn)
+                    await apply_session_settings(su_conn, session_settings)
+                    applied_now, applied_skipped = await _apply_pending(
+                        su_conn, sql_files, missing, dims
+                    )
+                    if applied_now:
+                        recorded = await record_applied_width_pg(su_conn)
+                        if recorded is not None:
+                            logger.info("Recorded the store embedding width: %d", recorded)
+                    await hand_over_to_app_role(
+                        su_conn,
+                        superuser_role=dsn_role(superuser_dsn),
+                        app_role=dsn_role(connection_string),
+                    )
+                finally:
+                    await su_conn.close()
                 logger.info("Migrations complete")
                 return MigrateReport(
                     "postgres",
@@ -199,35 +216,6 @@ async def run_postgres_migrations(
                 )
         finally:
             await conn.close()
-
-        # Privileged path: run the pending migrations as the superuser, then
-        # hand ownership and grants to the app role (issue #348).
-        su_conn = await asyncpg.connect(superuser_dsn)
-        try:
-            await prepare_age_session(su_conn)
-            await ensure_migrations_table(su_conn)
-            await apply_session_settings(su_conn, session_settings)
-            applied_now, applied_skipped = await _apply_pending(su_conn, sql_files, missing, dims)
-            if applied_now:
-                recorded = await record_applied_width_pg(su_conn)
-                if recorded is not None:
-                    logger.info("Recorded the store embedding width: %d", recorded)
-            await hand_over_to_app_role(
-                su_conn,
-                superuser_role=dsn_role(superuser_dsn),
-                app_role=dsn_role(connection_string),
-            )
-        finally:
-            await su_conn.close()
-        logger.info("Migrations complete")
-        return MigrateReport(
-            "postgres",
-            sorted(done),
-            pending,
-            applied_now,
-            False,
-            skipped_extension_gated=applied_skipped,
-        )
 
 
 async def _apply_pending(
