@@ -1,25 +1,20 @@
 """Socket adapter — JSON-RPC 2.0 over Unix socket / Windows named pipe.
 
-Newline-delimited JSON-RPC 2.0 protocol: one JSON object per line, each
-way. Error codes: -32600 invalid request, -32601 method not found,
--32602 invalid params, -32001 not found, -32002 conflict, -32003
-database unavailable, -32004 migration missing, -32005 dependency
-missing, -32603 internal error. Every ``CorpusError`` subclass answers
-its own ``socket_code`` (issue #304); plain exceptions stay -32603.
+Newline-delimited JSON-RPC 2.0: one JSON object per line. Error codes:
+-32600 invalid request, -32601 method not found, -32602 invalid params,
+-32001 not found, -32002 conflict, -32003 database unavailable, -32004
+migration missing, -32005 dependency missing, -32603 internal error. Every
+``CorpusError`` answers its own ``socket_code``; plain exceptions stay -32603.
 
-F3a: taxonomy error bodies carry the declared extras ``type`` and
-``remediation`` (``corpus_kb/socket_frames.py``), so a client rebuilds the
-typed failure — one exit per class, the Fix line on the wire. The reader
-cap is ``SOCKET_LINE_LIMIT`` (64 KiB) on both ends; an over-limit line
-answers a typed ``payload_too_large`` frame. The per-request TOKEN is
-enforced only on servers started with one (constant-time compare), and
-the reserved ``server_info`` method answers the store fingerprint,
-version, read counter, and store name OUTSIDE the op catalogue.
+F3a taxonomy frames carry ``type`` and ``remediation``. The reader cap is
+``SOCKET_LINE_LIMIT`` (64 KiB); an over-limit line gets a typed
+``payload_too_large`` frame. The per-request TOKEN is enforced only on
+servers started with one (constant-time compare), and ``server_info``
+answers the identity OUTSIDE the op catalogue.
 
-The endpoint (issue #348) lives in ``corpus_kb/socket_target.py``, the
-identity facts in ``corpus_kb/socket_identity.py``, the wire frames in
-``corpus_kb/socket_frames.py``, the client in ``corpus_kb/socket_client.py``;
-the method table (one arm per catalogue operation) in ``api/socket_ops.py``.
+The endpoint lives in ``socket_target.py``, identity in ``socket_identity.py``,
+wire frames in ``socket_frames.py``, the client in ``socket_client.py``, and
+the method table in ``api/socket_ops.py``.
 """
 
 from __future__ import annotations
@@ -54,9 +49,7 @@ _typed_error = typed_error_frame
 
 logger = logging.getLogger(__name__)
 
-# Caller-input taxonomy classes log at WARNING; server-side classes log
-# at ERROR (momus fold, PR #308). The split rides the wire code, so the
-# level and the client-visible code can not drift apart.
+# Caller-input codes log at WARNING; server-side codes log at ERROR (PR #308).
 _CALLER_INPUT_CODES = frozenset({-32602, -32001})
 
 # Platform-specific socket path
@@ -69,10 +62,8 @@ else:
 class JSONRPCServer:
     """JSON-RPC 2.0 server over Unix socket / named pipe.
 
-    ``socket_path`` is the resolved endpoint from
-    :func:`corpus_kb.socket_target.resolve_socket_target`: a unix
-    socket file path (POSIX) or a TCP port number (Windows). A bare
-    construction — in-process test legs — enforces nothing.
+    ``socket_path`` is the resolved endpoint: a unix socket path (POSIX)
+    or a TCP port (Windows). A bare construction enforces nothing.
     """
 
     def __init__(
@@ -81,10 +72,12 @@ class JSONRPCServer:
         *,
         token: str | None = None,
         identity: ServerIdentity | None = None,
+        token_cfg: dict[str, Any] | None = None,
     ) -> None:
         self._socket_path = socket_path
         self._token = token
         self._identity = identity
+        self._token_cfg = token_cfg
         self._running = False
         self._server: asyncio.AbstractServer | None = None
 
@@ -93,9 +86,7 @@ class JSONRPCServer:
         self._running = True
 
         if sys.platform == "win32":
-            # Windows listens on a TCP localhost port; the resolved target is
-            # that port (int), derived as --port + 1000 unless the caller set
-            # server.socket_port explicitly. A bare str keeps port 8011.
+            # Windows: TCP localhost port; a bare str keeps port 8011.
             port = self._socket_path if isinstance(self._socket_path, int) else 8011
             if await _probe_live(port):
                 raise ConflictError(
@@ -127,14 +118,27 @@ class JSONRPCServer:
                         f"Another Corpus-KB server is already listening on {socket_path}. "
                         "Stop it, or run this server on a different --port."
                     )
-                # No live server answered: the file is stale wreckage from
-                # a crashed process. Safe to remove and rebind.
+                # No live server answered: stale wreckage, safe to rebind.
                 socket_path.unlink()
             logger.info("Socket server starting on: %s", self._socket_path)
-            self._server = await asyncio.start_unix_server(
-                self._handle_client, path=str(socket_path), limit=SOCKET_LINE_LIMIT
-            )
+            try:
+                self._server = await asyncio.start_unix_server(
+                    self._handle_client, path=str(socket_path), limit=SOCKET_LINE_LIMIT
+                )
+            except OSError as exc:
+                raise ConflictError(
+                    f"Another Corpus-KB server is already listening on {socket_path}. "
+                    "Stop it, or run this server on a different --port."
+                ) from exc
 
+        if self._token_cfg is not None:
+            from corpus_kb.socket_identity import write_token
+
+            try:
+                write_token(self._token_cfg, token=self._token)
+            except BaseException:
+                await self.stop()
+                raise
         logger.info("Socket server listening")
 
     async def stop(self) -> None:
@@ -156,9 +160,7 @@ class JSONRPCServer:
                 try:
                     line = await reader.readline()
                 except ValueError:
-                    # The explicit reader cap is met: answer one typed
-                    # frame, then close. The stream past an overrun line
-                    # is not recoverable.
+                    # Reader cap met: answer one typed frame, then close.
                     writer.write((json.dumps(overrun_error_frame()) + "\n").encode())
                     await writer.drain()
                     break
@@ -199,13 +201,10 @@ class JSONRPCServer:
             result = await self._dispatch(method, params)
             return {"jsonrpc": "2.0", "id": req_id, "result": result}
         except MethodNotFoundError:
-            # Same error an absent method gets: unknown methods must map to
-            # -32601 (Method not found), never to -32603 (internal error).
+            # Unknown methods map to -32601, never to -32603.
             return _error(-32601, "Method not found", req_id)
         except CorpusError as exc:
-            # Issue #304: every taxonomy class answers its own socket code.
-            # One failure class maps to one code (the ERROR_MAP contract).
-            # Caller-input classes answer -32602 (issue #238 contract).
+            # Every taxonomy class answers its own socket code (issue #304).
             if exc.socket_code in _CALLER_INPUT_CODES:
                 logger.warning("RPC method %s rejected: %s", method, exc)
             else:
@@ -216,14 +215,12 @@ class JSONRPCServer:
             return _error(-32603, str(exc), req_id)
 
     def _token_ok(self, req: dict[str, Any]) -> bool:
-        """True when the request carries this server's token (None = open)."""
         if self._token is None:
             return True
         presented = req.get("token")
         return isinstance(presented, str) and hmac.compare_digest(presented, self._token)
 
     async def _dispatch(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
-        """Dispatch one RPC method through the shared arm table."""
         from corpus_kb.api.socket_ops import dispatch
 
         return await dispatch(method, params)
@@ -239,10 +236,13 @@ def get_socket_server(
     *,
     token: str | None = None,
     identity: ServerIdentity | None = None,
+    token_cfg: dict[str, Any] | None = None,
 ) -> JSONRPCServer:
     global _socket_server
     if _socket_server is None:
-        _socket_server = JSONRPCServer(socket_path, token=token, identity=identity)
+        _socket_server = JSONRPCServer(
+            socket_path, token=token, identity=identity, token_cfg=token_cfg
+        )
     return _socket_server
 
 

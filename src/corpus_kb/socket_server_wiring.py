@@ -13,13 +13,13 @@ from typing import Any
 def wired_socket_server(cfg: dict[str, Any]):
     """The singleton socket server with THIS start's token and identity."""
     from corpus_kb.api.socket import get_socket_server
-    from corpus_kb.socket_identity import identity_of, write_token
+    from corpus_kb.socket_identity import identity_of, new_token
     from corpus_kb.socket_target import resolve_socket_target
     from corpus_kb.storage.connect import config_conn_str
 
-    token = write_token(cfg)
     return get_socket_server(
         resolve_socket_target(cfg),
-        token=token,
+        token=new_token(),
         identity=identity_of(config_conn_str(cfg)),
+        token_cfg=cfg,
     )
