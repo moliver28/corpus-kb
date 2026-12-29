@@ -60,7 +60,15 @@ def test_harvest_terms_rejects_definition_and_quiz_shapes() -> None:
         "2 fatty acids\nlonger numbered line follows\n"
         "acid rain\nlonger definition line follows\n"
     )
-    assert harvest_terms([text]) == ["acid rain", "interferon"]
+    # Article, quiz-option, and digit shapes still reject, and each
+    # junk line also breaks a run. Only the trailing three consecutive
+    # shape-passing prose lines qualify as a run.
+    assert harvest_terms([text]) == [
+        "acid rain",
+        "interferon",
+        "longer definition line follows",
+        "longer numbered line follows",
+    ]
 
 
 def test_harvest_terms_dedupes_and_sorts_across_texts() -> None:

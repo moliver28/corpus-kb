@@ -76,9 +76,11 @@ def harvest_terms(texts: Sequence[str]) -> list[str]:
     """The terms in Key Terms block texts: unique, sorted, capped.
 
     A term comes from a short line (2 to 60 characters, at most 6
-    words, no end punctuation) that a longer line follows, or from an
-    inline definition. Lines that name a role heading or a stop word
-    never become terms.
+    words, no end punctuation) that a longer line follows, from an
+    inline definition, or from a run of three or more consecutive
+    passing lines (the back-glossary list shape, where curated term
+    lines sit together with no definition under each one). Lines that
+    name a role heading or a stop word never become terms.
     """
     terms: set[str] = set()
     for text in texts:
@@ -94,6 +96,17 @@ def harvest_terms(texts: Sequence[str]) -> list[str]:
                 key = inline.group(1).strip().casefold()
                 if key and key not in STOP_LINES and key not in CANDIDATE_HEADINGS:
                     terms.add(key)
+        run: list[str] = []
+        for line in lines:
+            term = _term_line(line)
+            if term is None:
+                if len(run) >= 3:
+                    terms.update(run)
+                run.clear()
+            else:
+                run.append(term)
+        if len(run) >= 3:
+            terms.update(run)
     return sorted(terms)[:MAX_TERMS]
 
 
@@ -155,6 +168,45 @@ def find_terms(pattern: re.Pattern[str], text: str) -> list[str]:
             seen.add(term)
             found.append(term)
     return found
+
+
+def _counterpart(word: str) -> str | None:
+    """The deterministic singular or plural form of a word, or None."""
+    if word.endswith("ies") and len(word) > 4:
+        return word[:-3] + "y"
+    if word.endswith(("ches", "shes", "xes", "zes", "ses")) and len(word) > 4:
+        return word[:-2]
+    if word.endswith("s") and not word.endswith(("ss", "us", "is")) and len(word) > 3:
+        return word[:-1]
+    if not word.endswith("s"):
+        return word + ("es" if word.endswith(("x", "z", "ch", "sh")) else "s")
+    return None
+
+
+def dual_form_terms(terms: Sequence[str], text: str) -> list[str]:
+    """Morphological counterparts of terms that the text itself carries.
+
+    For each term, build the deterministic singular or plural form of
+    its last word. The counterpart joins the result only when the text
+    holds it as a whole word, so an emitted name is always literally
+    present in the book's own text (zero-hallucination constraint).
+    The result is sorted and never repeats an input term.
+    """
+    known = {term.strip().casefold() for term in terms}
+    found: list[str] = []
+    for term in sorted(known):
+        word = term.strip().casefold()
+        parts = word.rsplit(" ", 1)
+        counterpart = _counterpart(parts[-1])
+        if counterpart is None:
+            continue
+        candidate = " ".join([*parts[:-1], counterpart])
+        if candidate in known:
+            continue
+        pattern = re.compile(rf"(?<!\w){re.escape(candidate)}(?!\w)", re.IGNORECASE)
+        if pattern.search(text):
+            found.append(candidate)
+    return sorted(found)
 
 
 def cover_blocks(block_texts: Sequence[str], terms: Sequence[str]) -> frozenset[int]:

@@ -53,12 +53,16 @@ def plan_bold_terms(items: Sequence[PageItem]) -> tuple[str, ...]:
     """The book's bold terms: casefold-deduped, first spelling wins.
 
     The items come in page order, so the tuple keeps the book's own
-    first-seen order. A book whose parse set no bold terms yields ``()``.
+    first-seen order. A bold span that opens with an article is a piece
+    of a sentence, never a term, so it never joins. A book whose parse
+    set no bold terms yields ``()``.
     """
     seen: dict[str, str] = {}
     for item in items:
         for term in item.bold_terms:
             key = term.casefold()
+            if key.startswith(("a ", "an ", "the ")):
+                continue
             if key not in seen:
                 seen[key] = term
     return tuple(seen.values())

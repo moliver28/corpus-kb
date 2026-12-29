@@ -16,7 +16,7 @@ from typing import Any
 
 from corpus_kb.eval.textbook_index_reference import IndexReference, normalize_headword
 from corpus_kb.eval.textbook_insight_eval import ChunkRow
-from corpus_kb.ingestion.strategies.textbook_gazetteer import (
+from corpus_kb.eval.textbook_keyterms_freeze import (
     harvest_definitions,
     harvest_terms,
 )
