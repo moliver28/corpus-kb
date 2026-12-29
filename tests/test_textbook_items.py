@@ -211,19 +211,19 @@ def test_missing_document_yields_no_items() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_parser_versions_bump_docling_and_keep_pypdf() -> None:
+def test_parser_version_tags_pin_the_cache_keys() -> None:
     assert PARSER_VERSIONS == {
         "docling": "docling-v2",
         "paddle-vl": "paddle-vl-v1",
-        "pypdf": "pypdf-v1",
+        "pypdf": "pypdf-v2",
     }
 
 
 def test_parser_key_variants() -> None:
     assert parser_key("docling", False) == "docling-v2"
     assert parser_key("docling", True) == "docling-v2-rich"
-    assert parser_key("pypdf", False) == "pypdf-v1"
-    assert parser_key("pypdf", True) == "pypdf-v1"  # pypdf has no rich fields
+    assert parser_key("pypdf", False) == "pypdf-v2"
+    assert parser_key("pypdf", True) == "pypdf-v2"  # pypdf has no rich fields
     assert parser_key("paddle-vl", False) == "paddle-vl-v1"
     assert parser_key("paddle-vl", True) == "paddle-vl-v1"  # no rich variant yet
     assert parser_key("ocr9000", False) == "docling-v2"  # unknown: docling tag

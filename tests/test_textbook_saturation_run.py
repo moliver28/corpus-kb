@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -18,6 +19,7 @@ import pytest
 from corpus_kb.eval import textbook_saturation_run as runner
 from corpus_kb.eval.textbook_index_reference import FORMAT_VERSION, IndexEntry, IndexReference
 from corpus_kb.eval.textbook_insight_eval import InsightRows
+from corpus_kb.ingestion.strategies.textbook_pages import OutlineBookmark
 from corpus_kb.ingestion.strategies.textbook_shares import RelationRow
 
 COVERAGE = {"raw_word_count": 4}
@@ -328,3 +330,88 @@ def test_main_passes_the_ollama_host_through(monkeypatch: Any, tmp_path: Any, ca
 
     assert code == 0
     assert seen["arm"][3] == "http://h:1"
+
+
+def _fake_book() -> tuple[str, list[Any], list[str]]:
+    """Two pages: a glossary page and one chapter page mentioning a term."""
+    bookmarks = [
+        OutlineBookmark("Key Terms", 1, 0),
+        OutlineBookmark("Chapter One Cells", 2, 0),
+    ]
+    texts = [
+        "Key Terms\nosmosis\nthe transport of water through a membrane\n",
+        "Chapter One Cells\nOsmosis moves water across the membrane.\n",
+    ]
+    return "digest", bookmarks, texts
+
+
+def _budget_plan() -> Any:
+    from corpus_kb.ingestion.strategies.textbook_plan import make_plan
+    from corpus_kb.ingestion.strategies.textbook_roles import RoleLabel
+    from corpus_kb.ingestion.strategies.textbook_toc import TocNode
+
+    pages = ["p" * 400, "c" * 400, "q" * 400]
+    nodes = [
+        TocNode("Key Terms", 0, "bookmark", 1, 1, None, "osmosis\nwater through a wall"),
+        TocNode("Cells", 0, "bookmark", 2, 2, None, "Osmosis is water transport."),
+        TocNode("Drills", 0, "bookmark", 3, 3, None, "Osmosis review questions."),
+    ]
+    labels = [
+        RoleLabel("key_terms", 0.99, False, False),
+        RoleLabel("concept", 0.99, False, False),
+        RoleLabel("exercises", 0.99, False, False),
+    ]
+    return make_plan("Book", "abc", pages, nodes, labels)
+
+
+def test_pinned_budget_is_the_cover_deep_spend() -> None:
+    from corpus_kb.ingestion.strategies.textbook_cover import (
+        cover_spend,
+        gloss_cover,
+        pinned_budget,
+    )
+
+    plan = _budget_plan()
+    assert gloss_cover(plan.nodes) == frozenset({0})
+    assert pinned_budget(plan.nodes) == cover_spend(plan.nodes)
+    assert pinned_budget(plan.nodes) == plan.nodes[0].est_tokens * 2
+
+
+def test_pinned_budget_is_none_without_a_gloss_cover() -> None:
+    from corpus_kb.ingestion.strategies.textbook_cover import pinned_budget
+    from corpus_kb.ingestion.strategies.textbook_plan import make_plan
+    from corpus_kb.ingestion.strategies.textbook_roles import RoleLabel
+    from corpus_kb.ingestion.strategies.textbook_toc import TocNode
+
+    plan = make_plan(
+        "Book",
+        "abc",
+        ["x" * 400],
+        [TocNode("Ch 1", 0, "bookmark", 1, 1, None, "x" * 400)],
+        [RoleLabel("concept", 0.99, False, False)],
+    )
+    assert pinned_budget(plan.nodes) is None
+    assert pinned_budget([]) is None
+
+
+def test_book_plan_and_reference_pins_the_budget(monkeypatch: Any) -> None:
+    from corpus_kb.eval.textbook_plan_build import build_plan, demoted_plan_and_reference
+    from corpus_kb.ingestion.strategies.textbook_cover import cover_spend
+
+    sha, bookmarks, texts = _fake_book()
+    monkeypatch.setattr(
+        "corpus_kb.eval.textbook_plan_golden_dump.book_page_texts",
+        lambda pdf: (sha, bookmarks, texts),
+    )
+    plan, reference = demoted_plan_and_reference(Path("book.pdf"), None)
+    assert reference is None
+    assert plan is not None and plan.budget_tokens is not None
+    assert plan.budget_tokens == cover_spend(plan.nodes)
+    base = build_plan("book", sha, texts, bookmarks)
+    # Gloss rows keep their policy; some deep block demoted.
+    assert [row.policy for row in plan.nodes if row.role == "key_terms"] == [
+        row.policy for row in base.nodes if row.role == "key_terms"
+    ]
+    assert sum(row.policy == "deep" for row in plan.nodes) < sum(
+        row.policy == "deep" for row in base.nodes
+    )

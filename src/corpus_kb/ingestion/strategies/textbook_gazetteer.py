@@ -7,6 +7,7 @@ stop lines never become terms. ``harvest_definitions`` returns the
 same lines as term-to-definition pairs. ``term_matcher`` builds one
 longest-first, word-bounded, case-insensitive pattern; ``find_terms``
 lists the canonical terms a text mentions, in first-match order.
+``cover_blocks`` runs a greedy minimum cover of blocks over the terms.
 
 Pure stdlib and deterministic: terms are unique by casefold, sorted,
 and capped, so the same book always yields the same term list.
@@ -145,3 +146,28 @@ def find_terms(pattern: re.Pattern[str], text: str) -> list[str]:
             seen.add(term)
             found.append(term)
     return found
+
+
+def cover_blocks(block_texts: Sequence[str], terms: Sequence[str]) -> frozenset[int]:
+    """Greedy minimum cover: block indexes that together mention all terms.
+
+    Each step takes the block covering the most still-uncovered terms;
+    equal counts go to the lower block index, so the result is
+    deterministic. A block that adds no new term never joins, and the
+    walk stops when nothing is left or nothing new is reachable.
+    """
+    pattern = term_matcher(terms)
+    coverage = [set(find_terms(pattern, text)) for text in block_texts]
+    remaining = {term for found in coverage for term in found}
+    chosen: set[int] = set()
+    while remaining:
+        best = min(
+            range(len(coverage)),
+            key=lambda index: (-len(coverage[index] & remaining), index),
+        )
+        gain = coverage[best] & remaining
+        if not gain:
+            break
+        chosen.add(best)
+        remaining -= gain
+    return frozenset(chosen)

@@ -20,6 +20,7 @@ from pathlib import Path
 
 from ..base import TOKEN_BUDGET_CHARS, PlannedChunk
 from .textbook_assemble import SectionBlock, assign_sections, plan_chunks, section_blocks
+from .textbook_cover import pinned_budget
 from .textbook_pack import page_units
 from .textbook_pages import OutlineBookmark, PageItem
 from .textbook_plan import (
@@ -46,6 +47,21 @@ def page_item_texts(items: Sequence[PageItem]) -> list[str]:
         by_page[item.page].append(item.text)
     last = max(by_page, default=0)
     return ["\n".join(by_page.get(page, ())) for page in range(1, last + 1)]
+
+
+def plan_bold_terms(items: Sequence[PageItem]) -> tuple[str, ...]:
+    """The book's bold terms: casefold-deduped, first spelling wins.
+
+    The items come in page order, so the tuple keeps the book's own
+    first-seen order. A book whose parse set no bold terms yields ``()``.
+    """
+    seen: dict[str, str] = {}
+    for item in items:
+        for term in item.bold_terms:
+            key = term.casefold()
+            if key not in seen:
+                seen[key] = term
+    return tuple(seen.values())
 
 
 def _annotated_blocks(
@@ -107,7 +123,12 @@ def build_planned_chunks(
     labels = label_roles(nodes)
     saved = load_plan(Path(settings.cache_dir).expanduser(), digest)
     overrides = overrides_from(saved) if saved is not None else None
-    plan = make_plan(title, digest, page_texts, nodes, labels, overrides=overrides)
+    base = make_plan(title, digest, page_texts, nodes, labels, overrides=overrides)
+    budget = pinned_budget(base.nodes)
+    plan = make_plan(
+        title, digest, page_texts, nodes, labels, budget_tokens=budget, overrides=overrides
+    )
+    plan.bold_terms = plan_bold_terms(items)
     blocks = _annotated_blocks(plan, items, bookmarks)
     document_text, chunks = plan_chunks(
         blocks,

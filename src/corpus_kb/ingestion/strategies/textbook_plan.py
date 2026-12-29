@@ -7,6 +7,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 
 from corpus_kb.chunking.hierarchy import estimate_tokens
+from corpus_kb.ingestion.strategies.textbook_cover import (
+    LLM_CALLS_PER_DEEP_CHUNK as LLM_CALLS_PER_DEEP_CHUNK,
+)
+from corpus_kb.ingestion.strategies.textbook_cover import gloss_cover as gloss_cover
+from corpus_kb.ingestion.strategies.textbook_cover import pinned_budget as pinned_budget
 from corpus_kb.ingestion.strategies.textbook_plan_file import (
     load_plan as load_plan,
 )
@@ -31,7 +36,6 @@ POLICIES = ("deep", "shallow", "skip")
 _ROLE_ORDER = "front_matter appendix references exercises key_terms summary concept"
 ROLE_PRIORITY = tuple(_ROLE_ORDER.split())
 SKIP_MIN_PROBABILITY = 0.9
-LLM_CALLS_PER_DEEP_CHUNK = 2
 
 # "role conservative aggressive"; the spec's two policy tables. The
 # conservative table holds no skip cell on purpose: skip drops a block's
@@ -82,6 +86,9 @@ class TextbookPlan:
     nodes: list[PlanNode]
     warnings: tuple[str, ...]
     page_policies: list[str] = field(default_factory=list, compare=False, repr=False)
+    #: The book's own bold-serif term spans, aggregated from the parsed
+    #: items. Derived data like ``page_policies``: not saved to the plan file.
+    bold_terms: tuple[str, ...] = ()
 
     def by_path(self) -> dict[str, PlanNode]:
         """The nodes keyed by their path string."""
@@ -144,8 +151,12 @@ def make_plan(
     table: dict[str, str] | None = None,
     budget_tokens: int | None = None,
     overrides: dict[str, str] | None = None,
+    pin_cover: bool = False,
 ) -> TextbookPlan:
-    """Build the plan: policy per node, overrides by path, pages attributed."""
+    """Build the plan: policy per node, overrides by path, pages attributed.
+
+    ``pin_cover`` derives the budget from the gloss cover when none is
+    given, so a preview and the ingest demote the same blocks."""
     chosen = DEFAULT_POLICY if table is None else table
     warnings: list[str] = []
     used: set[str] = set()
@@ -174,6 +185,8 @@ def make_plan(
     for key in overrides or {}:
         if key not in used:
             warnings.append(f"override matched no block: {key}")
+    if budget_tokens is None and pin_cover:
+        budget_tokens = pinned_budget(plan_nodes)
     if budget_tokens is not None:
         plan_nodes = apply_budget(plan_nodes, budget_tokens)
     sha, pages, name = file_sha256, len(page_texts), policy_name
@@ -182,23 +195,42 @@ def make_plan(
 
 
 def apply_budget(nodes: list[PlanNode], budget_tokens: int) -> list[PlanNode]:
-    """Demote blocks, lowest priority first, until the spend fits the budget."""
+    """Demote blocks, lowest priority first, until the spend fits.
+
+    Blocks outside the gloss cover demote before cover blocks; each
+    group runs in role priority, largest token estimate first. Deep
+    blocks demote to shallow first: that is the spend-reducing step and
+    the zero-loss floor. Already-shallow non-gloss roles reach skip only
+    when no deep block is left and the spend still does not fit.
+    """
     out = [replace(plan_node) for plan_node in nodes]
+    cover = gloss_cover(out)
 
     def spend() -> int:
         return sum(p.est_tokens * LLM_CALLS_PER_DEEP_CHUNK for p in out if p.policy == "deep")
 
-    while spend() > budget_tokens:
-        options = [
-            (_DEMOTE_ORDER.get(p.role, len(ROLE_PRIORITY)), -p.est_tokens, position)
+    def pool(policy: str) -> list[tuple[bool, int, int, int]]:
+        return [
+            (
+                position in cover,
+                _DEMOTE_ORDER.get(p.role, len(ROLE_PRIORITY)),
+                -p.est_tokens,
+                position,
+            )
             for position, p in enumerate(out)
-            if p.policy == "deep"
-            or (p.policy == "shallow" and p.role not in ("concept", "summary"))
+            if p.policy == policy and (policy == "deep" or p.role not in ("concept", "summary"))
         ]
-        if not options:
-            break
-        chosen = out[min(options)[2]]
-        chosen.policy = "shallow" if chosen.policy == "deep" else "skip"
+
+    while spend() > budget_tokens:
+        deep_pool = pool("deep")
+        if deep_pool:
+            out[min(deep_pool)[3]].policy = "shallow"
+            continue
+        shallow_pool = pool("shallow")
+        if shallow_pool:
+            out[min(shallow_pool)[3]].policy = "skip"
+            continue
+        break
     return out
 
 

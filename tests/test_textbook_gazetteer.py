@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from corpus_kb.ingestion.strategies.textbook_gazetteer import (
     MAX_TERMS,
+    cover_blocks,
     find_terms,
     harvest_terms,
     term_matcher,
@@ -73,3 +74,22 @@ def test_find_terms_respects_word_boundaries_and_order() -> None:
 def test_matcher_with_no_terms_never_matches() -> None:
     pattern = term_matcher([])
     assert find_terms(pattern, "any text at all") == []
+
+
+def test_cover_blocks_greedy_max_coverage_first() -> None:
+    blocks = ["alpha beta gamma delta", "alpha beta", "gamma delta epsilon"]
+    terms = ["alpha", "beta", "gamma", "delta", "epsilon"]
+    assert cover_blocks(blocks, terms) == frozenset({0, 2})
+
+
+def test_cover_blocks_breaks_a_tie_toward_the_lower_index() -> None:
+    assert cover_blocks(["alpha beta", "alpha beta"], ["alpha", "beta"]) == frozenset({0})
+
+
+def test_cover_blocks_empty_without_terms_or_matches() -> None:
+    assert cover_blocks(["alpha", "beta"], []) == frozenset()
+    assert cover_blocks(["alpha", "beta"], ["zeta"]) == frozenset()
+
+
+def test_cover_blocks_respects_word_boundaries() -> None:
+    assert cover_blocks(["alphabet gamma"], ["alpha", "gamma"]) == frozenset({0})

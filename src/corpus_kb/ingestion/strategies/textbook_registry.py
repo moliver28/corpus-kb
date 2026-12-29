@@ -30,7 +30,7 @@ from .textbook_windows import confirm_docling, parse_one_docling_window
 PARSER_VERSIONS: dict[str, str] = {
     "docling": "docling-v2",
     "paddle-vl": "paddle-vl-v1",
-    "pypdf": "pypdf-v1",
+    "pypdf": "pypdf-v2",
 }
 
 #: Parsers whose ``structured_output`` flag changes the parse output, so

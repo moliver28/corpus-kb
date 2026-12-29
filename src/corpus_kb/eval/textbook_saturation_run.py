@@ -3,12 +3,12 @@
 The runner ingests the book once with the plan on (the precision-round
 arm), reads the coverage rows off the run envelope, then scores the
 stored vectors: int8 fidelity, exhaustiveness residuals, the re-based
-discovery curve, and the 2026-12-27 scoreboard rows. Record only:
-every threshold is PROPOSED; exit 0 means the probes all ran. The
-DuckDB file is this runner's throwaway index (one file, one backend).
-The index reference comes from ``--index-reference`` or the book's own
-back-of-book index; with neither, reference rows are null with reason
-code ``no_golden_book``, never zeros.
+discovery curve, and the 2026-12-27 scoreboard rows. The scored plan
+pins a budget at the gloss cover's deep spend. Record only: every
+threshold is PROPOSED; exit 0 means the probes all ran. The DuckDB
+file is this runner's throwaway index (one file, one backend); the
+index reference comes from ``--index-reference`` or the book's own
+index, with null rows and reason codes when neither exists.
 """
 
 from __future__ import annotations
@@ -21,9 +21,10 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from corpus_kb.eval.textbook_index_reference import IndexReference, normalize_headword, parse_index
+from corpus_kb.eval.textbook_index_reference import IndexReference, normalize_headword
 from corpus_kb.eval.textbook_insight_e2e import arm_config, ensure_ollama
 from corpus_kb.eval.textbook_insight_eval import load_insight_rows
+from corpus_kb.eval.textbook_plan_build import demoted_plan_and_reference
 from corpus_kb.eval.textbook_saturation_cover import concept_prototypes
 from corpus_kb.eval.textbook_saturation_frame import ConceptEntity
 from corpus_kb.eval.textbook_saturation_scoreboard import build_scoreboard, print_scoreboard
@@ -122,40 +123,24 @@ def _clean_work_dir(work_dir: Path) -> Path:
     work_dir.mkdir(parents=True, exist_ok=True)
     db_path = work_dir / "saturation.duckdb"
     for stale in (db_path, work_dir / "saturation.duckdb.wal"):
-        if stale.exists():
-            stale.unlink()
+        stale.unlink(missing_ok=True)
     return db_path
 
 
 def _arm(args: argparse.Namespace, db_path: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     """The pooled arm config and the embedder facts the report names."""
-    # The pooled arm is the recorded baseline (399,969 prompt tokens);
-    # the late_chunking key stays off whether or not the extra installs.
+    # The pooled arm is the recorded baseline (399,969 prompt tokens).
     cfg = arm_config(True, db_path, args.parser, args.ollama_host)
-    cfg["embedding"] = {**(cfg.get("embedding") or {}), "late_chunking": False}
+    if args.late_chunking:
+        cfg["embedding"] = {**(cfg.get("embedding") or {}), "late_chunking": True}
+    else:
+        cfg["embedding"] = {**(cfg.get("embedding") or {}), "late_chunking": False}
+    backend = getattr(args, "extraction_backend", None) or "regex"
+    if backend != "regex":
+        cfg["extraction"] = {**(cfg.get("extraction") or {}), "backend": backend}
     embedding_cfg = cfg.get("embedding") or {}
     embedder = {"model": embedding_cfg.get("model"), "dimensions": embedding_cfg.get("dimensions")}
     return cfg, embedder
-
-
-def _book_plan_and_reference(
-    pdf: Path, frozen_reference: IndexReference | None
-) -> tuple[Any, IndexReference | None]:
-    """The rebuilt plan and index reference; one page read feeds both.
-
-    A book that does not open degrades both to None.
-    """
-    from corpus_kb.eval.textbook_plan_eval import build_plan
-    from corpus_kb.eval.textbook_plan_golden_dump import book_page_texts
-
-    opened = book_page_texts(pdf)
-    if opened is None:
-        return None, frozen_reference
-    sha, bookmarks, texts = opened
-    plan = build_plan(pdf.stem, sha, texts, bookmarks)
-    if frozen_reference is not None:
-        return plan, frozen_reference
-    return plan, parse_index(bookmarks, texts, sha)
 
 
 async def _run_once(
@@ -176,7 +161,7 @@ async def _run_once(
         coverage = result.get("coverage")
         if result.get("status") != "success" or not isinstance(coverage, dict):
             return {"ran": False, "result": result}
-        plan, reference = _book_plan_and_reference(pdf, reference)
+        plan, reference = demoted_plan_and_reference(pdf, reference)
         report = await _saturation_report(
             store,
             tenant,
@@ -198,7 +183,8 @@ async def _run_once(
 
 
 def _print_plain(outcome: Mapping[str, Any]) -> None:
-    """The plain report: one line per probe, then the scoreboard."""
+    """The plain report: the arm, one line per probe, then the scoreboard."""
+    print(f"embedding mode: {outcome.get('embedding_mode')}")
     inner = outcome["report"]
     print(f"chunks with vectors: {inner['chunks_with_vectors']}")
     print(f"concepts prototyped: {inner['concepts_prototyped']}")
@@ -218,6 +204,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--parser", default="pypdf", help="The page parser (default pypdf).")
     parser.add_argument("--ollama-host", default=None, help="Override embedding.base_url.")
     parser.add_argument(
+        "--extraction-backend",
+        default="regex",
+        help="The extraction backend for the run (default regex; ml for the full arm).",
+    )
+    parser.add_argument(
+        "--late-chunking",
+        action="store_true",
+        help="Run the embedding late-chunking arm instead of pooled chunk vectors.",
+    )
+    parser.add_argument(
         "--index-reference",
         type=Path,
         default=None,
@@ -225,11 +221,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--json", action="store_true", help="Print the JSON report.")
     args = parser.parse_args(argv)
-    frozen = (
-        _load_frozen_reference(args.index_reference.expanduser())
-        if args.index_reference is not None
-        else None
-    )
+    frozen = None
+    if args.index_reference is not None:
+        frozen = _load_frozen_reference(args.index_reference.expanduser())
     db_path = _clean_work_dir(args.work_dir.expanduser())
     cfg, embedder = _arm(args, db_path)
     ensure_ollama(cfg)
