@@ -58,6 +58,14 @@ def _reference() -> IndexReference:
         ),
         crossref_count=1,
         crossrefs=("flux, see flow",),
+        hygiene={
+            "h1_continuation_merged": 0,
+            "h1_join_rejected": 0,
+            "h2_residue_repaired": 0,
+            "h3_dividers_dropped": 0,
+            "h4_boilerplate_dropped": 0,
+            "h5_page_headers_dropped": 0,
+        },
     )
 
 
@@ -106,7 +114,7 @@ def _scoreboard() -> dict:
 
 def test_manifest_pins_table_budget_version_digest_and_roles() -> None:
     manifest = _scoreboard()["manifest"]
-    assert manifest["scoreboard_version"] == "2"
+    assert manifest["scoreboard_version"] == "3"
     assert manifest["policy_table"] == "conservative"
     assert manifest["budget_tokens"] is None
     assert manifest["plan_version"] == "textbook-plan/1"
@@ -135,6 +143,17 @@ def test_concept_recall_is_frame_qualified_with_the_audit() -> None:
     assert recall["index_entries"] == 3
     assert recall["matchable_entries"] == 2
     assert recall["matched"] == 1
+    assert recall["artifacts_removed"] == 0
+    assert recall["four_number"] is None
+    assert recall["four_number_reason_code"] == "no_retained_v1_reference"
+    assert recall["reference_hygiene"] == {
+        "h1_continuation_merged": 0,
+        "h1_join_rejected": 0,
+        "h2_residue_repaired": 0,
+        "h3_dividers_dropped": 0,
+        "h4_boilerplate_dropped": 0,
+        "h5_page_headers_dropped": 0,
+    }
     assert recall["unmatched_causes"] == {
         "crossrefs": 1,
         "symbol_headwords": 1,
@@ -176,13 +195,51 @@ def test_per_concept_rows_carry_the_gloss_and_failure_columns() -> None:
     assert gamma["page_span"] is None
 
 
-def test_minimum_cover_hits_the_counting_bound() -> None:
+def test_multi_spelling_slot_counts_once_in_the_denominator() -> None:
+    reference = IndexReference(
+        format_version=FORMAT_VERSION,
+        book_digest="sha-book",
+        entries=(
+            IndexEntry(key="alpha", raws=("Alpha",), pages=(1,), parent=None),
+            IndexEntry(key="delta", raws=("delta", "Delta"), pages=(5,), parent=None),
+            IndexEntry(key="+fe", raws=("+Fe",), pages=(9, 10, 11), parent=None),
+        ),
+        crossref_count=1,
+        crossrefs=("flux, see flow",),
+        hygiene={"h1_continuation_merged": 1, "h5_page_headers_dropped": 2},
+    )
+    out = build_scoreboard(
+        _plan(), _chunks(), _relations(), _concepts(), VECTORS,
+        reference=reference, prototypes=PROTOTYPES, embedder=EMBEDDER,
+    )
+    recall = out["concept_recall"]
+    assert recall["index_entries"] == 3
+    assert recall["matchable_entries"] == 2
+    assert recall["unmatched_causes"]["normalization_collisions"] == 1
+    assert recall["artifacts_removed"] == 2
+    assert recall["reference_hygiene"]["h1_continuation_merged"] == 1
+
+
+def test_single_letter_headword_is_not_divider_junk() -> None:
+    from corpus_kb.eval.textbook_saturation_recall import miss_cause
+
+    assert miss_cause("p") == "single_letter"
+    assert miss_cause("co2") == "unharvested"
+    assert miss_cause("jenkins 2002") == "page_ref_residue"
+    assert miss_cause("index") == "divider"
+
+
+def test_minimum_cover_is_mention_incidence_with_roles_pinned() -> None:
     cover = _scoreboard()["minimum_cover"]
-    assert cover["concepts"] == 3
-    assert cover["cover_size"] == 2
-    assert cover["cover_blocks"] == [1, 2]
-    assert cover["counting_bound"] == 2
+    # Incidence v2: block 1 mentions alpha and beta; gamma lives only in
+    # the skipped KT2 block, so the eligible blocks cover 2 concepts.
+    assert cover["label"] == "minimum cover (mention-incidence v2, eligible roles pinned)"
+    assert cover["concepts"] == 2
+    assert cover["cover_size"] == 1
+    assert cover["cover_blocks"] == [1]
+    assert cover["counting_bound"] == 1
     assert cover["optimal"] is True
+    assert cover["degeneracy_check"]["cover_size_with_index_eligible"] == 1
 
 
 def test_precision_row_junk_classes_the_emitted_terms() -> None:
@@ -214,10 +271,13 @@ def test_precision_row_counts_junk_classes() -> None:
 
 def test_completeness_curve_reports_milestones_and_unmatchable() -> None:
     curve = _scoreboard()["completeness_curve"]
-    assert curve["matchable_concepts"] == 3
+    assert curve["matchable_concepts"] == 2
     assert curve["reading_order"] == {"blocks_to_95": 2, "blocks_to_99": 2, "blocks_to_100": 2}
-    assert curve["greedy_best_first"] == curve["reading_order"]
-    assert curve["unmatchable_no_gloss_block"] == 2
+    assert curve["greedy_best_first"] == {"blocks_to_95": 1, "blocks_to_99": 1, "blocks_to_100": 1}
+    assert curve["unmatchable_no_gloss_block"] == 3
+    assert curve["label"] == (
+        "completeness per traversed block (matchable universe, mention-incidence v2)"
+    )
 
 
 def test_richness_is_record_only_with_counts_and_labels() -> None:
@@ -229,6 +289,23 @@ def test_richness_is_record_only_with_counts_and_labels() -> None:
     assert richness["no_gate"] is True
     assert richness["not_recall"] is True
     assert richness["embedder_model"] == "test-model"
+
+
+def test_coverage_by_mention_excludes_ineligible_and_skip_roles() -> None:
+    from corpus_kb.eval.textbook_saturation_frame import build_universe, gloss_blocks
+    from corpus_kb.eval.textbook_saturation_incidence import (
+        COVER_INELIGIBLE_ROLES,
+        coverage_by_mention,
+    )
+
+    plan = _plan()
+    gloss = gloss_blocks(plan)
+    universe = build_universe(plan, ["alpha", "beta", "gamma"], None)
+    coverage = coverage_by_mention(plan, gloss, universe)
+    assert set().union(*coverage.values()) == {"alpha", "beta"}
+    bare = coverage_by_mention(plan, gloss, universe, ineligible=frozenset())
+    assert set().union(*bare.values()) == {"alpha", "beta"}
+    assert frozenset({"index", "front_matter", "appendix"}) == COVER_INELIGIBLE_ROLES
 
 
 def test_rows_are_snapshot_stable() -> None:

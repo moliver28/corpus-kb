@@ -15,27 +15,28 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Any
 
 from corpus_kb.eval.textbook_index_freeze import (
     FORMAT_VERSION,
     IndexEntry,
     IndexReference,
 )
-from corpus_kb.ingestion.strategies.textbook_pages import (
-    OutlineBookmark,
-    hush_pdf_logs,
-    open_pdf,
-    read_outline,
+from corpus_kb.eval.textbook_index_hygiene import (
+    _CROSSREF,
+    _ENTRY,
+    _PAGES_ONLY,
+    MAX_HEADWORD_CHARS,
+    merge_wraps,
 )
+from corpus_kb.eval.textbook_keyterms_freeze import find_terms, term_matcher
+from corpus_kb.ingestion.strategies.textbook_pages import OutlineBookmark
 
 __all__ = [
     "FORMAT_VERSION",
     "IndexEntry",
     "IndexReference",
-    "index_reference_from_pdf",
     "normalize_headword",
     "parse_index",
 ]
@@ -44,15 +45,6 @@ MAX_ENTRIES = 5000
 MAX_CROSSREFS = 500
 #: One page range expands to at most this many page numbers.
 MAX_RANGE_PAGES = 50
-MAX_HEADWORD_CHARS = 80
-#: Index entry lines carry page lists like ``12`` or ``7-9, 12, 20-22``.
-_PAGE = r"\d{1,4}(?:\s*[-\u2013]\s*\d{1,4})?"
-_ENTRY = re.compile(rf"^(?P<term>.+?)\s*,?\s*(?P<pages>{_PAGE}(?:,\s*{_PAGE})*)$")
-_PAGES_ONLY = re.compile(rf"^(?P<pages>{_PAGE}(?:,\s*{_PAGE})*)$")
-_CROSSREF = re.compile(
-    r"^(?P<term>.+?)\s*[,;:]?\s+(?P<kind>see also|see)\b[.,:;\s]*(?P<target>.*)$",
-    re.IGNORECASE,
-)
 
 
 def normalize_headword(raw: str) -> str:
@@ -94,10 +86,51 @@ class _Slot:
     pages: set[int] = field(default_factory=set)
 
 
+def _entry_slot(
+    merged: dict[tuple[str | None, str], _Slot],
+    entry: re.Match[str],
+    indent: int,
+    pending_parent: str | None,
+) -> tuple[_Slot | None, str | None]:
+    """Merge one entry line into its slot; the pending parent chain.
+
+    Returns the slot when the line merged, None when the entry cap
+    already dropped this key, plus the updated pending parent.
+    """
+    term = entry.group("term").strip().rstrip(",;")
+    key = normalize_headword(term)
+    parent = pending_parent if indent >= 2 else None
+    if indent < 2:
+        pending_parent = None
+    if len(merged) >= MAX_ENTRIES and (parent, key) not in merged:
+        return None, pending_parent
+    slot = merged.setdefault((parent, key), _Slot(key=key, parent=parent))
+    if term not in slot.raws:
+        slot.raws.append(term)
+    slot.pages.update(_expand_pages(entry.group("pages")))
+    return slot, pending_parent
+
+
 def _index_start_page(bookmarks: list[OutlineBookmark]) -> int | None:
     """The 1-based page of the last ``Index`` outline bookmark, or None."""
     found = [mark.page for mark in bookmarks if mark.title.strip().casefold() == "index"]
     return found[-1] if found else None
+
+
+def _body_validator(body_text: str) -> Callable[[str], bool]:
+    """The corpus test for one merged headword (REF-H1 validation).
+
+    The merged headword is accepted when the frozen matcher (AM-24b
+    one-matcher law) finds it word-bounded in the book's own body text.
+    Deterministic: the body comes from the same PDF the index pages
+    come from, and the matcher is the vendored frozen one.
+    """
+
+    def accept(phrase: str) -> bool:
+        matcher = term_matcher([normalize_headword(phrase)])
+        return bool(find_terms(matcher, body_text))
+
+    return accept
 
 
 def _index_lines(page_texts: list[str], start_page: int) -> list[str]:
@@ -128,12 +161,25 @@ def parse_index(
     start = _index_start_page(bookmarks)
     if start is None:
         return None
+    # AM-33: collapse whitespace so a body occurrence that wraps a line
+    # still validates a headword holding literal spaces. Text prep, not
+    # a matcher change, so the one-matcher law holds.
+    body_text = re.sub(r"\s+", " ", " ".join(page_texts[: max(start - 1, 0)]))
+    validator = _body_validator(body_text) if body_text.strip() else None
     merged: dict[tuple[str | None, str], _Slot] = {}
     crossrefs: list[str] = []
     crossref_count = 0
     pending_parent: str | None = None
     last_slot: _Slot | None = None
-    for line in _index_lines(page_texts, start):
+    hygiene: dict[str, int] = {
+        "h1_continuation_merged": 0,
+        "h1_join_rejected": 0,
+        "h2_residue_repaired": 0,
+        "h3_dividers_dropped": 0,
+        "h4_boilerplate_dropped": 0,
+        "h5_page_headers_dropped": 0,
+    }
+    for line in merge_wraps(_index_lines(page_texts, start), hygiene, validator):
         indent = len(line) - len(line.lstrip())
         stripped = line.strip()
         if len(stripped) > 120:
@@ -151,18 +197,8 @@ def parse_index(
             continue
         entry = _ENTRY.match(stripped)
         if entry is not None:
-            term = entry.group("term").strip().rstrip(",;")
-            key = normalize_headword(term)
-            parent = pending_parent if indent >= 2 else None
-            if indent < 2:
-                pending_parent = None
-            if len(merged) >= MAX_ENTRIES and (parent, key) not in merged:
-                continue
-            slot = merged.setdefault((parent, key), _Slot(key=key, parent=parent))
-            if term not in slot.raws:
-                slot.raws.append(term)
-            slot.pages.update(_expand_pages(entry.group("pages")))
-            last_slot = slot
+            slot, pending_parent = _entry_slot(merged, entry, indent, pending_parent)
+            last_slot = slot or last_slot
             continue
         if len(stripped) <= MAX_HEADWORD_CHARS and stripped[-1] not in ".!?":
             key = normalize_headword(stripped)
@@ -188,31 +224,5 @@ def parse_index(
         entries=entries,
         crossref_count=crossref_count,
         crossrefs=tuple(crossrefs),
+        hygiene=hygiene,
     )
-
-
-def index_reference_from_pdf(path: Path) -> IndexReference | None:
-    """Open one PDF, read only the index pages, and parse them.
-
-    Returns None when the file does not open or has no Index bookmark.
-    The digest pins the bytes the parse came from.
-    """
-    from corpus_kb.ingestion.strategies.textbook_cache import file_sha256
-
-    reader: Any | None
-    reader, _note = open_pdf(path)
-    if reader is None:
-        return None
-    try:
-        bookmarks = read_outline(reader)
-        start = _index_start_page(bookmarks)
-        if start is None:
-            return None
-        with hush_pdf_logs():
-            texts = [
-                (reader.pages[index].extract_text() or "")
-                for index in range(max(start - 1, 0), len(reader.pages))
-            ]
-    finally:
-        reader.close()
-    return parse_index(bookmarks, texts, file_sha256(path))

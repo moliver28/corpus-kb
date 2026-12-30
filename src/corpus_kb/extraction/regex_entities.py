@@ -171,10 +171,16 @@ def _extract_text_entities(
 
     # Extract multi-word capitalized phrases ("Cell Biology"). One line
     # per name: runs of spaces collapse, so "United  States" and
-    # "United States" dedupe to the same name.
+    # "United States" dedupe to the same name. A name never opens with
+    # an article — "The Calvin Cycle" is a sentence piece, the same
+    # rule the glossary term paths apply.
     for match in CAPITALIZED_PHRASE_PATTERN.finditer(text):
         name = " ".join(match.group(0).split())
-        if len(name) > 2 and name not in entities:
+        if (
+            len(name) > 2
+            and name not in entities
+            and not name.casefold().startswith(("a ", "an ", "the "))
+        ):
             entity = Entity(
                 name=name,
                 entity_type="CONCEPT",

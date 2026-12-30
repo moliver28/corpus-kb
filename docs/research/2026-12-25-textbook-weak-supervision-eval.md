@@ -840,3 +840,144 @@ Artifact `scoreboard_version` bumps 1 to 2 (AM-25c). Changes:
 AM-26/AM-27 (reference v2 hygiene, storage ladder) stay pending the
 owner blessing and the ladder implementation round.
 
+## Reference v2 and mention-incidence v2 (2026-12-29, AM-24/AM-26)
+
+Owner-blessed re-baseline (one blessing, athena AM-24/AM-26 protocol).
+The scoreboard runs at `scoreboard_version` 3.
+
+Reference artifact: `FORMAT_VERSION` bumps
+`textbook-index-reference/1` to `/2` (MAJOR; importers refuse a newer
+major). The parse gains the hygiene pre-pass
+(`eval/textbook_index_hygiene.py`), one pattern per rule with per-rule
+drop counts on the artifact (`hygiene` dict):
+
+- REF-H1 continuation merge: a short page-less, crossref-free line
+  joins its page-bearing flush-left next line; an indented next line
+  is a parent's sub-entry, so parent headings never join. A
+  term-bearing follow joins only when the frozen matcher finds the
+  merged headword word-bounded in the book's body text (athena
+  dispatch 13, Q2: the pipeline is never consulted, so this is
+  answer-key quality control, not circularity); a pages-only follow is
+  structurally unambiguous and joins without validation. A rejected
+  join keeps both lines as entries and counts `h1_join_rejected`.
+- REF-H2 trailing page-ref/comma residue strip.
+- REF-H3 one-letter divider lines drop.
+- REF-H4 footer/URL lines drop.
+- REF-H5 running-header lines in both print shapes (`628 INDEX`,
+  `INDEX 629`) drop. The entry-page-list separator must consume a
+  comma or space, so `F1, 181, 200` parses term `F1` instead of
+  splitting the headword's last digit into the page list.
+
+Regeneration command (from the repo root, golden book outside the
+repo):
+
+```
+PYTHONUTF8=1 .venv/Scripts/python.exe -m corpus_kb.eval.textbook_saturation_run --pdf "$HOME/.corpus-kb/textbook-golden/ConceptsOfBiology-LR.pdf" --work-dir <dir> --parser pypdf --json
+```
+
+The runner re-parses the index each run; the hygiene counts ride the
+recall row (`reference_hygiene`) and the dropped-line total is
+`artifacts_removed` (H3+H4+H5). The AM-26 four-number decomposition
+(matched_retained / matches_unlocked / artifacts_removed / recall_post)
+stays null with reason code `no_retained_v1_reference` (athena AM-29):
+the retained/unlocked pair compares the retained v1 artifact against
+this parse, and the version-2 importer refuses the v1 artifact, so
+relabeled matched/matchable numbers would be dishonest. The paired
+decomposition, computed offline from the retained v1-era artifacts
+(key-wise against the v1 universe's index-source keys), reconciles
+exactly with the v1 scoreboard: matched_retained 1038 + 4 v1
+fragment keys absorbed by validated joins (`characteristics`,
+`compounds`, `principle`, `response` — mis-split wrap tails whose
+standalone spellings matched only via fragment words) = the v1
+matched 1042; matches_unlocked 1172, of which 134 are hygiene-gained;
+artifacts_removed 40; recall_post 0.987363. The ml arm agrees
+exactly (1172/1187); its precision row carries 43 junk keys
+(34 digit-initial + 9 residue) from the GLiNER path — recorded as a
+residue for the ml-arm extractor, not the deterministic benchmark.
+AM-26b's 1,091 matchable prediction is retired, not violated
+(AM-34): the number was formula-coupled to the old denominator; the
+re-anchored prediction is entries − symbols ≈ 1,187 − 0. Comparability
+break declared: the reference v2 row set is the benchmark; old
+artifacts stay retained; raw cross-version comparisons are forbidden.
+The recall denominator changed with the format bump: `matchable =
+len(entries) − symbols` (dispatch 13, Q1). The v3 run exposed the old
+formula as unsound — the collision-extras subtraction could put
+matched above matchable, and v3 measured recall 1144/1088 = 1.051471,
+an impossibility that forced the re-anchor. Slots count once; extra
+spellings stay in the audit count (`normalization_collisions`).
+
+Mention-incidence v2 (AM-24): `minimum_cover` and
+`completeness_curve` re-derive their incidence from
+`eval/textbook_saturation_incidence.coverage_by_mention` — a block
+covers a concept when the shared frozen matcher
+(`textbook_keyterms_freeze.term_matcher`/`find_terms`, AM-24b matcher
+law) finds the concept key word-bounded in the block text. Concept
+set = the encodable gloss frame (unchanged); eligible roles exclude
+index, front matter, and appendix (AM-24a); key_terms stays eligible
+(AM-24c feasibility: 34 concepts live only in their gloss block). The
+`minimum_cover` row carries the one-off `degeneracy_check`
+(cover size with the index eligible) as the exclusion evidence. The
+recall matcher and formula are untouched; encoding recall stays
+gloss-based (frozen).
+
+## v3-chain fix batch (2026-12-29, dispatch 13: Q1-Q4 approved, AM-29..AM-34)
+
+The first v3 evidence chain exposed three flaws; the fix batch (same
+re-baseline, nothing shipped before it) corrects them. The first chain
+measured recall 1144/1088 = 1.051471 — recall above 1 is impossible by
+set semantics, and that impossibility forced the batch.
+
+1. Sound denominator (Q1, above): matchable = len(entries) − symbols.
+2. Validated REF-H1 joins (Q2): 79 shape-joins in the first v3 parse
+   classified per pair by corpus check: 62 good / 17 bad. The 17 bad:
+   4 running-header joins + 13 complete-headword misjoins. No
+   structural discriminator exists (counterexamples kill indentation,
+   capitalization, and alphabetical-order tests — good wraps
+   `density-dependent + regulation` and `competitive exclusion +
+   principle` ascend alphabetically exactly like the bad joins do), so
+   the frozen matcher over the book's body text is the only exact
+   discriminator. The fixed parse: 62 joins, 13 rejections, 9 headers
+   dropped, 109 residue repairs; entries 1187; recall
+   1172/1187 = 0.987363 against the v3 universe (the v4 chain
+   re-derives the graph side).
+3. REF-H5 + glue: 9 running headers dropped in both shapes; the
+   separator fix kills the `F1` → term `F` glue parse (phantom `f`/`p`
+   slots and `f1`/`f2` misclassification were the same root cause).
+4. Classifier: `page_ref_residue` now requires a comma/space before
+   the trailing digits, so co2, f1, f2, charge of +1 are real terms,
+   not residue; a surviving one-letter key after the hygiene pass is a
+   real single-letter headword (`P`, phosphorus), class
+   `single_letter`, not divider junk.
+5. Extraction backend: the regex backend's CapitalizedPhrase pattern
+   was emitting section headings like "The Calvin Cycle" as concepts
+   (33 article-initial junk concepts in the v3 run — all 33 carried
+   metadata pattern=CapitalizedPhrase). The pattern now rejects
+   article-initial names, the same rule the glossary paths apply.
+6. Gazetteer: the license footer ("This content is available... at
+   http://...") matched the inline-definition shape and leaked a term
+   into key_terms; footer-marker line skip in both harvesters; the
+   definitions-inline branch gains the article guard it lacked.
+7. AM-30: the validated-join accept/reject paths carry body-page
+   fixtures; AM-31: `index_reference_from_pdf` reads all pages so the
+   validator sees the body (both flagged by athena dispatch 13).
+8. AM-32 (P3, open): a line glued as `term161` with no separator now
+   fails the entry shape and lands as a parent headword. Unmeasured
+   frequency; misses stay visible per key. Optional probe counter
+   recorded as a residue.
+
+Per-item proof for the residual misses (v3 universe, the v4 chain
+re-derives): 15 misses, all pipeline-side, zero parse artifacts.
+Single-letter `p` (phosphorus, real entry "P, 181, 200"); 13 real
+headwords no zero-hallucination harvester emits (bones, lateral, line,
+litmus, paper, phase, pneumatic, spindle, mitotic, hormone receptors,
+intracellular — all real entries with page lists the dump verified —
+plus the MHC parent/sub fragments major histocompatibility, class
+(MHC) I molecules, class (MHC) II molecule, whose pages the extraction
+lost; index-seeding stays rejected). The pipeline does not emit these
+terms from the book's own glossary/key_terms text, and the answer key
+must not seed the pipeline.
+
+## AM-27 storage ladder and AM-28 second-order items (cap/counter
+reconciliation) stay queued.
+
+

@@ -30,15 +30,19 @@ _BOILERPLATE_MARKERS = ("http", "this content")
 def miss_cause(key: str) -> str:
     """One deterministic cause class for an unmatched or junk term.
 
-    The classes mirror the miss audit (AM-28): divider letters and the
-    word index, footer boilerplate, trailing page-ref residue, the three
-    bold-path junk shapes, and the unharvested default.
+    The classes mirror the miss audit (AM-28): the word index, footer
+    boilerplate, trailing page-ref residue, the three bold-path junk
+    shapes, one-letter headwords, and the unharvested default. Divider
+    letters drop in the hygiene pre-pass, so a surviving one-letter key
+    is a real single-letter headword (``P`` for phosphorus), not junk.
     """
-    if len(key) == 1 or key in _DIVIDER_KEYS:
+    if key in _DIVIDER_KEYS:
         return "divider"
+    if len(key) == 1:
+        return "single_letter"
     if any(marker in key for marker in _BOILERPLATE_MARKERS):
         return "boilerplate"
-    if key.endswith(",") or re.search(r"[,\s]*\d[\d,\s]*$", key):
+    if key.endswith(",") or re.search(r"(?:,\s*|\s)\d[\d,\s]*$", key):
         return "page_ref_residue"
     if key.startswith(("a ", "an ", "the ")):
         return "article"
@@ -70,7 +74,13 @@ def _page_span_row(spans: list[int]) -> dict[str, Any]:
 def reference_recall(
     universe: Mapping[str, UniverseRow], reference: IndexReference
 ) -> dict[str, Any]:
-    """The frame-qualified recall row over the parsed index reference."""
+    """The frame-qualified recall row over the parsed index reference.
+
+    The denominator is len(entries) - symbols: every non-symbol entry
+    is one matchable concept, and matched entries are a subset of it, so
+    the value can never exceed 1. Multi-spelling slots count once (one
+    concept, one slot); their extra spellings stay in the audit count.
+    """
     found = {
         key for key, row in universe.items() if "key_terms" in row.sources or "graph" in row.sources
     }
@@ -78,17 +88,31 @@ def reference_recall(
     spans = [entry.page_span for entry in entries]
     symbols = sum(1 for entry in entries if is_symbol(entry.key))
     collision_extras = sum(len(set(entry.raws)) - 1 for entry in entries)
-    matchable = len(entries) - symbols - collision_extras
+    matchable = len(entries) - symbols
     matched = sum(1 for entry in entries if not is_symbol(entry.key) and entry.key in found)
     unmatched = sorted(
         entry.key for entry in entries if not is_symbol(entry.key) and entry.key not in found
     )
+    value = round(matched / matchable, 6) if matchable else None
+    hygiene = dict(sorted(reference.hygiene.items()))
+    artifacts_removed = (
+        hygiene.get("h3_dividers_dropped", 0)
+        + hygiene.get("h4_boilerplate_dropped", 0)
+        + hygiene.get("h5_page_headers_dropped", 0)
+    )
     return {
         "label": FRAME_LABEL,
-        "value": round(matched / matchable, 6) if matchable else None,
+        "value": value,
         "index_entries": len(entries),
         "matchable_entries": matchable,
         "matched": matched,
+        "artifacts_removed": artifacts_removed,
+        # AM-29: retained/unlocked compare the retained v1 artifact with
+        # this parse; without that paired artifact the decomposition is
+        # null, never a relabeled copy of matched/matchable (AM-25b).
+        "four_number": None,
+        "four_number_reason_code": "no_retained_v1_reference",
+        "reference_hygiene": hygiene,
         "unmatched_causes": {
             "crossrefs": reference.crossref_count,
             "symbol_headwords": symbols,

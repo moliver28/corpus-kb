@@ -10,11 +10,11 @@ never enters the repository.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 __all__ = ["FORMAT_VERSION", "IndexEntry", "IndexReference"]
 
-FORMAT_VERSION = "textbook-index-reference/1"
+FORMAT_VERSION = "textbook-index-reference/2"
 
 
 @dataclass(frozen=True)
@@ -47,6 +47,7 @@ class IndexReference:
     entries: tuple[IndexEntry, ...]
     crossref_count: int
     crossrefs: tuple[str, ...]
+    hygiene: dict[str, int] = field(default_factory=dict)
 
     @property
     def collision_lines(self) -> int:
@@ -63,6 +64,7 @@ class IndexReference:
                 "crossrefs": self.crossref_count,
                 "collisions": self.collision_lines,
             },
+            "hygiene": dict(sorted(self.hygiene.items())),
             "entries": [
                 {
                     "key": entry.key,
@@ -97,4 +99,5 @@ class IndexReference:
             entries=entries,
             crossref_count=int(body.get("counts", {}).get("crossrefs", 0)),
             crossrefs=tuple(str(line) for line in body.get("crossrefs", [])),
+            hygiene={str(k): int(v) for k, v in body.get("hygiene", {}).items()},
         )

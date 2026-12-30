@@ -28,11 +28,11 @@ from corpus_kb.eval.textbook_saturation_frame import (
     build_universe,
     chunk_blocks,
     concept_rows,
-    coverage_by_block,
     gloss_blocks,
     mention_maps,
     source_counts,
 )
+from corpus_kb.eval.textbook_saturation_incidence import coverage_by_mention
 from corpus_kb.eval.textbook_saturation_recall import FRAME_LABEL, miss_cause, reference_recall
 from corpus_kb.ingestion.strategies.textbook_plan import PLAN_SCHEMA, TextbookPlan
 from corpus_kb.ingestion.strategies.textbook_shares import RelationRow
@@ -42,8 +42,8 @@ __all__ = ["FRAME_LABEL", "ConceptEntity", "build_scoreboard", "gloss_blocks"]
 REASON_NO_BOOK = "no_golden_book"
 REASON_NO_PLAN = "no_plan"
 ENCODING_LABEL = "encoding recall: the gloss block is traversed"
-#: Scoreboard artifact version; the AM-25 row changes bump 1 to 2.
-SCOREBOARD_VERSION = "2"
+#: Scoreboard artifact version; the AM-24/AM-26 re-baseline bumps 2 to 3.
+SCOREBOARD_VERSION = "3"
 
 
 def _encoding_row(
@@ -133,9 +133,8 @@ def _curve_row(
 ) -> dict[str, Any]:
     """The completeness-per-unit curve; unmatchable entries ride along."""
     curve = completeness_curve(coverage_by_block)
-    curve["unmatchable_no_gloss_block"] = len(universe) - sum(
-        len(keys) for keys in coverage_by_block.values()
-    )
+    covered = {key for keys in coverage_by_block.values() for key in keys}
+    curve["unmatchable_no_gloss_block"] = len(universe) - len(covered)
     curve["label"] = "completeness per traversed block (matchable universe)"
     return curve
 
@@ -160,9 +159,21 @@ def build_scoreboard(
     blocks_by_key, vectors_by_key = mention_maps(
         relations, name_by_entity, block_map, vectors_by_chunk
     )
-    coverage = coverage_by_block(gloss, universe) if plan is not None else {}
+    coverage = coverage_by_mention(plan, gloss, universe) if plan is not None else {}
     cover = cover_row(coverage) if plan is not None else _degraded(None)
+    if plan is not None:
+        cover["label"] = "minimum cover (mention-incidence v2, eligible roles pinned)"
+        cover["degeneracy_check"] = {
+            "cover_size_with_index_eligible": cover_row(
+                coverage_by_mention(plan, gloss, universe, ineligible=frozenset())
+            ).get("cover_size"),
+            "label": "AM-24a one-off degeneracy evidence",
+        }
     curve = _curve_row(coverage, universe) if plan is not None else _degraded(None)
+    if plan is not None:
+        curve["label"] = (
+            "completeness per traversed block (matchable universe, mention-incidence v2)"
+        )
     encoding = (
         _encoding_row(plan, universe, gloss, blocks_by_key)
         if plan is not None

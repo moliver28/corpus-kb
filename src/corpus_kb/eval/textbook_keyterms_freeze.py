@@ -158,3 +158,32 @@ def harvest_definitions(texts: Sequence[str]) -> dict[str, str]:
                 ):
                     pairs.setdefault(key, definition)
     return pairs
+
+
+def term_matcher(terms: Sequence[str]) -> re.Pattern[str]:
+    """One word-bounded, case-insensitive pattern, longest term first.
+
+    Frozen snapshot of the pipeline matcher at develop ebfe0902 (AM-24b
+    matcher law): the incidence test and the pipeline agree by
+    construction, and pipeline matcher changes cannot drift the measure.
+    """
+    ordered = sorted({term.casefold() for term in terms}, key=lambda term: (-len(term), term))
+    if not ordered:
+        return re.compile(r"(?!)")
+    body = "|".join(re.escape(term) for term in ordered)
+    return re.compile(rf"(?<!\w)(?:{body})(?!\w)", re.IGNORECASE)
+
+
+def find_terms(pattern: re.Pattern[str], text: str) -> list[str]:
+    """Each canonical term the text mentions, in first-match order.
+
+    Frozen snapshot of the pipeline matcher at develop ebfe0902.
+    """
+    found: list[str] = []
+    seen: set[str] = set()
+    for match in pattern.finditer(text):
+        term = match.group(0).casefold()
+        if term not in seen:
+            seen.add(term)
+            found.append(term)
+    return found

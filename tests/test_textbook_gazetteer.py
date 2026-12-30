@@ -97,6 +97,18 @@ def test_find_terms_respects_word_boundaries_and_order() -> None:
     assert find_terms(repeated, "Osmosis, then osmosis again.") == ["osmosis"]
 
 
+def test_harvest_terms_rejects_article_initial_inline_subjects() -> None:
+    text = (
+        "A cytokine is a signal protein.\n"
+        "An enzyme is a catalyst.\n"
+        "The cytoskeleton is scaffolding.\n"
+        "Homeostasis is balance."
+    )
+    terms = harvest_terms([text])
+    assert "homeostasis" in terms
+    assert not any(term.startswith(("a ", "an ", "the ")) for term in terms)
+
+
 def test_matcher_with_no_terms_never_matches() -> None:
     pattern = term_matcher([])
     assert find_terms(pattern, "any text at all") == []

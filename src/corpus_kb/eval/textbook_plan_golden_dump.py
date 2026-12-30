@@ -17,6 +17,11 @@ from pathlib import Path
 from typing import Any
 
 from corpus_kb.eval.golden_fetch import default_dir, load_manifest
+from corpus_kb.eval.textbook_index_reference import (
+    IndexReference,
+    _index_start_page,
+    parse_index,
+)
 from corpus_kb.ingestion.strategies.textbook_cache import file_sha256
 from corpus_kb.ingestion.strategies.textbook_pages import (
     OutlineBookmark,
@@ -27,7 +32,15 @@ from corpus_kb.ingestion.strategies.textbook_pages import (
 from corpus_kb.ingestion.strategies.textbook_roles import CANDIDATE_HEADINGS
 from corpus_kb.ingestion.strategies.textbook_toc import build_toc_tree, path_key
 
-__all__ = ["GOLD_PATH", "GOLD_SCHEMA", "book_page_texts", "dump_rows", "load_gold", "main"]
+__all__ = [
+    "GOLD_PATH",
+    "GOLD_SCHEMA",
+    "book_page_texts",
+    "dump_rows",
+    "index_reference_from_pdf",
+    "load_gold",
+    "main",
+]
 
 GOLD_SCHEMA = "textbook-plan-gold/1"
 #: The packaged gold file: this lane's hand labels.
@@ -73,6 +86,28 @@ def book_page_texts(path: Path) -> tuple[str, list[OutlineBookmark], list[str]] 
     finally:
         reader.close()
     return file_sha256(path), bookmarks, texts
+
+
+def index_reference_from_pdf(path: Path) -> IndexReference | None:
+    """Open one PDF, read the book's pages, and parse the index pages.
+
+    All pages get read, not just the index: REF-H1 validates a joined
+    headword against the body text, and the validator needs the body.
+    Returns None when the file does not open or has no Index bookmark.
+    The digest pins the bytes the parse came from.
+    """
+    reader, _note = open_pdf(path)
+    if reader is None:
+        return None
+    try:
+        bookmarks = read_outline(reader)
+        start = _index_start_page(bookmarks)
+        if start is None:
+            return None
+        texts = _page_texts(reader, len(reader.pages))
+    finally:
+        reader.close()
+    return parse_index(bookmarks, texts, file_sha256(path))
 
 
 def _dump_rows_and_shas(golden_dir: Path) -> tuple[list[tuple[str, str]], dict[str, str]]:
