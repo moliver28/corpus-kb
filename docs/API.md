@@ -328,8 +328,8 @@ statements answer the typed `write_refused` error.
 For DOCX and other ZIP-based office files, the parser checks the archive before
 parsing. A file whose decompressed size is over the limit, or whose element or
 chunk count is over the limit, answers the typed `payload_too_large` error
-(HTTP 413). The decompressed limit is the smaller of 16 MiB and
-`ui.spa.max_upload_mb`.
+(HTTP 413). The decompressed limit is 16 MiB or
+`ui.spa.max_upload_mb`, whichever is smaller.
 
 ---
 
