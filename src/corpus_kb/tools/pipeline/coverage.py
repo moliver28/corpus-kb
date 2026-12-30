@@ -90,15 +90,16 @@ def _drop_ledger(plan: TextbookPlan | None) -> dict[str, dict[str, int]]:
     return {reason: dict(sorted(roles.items())) for reason, roles in ledger.items()}
 
 
-def _near_dup(chunks: list[Chunk]) -> tuple[float, bool]:
+def _near_dup(chunks: list[Chunk]) -> tuple[float | None, bool]:
     """The near-duplicate share over kept chunks that carry vectors.
 
     Exact float32 all-pairs up to the cap; past it, one seeded sample of
-    the same size, and the caller sees ``near_dup_sampled``.
+    the same size, and the caller sees ``near_dup_sampled``. Fewer than
+    two vectors measure nothing, so the share is None, never zero.
     """
     vectors = [chunk.embedding for chunk in chunks if chunk.embedding]
     if len(vectors) < 2:
-        return 0.0, False
+        return None, False
     sampled = False
     if len(vectors) > NEAR_DUP_ALL_PAIRS_MAX:
         picked = np.random.default_rng(NEAR_DUP_SEED).choice(
@@ -168,7 +169,7 @@ def coverage_block(
         "compression_ratio": round(ratio, 4) if ratio is not None else None,
         "compression_ratio_unit": COMPRESSION_UNIT,
         "drop_ledger": _drop_ledger(textbook_plan),
-        "near_dup_share": round(near_share, 4),
+        "near_dup_share": round(near_share, 4) if near_share is not None else None,
         "near_dup_sampled": near_sampled,
         "boilerplate_share": round(boilerplate_share(chunks), 4),
         "linked_section_share": round(linked, 4),

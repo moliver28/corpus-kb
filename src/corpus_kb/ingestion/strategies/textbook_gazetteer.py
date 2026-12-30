@@ -43,6 +43,11 @@ STOP_LINES = frozenset(
 #: The inline definition shape: a capitalized subject before ``is``/``means``.
 _INLINE = re.compile(r"^([A-Z][\w' -]{1,40}?) (is|are|refers to|refer to|means|is defined as)\b")
 
+#: Footer markers: a line that carries one is page furniture, never a
+#: term source. The cnx.org license footer ("This content is available
+#: for free at http://...") matched the inline shape and leaked a term.
+_BOILERPLATE_MARKERS = ("http", "this content")
+
 #: Punctuation that marks a line as prose, not a term.
 _END_PUNCT = (".", ",", ";", ":", "!", "?")
 
@@ -86,6 +91,8 @@ def harvest_terms(texts: Sequence[str]) -> list[str]:
     for text in texts:
         lines = text.splitlines()
         for index, line in enumerate(lines):
+            if any(marker in line.casefold() for marker in _BOILERPLATE_MARKERS):
+                continue
             term = _term_line(line)
             if term is not None and index + 1 < len(lines):
                 nxt = lines[index + 1].strip()
@@ -94,6 +101,11 @@ def harvest_terms(texts: Sequence[str]) -> list[str]:
             inline = _INLINE.match(line.strip())
             if inline is not None:
                 key = inline.group(1).strip().casefold()
+                # The subject of an inline definition that opens with an
+                # article is a sentence piece, never a term; the same
+                # rule the term-line and bold paths already apply.
+                if key.startswith(("a ", "an ", "the ")):
+                    continue
                 if key and key not in STOP_LINES and key not in CANDIDATE_HEADINGS:
                     terms.add(key)
         run: list[str] = []
@@ -125,6 +137,8 @@ def harvest_definitions(texts: Sequence[str]) -> dict[str, str]:
         lines = text.splitlines()
         for index, line in enumerate(lines):
             stripped = line.strip()
+            if any(marker in stripped.casefold() for marker in _BOILERPLATE_MARKERS):
+                continue
             term = _term_line(line)
             if term is not None and index + 1 < len(lines):
                 nxt = lines[index + 1].strip()
@@ -138,6 +152,7 @@ def harvest_definitions(texts: Sequence[str]) -> dict[str, str]:
                     key
                     and key not in STOP_LINES
                     and key not in CANDIDATE_HEADINGS
+                    and not key.startswith(("a ", "an ", "the "))
                     and definition[:1].isalpha()
                 ):
                     pairs.setdefault(key, definition)

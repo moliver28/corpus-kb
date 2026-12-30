@@ -30,9 +30,9 @@ class TestTextPhraseExtraction:
         assert entities[0].entity_type == "CONCEPT"
         assert entities[0].source_type == "text"
 
-    def test_greedy_run_includes_leading_capitalized_word(self) -> None:
+    def test_greedy_run_skips_the_article_lead(self) -> None:
         text = "The Introduction to Cell Biology chapter defines the cell."
-        assert _names(text) == ["The Introduction", "Cell Biology"]
+        assert _names(text) == ["Cell Biology"]
 
     def test_three_word_phrase_is_emitted(self) -> None:
         text = "United States of America covers many climates."

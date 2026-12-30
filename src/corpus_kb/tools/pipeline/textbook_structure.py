@@ -31,7 +31,8 @@ from .document import IngestDocument
 from .sinks import IngestSink
 
 #: The merged term list cap: harvested terms plus bold terms, sorted.
-_PLAN_TERM_CAP = 1500
+#: 3000 per AM-28: the old 1500 value bound the W2 evidence arms exactly.
+_PLAN_TERM_CAP = 3000
 
 
 def merge_terms(terms: Sequence[str], bold_terms: Sequence[str]) -> list[str]:

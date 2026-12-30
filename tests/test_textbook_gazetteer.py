@@ -12,9 +12,21 @@ from corpus_kb.ingestion.strategies.textbook_gazetteer import (
     MAX_TERMS,
     cover_blocks,
     find_terms,
+    harvest_definitions,
     harvest_terms,
     term_matcher,
 )
+
+FOOTER = "This content is available for free at http://cnx.org/content/col11487/1.8"
+
+
+def test_footer_lines_never_become_terms_or_definitions() -> None:
+    text = f"{FOOTER}\nosmosis, 31\nthis is a much longer definition line that follows\n"
+    assert harvest_terms([text]) == ["osmosis, 31"]
+    assert "this content" not in " ".join(harvest_terms([text]))
+    pairs = harvest_definitions([text])
+    assert "this content" not in pairs
+    assert pairs.get("osmosis, 31") == "this is a much longer definition line that follows"
 
 
 def test_harvest_terms_line_then_definition_and_inline() -> None:
@@ -95,6 +107,18 @@ def test_find_terms_respects_word_boundaries_and_order() -> None:
     assert find_terms(pattern, "transitional transport") == ["transport"]
     repeated = term_matcher(["osmosis"])
     assert find_terms(repeated, "Osmosis, then osmosis again.") == ["osmosis"]
+
+
+def test_harvest_terms_rejects_article_initial_inline_subjects() -> None:
+    text = (
+        "A cytokine is a signal protein.\n"
+        "An enzyme is a catalyst.\n"
+        "The cytoskeleton is scaffolding.\n"
+        "Homeostasis is balance."
+    )
+    terms = harvest_terms([text])
+    assert "homeostasis" in terms
+    assert not any(term.startswith(("a ", "an ", "the ")) for term in terms)
 
 
 def test_matcher_with_no_terms_never_matches() -> None:

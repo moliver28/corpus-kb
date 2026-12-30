@@ -19,6 +19,7 @@ from corpus_kb.eval.textbook_plan_golden_dump import (
     GOLD_SCHEMA,
     book_page_texts,
     dump_rows,
+    index_reference_from_pdf,
     load_gold,
     main,
     rows_for_book,
@@ -170,6 +171,37 @@ def test_gold_labels_cover_every_dumped_path(golden_dir: Path) -> None:
         assert path in gold["books"][book]["labels"], (book, path)
         assert gold["books"][book]["labels"][path] in ROLES
     assert sum(len(b["labels"]) for b in gold["books"].values()) >= 300
+
+
+def test_index_reference_from_pdf_parses_and_closes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book = tmp_path / "fake.pdf"
+    book.write_bytes(b"not really a pdf")
+    reader = _FakeReader(
+        ["body only", "osmosis, 31\nINDEX 629\nbuffer, 56"], [_FakeDest("Index", 1)]
+    )
+    monkeypatch.setattr(
+        "corpus_kb.eval.textbook_plan_golden_dump.open_pdf", lambda _: (reader, None)
+    )
+    reference = index_reference_from_pdf(book)
+    assert reference is not None
+    assert [entry.key for entry in reference.entries] == ["buffer", "osmosis"]
+    assert reference.hygiene["h5_page_headers_dropped"] == 1
+    assert reader.closed is True
+
+
+def test_index_reference_from_pdf_none_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book = tmp_path / "fake.pdf"
+    book.write_bytes(b"not really a pdf")
+    assert index_reference_from_pdf(book) is None
+    reader = _FakeReader(["body"], [_FakeDest("Chapter 1. Start", 0)])
+    monkeypatch.setattr(
+        "corpus_kb.eval.textbook_plan_golden_dump.open_pdf", lambda _: (reader, None)
+    )
+    assert index_reference_from_pdf(book) is None
 
 
 def test_gold_file_is_valid_json_with_a_final_newline() -> None:

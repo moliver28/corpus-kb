@@ -253,9 +253,9 @@
   },
   {
     "name": "pyarrow",
-    "version": "26.0.0",
+    "version": "27.0.0",
     "license": "Apache-2.0",
-    "homepage": "https://pypi.org/project/pyarrow/26.0.0/",
+    "homepage": "https://pypi.org/project/pyarrow/27.0.0/",
     "licenseTextUrl": "https://opensource.org/licenses/Apache-2.0"
   },
   {
