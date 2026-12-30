@@ -209,8 +209,14 @@ def test_multi_spelling_slot_counts_once_in_the_denominator() -> None:
         hygiene={"h1_continuation_merged": 1, "h5_page_headers_dropped": 2},
     )
     out = build_scoreboard(
-        _plan(), _chunks(), _relations(), _concepts(), VECTORS,
-        reference=reference, prototypes=PROTOTYPES, embedder=EMBEDDER,
+        _plan(),
+        _chunks(),
+        _relations(),
+        _concepts(),
+        VECTORS,
+        reference=reference,
+        prototypes=PROTOTYPES,
+        embedder=EMBEDDER,
     )
     recall = out["concept_recall"]
     assert recall["index_entries"] == 3
