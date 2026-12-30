@@ -233,6 +233,9 @@ def test_single_letter_headword_is_not_divider_junk() -> None:
     assert miss_cause("co2") == "unharvested"
     assert miss_cause("jenkins 2002") == "page_ref_residue"
     assert miss_cause("index") == "divider"
+    assert miss_cause("this content") == "boilerplate"
+    assert miss_cause("5 x") == "digit"
+    assert miss_cause("a. cardiac") == "letter_dot"
 
 
 def test_minimum_cover_is_mention_incidence_with_roles_pinned() -> None:
