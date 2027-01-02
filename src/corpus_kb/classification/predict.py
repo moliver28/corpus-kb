@@ -14,6 +14,8 @@ from typing import Protocol
 
 import numpy as np
 
+from corpus_kb.utils.text_identity import normalize_text
+
 from . import calibrate, tier_a
 from .engine import StoredVector
 from .seeds import SeedSet
@@ -75,6 +77,7 @@ def build_predictions(
     ``base_params`` carries the build-level keys (seed file hash, corpus
     counts) and merges over the tier's own record.
     """
+    labels = np.asarray([normalize_text(str(label)) for label in labels])
     scores = scorer.decision_scores(all_features)
     predicted, raw_probabilities = tier_a.predict_from_scores(scores, scorer.classes)
     params: dict[str, object] = {**scorer.params, **base_params}

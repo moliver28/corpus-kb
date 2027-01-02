@@ -116,7 +116,7 @@ def _insufficient(reason: str) -> dict[str, object]:
 
 def _seed_params(seed_file: str, vector_count: int) -> dict[str, object]:
     """Build-level params: the seed file identity and the corpus size."""
-    raw = Path(seed_file).read_bytes()
+    raw = seeds.read_seed_bytes(seed_file)
     digest = hashlib.sha256(raw).hexdigest()[:12]
     return {
         "seed_file": Path(seed_file).name,

@@ -19,7 +19,6 @@ test), the shared config reads, and ``_stage_store_and_embed`` (its
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -37,6 +36,7 @@ from ..rag.embedder_selection import POOLED_MODE
 from ..resource_paths import resolve_ontology_path
 from ..storage.gateway import DuckDbGateway, PostgresGateway, SqlGateway
 from ..utils.models import Chunk, Document
+from ..utils.text_identity import normalized_sha256
 from ..utils.tracing import (
     ATTR_BATCH_SIZE,
     ATTR_CHUNK_COUNT,
@@ -110,7 +110,7 @@ __all__ = [
 
 
 def _sha256(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return normalized_sha256(text)
 
 
 _ChunkCounter = Callable[[str], Awaitable[int]]

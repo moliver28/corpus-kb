@@ -6,9 +6,8 @@ document on both Postgres and DuckDB through ``SqlGateway``.
 
 from __future__ import annotations
 
-import hashlib
-
 from corpus_kb.storage.gateway import SqlGateway
+from corpus_kb.utils.text_identity import normalized_sha256
 
 __all__ = [
     "compute_content_sha",
@@ -28,8 +27,8 @@ _SELECT_DOC_ID_SQL = "SELECT doc_id::text FROM documents WHERE tenant_id = $1 AN
 
 
 def compute_content_sha(text: str) -> str:
-    """Return the lowercase SHA-256 hex digest of extracted document text."""
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    """Return the lowercase SHA-256 hex digest of NFC-normalized document text."""
+    return normalized_sha256(text)
 
 
 async def upsert_document_content_sha(
