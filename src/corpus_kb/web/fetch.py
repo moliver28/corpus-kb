@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import asyncio
 import codecs
-import ipaddress
 import logging
 from collections import deque
 from dataclasses import dataclass
@@ -33,6 +32,7 @@ import httpx
 from lxml import html as lxml_html
 
 from corpus_kb.errors import InternalError
+from corpus_kb.web.ssrf import is_private_host as _is_private_host
 
 logger = logging.getLogger(__name__)
 
@@ -41,23 +41,6 @@ DEFAULT_USER_AGENT = "corpus-kb/0.1 (+https://github.com/moliver28/corpus-kb)"
 MAX_REDIRECT_HOPS = 10
 _REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 _HTML_MEDIA_TYPES = frozenset({"text/html", "application/xhtml+xml"})
-# SSRF denylist: loopback, this-network, RFC1918 private, link-local (incl.
-# the 169.254.169.254 cloud-metadata endpoint), IPv6 loopback/link-local/
-# unique-local. Evaluated on the initial URL and after EVERY redirect hop.
-_PRIVATE_NETWORKS = tuple(
-    ipaddress.ip_network(cidr)
-    for cidr in (
-        "127.0.0.0/8",
-        "0.0.0.0/8",
-        "10.0.0.0/8",
-        "172.16.0.0/12",
-        "192.168.0.0/16",
-        "169.254.0.0/16",
-        "::1/128",
-        "fe80::/10",
-        "fc00::/7",
-    )
-)
 
 
 class WebFetchError(InternalError):
@@ -101,44 +84,6 @@ def _make_client(
         headers={"User-Agent": config.user_agent},
         transport=transport,
     )
-
-
-def _is_private_host(host: str | None) -> bool:
-    """SSRF denylist test: literal private/loopback IPs and "localhost" names.
-
-    Hostname DNS resolution is deliberately out of scope (it would add a
-    resolver round-trip per hop and cannot be honored by injected test
-    transports); the denylist covers literal IPs and the "localhost" name.
-    Also normalized: IPv4-mapped IPv6 literals (``::ffff:127.0.0.1``) are
-    unwrapped to their IPv4 side (they would otherwise match none of the
-    IPv4 networks while still connecting to loopback/link-local), and
-    integer-form literals (decimal ``2130706433``, hex ``0x7f000001``) are
-    resolved to the addresses they denote — getaddrinfo accepts both on
-    the platforms corpus-kb deploys to.
-    """
-    if not host:
-        return False
-    candidate = host.strip().strip("[]").lower().rstrip(".")
-    if candidate == "localhost":
-        return True
-    address: ipaddress.IPv4Address | ipaddress.IPv6Address
-    try:
-        address = ipaddress.ip_address(candidate)
-        if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
-            address = address.ipv4_mapped
-    except ValueError:
-        # Integer forms: getaddrinfo("2130706433") == 127.0.0.1 on Linux;
-        # hex "0x7f000001" likewise. Classify what they denote, not the string.
-        if not candidate.isdigit() and not (
-            candidate.startswith("0x") and all(c in "0123456789abcdef" for c in candidate[2:])
-        ):
-            return False
-        try:
-            value = int(candidate, 16 if candidate.startswith("0x") else 10)
-            address = ipaddress.ip_address(value)
-        except (ValueError, OverflowError):
-            return False
-    return any(address in network for network in _PRIVATE_NETWORKS)
 
 
 def _reject_private_address(url: str, config: WebFetchConfig) -> None:
