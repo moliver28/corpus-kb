@@ -30,6 +30,7 @@ from __future__ import annotations
 import asyncio
 import threading
 from collections.abc import Callable, Coroutine, Mapping, Sequence
+from contextlib import suppress
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 from corpus_kb.storage.duckdb_params import bind_params, map_pg_casts
@@ -72,6 +73,7 @@ class DuckDbGateway(DuckDbTxMixin):
         self._thread_lock = threading.Lock()
         self._tx_lock = asyncio.Lock()
         self._tx_owner: asyncio.Task[Any] | None = None
+        self._external_access_disabled = False
 
     @classmethod
     async def connect(
@@ -106,6 +108,21 @@ class DuckDbGateway(DuckDbTxMixin):
         if read_pool_size > 0 and duckdb_conn_string_to_path(dsn) != ":memory:":
             pool = DuckDbReadPool(conn.cursor, read_pool_size)
         return cls(conn, read_pool=pool)
+
+    async def disable_external_access(self) -> None:
+        """Turn off DuckDB file/network access for the SQL route (RED-A-01)."""
+        if self._external_access_disabled:
+            return
+        # Preload fts: LOAD is refused once external access is off. The
+        # setting is one-way for this database instance.
+        installed = await self.fetchval(
+            "SELECT count(*) FROM duckdb_extensions() WHERE extension_name = 'fts' AND installed"
+        )
+        if installed:
+            with suppress(Exception):
+                await self.execute("LOAD fts")
+        await self.execute("SET enable_external_access=false")
+        self._external_access_disabled = True
 
     async def close(self) -> None:
         self._closed = True

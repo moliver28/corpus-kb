@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ...chunking.unstructured_chunker import chunk_elements
+from ...content_limits import decompressed_cap_for_config, enforce_zip_limits
 from ...partitioning import ElementProxy
 from ...partitioning import partition as unstructured_partition
 from ..base import (
@@ -34,7 +35,9 @@ class DefaultStrategy:
     def build_chunks(self, raw: str, filename: str, profile: SourceProfile) -> ChunkPlan:
         """Partition (files) or wrap (raw text), then chunk — verbatim path."""
         if profile.is_file:
-            elements = unstructured_partition(Path(profile.path))
+            path = Path(profile.path)
+            enforce_zip_limits(path, max_total_bytes=decompressed_cap_for_config(profile.config))
+            elements = unstructured_partition(path)
             document_text = "\n\n".join(e.text for e in elements if e.text)
         else:
             elements = _elements_for_text(raw)

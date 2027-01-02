@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from uuid import uuid4
 
+from corpus_kb.content_limits import enforce_element_limits, enforce_zip_limits
+
 
 @dataclass(frozen=True, slots=True)
 class ElementProxy:
@@ -71,7 +73,12 @@ def _to_proxy(element: object) -> ElementProxy:
     )
 
 
-def partition(path: Path | str, strategy: str = "auto") -> list[ElementProxy]:
+def partition(
+    path: Path | str,
+    strategy: str = "auto",
+    *,
+    max_decompressed_bytes: int | None = None,
+) -> list[ElementProxy]:
     """Partition *path* with Unstructured and return typed element proxies.
 
     The ``unstructured`` import stays inside this function. Its dependency
@@ -99,11 +106,15 @@ def partition(path: Path | str, strategy: str = "auto") -> list[ElementProxy]:
     if not path_obj.exists():
         raise FileNotFoundError(path_obj)
 
+    # Bound ZIP expansion BEFORE the parser builds XML strings (RED-A-03).
+    enforce_zip_limits(path_obj, max_total_bytes=max_decompressed_bytes)
     effective_strategy = _effective_strategy(strategy)
     raw_elements: list[object] = list(
         _unstructured_partition(str(path_obj), strategy=effective_strategy)
     )
-    return [_to_proxy(element) for element in raw_elements]
+    proxies = [_to_proxy(element) for element in raw_elements]
+    enforce_element_limits(proxies)
+    return proxies
 
 
 def _ensure_spacy_model_quietly() -> None:

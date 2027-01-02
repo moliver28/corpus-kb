@@ -46,6 +46,36 @@ _WRITE_KEYWORD_RE = re.compile(
 
 _DOLLAR_QUOTE_RE = re.compile(r"\$([A-Za-z_][A-Za-z_0-9]*)?\$")
 
+# File/table functions the SQL route must never call (DuckDB external
+# readers, Postgres file/lo/dblink helpers). Matched on masked SQL so
+# strings and comments never trip the scan.
+_DENIED_FUNCTION_RE = re.compile(
+    r"\b("
+    r"read_[a-z0-9_]+|[a-z][a-z0-9_]*_scan|[a-z][a-z0-9_]*_attach|"
+    r"glob|sniff_csv|st_read|st_read_meta|query|query_table|http_get|http_post|"
+    r"pg_read_file|pg_read_binary_file|pg_read_file_old|pg_ls_dir|pg_stat_file|"
+    r"pg_ls_logdir|pg_ls_waldir|pg_ls_tmpdir|pg_ls_archive_statusdir|"
+    r"pg_ls_logicalmapdir|pg_ls_logicalsnapdir|pg_ls_replslotdir|"
+    r"pg_file_read|pg_file_write|pg_file_rename|pg_file_unlink|pg_logdir_ls|"
+    r"lo_import|lo_export|lo_get|lo_from_bytea|lo_open|lo_read|lo_write|"
+    r"lo_create|lo_unlink|lo_put|dblink|dblink_exec|"
+    r"pg_reload_conf|pg_rotate_logfile|pg_terminate_backend|pg_cancel_backend|"
+    r"pg_sleep|set_config"
+    r")\s*\(",
+    re.IGNORECASE,
+)
+
+# Postgres system relations and catalogs have no place in a corpus query.
+_PG_SYSTEM_RE = re.compile(
+    r"\b(pg_catalog|information_schema|pg_toast|pg_temp|pg_authid|pg_shadow|"
+    r"pg_user|pg_roles|pg_settings|pg_stat_activity)\b",
+    re.IGNORECASE,
+)
+_PG_SYSTEM_RELATION_RE = re.compile(
+    r"\b(FROM|JOIN)\s+(?:ONLY\s+)?(pg_[a-z0-9_]+|information_schema)\b",
+    re.IGNORECASE,
+)
+
 _EMPTY_MESSAGE = "The SQL route needs one read statement."
 _MULTI_MESSAGE = "The SQL route accepts one statement per call."
 _READS_ONLY_MESSAGE = "The SQL route accepts read statements only."
@@ -75,6 +105,62 @@ def refuse_writes_duckdb(sql: str) -> None:
         raise WriteRefusedError(_MULTI_MESSAGE)
     if statements[0].type != duckdb.StatementType.SELECT:
         raise WriteRefusedError(_READS_ONLY_MESSAGE)
+
+
+def refuse_unsafe_sql(sql: str, *, backend: str = "duckdb") -> None:
+    """Refuse file/table functions and system relations (RED-A-01).
+
+    The SQL route is a read-only window onto the corpus. DuckDB external
+    readers (read_text, read_csv, glob, ..._scan) and Postgres server-side
+    file/large-object helpers (pg_read_file, lo_import, dblink) are never
+    legitimate corpus queries. On Postgres, system catalogs and relations
+    are refused too; the route's READ ONLY transaction remains the engine
+    net for writes the text gate cannot see.
+    """
+    text = _mask_for_denylist(sql)
+    match = _DENIED_FUNCTION_RE.search(text)
+    if match is not None:
+        raise WriteRefusedError(f"The SQL route cannot call the function {match.group(1)}.")
+    if backend != "postgres":
+        return
+    match = _PG_SYSTEM_RE.search(text) or _PG_SYSTEM_RELATION_RE.search(text)
+    if match is not None:
+        raise WriteRefusedError(
+            f"The SQL route cannot read the system relation {match.group(0).strip()}."
+        )
+
+
+def _mask_for_denylist(sql: str) -> str:
+    """Blank literals and comments, drop identifier quotes for the deny scan."""
+    out: list[str] = []
+    i = 0
+    length = len(sql)
+    while i < length:
+        ch = sql[i]
+        if sql.startswith("--", i):
+            end = sql.find("\n", i)
+            i = length if end == -1 else end + 1
+            out.append(" ")
+        elif sql.startswith("/*", i):
+            i = _skip_block_comment(sql, i)
+            out.append(" ")
+        elif ch == "'":
+            i = _skip_quoted(sql, i, "'")
+            out.append(" ")
+        elif ch == "$" and (quote := _DOLLAR_QUOTE_RE.match(sql, i)) is not None:
+            tag = quote.group(0)
+            end = sql.find(tag, i + len(tag))
+            i = length if end == -1 else end + len(tag)
+            out.append(" ")
+        elif ch in ('"', "`"):
+            end = _skip_quoted(sql, i, ch)
+            inner = sql[i + 1 : max(i + 1, end - 1)]
+            out.append(inner.replace(ch * 2, ch))
+            i = end
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
 
 
 def _refuse_non_read_body(statement: str) -> None:

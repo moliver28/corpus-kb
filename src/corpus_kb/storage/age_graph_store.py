@@ -233,6 +233,10 @@ class AgeGraphStore(GraphStore):
         self._conn: asyncpg.Connection | None = None
         self._age_checked = False
 
+    def for_tenant(self, tenant_id: str) -> AgeGraphStore:
+        """A store view over the same pool, bound to ``tenant_id``."""
+        return AgeGraphStore(self._pool, tenant_id=tenant_id)
+
     async def _get_conn(self) -> asyncpg.Connection:
         """Return the transaction connection, or acquire + set up a pooled one."""
         if self._conn is not None:

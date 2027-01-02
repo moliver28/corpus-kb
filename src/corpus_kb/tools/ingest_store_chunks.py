@@ -14,6 +14,7 @@ import json
 from typing import Any, NamedTuple
 
 from corpus_kb.errors import ConfigError
+from corpus_kb.storage.duckdb_fts import mark_chunks_fts_dirty
 from corpus_kb.storage.gateway import SqlGateway, gateway_backend
 from corpus_kb.utils.models import Chunk
 
@@ -220,12 +221,18 @@ async def store_chunks_duckdb(gateway: SqlGateway, tenant_id: str, chunks: list[
                 INSERT_MANY_SQL, chunk_insert_rows(tenant_id, new_chunks, new_indexes)
             )
         await update_chunks_values(tx, update_rows)
+        fts_dirty = bool(update_rows)
         for chunk, chunk_index in repeats:
-            await rewrite_chunk_row(tx, tenant_id, chunk, chunk_index, needs_embedding)
+            if await rewrite_chunk_row(tx, tenant_id, chunk, chunk_index, needs_embedding):
+                fts_dirty = True
         await tx.execute(
             _CHUNK_TOMBSTONE_SQL,
             tenant_id,
             chunks[0].document_id if chunks else None,
             len(chunks),
         )
+    if fts_dirty:
+        # The FTS COUNT watermark cannot see an in-place text/context
+        # rewrite (RB-04): drop the chunks index so the next search rebuilds.
+        await mark_chunks_fts_dirty(gateway)
     return needs_embedding

@@ -312,6 +312,11 @@ class _FakeDuckDbGateway:
         """The graph store's cursor seam (issue #330); never opened here."""
         return object()
 
+    async def fetchrow(self, sql: str, *args: object) -> object:
+        """The FTS freshness signature read; the stub table is empty."""
+        del sql, args
+        return {"total": 0, "signature": ""}
+
     async def execute(self, sql: str, *args: object) -> str:
         """The RAG mirror's initialize DDL; answers the INSERT tag shape."""
         del sql, args
