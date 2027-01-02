@@ -30,6 +30,7 @@ from .duckdb_errors import _translate_error
 from .duckdb_store_batch import duckdb_batch_add_entities, duckdb_batch_add_relations
 from .duckpgq import ensure_duckpgq, merge_min_depth_rows, traversal_statements
 from .entity_aliases import resolve_entity_id
+from .graph_frontier import MAX_STORE_BFS_DEPTH, bfs_sql, parse_bfs_depth
 from .graph_sql import (
     MAX_NEIGHBOR_HOPS,
     neighbors_sql,
@@ -336,55 +337,26 @@ class DuckDbGraphStore(GraphStore):
 
     async def bfs(self, start_entity_id: str, max_depth: int = 5) -> dict[str, Any]:
         """Breadth-first search; DuckPGQ within its hop bound, else the CTE."""
+        depth = parse_bfs_depth(max_depth, MAX_STORE_BFS_DEPTH)
         start_entity_id = await self._resolve(start_entity_id)
         rows: list[dict[str, Any]] | None = None
-        if _engine_covers(max_depth):
+        if _engine_covers(depth):
             rows = await self._duckpgq_rows(
                 lambda: traversal_statements(
-                    "both", max_depth, self._tenant_id, start_entity_id, include_start=True
+                    "both", depth, self._tenant_id, start_entity_id, include_start=True
                 )
             )
         if rows is not None:
             visited = {
                 str(row["entity_id"]): int(row["depth"]) for row in merge_min_depth_rows(rows)
             }
-            return {
-                "start_entity_id": start_entity_id,
-                "max_depth": max_depth,
-                "visited": visited,
-            }
-        rows = await self._fetch(
-            """
-            WITH RECURSIVE graph_bfs AS (
-                SELECT entity_id::text AS eid, 0 AS depth
-                FROM entities WHERE entity_id = $1 AND tenant_id = $2
-                UNION ALL
-                SELECT
-                    CASE
-                        WHEN r.source_entity_id::text = g.eid
-                            THEN r.target_entity_id::text
-                        ELSE r.source_entity_id::text
-                    END AS eid,
-                    g.depth + 1
-                FROM graph_bfs g
-                JOIN relations r ON r.tenant_id = $2
-                    AND (r.source_entity_id::text = g.eid
-                         OR r.target_entity_id::text = g.eid)
-                WHERE g.depth < $3
-            )
-            SELECT eid, depth FROM graph_bfs
-            """,
-            [start_entity_id, self._tenant_id, max_depth],
-        )
-        visited: dict[str, int] = {}
-        for row in rows:
-            eid = str(row["eid"])
-            depth_value = int(row["depth"])
-            if eid not in visited or depth_value < visited[eid]:
-                visited[eid] = depth_value
+        else:
+            sql, args = bfs_sql(depth, self._tenant_id, start_entity_id)
+            frontier_rows = await self._fetch(sql, args)
+            visited = {str(row["eid"]): int(row["depth"]) for row in frontier_rows}
         return {
             "start_entity_id": start_entity_id,
-            "max_depth": max_depth,
+            "max_depth": depth,
             "visited": visited,
         }
 

@@ -54,11 +54,15 @@ class FakeConnection:
         self.fetch_result: list[dict[str, Any]] = []
         self.fetchrow_result: dict[str, Any] | None = None
         self.fetch_responses: list[tuple[str, list[dict[str, Any]]]] = []
+        self.fetch_sequences: dict[str, list[list[dict[str, Any]]]] = {}
         #: What the entity_id_aliases lookup answers (None = unknown id).
         self.alias_hit: str | None = None
 
     def add_fetch_response(self, needle: str, rows: list[dict[str, Any]]) -> None:
         self.fetch_responses.append((needle, rows))
+
+    def add_fetch_sequence(self, needle: str, responses: list[list[dict[str, Any]]]) -> None:
+        self.fetch_sequences[needle] = [list(rows) for rows in responses]
 
     async def execute(self, sql: str, *args: Any) -> str:
         self.calls.append(("execute", sql, args))
@@ -80,6 +84,9 @@ class FakeConnection:
 
     async def fetch(self, sql: str, *args: Any) -> list[dict[str, Any]]:
         self.calls.append(("fetch", sql, args))
+        for needle, responses in self.fetch_sequences.items():
+            if needle in sql and responses:
+                return responses.pop(0)
         for needle, rows in self.fetch_responses:
             if needle in sql:
                 return rows
@@ -353,12 +360,12 @@ async def test_bfs_returns_visited_with_min_depths(
     conn: FakeConnection, store: AgeGraphStore
 ) -> None:
     conn.add_fetch_response("RETURN a.entity_id AS eid", [{"eid": agjson("start")}])
-    conn.add_fetch_response(
-        "min(length(p))",
+    conn.add_fetch_sequence(
+        "RETURN DISTINCT b.entity_id AS eid",
         [
-            {"eid": agjson("b"), "depth": agjson(2)},
-            {"eid": agjson("b"), "depth": agjson(1)},
-            {"eid": agjson("c"), "depth": agjson(2)},
+            [{"eid": agjson("b")}, {"eid": agjson("b")}],
+            [{"eid": agjson("c")}, {"eid": agjson("start")}],
+            [],
         ],
     )
     result = await store.bfs("start", max_depth=3)
@@ -367,8 +374,11 @@ async def test_bfs_returns_visited_with_min_depths(
         "max_depth": 3,
         "visited": {"start": 0, "b": 1, "c": 2},
     }
-    traversal = [sql for sql, _a in cypher_calls(conn) if "length(p)" in sql][-1]
-    assert "[:REL*1..3]" in traversal
+    traversals = [sql for sql, _a in cypher_calls(conn) if "RETURN DISTINCT b.entity_id" in sql]
+    assert len(traversals) == 3
+    assert all("[:REL*" not in sql for sql in traversals)
+    assert "LIMIT 9999" in traversals[0]
+    assert "LIMIT 9998" in traversals[1]
 
 
 async def test_bfs_unknown_start_returns_empty_visited(

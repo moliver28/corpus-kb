@@ -23,6 +23,27 @@ from corpus_kb.errors import ConfigError
 _SESSION_SETTING_PATTERN = re.compile(r"^[A-Za-z0-9_.]+$")
 
 
+async def prepare_age_session(conn: asyncpg.Connection) -> bool:
+    """Put a live connection into the session state AGE DDL needs.
+
+    Apache AGE resolves its graphid_ops operator class through the caller's
+    search_path (apache/age#2504), so migration 004 fails without this
+    ritual even when the extension is installed. ag_catalog sits LAST on
+    the path on purpose: unqualified migration DDL must keep creating in
+    ``public``, while the opclass, cypher() and agtype still resolve
+    through the path. Returns False when the AGE shared library is
+    absent or the role may not load it, leaving the connection untouched.
+    """
+    import asyncpg
+
+    try:
+        await conn.execute("LOAD 'age'")
+    except (asyncpg.UndefinedFileError, asyncpg.InsufficientPrivilegeError):
+        return False
+    await conn.execute('SET search_path = "$user", public, ag_catalog')
+    return True
+
+
 def validate_session_settings(session_settings: dict[str, str] | None) -> None:
     """Refuse session settings that do not pass the strict allow-list.
 

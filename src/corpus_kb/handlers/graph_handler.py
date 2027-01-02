@@ -19,6 +19,7 @@ from uuid import UUID
 
 from corpus_kb.errors import ValidationError
 from corpus_kb.handlers._singleton import SingletonSlot
+from corpus_kb.storage.graph_frontier import MAX_BFS_DEPTH
 from corpus_kb.storage.graph_sql import DEFAULT_LIMIT, DIRECTIONS, MAX_NEIGHBOR_HOPS
 from corpus_kb.storage.graph_store import GraphStore
 from corpus_kb.utils.models import Entity, Relation
@@ -30,10 +31,9 @@ logger = logging.getLogger(__name__)
 DEFAULT_MAX_HOPS = 5
 MAX_HOPS_CEILING = 25
 MIN_TRAVERSE_DEPTH = 2
-# bfs depth ceiling, uniform for every store (issue #527 P3): the AGE
-# store validates 1..MAX_BFS_DEPTH (25) but the other stores never
-# validated, so the handler gates bfs requests for all of them at 16.
-BFS_MAX_DEPTH = 16
+# bfs depth ceiling, uniform for every store (issue #527 P3): the handler
+# gates bfs requests for all stores at the shared frontier ceiling.
+BFS_MAX_DEPTH = MAX_BFS_DEPTH
 
 
 def configured_max_hops(config: dict[str, Any] | None) -> int:

@@ -22,6 +22,8 @@ from typing import cast
 
 from corpus_kb.errors import ValidationError
 
+from .graph_frontier import traverse_sql as traverse_sql
+
 # The first-class fast path: hops 1-3 run the fixed self-join shape.
 MAX_NEIGHBOR_HOPS = 3
 # Traversal directions (neighbors only; traverse walks undirected).
@@ -158,62 +160,6 @@ def neighbors_sql(
         _hop_branch(hop, direction, relation_param, entity_param) for hop in range(1, int(hops) + 1)
     )
     sql = _DEDUP_WRAP.format(columns=_ROW_COLUMNS, rows=branches, limit=int(limit))
-    return sql, args
-
-
-_TRAVERSE_CTE = """
-WITH RECURSIVE walk (entity_id, name, entity_type, metadata, depth, path) AS (
-    SELECT s.entity_id::text, s.name, s.entity_type, s.metadata::text,
-           0 AS depth, ARRAY[s.entity_id::text] AS path
-    FROM entities s
-    WHERE s.tenant_id = $1 AND s.entity_id::text = $2
-  UNION ALL
-    SELECT nb.entity_id::text, nb.name, nb.entity_type, nb.metadata::text,
-           w.depth + 1, array_append(w.path, nb.entity_id::text)
-    FROM walk w
-    JOIN relations r ON r.tenant_id = $1
-      AND ({edge})
-      {relation_filter}
-    JOIN entities nb ON nb.tenant_id = $1
-      AND nb.entity_id::text = {neighbor}
-      {entity_filter}
-    WHERE w.depth < $3 AND NOT nb.entity_id::text = ANY(w.path)
-)
-"""
-
-
-def traverse_sql(
-    max_depth: int,
-    tenant_id: str,
-    entity_id: str,
-    relation_types: list[str] | None = None,
-    entity_types: list[str] | None = None,
-    limit: int = DEFAULT_LIMIT,
-) -> tuple[str, list[object]]:
-    """Render the recursive walk for depths past the fast path.
-
-    Param order: $1 tenant_id, $2 start entity_id, $3 max_depth, then the
-    optional filter params. The ``path`` array is the cycle guard; the
-    min-depth wrap keeps BFS semantics. Rows ordered ``(depth, name,
-    entity_id)``; the start node is never a row.
-    """
-    validate_depth(max_depth)
-    args: list[object] = [tenant_id, entity_id, int(max_depth)]
-    relation_param = _bind_list(args, relation_types)
-    entity_param = _bind_list(args, entity_types)
-    # The walk is undirected: both edge orientations per step.
-    edge = _edge_predicate("r", "w", "both")
-    neighbor = _neighbor_expr("r", "w", "both")
-    relation_filter = f"AND r.relation_type = ANY({relation_param})" if relation_param else ""
-    entity_filter = f"AND nb.entity_type = ANY({entity_param})" if entity_param else ""
-    cte = _TRAVERSE_CTE.format(
-        edge=edge,
-        neighbor=neighbor,
-        relation_filter=relation_filter,
-        entity_filter=entity_filter,
-    )
-    walk_rows = f"    SELECT {_ROW_COLUMNS} FROM walk WHERE depth >= 1"
-    sql = cte + _DEDUP_WRAP.format(columns=_ROW_COLUMNS, rows=walk_rows, limit=int(limit))
     return sql, args
 
 

@@ -22,6 +22,7 @@ from corpus_kb.contracts.model import DEFAULT_TENANT_ID
 
 from ..utils.models import Chunk, Document, Entity, Relation
 from .entity_aliases import resolve_conn
+from .graph_frontier import MAX_STORE_BFS_DEPTH, bfs_sql, parse_bfs_depth
 from .graph_sql import neighbors_sql, traversal_row, traverse_sql
 from .graph_store_batch import pg_batch_add_entities, pg_batch_add_relations
 
@@ -396,43 +397,17 @@ class PostgresGraphStore(GraphStore):
             await self._release_conn(conn)
 
     async def bfs(self, start_entity_id: str, max_depth: int = 5) -> dict[str, Any]:
-        """Breadth-first search using a recursive CTE (alias ids resolve)."""
+        """Breadth-first search using a level-frontier CTE (alias ids resolve)."""
+        depth = parse_bfs_depth(max_depth, MAX_STORE_BFS_DEPTH)
         conn = await self._get_conn()
         try:
             start_entity_id = await resolve_conn(conn, self._tenant_id, start_entity_id)
-            rows = await conn.fetch(
-                """
-                WITH RECURSIVE graph_bfs AS (
-                    SELECT entity_id::text AS eid, 0 AS depth
-                    FROM entities WHERE entity_id = $1 AND tenant_id = $2
-                    UNION ALL
-                    SELECT
-                        CASE
-                            WHEN r.source_entity_id = g.eid::uuid THEN r.target_entity_id::text
-                            ELSE r.source_entity_id::text
-                        END AS eid,
-                        g.depth + 1
-                    FROM graph_bfs g
-                    JOIN relations r ON r.tenant_id = $2
-                        AND (r.source_entity_id = g.eid::uuid
-                             OR r.target_entity_id = g.eid::uuid)
-                    WHERE g.depth < $3
-                )
-                SELECT eid, depth FROM graph_bfs
-                """,
-                start_entity_id,
-                self._tenant_id,
-                max_depth,
-            )
-            visited: dict[str, int] = {}
-            for row in rows:
-                eid = row["eid"]
-                d = row["depth"]
-                if eid not in visited or d < visited[eid]:
-                    visited[eid] = d
+            sql, args = bfs_sql(depth, self._tenant_id, start_entity_id)
+            rows = await conn.fetch(sql, *args)
+            visited = {row["eid"]: int(row["depth"]) for row in rows}
             return {
                 "start_entity_id": start_entity_id,
-                "max_depth": max_depth,
+                "max_depth": depth,
                 "visited": visited,
             }
         finally:
